@@ -13,11 +13,11 @@ def test_all_lua_scripts_parse_cleanly(lua):
 
 def test_config_defaults_match_poc_spec(lua):
     cfg = require_mod(lua, "config")
-    assert cfg.probe_hotkey == "F6"
-    assert cfg.expand_hotkey == "F7"
-    assert cfg.shrink_hotkey == "F5"
-    assert cfg.summon_mount_hotkey == "ONE"
-    assert cfg.summon_passive_hotkey == "TWO"
+    assert cfg.probe_hotkey == "NUM_ONE"
+    assert cfg.expand_hotkey == "NUM_TWO"
+    assert cfg.summon_mount_hotkey == "NUM_THREE"
+    assert cfg.summon_passive_hotkey == "NUM_FOUR"
+    assert cfg.shrink_hotkey == "NUM_ZERO"
     assert cfg.base_party_size == 5
     assert cfg.poc_extra_slots == 2
     assert cfg.restore_combat_slot is True

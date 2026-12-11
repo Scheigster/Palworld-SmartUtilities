@@ -3,21 +3,22 @@
 
 return {
     -- Hotkeys (UE4SS Key names + optional ModifierKey names: "SHIFT", "CONTROL", "ALT")
-    -- Distinct keys avoid UE4SS firing unmodified and modified binds on the same key.
-    probe_hotkey = "F6",
+    -- Uses Numpad 0..4 to avoid colliding with BaseMonitor (F8, X), PalDumper (F9),
+    -- ConsoleEnablerMod (F10), FOVControl (Num5/Num6), and UE4SS Keybinds (Ctrl+Num5..9).
+    probe_hotkey = "NUM_ONE",
     probe_modifiers = {},
 
-    expand_hotkey = "F7",
+    expand_hotkey = "NUM_TWO",
     expand_modifiers = {},
 
-    shrink_hotkey = "F5",
-    shrink_modifiers = { "CONTROL" },
+    summon_mount_hotkey = "NUM_THREE",
+    summon_mount_modifiers = {},
 
-    summon_mount_hotkey = "ONE",
-    summon_mount_modifiers = { "ALT" },
+    summon_passive_hotkey = "NUM_FOUR",
+    summon_passive_modifiers = {},
 
-    summon_passive_hotkey = "TWO",
-    summon_passive_modifiers = { "ALT" },
+    shrink_hotkey = "NUM_ZERO",
+    shrink_modifiers = {},
 
     -- Vanilla combat party size (indices 0..4) and PoC utility slots added at indices 5..6
     base_party_size = 5,

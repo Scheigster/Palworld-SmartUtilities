@@ -5,12 +5,12 @@ Mod UE4SS (Lua 5.4) pour **Palworld 1.0.5** — phase **PoC de faisabilité** po
 ## Déploiement & Hotkeys
 
 - Nom déployé : `UtilitySlots`
-- Hotkeys PoC (sans collision avec `BaseMonitor` `F8`/`X`, `PalDumper` `F9` ni la console `F10`) :
-  - `F6` : Sonde lecture seule (état runtime + réflexion UClass/UFunction/UProperty -> `poc_report.log`)
-  - `F7` : Test 1 & 2 — Extension `Otomo` (`5 -> 7`) + transfert Palbox -> slots `5` (monture) & `6` (planeur/porteur)
-  - `Alt+1` : Test 3a — Invocation directe slot `5` + tentative auto-mount + restauration index combat
-  - `Alt+2` : Test 3b — Invocation directe slot `6` + restauration index combat
-  - `Ctrl+F5` : Test 4 — Safe-Shrink (évacuation slots `>= 5` vers Palbox + retour à 5 slots)
+- Hotkeys PoC (pavé numérique `0..4`, sans collision avec `BaseMonitor` `F8`/`X`, `PalDumper` `F9`, `ConsoleEnablerMod` `F10`, `FOVControl` `Num5`/`Num6` ni `Keybinds` `Ctrl+Num5..9`) :
+  - `Num1` : Sonde lecture seule (état runtime + réflexion UClass/UFunction/UProperty -> `poc_report.log`)
+  - `Num2` : Test 1 & 2 — Extension `Otomo` (`5 -> 7`) + transfert Palbox -> slots `5` (monture) & `6` (planeur/porteur)
+  - `Num3` : Test 3a — Invocation directe slot `5` + tentative auto-mount + restauration index combat
+  - `Num4` : Test 3b — Invocation directe slot `6` + restauration index combat
+  - `Num0` : Test 4 — Safe-Shrink (évacuation slots `>= 5` vers Palbox + retour à 5 slots)
 
 ## Architecture
 

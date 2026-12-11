@@ -1,10 +1,10 @@
 -- PalworldUtilitySlots PoC - Palworld 1.0.5 / UE4SS v4.0.0
 -- Feasibility proof-of-concept for dedicated utility Pal slots:
---   - [F6]       Read-only runtime & UClass reflection probe -> poc_report.log
---   - [F7]       Test 1 & 2: Expand Otomo (5 -> 7) + move mount & glider/carry-weight Pals from Palbox
---   - [Alt+1]    Test 3a: Direct summon utility slot 5 (mount) + optional auto-mount + combat slot restore
---   - [Alt+2]    Test 3b: Direct summon utility slot 6 (passive/accessory) + combat slot restore
---   - [Ctrl+F5]  Test 4: Safe-Shrink (evacuate slots >= 5 back to Palbox + restore 5 slots)
+--   - [Num1]     Read-only runtime & UClass reflection probe -> poc_report.log
+--   - [Num2]     Test 1 & 2: Expand Otomo (5 -> 7) + move mount & glider/carry-weight Pals from Palbox
+--   - [Num3]     Test 3a: Direct summon utility slot 5 (mount) + optional auto-mount + combat slot restore
+--   - [Num4]     Test 3b: Direct summon utility slot 6 (passive/accessory) + combat slot restore
+--   - [Num0]     Test 4: Safe-Shrink (evacuate slots >= 5 back to Palbox + restore 5 slots)
 
 local config = require("config")
 local logic = require("UtilitySlots.poc_logic")
@@ -90,13 +90,13 @@ local function on_probe()
     run_guarded("PROBE", function()
         local res, err = adapter.run_probe(config)
         if not res then
-            hud_toast.show("UtilitySlots PoC [F6]\n" .. tostring(err), config.toast_duration_frames, COLOR_WARN)
+            hud_toast.show("UtilitySlots PoC [Num1]\n" .. tostring(err), config.toast_duration_frames, COLOR_WARN)
             return
         end
         local path = write_report("PROBE", res.sections)
         log("PROBE: %s", res.summary)
         hud_toast.show(
-            "UtilitySlots PoC [F6 - Sonde]\n" .. res.summary .. "\nLog: " .. (path or "UE4SS.log"),
+            "UtilitySlots PoC [Num1 - Sonde]\n" .. res.summary .. "\nLog: " .. (path or "UE4SS.log"),
             config.toast_duration_frames,
             COLOR_INFO
         )
@@ -107,16 +107,16 @@ local function on_expand()
     run_guarded("EXPAND", function()
         local res, err = adapter.run_expand_and_populate(config)
         if not res then
-            hud_toast.show("UtilitySlots PoC [F7]\n" .. tostring(err), config.toast_duration_frames, COLOR_WARN)
+            hud_toast.show("UtilitySlots PoC [Num2]\n" .. tostring(err), config.toast_duration_frames, COLOR_WARN)
             return
         end
         write_report("EXPAND", res.sections)
         log("EXPAND: %s", res.summary)
         local extra_hint = res.ok
-            and "\nTeste maintenant : saut/planeur (slot 6) et Alt+1 (slot 5) !"
-            or "\nLance F6 puis vérifie poc_report.log."
+            and "\nTeste maintenant : saut/planeur (slot 6) et Num3 (slot 5) !"
+            or "\nLance Num1 puis vérifie poc_report.log."
         hud_toast.show(
-            "UtilitySlots PoC [F7 - Expand]\n" .. res.summary .. extra_hint,
+            "UtilitySlots PoC [Num2 - Expand]\n" .. res.summary .. extra_hint,
             config.toast_duration_frames,
             res.ok and COLOR_OK or COLOR_WARN
         )
@@ -159,13 +159,13 @@ local function on_shrink()
     run_guarded("SAFE_SHRINK", function()
         local res, err = adapter.run_safe_shrink(config)
         if not res then
-            hud_toast.show("UtilitySlots PoC [Ctrl+F5]\n" .. tostring(err), config.toast_duration_frames, COLOR_WARN)
+            hud_toast.show("UtilitySlots PoC [Num0]\n" .. tostring(err), config.toast_duration_frames, COLOR_WARN)
             return
         end
         write_report("SAFE_SHRINK", res.sections)
         log("SAFE_SHRINK: %s", res.summary)
         hud_toast.show(
-            "UtilitySlots PoC [Ctrl+F5 - Safe-Shrink]\n" .. res.summary,
+            "UtilitySlots PoC [Num0 - Safe-Shrink]\n" .. res.summary,
             config.toast_duration_frames,
             res.ok and COLOR_OK or COLOR_ERR
         )
@@ -234,7 +234,7 @@ local function init()
         debug_log("Combat cycle guard hooked=%s", tostring(hooked))
     end
 
-    log("Loaded. Press F6 (probe), F7 (expand+populate), Alt+1/Alt+2 (summon), Ctrl+F5 (safe-shrink).")
+    log("Loaded. Press Num1 (probe), Num2 (expand+populate), Num3/Num4 (summon), Num0 (safe-shrink).")
 end
 
 init()

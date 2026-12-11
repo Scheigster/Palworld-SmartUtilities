@@ -617,7 +617,7 @@ function adapter.run_expand_and_populate(cfg)
     if not resized then
         return {
             ok = false,
-            summary = "Échec resize Otomo (voir poc_report.log après F6)",
+            summary = "Échec resize Otomo (voir poc_report.log après Num1)",
             sections = { { title = "EXPAND & POPULATE TRACE", lines = trace } },
         }
     end
@@ -698,7 +698,7 @@ function adapter.summon_utility_slot(slot_index, cfg, try_mount)
     if slot_index < 0 or slot_index >= otomo_num then
         return {
             ok = false,
-            summary = string.format("Slot %d indisponible (Otomo Num=%d). Lance F7 d'abord.", slot_index, otomo_num),
+            summary = string.format("Slot %d indisponible (Otomo Num=%d). Lance Num2 d'abord.", slot_index, otomo_num),
             sections = {},
         }
     end
