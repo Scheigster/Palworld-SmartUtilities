@@ -1,0 +1,905 @@
+-- UE4SS v4.0.0 runtime adapter for PalworldUtilitySlots PoC (Palworld 1.0.5).
+-- Isolates all Unreal Engine reflection, hooks, and container calls behind defensive pcall + IsValid guards.
+
+local logic = require("UtilitySlots.poc_logic")
+
+local adapter = {}
+
+local function safe(fn)
+    local ok, res = pcall(fn)
+    if ok then
+        return res
+    end
+    return nil
+end
+
+local function safe_call(fn)
+    local ok, res = pcall(fn)
+    return ok, res
+end
+
+local function is_valid(obj)
+    if not obj then
+        return false
+    end
+    local ok, valid = pcall(function()
+        return obj:IsValid()
+    end)
+    return ok and valid == true
+end
+
+local function unwrap(value)
+    if value == nil then
+        return nil
+    end
+    local ok, inner = pcall(function()
+        return value:get()
+    end)
+    if ok and inner ~= nil then
+        return inner
+    end
+    return value
+end
+
+local function to_text(value)
+    if value == nil then
+        return ""
+    end
+    if type(value) == "string" then
+        return value
+    end
+    local ok, s = pcall(function()
+        return value:ToString()
+    end)
+    if ok and type(s) == "string" then
+        return s
+    end
+    return tostring(value)
+end
+
+local function guid_to_string(guid)
+    if not guid then
+        return nil
+    end
+    local a = safe(function() return guid.A end)
+    local b = safe(function() return guid.B end)
+    local c = safe(function() return guid.C end)
+    local d = safe(function() return guid.D end)
+    if a == nil or b == nil or c == nil or d == nil then
+        return nil
+    end
+    return string.format("%s-%s-%s-%s", tostring(a), tostring(b), tostring(c), tostring(d))
+end
+
+local function class_name_of(obj)
+    if not is_valid(obj) then
+        return "<invalid>"
+    end
+    local cls = safe(function() return obj:GetClass() end)
+    if is_valid(cls) then
+        return to_text(safe(function() return cls:GetFName() end))
+    end
+    return "<unknown>"
+end
+
+local function format_function_signature(u_func)
+    local fname = to_text(safe(function() return u_func:GetFName() end))
+    local params = {}
+    pcall(function()
+        u_func:ForEachProperty(function(prop)
+            local pname = to_text(safe(function() return prop:GetFName() end))
+            local ptype = safe(function() return prop:type() end) or "?"
+            params[#params + 1] = string.format("%s:%s", pname, tostring(ptype))
+            return false
+        end)
+    end)
+    return string.format("%s(%s)", fname, table.concat(params, ", "))
+end
+
+local STOP_SUPER_CLASSES = {
+    Object = true,
+    Actor = true,
+    ActorComponent = true,
+    SceneComponent = true,
+    Controller = true,
+    PlayerController = true,
+    PlayerState = true,
+    Pawn = true,
+    Character = true,
+}
+
+local function inspect_uclass(uclass, filter_pattern)
+    local lines = {}
+    if not is_valid(uclass) then
+        lines[#lines + 1] = "<class not found>"
+        return lines
+    end
+
+    local cur = uclass
+    local depth = 0
+    while is_valid(cur) and depth < 8 do
+        local cname = to_text(safe(function() return cur:GetFName() end))
+        if STOP_SUPER_CLASSES[cname] then
+            lines[#lines + 1] = string.format("[stopped at base class: %s]", cname)
+            break
+        end
+
+        local props = {}
+        pcall(function()
+            cur:ForEachProperty(function(prop)
+                local pname = to_text(safe(function() return prop:GetFName() end))
+                if not filter_pattern or pname:lower():find(filter_pattern, 1, true) then
+                    local ptype = safe(function() return prop:type() end) or "?"
+                    props[#props + 1] = string.format("  prop %s : %s", pname, tostring(ptype))
+                end
+                return false
+            end)
+        end)
+        table.sort(props)
+
+        local funcs = {}
+        pcall(function()
+            cur:ForEachFunction(function(fn)
+                local fname = to_text(safe(function() return fn:GetFName() end))
+                if not filter_pattern or fname:lower():find(filter_pattern, 1, true) then
+                    funcs[#funcs + 1] = "  fn   " .. format_function_signature(fn)
+                end
+                return false
+            end)
+        end)
+        table.sort(funcs)
+
+        lines[#lines + 1] = string.format("-- Layer %d: %s (%d props, %d funcs) --", depth, cname, #props, #funcs)
+        for _, p in ipairs(props) do
+            lines[#lines + 1] = p
+        end
+        for _, f in ipairs(funcs) do
+            lines[#lines + 1] = f
+        end
+
+        cur = safe(function() return cur:GetSuperStruct() end)
+        depth = depth + 1
+    end
+
+    return lines
+end
+
+function adapter.get_context()
+    local pc = safe(function() return FindFirstOf("PalPlayerController") end)
+    if not is_valid(pc) then
+        return nil, "PalPlayerController introuvable (monde non chargé ?)"
+    end
+
+    local player_state = safe(function() return pc.PlayerState end)
+    if not is_valid(player_state) then
+        return nil, "PlayerState introuvable"
+    end
+
+    local pawn = safe(function() return pc.Pawn end)
+        or safe(function() return pc:K2_GetPawn() end)
+
+    local holder = safe(function() return pc.BP_OtomoPalHolderComponent end)
+        or safe(function() return player_state:GetOtomoHolderComponent() end)
+        or safe(function() return pc:GetOtomoHolderComponent() end)
+        or safe(function() return player_state.OtomoHolderComponent end)
+    if not is_valid(holder) and is_valid(pawn) then
+        local hcls = safe(function() return StaticFindObject("/Script/Pal.PalOtomoHolderComponentBase") end)
+        if is_valid(hcls) then
+            holder = safe(function() return pawn:GetComponentByClass(hcls) end)
+        end
+    end
+    if not is_valid(holder) then
+        holder = safe(function() return FindFirstOf("BP_OtomoPalHolderComponent_C") end)
+            or safe(function() return FindFirstOf("PalOtomoHolderComponentBase") end)
+    end
+
+    local otomo_container = nil
+    if is_valid(holder) then
+        otomo_container = safe(function() return holder:GetCharacterContainer() end)
+            or safe(function() return holder.CharacterContainer end)
+            or safe(function() return holder.TargetContainer end)
+    end
+
+    local storage = safe(function() return player_state:GetPalStorage() end)
+        or safe(function() return player_state.PalStorage end)
+    local palbox_container = is_valid(storage) and (
+        safe(function() return storage.TargetContainer end)
+        or safe(function() return storage:GetCharacterContainer() end)
+    ) or nil
+
+    local inv_data = safe(function() return player_state:GetInventoryData() end)
+        or safe(function() return player_state.InventoryData end)
+        or safe(function() return FindFirstOf("PalPlayerInventoryData") end)
+
+    local glider_comp = nil
+    local rider_comp = nil
+    if is_valid(pawn) then
+        local gcls = safe(function() return StaticFindObject("/Script/Pal.PalGliderComponent") end)
+        if is_valid(gcls) then
+            glider_comp = safe(function() return pawn:GetComponentByClass(gcls) end)
+        end
+        local rcls = safe(function() return StaticFindObject("/Script/Pal.PalRiderComponent") end)
+        if is_valid(rcls) then
+            rider_comp = safe(function() return pawn:GetComponentByClass(rcls) end)
+        end
+    end
+    if not is_valid(glider_comp) then
+        glider_comp = safe(function() return FindFirstOf("PalGliderComponent") end)
+    end
+    if not is_valid(rider_comp) then
+        rider_comp = safe(function() return FindFirstOf("PalRiderComponent") end)
+    end
+
+    local net_container = safe(function() return pc:GetTransmitter():GetCharacterContainer() end)
+        or safe(function() return FindFirstOf("PalNetworkCharacterContainerComponent") end)
+    local container_mgr = safe(function() return FindFirstOf("PalCharacterContainerManager") end)
+    local game_setting = safe(function() return FindFirstOf("PalGameSetting") end)
+
+    return {
+        pc = pc,
+        player_state = player_state,
+        pawn = pawn,
+        holder = holder,
+        otomo_container = otomo_container,
+        storage = storage,
+        palbox_container = palbox_container,
+        inv_data = inv_data,
+        glider_comp = glider_comp,
+        rider_comp = rider_comp,
+        net_container = net_container,
+        container_mgr = container_mgr,
+        game_setting = game_setting,
+    }
+end
+
+function adapter.is_in_arena()
+    local arena_sub = safe(function() return FindFirstOf("BP_PalArenaWorldSubsystem_C") end)
+        or safe(function() return FindFirstOf("PalArenaWorldSubsystem") end)
+    if not is_valid(arena_sub) then
+        return false
+    end
+    local seq = safe(function() return arena_sub:GetLocalPlayerSequencer() end)
+    if not is_valid(seq) then
+        return false
+    end
+    local cur = safe(function() return seq:GetCurrentSequence() end)
+        or safe(function() return seq.CurrentSequence end)
+    if not is_valid(cur) then
+        return false
+    end
+    local full = safe(function() return cur:GetFullName() end) or ""
+    return full:find("BP_ArenaSequence_InBattle_C", 1, true) ~= nil
+end
+
+local function read_slot_entry(slot, idx)
+    if not is_valid(slot) then
+        return nil
+    end
+    if safe(function() return slot:IsEmpty() == true end) then
+        return nil
+    end
+    local handle = safe(function() return slot:GetHandle() end)
+    if not is_valid(handle) then
+        return nil
+    end
+    local param = safe(function() return handle:TryGetIndividualParameter() end)
+    if not is_valid(param) then
+        return nil
+    end
+    local save_param = safe(function() return param.SaveParameter end)
+    local species_id = save_param and to_text(safe(function() return save_param.CharacterID end)) or ""
+    local nickname = save_param and to_text(safe(function() return save_param.NickName end)) or ""
+    local level = (save_param and tonumber(safe(function() return save_param.Level end)))
+        or tonumber(safe(function() return param:GetLevel() end))
+        or 0
+    local id_struct = safe(function() return handle:GetIndividualID() end)
+        or safe(function() return param.IndividualId end)
+    local stable_id = guid_to_string(id_struct and (safe(function() return id_struct.InstanceId end) or id_struct) or nil)
+    local display_name = (nickname ~= "" and nickname) or species_id
+
+    return {
+        slot_index = idx,
+        slot = slot,
+        handle = handle,
+        species_id = species_id,
+        display_name = display_name,
+        level = level,
+        role = logic.classify_species(species_id),
+        stable_id = stable_id or "",
+    }
+end
+
+function adapter.read_container_entries(container)
+    local entries = {}
+    local occupied = {}
+    if not is_valid(container) then
+        return entries, occupied, 0
+    end
+    local count = tonumber(safe(function() return container:Num() end)) or 0
+    for idx = 0, count - 1 do
+        local slot = safe(function() return container:Get(idx) end)
+        local entry = read_slot_entry(slot, idx)
+        if entry then
+            entries[#entries + 1] = entry
+            occupied[idx] = true
+        end
+    end
+    return entries, occupied, count
+end
+
+function adapter.read_max_weight(ctx)
+    if not ctx or not is_valid(ctx.inv_data) then
+        return nil
+    end
+    return tonumber(safe(function() return ctx.inv_data:GetNowMaxWeight() end))
+end
+
+function adapter.run_probe(cfg)
+    local ctx, err = adapter.get_context()
+    if not ctx then
+        return nil, err
+    end
+
+    local sections = {}
+
+    local otomo_entries, _, otomo_num = adapter.read_container_entries(ctx.otomo_container)
+    local palbox_entries, _, palbox_num = adapter.read_container_entries(ctx.palbox_container)
+    local max_otomo_num = is_valid(ctx.holder) and safe(function() return ctx.holder:GetMaxOtomoNum() end) or nil
+    local selected_id = is_valid(ctx.holder) and safe(function() return ctx.holder:GetSelectedOtomoID() end) or nil
+    local max_weight = adapter.read_max_weight(ctx)
+
+    local otomo_cid = is_valid(ctx.otomo_container) and guid_to_string(
+        safe(function() return ctx.otomo_container:GetID() end)
+        or safe(function() return ctx.otomo_container.ID end)
+    ) or "<none>"
+    local palbox_cid = is_valid(ctx.palbox_container) and guid_to_string(
+        safe(function() return ctx.palbox_container:GetID() end)
+        or safe(function() return ctx.palbox_container.ID end)
+    ) or "<none>"
+
+    local runtime_lines = {
+        "PlayerController     : " .. class_name_of(ctx.pc),
+        "Pawn                 : " .. class_name_of(ctx.pawn),
+        "OtomoHolder          : " .. class_name_of(ctx.holder),
+        "Otomo GetMaxOtomoNum : " .. tostring(max_otomo_num),
+        "Otomo Container:Num(): " .. tostring(otomo_num) .. " (occupied=" .. tostring(#otomo_entries) .. ")",
+        "Otomo Container ID   : " .. tostring(otomo_cid),
+        "SelectedOtomoID      : " .. tostring(selected_id),
+        "PalStorage           : " .. class_name_of(ctx.storage),
+        "Palbox Container:Num : " .. tostring(palbox_num) .. " (occupied=" .. tostring(#palbox_entries) .. ")",
+        "Palbox Container ID  : " .. tostring(palbox_cid),
+        "Inventory MaxWeight  : " .. tostring(max_weight),
+        "GliderComponent      : " .. class_name_of(ctx.glider_comp),
+        "RiderComponent       : " .. class_name_of(ctx.rider_comp),
+        "NetContainerComp     : " .. class_name_of(ctx.net_container),
+        "ContainerManager     : " .. class_name_of(ctx.container_mgr),
+        "GameSetting          : " .. class_name_of(ctx.game_setting),
+    }
+    sections[#sections + 1] = { title = "RUNTIME SNAPSHOT", lines = runtime_lines }
+
+    local party_lines = {}
+    for _, e in ipairs(otomo_entries) do
+        party_lines[#party_lines + 1] = string.format(
+            "  [%d] %s (%s, lv.%d, role=%s, id=%s)",
+            e.slot_index, e.display_name, e.species_id, e.level, e.role, e.stable_id
+        )
+    end
+    if #party_lines == 0 then
+        party_lines[1] = "  <empty>"
+    end
+    sections[#sections + 1] = { title = "CURRENT OTOMO SLOTS", lines = party_lines }
+
+    local mount_cand, passive_cand = logic.pick_poc_candidates(palbox_entries, {
+        preferred_mount = cfg and cfg.preferred_mount_species or nil,
+        preferred_passive = cfg and cfg.preferred_passive_species or nil,
+    })
+    local cand_lines = {
+        mount_cand and string.format(
+            "  Slot 5 (mount)   <- Palbox[%d] %s (%s, lv.%d, role=%s)",
+            mount_cand.slot_index, mount_cand.display_name, mount_cand.species_id, mount_cand.level, mount_cand.role
+        ) or "  Slot 5 (mount)   <- <aucun Pal trouvé en Palbox>",
+        passive_cand and string.format(
+            "  Slot 6 (passive) <- Palbox[%d] %s (%s, lv.%d, role=%s)",
+            passive_cand.slot_index, passive_cand.display_name, passive_cand.species_id, passive_cand.level, passive_cand.role
+        ) or "  Slot 6 (passive) <- <aucun second Pal trouvé en Palbox>",
+    }
+    sections[#sections + 1] = { title = "AUTO-SELECTED POC CANDIDATES FROM PALBOX", lines = cand_lines }
+
+    -- Inspect relevant UClasses (exact Palworld 1.0.5 signatures for resize, swap, glider, ride)
+    local sample_slot = is_valid(ctx.otomo_container) and safe(function() return ctx.otomo_container:Get(0) end) or nil
+    local inspect_targets = {
+        { label = "OtomoHolder", obj = ctx.holder, filter = nil },
+        { label = "PalIndividualCharacterContainer", obj = ctx.otomo_container, filter = nil },
+        { label = "PalIndividualCharacterSlot", obj = sample_slot, filter = nil },
+        { label = "PalNetworkCharacterContainerComponent", obj = ctx.net_container, filter = nil },
+        { label = "PalCharacterContainerManager", obj = ctx.container_mgr, filter = nil },
+        { label = "PalGliderComponent", obj = ctx.glider_comp, filter = nil },
+        { label = "PalRiderComponent", obj = ctx.rider_comp, filter = nil },
+        { label = "PalGameSetting (Otomo/Slot/Glider/Ride)", obj = ctx.game_setting, filter = "otomo" },
+    }
+    for _, t in ipairs(inspect_targets) do
+        local ucls = is_valid(t.obj) and safe(function() return t.obj:GetClass() end) or nil
+        sections[#sections + 1] = {
+            title = "REFLECTION: " .. t.label,
+            lines = inspect_uclass(ucls, t.filter),
+        }
+    end
+
+    -- Also inspect PalGameSetting for "slot" and "glider"
+    if is_valid(ctx.game_setting) then
+        local gs_cls = safe(function() return ctx.game_setting:GetClass() end)
+        sections[#sections + 1] = {
+            title = "REFLECTION: PalGameSetting (glider)",
+            lines = inspect_uclass(gs_cls, "glider"),
+        }
+    end
+
+    local summary = string.format(
+        "Otomo=%s/%s | Palbox=%d/%d | MaxWeight=%s | Mount=%s | Passive=%s",
+        tostring(otomo_num),
+        tostring(max_otomo_num),
+        #palbox_entries,
+        palbox_num,
+        tostring(max_weight),
+        mount_cand and mount_cand.display_name or "none",
+        passive_cand and passive_cand.display_name or "none"
+    )
+    return { sections = sections, summary = summary }
+end
+
+local function try_resize_otomo(ctx, target_size, trace)
+    local before_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
+    local before_max = tonumber(safe(function() return ctx.holder:GetMaxOtomoNum() end)) or before_num
+    trace[#trace + 1] = string.format("Resize request: %d (before: Num=%d, GetMaxOtomoNum=%d)", target_size, before_num, before_max)
+
+    if before_num == target_size and before_max == target_size then
+        trace[#trace + 1] = "Already at target size."
+        return true, "already_at_target"
+    end
+
+    local attempts = {}
+
+    if target_size > before_num then
+        attempts[#attempts + 1] = {
+            name = "container:AddSlot(delta)",
+            fn = function()
+                local delta = target_size - before_num
+                for _ = 1, delta do
+                    ctx.otomo_container:AddSlot()
+                end
+            end,
+        }
+        attempts[#attempts + 1] = {
+            name = "container:Setup(target_size)",
+            fn = function()
+                ctx.otomo_container:Setup(target_size)
+            end,
+        }
+    end
+
+    attempts[#attempts + 1] = {
+        name = "container:SetSlotNum(target_size)",
+        fn = function()
+            ctx.otomo_container:SetSlotNum(target_size)
+        end,
+    }
+    attempts[#attempts + 1] = {
+        name = "container:RequestSetSlotNum(target_size)",
+        fn = function()
+            ctx.otomo_container:RequestSetSlotNum(target_size)
+        end,
+    }
+    attempts[#attempts + 1] = {
+        name = "holder:SetMaxOtomoNum(target_size)",
+        fn = function()
+            ctx.holder:SetMaxOtomoNum(target_size)
+        end,
+    }
+    attempts[#attempts + 1] = {
+        name = "holder.MaxOtomoNum = target_size",
+        fn = function()
+            ctx.holder.MaxOtomoNum = target_size
+        end,
+    }
+
+    for _, att in ipairs(attempts) do
+        local ok, call_err = safe_call(att.fn)
+        local after_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
+        local after_max = tonumber(safe(function() return ctx.holder:GetMaxOtomoNum() end)) or after_num
+        trace[#trace + 1] = string.format(
+            "  try %-36s -> ok=%s (Num=%d, Max=%d)%s",
+            att.name,
+            tostring(ok),
+            after_num,
+            after_max,
+            (not ok and call_err) and (" err=" .. tostring(call_err)) or ""
+        )
+        if after_num == target_size then
+            return true, att.name
+        end
+    end
+
+    return false, "no_resize_method_changed_container_num"
+end
+
+local function try_swap_slots(ctx, src_container, src_idx, dst_container, dst_idx, trace)
+    local src_slot = safe(function() return src_container:Get(src_idx) end)
+    local dst_slot = safe(function() return dst_container:Get(dst_idx) end)
+    if not is_valid(src_slot) or not is_valid(dst_slot) then
+        trace[#trace + 1] = string.format(
+            "  swap failed: invalid slot (src[%d]=%s, dst[%d]=%s)",
+            src_idx, tostring(is_valid(src_slot)), dst_idx, tostring(is_valid(dst_slot))
+        )
+        return false, "invalid_slot"
+    end
+
+    local src_cid = safe(function() return src_container:GetID() end) or safe(function() return src_container.ID end)
+    local dst_cid = safe(function() return dst_container:GetID() end) or safe(function() return dst_container.ID end)
+
+    local attempts = {}
+
+    if is_valid(ctx.net_container) and src_cid and dst_cid then
+        attempts[#attempts + 1] = {
+            name = "net_container:RequestSwap_ToServer(srcCid,srcIdx,dstCid,dstIdx)",
+            fn = function()
+                ctx.net_container:RequestSwap_ToServer(src_cid, src_idx, dst_cid, dst_idx)
+            end,
+        }
+        attempts[#attempts + 1] = {
+            name = "net_container:RequestSwap(srcSlot,dstSlot)",
+            fn = function()
+                ctx.net_container:RequestSwap(src_slot, dst_slot)
+            end,
+        }
+    end
+
+    if is_valid(ctx.container_mgr) then
+        attempts[#attempts + 1] = {
+            name = "container_mgr:Swap(srcSlot,dstSlot)",
+            fn = function()
+                ctx.container_mgr:Swap(src_slot, dst_slot)
+            end,
+        }
+        attempts[#attempts + 1] = {
+            name = "container_mgr:TrySwap(srcSlot,dstSlot)",
+            fn = function()
+                ctx.container_mgr:TrySwap(src_slot, dst_slot)
+            end,
+        }
+    end
+
+    attempts[#attempts + 1] = {
+        name = "dst_container:Swap(dstIdx,srcSlot)",
+        fn = function()
+            dst_container:Swap(dst_idx, src_slot)
+        end,
+    }
+
+    local dst_was_empty = safe(function() return dst_slot:IsEmpty() == true end)
+
+    for _, att in ipairs(attempts) do
+        local ok, call_err = safe_call(att.fn)
+        local dst_now_empty = safe(function() return dst_slot:IsEmpty() == true end)
+        local changed = (dst_was_empty ~= dst_now_empty)
+        trace[#trace + 1] = string.format(
+            "  try %-62s -> ok=%s changed=%s%s",
+            att.name,
+            tostring(ok),
+            tostring(changed),
+            (not ok and call_err) and (" err=" .. tostring(call_err)) or ""
+        )
+        if ok and changed then
+            return true, att.name
+        end
+    end
+
+    return false, "no_swap_method_succeeded"
+end
+
+function adapter.run_expand_and_populate(cfg)
+    local ctx, err = adapter.get_context()
+    if not ctx then
+        return nil, err
+    end
+    if not is_valid(ctx.otomo_container) or not is_valid(ctx.palbox_container) then
+        return nil, "Conteneurs Otomo ou Palbox introuvables"
+    end
+
+    local base = (cfg and cfg.base_party_size) or 5
+    local extra = (cfg and cfg.poc_extra_slots) or 2
+    local target_size = base + extra
+    local trace = {}
+
+    local weight_before = adapter.read_max_weight(ctx)
+    trace[#trace + 1] = "MaxWeight before: " .. tostring(weight_before)
+
+    local resized, resize_method = try_resize_otomo(ctx, target_size, trace)
+    if not resized then
+        return {
+            ok = false,
+            summary = "Échec resize Otomo (voir poc_report.log après F6)",
+            sections = { { title = "EXPAND & POPULATE TRACE", lines = trace } },
+        }
+    end
+
+    local palbox_entries = adapter.read_container_entries(ctx.palbox_container)
+    local mount_cand, passive_cand = logic.pick_poc_candidates(palbox_entries, {
+        preferred_mount = cfg and cfg.preferred_mount_species or nil,
+        preferred_passive = cfg and cfg.preferred_passive_species or nil,
+    })
+
+    local moved = {}
+    local targets = {
+        { otomo_idx = base, label = "mount", cand = mount_cand },
+        { otomo_idx = base + 1, label = "passive", cand = passive_cand },
+    }
+
+    for _, item in ipairs(targets) do
+        if item.cand then
+            local slot_obj = safe(function() return ctx.otomo_container:Get(item.otomo_idx) end)
+            local already_filled = is_valid(slot_obj) and not safe(function() return slot_obj:IsEmpty() == true end)
+            if already_filled then
+                trace[#trace + 1] = string.format("Otomo[%d] already occupied; skipping move.", item.otomo_idx)
+            else
+                trace[#trace + 1] = string.format(
+                    "Moving %s candidate Palbox[%d] %s (%s) -> Otomo[%d]",
+                    item.label, item.cand.slot_index, item.cand.display_name, item.cand.species_id, item.otomo_idx
+                )
+                local ok_swap, method = try_swap_slots(
+                    ctx, ctx.palbox_container, item.cand.slot_index, ctx.otomo_container, item.otomo_idx, trace
+                )
+                if ok_swap then
+                    moved[#moved + 1] = string.format("[%d]=%s (%s)", item.otomo_idx, item.cand.display_name, method)
+                end
+            end
+        else
+            trace[#trace + 1] = string.format("No Palbox candidate available for Otomo[%d] (%s).", item.otomo_idx, item.label)
+        end
+    end
+
+    local weight_after = adapter.read_max_weight(ctx)
+    trace[#trace + 1] = string.format("MaxWeight after : %s (delta=%s)", tostring(weight_after),
+        (weight_before and weight_after) and tostring(weight_after - weight_before) or "n/a")
+
+    local otomo_entries, _, otomo_num = adapter.read_container_entries(ctx.otomo_container)
+    trace[#trace + 1] = string.format("Otomo final Num=%d, occupied=%d (resize via %s)", otomo_num, #otomo_entries, tostring(resize_method))
+
+    return {
+        ok = true,
+        weight_before = weight_before,
+        weight_after = weight_after,
+        moved = moved,
+        summary = string.format(
+            "Otomo=%d (%s) | Déplacés: %s | MaxWeight: %s -> %s",
+            otomo_num,
+            tostring(resize_method),
+            (#moved > 0) and table.concat(moved, ", ") or "aucun",
+            tostring(weight_before),
+            tostring(weight_after)
+        ),
+        sections = { { title = "EXPAND & POPULATE TRACE", lines = trace } },
+    }
+end
+
+function adapter.summon_utility_slot(slot_index, cfg, try_mount)
+    local ctx, err = adapter.get_context()
+    if not ctx then
+        return nil, err
+    end
+    if adapter.is_in_arena() then
+        return { ok = false, summary = "Bloqué en Arène", sections = {} }
+    end
+    if not is_valid(ctx.holder) or not is_valid(ctx.otomo_container) then
+        return nil, "OtomoHolder introuvable"
+    end
+
+    local trace = {}
+    local otomo_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
+    if slot_index < 0 or slot_index >= otomo_num then
+        return {
+            ok = false,
+            summary = string.format("Slot %d indisponible (Otomo Num=%d). Lance F7 d'abord.", slot_index, otomo_num),
+            sections = {},
+        }
+    end
+
+    local slot_obj = safe(function() return ctx.otomo_container:Get(slot_index) end)
+    local entry = read_slot_entry(slot_obj, slot_index)
+    if not entry then
+        return {
+            ok = false,
+            summary = string.format("Slot %d vide.", slot_index),
+            sections = {},
+        }
+    end
+
+    local prev_slot = tonumber(safe(function() return ctx.holder:GetSelectedOtomoID() end)) or 0
+    local base = (cfg and cfg.base_party_size) or 5
+    trace[#trace + 1] = string.format(
+        "Summon slot %d (%s / %s), prev_selected=%d",
+        slot_index, entry.display_name, entry.species_id, prev_slot
+    )
+
+    local ok_sel, sel_err = safe_call(function() ctx.pc:SetOtomoSlot(slot_index) end)
+    trace[#trace + 1] = string.format("pc:SetOtomoSlot(%d) -> ok=%s%s", slot_index, tostring(ok_sel),
+        (not ok_sel and sel_err) and (" err=" .. tostring(sel_err)) or "")
+
+    local selected_now = tonumber(safe(function() return ctx.holder:GetSelectedOtomoID() end))
+    trace[#trace + 1] = "GetSelectedOtomoID() after SetOtomoSlot = " .. tostring(selected_now)
+
+    local ok_act, act_err = safe_call(function() ctx.pc:ActivateCurrentOtomoNearThePlayer() end)
+    trace[#trace + 1] = string.format("pc:ActivateCurrentOtomoNearThePlayer() -> ok=%s%s", tostring(ok_act),
+        (not ok_act and act_err) and (" err=" .. tostring(act_err)) or "")
+
+    local restore_slot = (prev_slot >= 0 and prev_slot < base) and prev_slot or 0
+
+    return {
+        ok = ok_act == true,
+        entry = entry,
+        slot_index = slot_index,
+        restore_slot = restore_slot,
+        try_mount = try_mount == true,
+        summary = string.format("Invocation slot %d : %s (ok=%s)", slot_index, entry.display_name, tostring(ok_act)),
+        sections = { { title = "SUMMON TRACE", lines = trace } },
+    }
+end
+
+function adapter.post_summon_followup(slot_index, restore_slot, do_auto_mount, do_restore)
+    local ctx = adapter.get_context()
+    if not ctx then
+        return { "Follow-up skipped: context lost" }
+    end
+    local trace = {}
+
+    local actor = is_valid(ctx.holder) and safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(slot_index) end) or nil
+    if not is_valid(actor) then
+        actor = safe(function() return ctx.pc:GetControlPalCharacter() end)
+    end
+    trace[#trace + 1] = string.format("Spawned actor for slot %d: %s", slot_index, is_valid(actor) and class_name_of(actor) or "<none>")
+
+    if do_auto_mount and is_valid(actor) and is_valid(ctx.rider_comp) then
+        local already_riding = safe(function() return ctx.pc:IsRiding() == true end)
+            or safe(function() return ctx.rider_comp:IsRiding() == true end)
+        if not already_riding then
+            local ride_attempts = {
+                { name = "rider_comp:StartRide(actor)", fn = function() ctx.rider_comp:StartRide(actor) end },
+                { name = "rider_comp:Ride(actor)", fn = function() ctx.rider_comp:Ride(actor) end },
+                { name = "rider_comp:RequestStartRide(actor)", fn = function() ctx.rider_comp:RequestStartRide(actor) end },
+            }
+            for _, att in ipairs(ride_attempts) do
+                local ok, rerr = safe_call(att.fn)
+                local riding_now = safe(function() return ctx.rider_comp:IsRiding() == true end)
+                trace[#trace + 1] = string.format(
+                    "  auto-mount %-34s -> ok=%s riding=%s%s",
+                    att.name, tostring(ok), tostring(riding_now),
+                    (not ok and rerr) and (" err=" .. tostring(rerr)) or ""
+                )
+                if riding_now then
+                    break
+                end
+            end
+        else
+            trace[#trace + 1] = "  auto-mount skipped: already riding"
+        end
+    end
+
+    if do_restore and restore_slot ~= nil then
+        local ok_r, r_err = safe_call(function() ctx.pc:SetOtomoSlot(restore_slot) end)
+        trace[#trace + 1] = string.format("Restore combat slot %d -> ok=%s%s", restore_slot, tostring(ok_r),
+            (not ok_r and r_err) and (" err=" .. tostring(r_err)) or "")
+    end
+
+    return trace
+end
+
+function adapter.run_safe_shrink(cfg)
+    local ctx, err = adapter.get_context()
+    if not ctx then
+        return nil, err
+    end
+    if not is_valid(ctx.otomo_container) or not is_valid(ctx.palbox_container) then
+        return nil, "Conteneurs Otomo ou Palbox introuvables"
+    end
+
+    local base = (cfg and cfg.base_party_size) or 5
+    local trace = {}
+
+    -- Recall any active utility Pal before evacuating
+    local sel = tonumber(safe(function() return ctx.holder:GetSelectedOtomoID() end)) or 0
+    if sel >= base then
+        safe_call(function() ctx.holder:InactivateAllOtomo() end)
+        safe_call(function() ctx.pc:SetOtomoSlot(0) end)
+        trace[#trace + 1] = "Recalled active utility Pal and reset selected slot to 0."
+    end
+
+    local otomo_entries, _, otomo_num = adapter.read_container_entries(ctx.otomo_container)
+    local _, palbox_occupied, palbox_cap = adapter.read_container_entries(ctx.palbox_container)
+    local plan, missing = logic.build_evacuation_plan(otomo_entries, palbox_occupied, palbox_cap, base)
+
+    trace[#trace + 1] = string.format(
+        "Evacuation plan: %d utility Pal(s) to move, missing free Palbox slots=%d (Otomo Num=%d)",
+        #plan, missing, otomo_num
+    )
+
+    if missing > 0 then
+        return {
+            ok = false,
+            summary = string.format("Palbox pleine : manque %d emplacement(s) libre(s) pour évacuer !", missing),
+            sections = { { title = "SAFE-SHRINK TRACE", lines = trace } },
+        }
+    end
+
+    local evacuated = 0
+    for _, step in ipairs(plan) do
+        trace[#trace + 1] = string.format(
+            "Evacuating Otomo[%d] %s -> Palbox[%d]",
+            step.from_otomo_slot, step.display_name, step.to_palbox_slot
+        )
+        local ok_swap = try_swap_slots(
+            ctx, ctx.otomo_container, step.from_otomo_slot, ctx.palbox_container, step.to_palbox_slot, trace
+        )
+        if ok_swap then
+            evacuated = evacuated + 1
+        end
+    end
+
+    local remaining_after = {}
+    local after_entries = adapter.read_container_entries(ctx.otomo_container)
+    for _, e in ipairs(after_entries) do
+        if e.slot_index >= base then
+            remaining_after[#remaining_after + 1] = e
+        end
+    end
+
+    local shrunk = false
+    local shrink_method = "skipped_remaining_pals"
+    if #remaining_after == 0 then
+        shrunk, shrink_method = try_resize_otomo(ctx, base, trace)
+    else
+        trace[#trace + 1] = string.format("ABORT shrink: %d Pal(s) still present in slots >= %d!", #remaining_after, base)
+    end
+
+    local final_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
+    return {
+        ok = (#remaining_after == 0) and (shrunk or final_num == base),
+        summary = string.format(
+            "Safe-Shrink: évacués=%d/%d | restants>=%d: %d | Otomo Num=%d (%s)",
+            evacuated, #plan, base, #remaining_after, final_num, tostring(shrink_method)
+        ),
+        sections = { { title = "SAFE-SHRINK TRACE", lines = trace } },
+    }
+end
+
+function adapter.install_combat_cycle_guard(cfg, log_fn)
+    local base = (cfg and cfg.base_party_size) or 5
+    local hooked = false
+    local function clamp_if_needed(direction)
+        local ctx = adapter.get_context()
+        if not ctx or not is_valid(ctx.holder) then
+            return
+        end
+        local cur = tonumber(safe(function() return ctx.holder:GetSelectedOtomoID() end))
+        if cur ~= nil and cur >= base then
+            local clamped = logic.next_combat_slot(cur, direction, base)
+            safe_call(function() ctx.pc:SetOtomoSlot(clamped) end)
+            if log_fn then
+                log_fn("Combat cycle clamped slot %d -> %d", cur, clamped)
+            end
+        end
+    end
+
+    local ok_inc = safe_call(function()
+        RegisterHook("/Script/Pal.PalPlayerController:OnOtomoChangeIncrement", function()
+            clamp_if_needed(1)
+        end)
+    end)
+    local ok_dec = safe_call(function()
+        RegisterHook("/Script/Pal.PalPlayerController:OnOtomoChangeDecrement", function()
+            clamp_if_needed(-1)
+        end)
+    end)
+    hooked = ok_inc or ok_dec
+    return hooked
+end
+
+return adapter

@@ -1,0 +1,44 @@
+-- User configuration for PalworldUtilitySlots (PoC - Palworld 1.0.5 / UE4SS v4.0.0)
+-- Hotkeys are chosen to avoid colliding with BaseMonitor (F8, X) and PalDumper (F9).
+
+return {
+    -- Hotkeys (UE4SS Key names + optional ModifierKey names: "SHIFT", "CONTROL", "ALT")
+    -- Distinct keys avoid UE4SS firing unmodified and modified binds on the same key.
+    probe_hotkey = "F6",
+    probe_modifiers = {},
+
+    expand_hotkey = "F7",
+    expand_modifiers = {},
+
+    shrink_hotkey = "F5",
+    shrink_modifiers = { "CONTROL" },
+
+    summon_mount_hotkey = "ONE",
+    summon_mount_modifiers = { "ALT" },
+
+    summon_passive_hotkey = "TWO",
+    summon_passive_modifiers = { "ALT" },
+
+    -- Vanilla combat party size (indices 0..4) and PoC utility slots added at indices 5..6
+    base_party_size = 5,
+    poc_extra_slots = 2,
+
+    -- Optional PoC species overrides (internal Palworld CharacterID, e.g. "JetDragon", "Eagle")
+    -- Leave nil to auto-pick the best mount and glider/carry-weight candidate from the Palbox.
+    preferred_mount_species = nil,
+    preferred_passive_species = nil,
+
+    -- Behavior options during PoC testing
+    restore_combat_slot = true,
+    poc_try_auto_mount = true,
+    lock_combat_cycle = true,
+
+    -- HUD notification duration in frames (~240 frames = 4s at 60fps)
+    toast_duration_frames = 300,
+
+    -- Report file name written inside the mod folder
+    report_filename = "poc_report.log",
+
+    -- Extra diagnostic logging to UE4SS.log
+    debug = true,
+}
