@@ -340,9 +340,41 @@ end
 
 function adapter.read_max_weight(ctx)
     if not ctx or not is_valid(ctx.inv_data) then
-        return nil
+        return nil, nil
     end
-    return tonumber(safe(function() return ctx.inv_data:GetNowMaxWeight() end))
+    local max_w = tonumber(safe(function() return ctx.inv_data:GetMaxItemWeight() end))
+        or tonumber(safe(function() return ctx.inv_data.MaxInventoryWeight end))
+    local passive_buff = tonumber(safe(function() return ctx.inv_data.PassiveBuffedMaxWeight end))
+    return max_w, passive_buff
+end
+
+function adapter.read_glider_state(ctx)
+    if not ctx or not is_valid(ctx.glider_comp) then
+        return {
+            has_glider_pal = nil,
+            current_glider_pal_id = "<none>",
+            all_glider_pal_names = {},
+        }
+    end
+    local has_pal = safe(function() return ctx.glider_comp:HasGliderPal() == true end)
+    local cur_id = to_text(safe(function() return ctx.glider_comp.CurrentGliderPalID end))
+    local names = {}
+    local raw_names = safe(function() return ctx.glider_comp:GetAllGliderPalNames() end)
+    if raw_names then
+        pcall(function()
+            raw_names:ForEach(function(_, elem)
+                local v = to_text(unwrap(elem))
+                if v ~= "" and v ~= "None" then
+                    names[#names + 1] = v
+                end
+            end)
+        end)
+    end
+    return {
+        has_glider_pal = has_pal,
+        current_glider_pal_id = (cur_id ~= "" and cur_id) or "<none>",
+        all_glider_pal_names = names,
+    }
 end
 
 function adapter.run_probe(cfg)
@@ -357,30 +389,36 @@ function adapter.run_probe(cfg)
     local palbox_entries, _, palbox_num = adapter.read_container_entries(ctx.palbox_container)
     local max_otomo_num = is_valid(ctx.holder) and safe(function() return ctx.holder:GetMaxOtomoNum() end) or nil
     local selected_id = is_valid(ctx.holder) and safe(function() return ctx.holder:GetSelectedOtomoID() end) or nil
-    local max_weight = adapter.read_max_weight(ctx)
+    local max_weight, passive_weight_buff = adapter.read_max_weight(ctx)
+    local glider_state = adapter.read_glider_state(ctx)
 
     local otomo_cid = is_valid(ctx.otomo_container) and guid_to_string(
-        safe(function() return ctx.otomo_container:GetID() end)
+        safe(function() return ctx.otomo_container:GetId() end)
         or safe(function() return ctx.otomo_container.ID end)
     ) or "<none>"
     local palbox_cid = is_valid(ctx.palbox_container) and guid_to_string(
-        safe(function() return ctx.palbox_container:GetID() end)
+        safe(function() return ctx.palbox_container:GetId() end)
         or safe(function() return ctx.palbox_container.ID end)
     ) or "<none>"
+    local gs_otomo_slot_num = is_valid(ctx.game_setting) and safe(function() return ctx.game_setting.OtomoSlotNum end) or nil
 
     local runtime_lines = {
         "PlayerController     : " .. class_name_of(ctx.pc),
         "Pawn                 : " .. class_name_of(ctx.pawn),
         "OtomoHolder          : " .. class_name_of(ctx.holder),
         "Otomo GetMaxOtomoNum : " .. tostring(max_otomo_num),
+        "GameSetting.OtomoSlotNum : " .. tostring(gs_otomo_slot_num),
         "Otomo Container:Num(): " .. tostring(otomo_num) .. " (occupied=" .. tostring(#otomo_entries) .. ")",
         "Otomo Container ID   : " .. tostring(otomo_cid),
         "SelectedOtomoID      : " .. tostring(selected_id),
         "PalStorage           : " .. class_name_of(ctx.storage),
         "Palbox Container:Num : " .. tostring(palbox_num) .. " (occupied=" .. tostring(#palbox_entries) .. ")",
         "Palbox Container ID  : " .. tostring(palbox_cid),
-        "Inventory MaxWeight  : " .. tostring(max_weight),
-        "GliderComponent      : " .. class_name_of(ctx.glider_comp),
+        "Inventory MaxWeight  : " .. tostring(max_weight) .. " (PassiveBuff=" .. tostring(passive_weight_buff) .. ")",
+        "GliderComponent      : " .. class_name_of(ctx.glider_comp)
+            .. " | HasGliderPal=" .. tostring(glider_state.has_glider_pal)
+            .. " | Current=" .. tostring(glider_state.current_glider_pal_id)
+            .. " | All=[" .. table.concat(glider_state.all_glider_pal_names, ", ") .. "]",
         "RiderComponent       : " .. class_name_of(ctx.rider_comp),
         "NetContainerComp     : " .. class_name_of(ctx.net_container),
         "ContainerManager     : " .. class_name_of(ctx.container_mgr),
@@ -463,76 +501,94 @@ end
 local function try_resize_otomo(ctx, target_size, trace)
     local before_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
     local before_max = tonumber(safe(function() return ctx.holder:GetMaxOtomoNum() end)) or before_num
-    trace[#trace + 1] = string.format("Resize request: %d (before: Num=%d, GetMaxOtomoNum=%d)", target_size, before_num, before_max)
+    trace[#trace + 1] = string.format(
+        "Resize request: %d (before: Num=%d, GetMaxOtomoNum=%d)",
+        target_size, before_num, before_max
+    )
 
-    if before_num == target_size and before_max == target_size then
-        trace[#trace + 1] = "Already at target size."
+    if is_valid(ctx.game_setting) then
+        local ok_gs, err_gs = safe_call(function()
+            ctx.game_setting.OtomoSlotNum = target_size
+        end)
+        trace[#trace + 1] = string.format(
+            "  set GameSetting.OtomoSlotNum=%d -> ok=%s%s",
+            target_size, tostring(ok_gs), (not ok_gs and err_gs) and (" err=" .. tostring(err_gs)) or ""
+        )
+    end
+
+    if before_num == target_size then
+        local after_max = tonumber(safe(function() return ctx.holder:GetMaxOtomoNum() end)) or before_num
+        trace[#trace + 1] = string.format("Container already at target size %d (GetMaxOtomoNum=%d).", target_size, after_max)
         return true, "already_at_target"
     end
 
-    local attempts = {}
+    local slot_array = safe(function() return ctx.otomo_container.SlotArray end)
+    if not slot_array then
+        trace[#trace + 1] = "  ERROR: otomo_container.SlotArray unavailable."
+        return false, "no_slot_array"
+    end
 
     if target_size > before_num then
-        attempts[#attempts + 1] = {
-            name = "container:AddSlot(delta)",
-            fn = function()
-                local delta = target_size - before_num
-                for _ = 1, delta do
-                    ctx.otomo_container:AddSlot()
-                end
-            end,
-        }
-        attempts[#attempts + 1] = {
-            name = "container:Setup(target_size)",
-            fn = function()
-                ctx.otomo_container:Setup(target_size)
-            end,
-        }
-    end
-
-    attempts[#attempts + 1] = {
-        name = "container:SetSlotNum(target_size)",
-        fn = function()
-            ctx.otomo_container:SetSlotNum(target_size)
-        end,
-    }
-    attempts[#attempts + 1] = {
-        name = "container:RequestSetSlotNum(target_size)",
-        fn = function()
-            ctx.otomo_container:RequestSetSlotNum(target_size)
-        end,
-    }
-    attempts[#attempts + 1] = {
-        name = "holder:SetMaxOtomoNum(target_size)",
-        fn = function()
-            ctx.holder:SetMaxOtomoNum(target_size)
-        end,
-    }
-    attempts[#attempts + 1] = {
-        name = "holder.MaxOtomoNum = target_size",
-        fn = function()
-            ctx.holder.MaxOtomoNum = target_size
-        end,
-    }
-
-    for _, att in ipairs(attempts) do
-        local ok, call_err = safe_call(att.fn)
-        local after_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
-        local after_max = tonumber(safe(function() return ctx.holder:GetMaxOtomoNum() end)) or after_num
-        trace[#trace + 1] = string.format(
-            "  try %-36s -> ok=%s (Num=%d, Max=%d)%s",
-            att.name,
-            tostring(ok),
-            after_num,
-            after_max,
-            (not ok and call_err) and (" err=" .. tostring(call_err)) or ""
-        )
-        if after_num == target_size then
-            return true, att.name
+        local slot_class = safe(function() return StaticFindObject("/Script/Pal.PalIndividualCharacterSlot") end)
+        local container_id = safe(function() return ctx.otomo_container:GetId() end)
+            or safe(function() return ctx.otomo_container.ID end)
+        if not is_valid(slot_class) or not container_id then
+            trace[#trace + 1] = string.format(
+                "  ERROR: slot_class=%s container_id=%s",
+                tostring(is_valid(slot_class)), tostring(container_id ~= nil)
+            )
+            return false, "missing_slot_class_or_container_id"
         end
+
+        local template_slot = safe(function() return ctx.otomo_container:Get(0) end)
+        local template_rep = is_valid(template_slot) and safe(function() return template_slot.bIsReplicateCharacterParameter end) or nil
+
+        for idx = before_num, target_size - 1 do
+            local ok_add, add_err = safe_call(function()
+                local new_slot = StaticConstructObject(slot_class, ctx.otomo_container)
+                if not is_valid(new_slot) then
+                    error("StaticConstructObject returned invalid slot")
+                end
+                new_slot:Setup(idx, container_id)
+                if template_rep ~= nil then
+                    pcall(function() new_slot.bIsReplicateCharacterParameter = template_rep end)
+                end
+                slot_array[idx + 1] = new_slot
+            end)
+            trace[#trace + 1] = string.format(
+                "  construct + append Slot[%d] -> ok=%s%s",
+                idx, tostring(ok_add), (not ok_add and add_err) and (" err=" .. tostring(add_err)) or ""
+            )
+            if not ok_add then
+                break
+            end
+        end
+    else
+        -- Shrink via UE4SS TArray copy -> Empty() -> re-assign 1..target_size
+        local ok_shrink, shrink_err = safe_call(function()
+            local keep = {}
+            for i = 1, target_size do
+                keep[i] = ctx.otomo_container:Get(i - 1)
+            end
+            slot_array:Empty()
+            for i = 1, target_size do
+                slot_array[i] = keep[i]
+            end
+        end)
+        trace[#trace + 1] = string.format(
+            "  shrink SlotArray to %d -> ok=%s%s",
+            target_size, tostring(ok_shrink), (not ok_shrink and shrink_err) and (" err=" .. tostring(shrink_err)) or ""
+        )
     end
 
-    return false, "no_resize_method_changed_container_num"
+    local after_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
+    local after_max = tonumber(safe(function() return ctx.holder:GetMaxOtomoNum() end)) or after_num
+    trace[#trace + 1] = string.format("After SlotArray edit: Num=%d, GetMaxOtomoNum=%d", after_num, after_max)
+
+    if after_num == target_size then
+        return true, (target_size > before_num) and "StaticConstructObject+SlotArray" or "SlotArray:Empty+Reassign"
+    end
+    return false, "slot_array_resize_did_not_reach_target"
 end
 
 local function try_swap_slots(ctx, src_container, src_idx, dst_container, dst_idx, trace)
@@ -546,67 +602,36 @@ local function try_swap_slots(ctx, src_container, src_idx, dst_container, dst_id
         return false, "invalid_slot"
     end
 
-    local src_cid = safe(function() return src_container:GetID() end) or safe(function() return src_container.ID end)
-    local dst_cid = safe(function() return dst_container:GetID() end) or safe(function() return dst_container.ID end)
-
-    local attempts = {}
-
-    if is_valid(ctx.net_container) and src_cid and dst_cid then
-        attempts[#attempts + 1] = {
-            name = "net_container:RequestSwap_ToServer(srcCid,srcIdx,dstCid,dstIdx)",
-            fn = function()
-                ctx.net_container:RequestSwap_ToServer(src_cid, src_idx, dst_cid, dst_idx)
-            end,
-        }
-        attempts[#attempts + 1] = {
-            name = "net_container:RequestSwap(srcSlot,dstSlot)",
-            fn = function()
-                ctx.net_container:RequestSwap(src_slot, dst_slot)
-            end,
-        }
+    local src_slot_id = safe(function() return src_slot:GetSlotId() end)
+    local dst_slot_id = safe(function() return dst_slot:GetSlotId() end)
+    if not src_slot_id or not dst_slot_id then
+        trace[#trace + 1] = string.format(
+            "  swap failed: missing GetSlotId (src=%s, dst=%s)",
+            tostring(src_slot_id ~= nil), tostring(dst_slot_id ~= nil)
+        )
+        return false, "missing_slot_id"
     end
 
-    if is_valid(ctx.container_mgr) then
-        attempts[#attempts + 1] = {
-            name = "container_mgr:Swap(srcSlot,dstSlot)",
-            fn = function()
-                ctx.container_mgr:Swap(src_slot, dst_slot)
-            end,
-        }
-        attempts[#attempts + 1] = {
-            name = "container_mgr:TrySwap(srcSlot,dstSlot)",
-            fn = function()
-                ctx.container_mgr:TrySwap(src_slot, dst_slot)
-            end,
-        }
+    if not is_valid(ctx.net_container) then
+        trace[#trace + 1] = "  swap failed: PalNetworkCharacterContainerComponent invalid"
+        return false, "missing_net_container"
     end
-
-    attempts[#attempts + 1] = {
-        name = "dst_container:Swap(dstIdx,srcSlot)",
-        fn = function()
-            dst_container:Swap(dst_idx, src_slot)
-        end,
-    }
 
     local dst_was_empty = safe(function() return dst_slot:IsEmpty() == true end)
-
-    for _, att in ipairs(attempts) do
-        local ok, call_err = safe_call(att.fn)
-        local dst_now_empty = safe(function() return dst_slot:IsEmpty() == true end)
-        local changed = (dst_was_empty ~= dst_now_empty)
-        trace[#trace + 1] = string.format(
-            "  try %-62s -> ok=%s changed=%s%s",
-            att.name,
-            tostring(ok),
-            tostring(changed),
-            (not ok and call_err) and (" err=" .. tostring(call_err)) or ""
-        )
-        if ok and changed then
-            return true, att.name
-        end
+    local ok, call_err = safe_call(function()
+        ctx.net_container:RequestSwap_ToServer_Rep(src_slot_id, dst_slot_id)
+    end)
+    local dst_now_empty = safe(function() return dst_slot:IsEmpty() == true end)
+    local changed = (dst_was_empty ~= dst_now_empty)
+    trace[#trace + 1] = string.format(
+        "  RequestSwap_ToServer_Rep(src[%d], dst[%d]) -> ok=%s changed_sync=%s%s",
+        src_idx, dst_idx, tostring(ok), tostring(changed),
+        (not ok and call_err) and (" err=" .. tostring(call_err)) or ""
+    )
+    if ok then
+        return true, "RequestSwap_ToServer_Rep"
     end
-
-    return false, "no_swap_method_succeeded"
+    return false, tostring(call_err or "swap_failed")
 end
 
 function adapter.run_expand_and_populate(cfg)
@@ -623,8 +648,14 @@ function adapter.run_expand_and_populate(cfg)
     local target_size = base + extra
     local trace = {}
 
-    local weight_before = adapter.read_max_weight(ctx)
-    trace[#trace + 1] = "MaxWeight before: " .. tostring(weight_before)
+    local weight_before, buff_before = adapter.read_max_weight(ctx)
+    local glider_before = adapter.read_glider_state(ctx)
+    trace[#trace + 1] = string.format(
+        "Before: MaxWeight=%s (PassiveBuff=%s) | Glider HasPal=%s Cur=%s All=[%s]",
+        tostring(weight_before), tostring(buff_before),
+        tostring(glider_before.has_glider_pal), tostring(glider_before.current_glider_pal_id),
+        table.concat(glider_before.all_glider_pal_names, ", ")
+    )
 
     local resized, resize_method = try_resize_otomo(ctx, target_size, trace)
     if not resized then
@@ -670,12 +701,27 @@ function adapter.run_expand_and_populate(cfg)
         end
     end
 
-    local weight_after = adapter.read_max_weight(ctx)
-    trace[#trace + 1] = string.format("MaxWeight after : %s (delta=%s)", tostring(weight_after),
-        (weight_before and weight_after) and tostring(weight_after - weight_before) or "n/a")
+    if is_valid(ctx.glider_comp) then
+        safe_call(function() ctx.glider_comp:RequestCheckAndUpdateCurrentGlider_ToAll() end)
+    end
+
+    local weight_after, buff_after = adapter.read_max_weight(ctx)
+    local glider_after = adapter.read_glider_state(ctx)
+    trace[#trace + 1] = string.format(
+        "After (sync): MaxWeight=%s (PassiveBuff=%s, delta=%s) | Glider HasPal=%s Cur=%s All=[%s]",
+        tostring(weight_after), tostring(buff_after),
+        (weight_before and weight_after) and tostring(weight_after - weight_before) or "n/a",
+        tostring(glider_after.has_glider_pal), tostring(glider_after.current_glider_pal_id),
+        table.concat(glider_after.all_glider_pal_names, ", ")
+    )
 
     local otomo_entries, _, otomo_num = adapter.read_container_entries(ctx.otomo_container)
     trace[#trace + 1] = string.format("Otomo final Num=%d, occupied=%d (resize via %s)", otomo_num, #otomo_entries, tostring(resize_method))
+    for _, e in ipairs(otomo_entries) do
+        if e.slot_index >= base then
+            trace[#trace + 1] = string.format("  Utility slot [%d]: %s (%s, role=%s)", e.slot_index, e.display_name, e.species_id, e.role)
+        end
+    end
 
     return {
         ok = true,
@@ -683,15 +729,46 @@ function adapter.run_expand_and_populate(cfg)
         weight_after = weight_after,
         moved = moved,
         summary = string.format(
-            "Otomo=%d (%s) | Déplacés: %s | MaxWeight: %s -> %s",
+            "Otomo=%d | Gliders=[%s] | MaxW: %s->%s",
             otomo_num,
-            tostring(resize_method),
-            (#moved > 0) and table.concat(moved, ", ") or "aucun",
+            table.concat(glider_after.all_glider_pal_names, ","),
             tostring(weight_before),
             tostring(weight_after)
         ),
         sections = { { title = "EXPAND & POPULATE TRACE", lines = trace } },
     }
+end
+
+function adapter.verify_expand_post_delay(cfg, weight_before)
+    local ctx = adapter.get_context()
+    if not ctx or not is_valid(ctx.otomo_container) then
+        return { "Post-delay verify skipped: context lost" }
+    end
+    if is_valid(ctx.glider_comp) then
+        safe_call(function() ctx.glider_comp:RequestCheckAndUpdateCurrentGlider_ToAll() end)
+    end
+    local base = (cfg and cfg.base_party_size) or 5
+    local otomo_entries, _, otomo_num = adapter.read_container_entries(ctx.otomo_container)
+    local max_otomo = is_valid(ctx.holder) and safe(function() return ctx.holder:GetMaxOtomoNum() end) or nil
+    local weight_after, buff_after = adapter.read_max_weight(ctx)
+    local glider_after = adapter.read_glider_state(ctx)
+    local lines = {
+        string.format("Otomo Num=%d, GetMaxOtomoNum=%s, occupied=%d", otomo_num, tostring(max_otomo), #otomo_entries),
+        string.format("MaxWeight=%s (PassiveBuff=%s, delta=%s)",
+            tostring(weight_after), tostring(buff_after),
+            (weight_before and weight_after) and tostring(weight_after - weight_before) or "n/a"),
+        string.format("Glider: HasGliderPal=%s | Current=%s | All=[%s]",
+            tostring(glider_after.has_glider_pal),
+            tostring(glider_after.current_glider_pal_id),
+            table.concat(glider_after.all_glider_pal_names, ", ")),
+    }
+    for _, e in ipairs(otomo_entries) do
+        if e.slot_index >= base then
+            lines[#lines + 1] = string.format("  Utility slot [%d]: %s (%s, lv.%d, role=%s)",
+                e.slot_index, e.display_name, e.species_id, e.level, e.role)
+        end
+    end
+    return lines
 end
 
 function adapter.summon_utility_slot(slot_index, cfg, try_mount)
@@ -774,22 +851,19 @@ function adapter.post_summon_followup(slot_index, restore_slot, do_auto_mount, d
         local already_riding = safe(function() return ctx.pc:IsRiding() == true end)
             or safe(function() return ctx.rider_comp:IsRiding() == true end)
         if not already_riding then
-            local ride_attempts = {
-                { name = "rider_comp:StartRide(actor)", fn = function() ctx.rider_comp:StartRide(actor) end },
-                { name = "rider_comp:Ride(actor)", fn = function() ctx.rider_comp:Ride(actor) end },
-                { name = "rider_comp:RequestStartRide(actor)", fn = function() ctx.rider_comp:RequestStartRide(actor) end },
-            }
-            for _, att in ipairs(ride_attempts) do
-                local ok, rerr = safe_call(att.fn)
+            local marker_cls = safe(function() return StaticFindObject("/Script/Pal.PalRideMarkerComponent") end)
+            local marker = is_valid(marker_cls) and safe(function() return actor:GetComponentByClass(marker_cls) end) or nil
+            trace[#trace + 1] = "  PalRideMarkerComponent on actor: " .. (is_valid(marker) and class_name_of(marker) or "<none>")
+            if is_valid(marker) then
+                local ok, rerr = safe_call(function()
+                    ctx.rider_comp:Ride(marker, false)
+                end)
                 local riding_now = safe(function() return ctx.rider_comp:IsRiding() == true end)
                 trace[#trace + 1] = string.format(
-                    "  auto-mount %-34s -> ok=%s riding=%s%s",
-                    att.name, tostring(ok), tostring(riding_now),
+                    "  auto-mount rider_comp:Ride(marker, false) -> ok=%s riding=%s%s",
+                    tostring(ok), tostring(riding_now),
                     (not ok and rerr) and (" err=" .. tostring(rerr)) or ""
                 )
-                if riding_now then
-                    break
-                end
             end
         else
             trace[#trace + 1] = "  auto-mount skipped: already riding"
@@ -865,22 +939,51 @@ function adapter.run_safe_shrink(cfg)
     end
 
     local shrunk = false
-    local shrink_method = "skipped_remaining_pals"
+    local shrink_method = "deferred_check"
     if #remaining_after == 0 then
         shrunk, shrink_method = try_resize_otomo(ctx, base, trace)
     else
-        trace[#trace + 1] = string.format("ABORT shrink: %d Pal(s) still present in slots >= %d!", #remaining_after, base)
+        trace[#trace + 1] = string.format("Deferring shrink: %d Pal(s) still present sync in slots >= %d (waiting for RPC)...", #remaining_after, base)
     end
 
     local final_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
     return {
         ok = (#remaining_after == 0) and (shrunk or final_num == base),
+        needs_delayed_shrink = (#remaining_after > 0) or (final_num > base),
         summary = string.format(
             "Safe-Shrink: évacués=%d/%d | restants>=%d: %d | Otomo Num=%d (%s)",
             evacuated, #plan, base, #remaining_after, final_num, tostring(shrink_method)
         ),
         sections = { { title = "SAFE-SHRINK TRACE", lines = trace } },
     }
+end
+
+function adapter.finalize_delayed_shrink(cfg)
+    local ctx = adapter.get_context()
+    if not ctx or not is_valid(ctx.otomo_container) then
+        return false, { "Delayed shrink skipped: context lost" }
+    end
+    local base = (cfg and cfg.base_party_size) or 5
+    local trace = {}
+    local remaining = 0
+    local after_entries = adapter.read_container_entries(ctx.otomo_container)
+    for _, e in ipairs(after_entries) do
+        if e.slot_index >= base then
+            remaining = remaining + 1
+            trace[#trace + 1] = string.format("  STILL OCCUPIED Otomo[%d]: %s", e.slot_index, e.display_name)
+        end
+    end
+    if remaining > 0 then
+        trace[#trace + 1] = string.format("ABORT delayed shrink: %d Pal(s) remain in slots >= %d!", remaining, base)
+        return false, trace
+    end
+    local shrunk, method = try_resize_otomo(ctx, base, trace)
+    if is_valid(ctx.glider_comp) then
+        safe_call(function() ctx.glider_comp:RequestCheckAndUpdateCurrentGlider_ToAll() end)
+    end
+    local final_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
+    trace[#trace + 1] = string.format("Delayed shrink result: ok=%s, Otomo Num=%d (%s)", tostring(shrunk), final_num, tostring(method))
+    return (shrunk or final_num == base), trace
 end
 
 function adapter.install_combat_cycle_guard(cfg, log_fn)

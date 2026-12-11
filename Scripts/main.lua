@@ -121,6 +121,13 @@ local function on_expand()
             config.toast_duration_frames,
             res.ok and COLOR_OK or COLOR_WARN
         )
+        if res.ok then
+            schedule_game_thread(400, function()
+                local lines = adapter.verify_expand_post_delay(config, res.weight_before)
+                write_report("EXPAND_VERIFY_400MS", { { title = "POST-EXPAND VERIFY (400ms)", lines = lines } })
+                log("EXPAND_VERIFY: %s", table.concat(lines, " | "))
+            end)
+        end
     end)
 end
 
@@ -168,8 +175,19 @@ local function on_shrink()
         hud_toast.show(
             "UtilitySlots PoC [Num0 - Safe-Shrink]\n" .. res.summary,
             config.toast_duration_frames,
-            res.ok and COLOR_OK or COLOR_ERR
+            res.ok and COLOR_OK or COLOR_WARN
         )
+        if res.needs_delayed_shrink then
+            schedule_game_thread(400, function()
+                local ok_final, lines = adapter.finalize_delayed_shrink(config)
+                write_report("SAFE_SHRINK_FINAL", { { title = "SAFE-SHRINK DELAYED FINALIZE (400ms)", lines = lines } })
+                hud_toast.show(
+                    "UtilitySlots PoC [Num0 - Safe-Shrink Final]\n" .. (ok_final and "OK : retour à 5 slots propre !" or "Attention : voir poc_report.log"),
+                    config.toast_duration_frames,
+                    ok_final and COLOR_OK or COLOR_ERR
+                )
+            end)
+        end
     end)
 end
 
