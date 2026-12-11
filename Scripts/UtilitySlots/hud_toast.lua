@@ -42,6 +42,9 @@ local function get_font()
 end
 
 function hud_toast.show(text, duration_frames, color)
+    if not is_hooked then
+        hud_toast.register_hook()
+    end
     active_lines = {}
     for line in tostring(text or ""):gmatch("[^\r\n]+") do
         active_lines[#active_lines + 1] = line

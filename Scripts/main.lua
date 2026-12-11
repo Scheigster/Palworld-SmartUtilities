@@ -39,18 +39,19 @@ local function resolve_mod_dir()
     return mod_dir
 end
 
-local function write_report(tag, sections)
+local function write_report(tag, sections, overwrite)
     local timestamp = os.date("%Y-%m-%d %H:%M:%S")
     local content = logic.format_report(tag, timestamp, sections)
     local report_path = resolve_mod_dir() .. "/" .. (config.report_filename or "poc_report.log")
-    local f, err = io.open(report_path, "a")
+    local mode = overwrite and "w" or "a"
+    local f, err = io.open(report_path, mode)
     if not f then
         log("Impossible d'écrire le rapport (%s): %s", report_path, tostring(err))
         return nil
     end
     f:write(content)
     f:close()
-    log("Rapport ajouté dans %s", report_path)
+    log("Rapport écrit dans %s", report_path)
     return report_path
 end
 
@@ -93,7 +94,7 @@ local function on_probe()
             hud_toast.show("UtilitySlots PoC [Num1]\n" .. tostring(err), config.toast_duration_frames, COLOR_WARN)
             return
         end
-        local path = write_report("PROBE", res.sections)
+        local path = write_report("PROBE", res.sections, true)
         log("PROBE: %s", res.summary)
         hud_toast.show(
             "UtilitySlots PoC [Num1 - Sonde]\n" .. res.summary .. "\nLog: " .. (path or "UE4SS.log"),
@@ -211,8 +212,36 @@ local function bind_hotkey(label, key_name, mod_names, callback)
     log("Hotkey registered [%s]: %s%s", label, (#mods > 0) and (table.concat(mod_names, "+") .. "+") or "", tostring(key_name))
 end
 
+local function init_hud_hook_with_retry(attempt)
+    if hud_toast.register_hook() then
+        debug_log("HUD hook registered on attempt %d.", attempt)
+        return
+    end
+    if attempt < 15 then
+        schedule_game_thread(2000, function()
+            init_hud_hook_with_retry(attempt + 1)
+        end)
+    end
+end
+
 local function init()
-    hud_toast.register_hook()
+    pcall(function()
+        RegisterHook("/Script/Engine.PlayerController:ClientRestart", function()
+            init_hud_hook_with_retry(1)
+        end)
+    end)
+
+    pcall(function()
+        if type(NotifyOnNewObject) == "function" then
+            NotifyOnNewObject("/Game/Pal/Blueprint/UI/BP_PalHUD_InGame.BP_PalHUD_InGame_C", function()
+                ExecuteInGameThread(function()
+                    init_hud_hook_with_retry(1)
+                end)
+            end)
+        end
+    end)
+
+    init_hud_hook_with_retry(1)
 
     if type(RegisterKeyBind) ~= "function" then
         log("ERROR: RegisterKeyBind unavailable.")

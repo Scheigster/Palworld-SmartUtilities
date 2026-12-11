@@ -61,10 +61,15 @@ local function guid_to_string(guid)
     if not guid then
         return nil
     end
-    local a = safe(function() return guid.A end)
-    local b = safe(function() return guid.B end)
-    local c = safe(function() return guid.C end)
-    local d = safe(function() return guid.D end)
+    local target = guid
+    local nested = safe(function() return guid.ID end)
+    if nested ~= nil then
+        target = nested
+    end
+    local a = safe(function() return target.A end)
+    local b = safe(function() return target.B end)
+    local c = safe(function() return target.C end)
+    local d = safe(function() return target.D end)
     if a == nil or b == nil or c == nil or d == nil then
         return nil
     end
@@ -82,15 +87,24 @@ local function class_name_of(obj)
     return "<unknown>"
 end
 
+local function prop_type_name(prop)
+    local cls = safe(function() return prop:GetClass() end)
+    if is_valid(cls) then
+        local cname = to_text(safe(function() return cls:GetFName() end))
+        if cname ~= "" then
+            return cname
+        end
+    end
+    return tostring(safe(function() return prop:type() end) or "?")
+end
+
 local function format_function_signature(u_func)
     local fname = to_text(safe(function() return u_func:GetFName() end))
     local params = {}
     pcall(function()
         u_func:ForEachProperty(function(prop)
             local pname = to_text(safe(function() return prop:GetFName() end))
-            local ptype = safe(function() return prop:type() end) or "?"
-            params[#params + 1] = string.format("%s:%s", pname, tostring(ptype))
-            return false
+            params[#params + 1] = string.format("%s:%s", pname, prop_type_name(prop))
         end)
     end)
     return string.format("%s(%s)", fname, table.concat(params, ", "))
@@ -129,10 +143,8 @@ local function inspect_uclass(uclass, filter_pattern)
             cur:ForEachProperty(function(prop)
                 local pname = to_text(safe(function() return prop:GetFName() end))
                 if not filter_pattern or pname:lower():find(filter_pattern, 1, true) then
-                    local ptype = safe(function() return prop:type() end) or "?"
-                    props[#props + 1] = string.format("  prop %s : %s", pname, tostring(ptype))
+                    props[#props + 1] = string.format("  prop %s : %s", pname, prop_type_name(prop))
                 end
-                return false
             end)
         end)
         table.sort(props)
@@ -144,7 +156,6 @@ local function inspect_uclass(uclass, filter_pattern)
                 if not filter_pattern or fname:lower():find(filter_pattern, 1, true) then
                     funcs[#funcs + 1] = "  fn   " .. format_function_signature(fn)
                 end
-                return false
             end)
         end)
         table.sort(funcs)
@@ -415,7 +426,9 @@ function adapter.run_probe(cfg)
         { label = "PalCharacterContainerManager", obj = ctx.container_mgr, filter = nil },
         { label = "PalGliderComponent", obj = ctx.glider_comp, filter = nil },
         { label = "PalRiderComponent", obj = ctx.rider_comp, filter = nil },
-        { label = "PalGameSetting (Otomo/Slot/Glider/Ride)", obj = ctx.game_setting, filter = "otomo" },
+        { label = "PalPlayerInventoryData (weight)", obj = ctx.inv_data, filter = "weight" },
+        { label = "PalGameSetting (otomo)", obj = ctx.game_setting, filter = "otomo" },
+        { label = "PalGameSetting (slot)", obj = ctx.game_setting, filter = "slot" },
     }
     for _, t in ipairs(inspect_targets) do
         local ucls = is_valid(t.obj) and safe(function() return t.obj:GetClass() end) or nil
