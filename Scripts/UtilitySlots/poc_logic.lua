@@ -159,14 +159,21 @@ local function pick_best(entries, priority_map, preferred_id, excluded_slot)
     return best
 end
 
+local PASSIVE_PRIORITY_CARRY_FIRST = {
+    carry_weight = 1,
+    glider = 2,
+    follower = 3,
+}
+
 function poc_logic.pick_poc_candidates(palbox_entries, opts)
     local preferred_mount = opts and opts.preferred_mount or nil
     local preferred_passive = opts and opts.preferred_passive or nil
+    local passive_map = (opts and opts.prefer_carry_weight) and PASSIVE_PRIORITY_CARRY_FIRST or PASSIVE_PRIORITY
 
     local mount = pick_best(palbox_entries, MOUNT_PRIORITY, preferred_mount, nil)
     local passive = pick_best(
         palbox_entries,
-        PASSIVE_PRIORITY,
+        passive_map,
         preferred_passive,
         mount and mount.slot_index or nil
     )

@@ -370,9 +370,18 @@ function adapter.read_glider_state(ctx)
             end)
         end)
     end
+    local handle_species = "<none>"
+    local g_handle = safe(function() return ctx.glider_comp:TryGetGliderIndividualHandleFromOtomoHolder() end)
+    if is_valid(g_handle) then
+        local g_param = safe(function() return g_handle:TryGetIndividualParameter() end)
+        local g_save = is_valid(g_param) and safe(function() return g_param.SaveParameter end) or nil
+        local sid = g_save and to_text(safe(function() return g_save.CharacterID end)) or ""
+        handle_species = (sid ~= "" and sid) or "<valid-handle>"
+    end
     return {
         has_glider_pal = has_pal,
         current_glider_pal_id = (cur_id ~= "" and cur_id) or "<none>",
+        holder_glider_species = handle_species,
         all_glider_pal_names = names,
     }
 end
@@ -506,7 +515,19 @@ local function try_resize_otomo(ctx, target_size, trace)
         target_size, before_num, before_max
     )
 
-    if is_valid(ctx.game_setting) then
+    local all_gs = safe(function() return FindAllOf("PalGameSetting") end)
+    if all_gs then
+        local gs_count = 0
+        for _, gs in ipairs(all_gs) do
+            if is_valid(gs) then
+                local ok_gs = safe_call(function() gs.OtomoSlotNum = target_size end)
+                if ok_gs then
+                    gs_count = gs_count + 1
+                end
+            end
+        end
+        trace[#trace + 1] = string.format("  set PalGameSetting.OtomoSlotNum=%d on %d instance(s)", target_size, gs_count)
+    elseif is_valid(ctx.game_setting) then
         local ok_gs, err_gs = safe_call(function()
             ctx.game_setting.OtomoSlotNum = target_size
         end)
@@ -666,11 +687,22 @@ function adapter.run_expand_and_populate(cfg)
         }
     end
 
+    local existing_otomo = adapter.read_container_entries(ctx.otomo_container)
+    local party_has_glider = false
+    for _, e in ipairs(existing_otomo) do
+        if e.slot_index < base and e.role == "glider" then
+            party_has_glider = true
+            break
+        end
+    end
+
     local palbox_entries = adapter.read_container_entries(ctx.palbox_container)
     local mount_cand, passive_cand = logic.pick_poc_candidates(palbox_entries, {
         preferred_mount = cfg and cfg.preferred_mount_species or nil,
         preferred_passive = cfg and cfg.preferred_passive_species or nil,
+        prefer_carry_weight = party_has_glider,
     })
+    trace[#trace + 1] = string.format("Party 0..%d has glider=%s (prefer_carry_weight=%s)", base - 1, tostring(party_has_glider), tostring(party_has_glider))
 
     local moved = {}
     local targets = {
@@ -694,6 +726,27 @@ function adapter.run_expand_and_populate(cfg)
                 )
                 if ok_swap then
                     moved[#moved + 1] = string.format("[%d]=%s (%s)", item.otomo_idx, item.cand.display_name, method)
+                    -- Notify OtomoHolder & GliderComponent about newly populated utility slot
+                    local ok_us, err_us = safe_call(function() ctx.holder:UpdateSlotInServer(item.otomo_idx, nil) end)
+                    local ok_ul, err_ul = safe_call(function() ctx.holder:UpdateSlot(item.otomo_idx, nil) end)
+                    local actor_now = safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(item.otomo_idx) end)
+                    trace[#trace + 1] = string.format(
+                        "  notify slot[%d]: UpdateSlotInServer=%s%s | UpdateSlot=%s%s | actor=%s",
+                        item.otomo_idx,
+                        tostring(ok_us), (not ok_us and err_us) and ("(" .. tostring(err_us) .. ")") or "",
+                        tostring(ok_ul), (not ok_ul and err_ul) and ("(" .. tostring(err_ul) .. ")") or "",
+                        is_valid(actor_now) and class_name_of(actor_now) or "<none>"
+                    )
+                    if not is_valid(actor_now) then
+                        local ok_sp, err_sp = safe_call(function() ctx.holder:SpawnOtomo(item.otomo_idx) end)
+                        trace[#trace + 1] = string.format(
+                            "  fallback holder:SpawnOtomo(%d) -> ok=%s%s",
+                            item.otomo_idx, tostring(ok_sp), (not ok_sp and err_sp) and (" err=" .. tostring(err_sp)) or ""
+                        )
+                    end
+                    if is_valid(ctx.glider_comp) then
+                        safe_call(function() ctx.glider_comp:OnUpdateOtomoHolderSlot(item.otomo_idx, nil) end)
+                    end
                 end
             end
         else
@@ -757,10 +810,10 @@ function adapter.verify_expand_post_delay(cfg, weight_before)
         string.format("MaxWeight=%s (PassiveBuff=%s, delta=%s)",
             tostring(weight_after), tostring(buff_after),
             (weight_before and weight_after) and tostring(weight_after - weight_before) or "n/a"),
-        string.format("Glider: HasGliderPal=%s | Current=%s | All=[%s]",
+        string.format("Glider: HasGliderPal=%s | Current=%s | HolderHandle=%s",
             tostring(glider_after.has_glider_pal),
             tostring(glider_after.current_glider_pal_id),
-            table.concat(glider_after.all_glider_pal_names, ", ")),
+            tostring(glider_after.holder_glider_species)),
     }
     for _, e in ipairs(otomo_entries) do
         if e.slot_index >= base then
@@ -810,6 +863,14 @@ function adapter.summon_utility_slot(slot_index, cfg, try_mount)
         slot_index, entry.display_name, entry.species_id, prev_slot
     )
 
+    local actor_before = safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(slot_index) end)
+    trace[#trace + 1] = "Actor before summon: " .. (is_valid(actor_before) and class_name_of(actor_before) or "<none>")
+    if not is_valid(actor_before) then
+        local ok_sp, err_sp = safe_call(function() ctx.holder:SpawnOtomo(slot_index) end)
+        trace[#trace + 1] = string.format("Pre-summon holder:SpawnOtomo(%d) -> ok=%s%s", slot_index, tostring(ok_sp),
+            (not ok_sp and err_sp) and (" err=" .. tostring(err_sp)) or "")
+    end
+
     local ok_sel, sel_err = safe_call(function() ctx.pc:SetOtomoSlot(slot_index) end)
     trace[#trace + 1] = string.format("pc:SetOtomoSlot(%d) -> ok=%s%s", slot_index, tostring(ok_sel),
         (not ok_sel and sel_err) and (" err=" .. tostring(sel_err)) or "")
@@ -820,6 +881,22 @@ function adapter.summon_utility_slot(slot_index, cfg, try_mount)
     local ok_act, act_err = safe_call(function() ctx.pc:ActivateCurrentOtomoNearThePlayer() end)
     trace[#trace + 1] = string.format("pc:ActivateCurrentOtomoNearThePlayer() -> ok=%s%s", tostring(ok_act),
         (not ok_act and act_err) and (" err=" .. tostring(act_err)) or "")
+
+    local spawned_id = tonumber(safe(function() return ctx.holder:GetSpawnedOtomoID() end))
+    trace[#trace + 1] = "GetSpawnedOtomoID() after ActivateCurrentOtomoNearThePlayer = " .. tostring(spawned_id)
+
+    -- Fallback: try ActivatePalByHandle directly if standard activation did not spawn slot_index
+    if spawned_id ~= slot_index and is_valid(entry.handle) and is_valid(ctx.pawn) then
+        local loc = safe(function() return ctx.pawn:K2_GetActorLocation() end)
+        local rot = safe(function() return ctx.pawn:K2_GetActorRotation() end)
+        if loc and rot then
+            local ok_abh, err_abh = safe_call(function()
+                ctx.holder:ActivatePalByHandle(entry.handle, loc, rot, false)
+            end)
+            trace[#trace + 1] = string.format("fallback holder:ActivatePalByHandle -> ok=%s%s", tostring(ok_abh),
+                (not ok_abh and err_abh) and (" err=" .. tostring(err_abh)) or "")
+        end
+    end
 
     local restore_slot = (prev_slot >= 0 and prev_slot < base) and prev_slot or 0
 
@@ -842,10 +919,17 @@ function adapter.post_summon_followup(slot_index, restore_slot, do_auto_mount, d
     local trace = {}
 
     local actor = is_valid(ctx.holder) and safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(slot_index) end) or nil
-    if not is_valid(actor) then
-        actor = safe(function() return ctx.pc:GetControlPalCharacter() end)
+    if not is_valid(actor) and is_valid(ctx.holder) then
+        actor = safe(function() return ctx.holder:TryGetSpawnedOtomo() end)
     end
-    trace[#trace + 1] = string.format("Spawned actor for slot %d: %s", slot_index, is_valid(actor) and class_name_of(actor) or "<none>")
+    if is_valid(actor) and is_valid(ctx.pawn) and safe(function() return actor:GetFullName() == ctx.pawn:GetFullName() end) then
+        actor = nil
+    end
+    local spawned_id = is_valid(ctx.holder) and safe(function() return ctx.holder:GetSpawnedOtomoID() end) or nil
+    trace[#trace + 1] = string.format(
+        "Spawned actor for slot %d: %s (GetSpawnedOtomoID=%s)",
+        slot_index, is_valid(actor) and class_name_of(actor) or "<none>", tostring(spawned_id)
+    )
 
     if do_auto_mount and is_valid(actor) and is_valid(ctx.rider_comp) then
         local already_riding = safe(function() return ctx.pc:IsRiding() == true end)

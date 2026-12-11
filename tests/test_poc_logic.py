@@ -69,6 +69,11 @@ def test_pick_poc_candidates_prefers_flying_mount_and_glider(lua):
     assert passive.slot_index == 14
     assert passive.species_id == "Eagle"
 
+    mount2, passive2 = logic.pick_poc_candidates(palbox, lua.table(prefer_carry_weight=True))
+    assert mount2.slot_index == 11
+    assert passive2.slot_index == 7
+    assert passive2.species_id == "PinkCat"
+
 
 def test_pick_poc_candidates_respects_overrides_and_never_duplicates_slot(lua):
     logic = require_mod(lua, "UtilitySlots.poc_logic")
