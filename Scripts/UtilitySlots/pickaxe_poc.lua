@@ -2,6 +2,7 @@ local json = require("UtilitySlots.json")
 local poc = {}
 local created = {}
 local previous = {}
+local fallback = {}
 
 local function marker_path(root, ctx)
     if ctx.world and ctx.player then return root .. "/pickaxe-" .. ctx.world .. "-" .. ctx.player .. ".json" end
@@ -42,6 +43,20 @@ end
 -- The native grid reserves all six positions even before the last unlock.
 local function native_count(state)
     return math.min(6, state.unlocked)
+end
+
+local function native_index(state, id)
+    if not id then return end
+    for i = 0, native_count(state) - 1 do
+        if state.items[i].id == id then return i end
+    end
+end
+
+local function empty_native_slot(state, origin)
+    if origin < native_count(state) and not state.items[origin].id then return origin end
+    for i = 0, native_count(state) - 1 do
+        if not state.items[i].id then return i end
+    end
 end
 
 local function find_pickaxe(state)
@@ -88,10 +103,6 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
     local mark, issue = read_marker(path)
     if issue then return fail(issue) end
     if mark and mark.container ~= state.id then return fail("Loadout changed") end
-    local function has_pick(snapshot)
-        for i = 0, native_count(snapshot) - 1 do if snapshot.items[i].id == mark.pick then return true end end
-        return false
-    end
     local current = state.items[state.index]
     if riding then return notify("tool_riding") end
     if not current or (state.index ~= 6 and state.index >= native_count(state))
@@ -106,13 +117,13 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
     local function clear()
         local ok, why = os.remove(path)
         if not ok then return fail(why) end
-        created[path], previous[path] = nil, nil
+        created[path], previous[path], fallback[path] = nil, nil, nil
         log("Pickaxe: back to six slots")
         notify("tool_removed")
     end
     if state.size == 6 then
         if mark and action == "tool_remove" then
-            if has_pick(state) then return clear() end
+            if native_index(state, mark.pick) then return clear() end
             return fail("Original pickaxe missing")
         end
         if action == "tool_toggle" and not mark then return notify("tool_prepare_first") end
@@ -141,14 +152,28 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
             end
             log("Pickaxe readback: index=%d selected=%s held=%s slot7=%s", after.index,
                 tostring(after.selected), tostring(after.held), after.items[6].name)
-            check(after)
+            if adapter.movement(fresh).riding then return notify("tool_riding") end
+            if after.grappling then return notify("tool_grappling") end
+            check(after, fresh)
+        end)
+    end
+    local function transfer(snapshot, owner, source, target, done)
+        if snapshot.items[source].id ~= mark.pick or snapshot.items[target].id
+            or snapshot.index == source or snapshot.held == mark.pick then
+            return fail("Unsafe pickaxe transfer")
+        end
+        local ok, why = adapter.move_tool(owner, snapshot, source, target, log)
+        if not ok then return fail(why) end
+        return confirm(function(after, fresh)
+            if after.items[source].id or after.items[target].id ~= mark.pick then return fail("Transfer rejected") end
+            done(after, fresh)
         end)
     end
     local extra = state.items[6]
     if action == "tool_remove" then
         if state.index == 6 or state.held == mark.pick then return notify("tool_in_hand") end
         local function shrink(snapshot)
-            if not has_pick(snapshot) then return fail("Original pickaxe missing") end
+            if not native_index(snapshot, mark.pick) then return fail("Original pickaxe missing") end
             if not snapshot.selected or snapshot.index == 6 or snapshot.items[6].id or snapshot.held == mark.pick then
                 return fail("Slot is not clear")
             end
@@ -158,55 +183,88 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
         end
         if not extra.id then return shrink(state) end
         if extra.id ~= mark.pick then return fail("Unexpected item in slot 7") end
-        local target = mark.origin
-        if target >= native_count(state) or state.items[target].id then
-            target = nil
-            for i = 0, native_count(state) - 1 do if not state.items[i].id then target = i break end end
-        end
+        local target = empty_native_slot(state, mark.origin)
         if not target then return notify("tool_full") end
-        local ok, why = adapter.move_tool(ctx, state, 6, target, log)
+        return transfer(state, ctx, 6, target, shrink)
+    end
+    local function restore(snapshot, done)
+        local target = native_index(snapshot, previous[path])
+        if not target then return notify("tool_no_previous") end
+        local ok, why = adapter.select_tool(snapshot, target)
         if not ok then return fail(why) end
-        return confirm(function(after)
-            if after.items[target].id ~= mark.pick then return fail("Return rejected") end
-            shrink(after)
+        return confirm(function(back, owner)
+            if back.index ~= target or back.selected ~= previous[path] or back.held ~= previous[path] then
+                return fail("Previous selection not confirmed")
+            end
+            done(back, owner)
         end)
     end
+    local function stow(snapshot, owner, message)
+        local source = native_index(snapshot, mark.pick)
+        if not source or not snapshot.selected or snapshot.selected ~= snapshot.held then
+            return fail("Cannot confirm hand before stowing")
+        end
+        return transfer(snapshot, owner, source, 6, function() notify(message or "tool_ready") end)
+    end
     if not extra.id then
+        if action == "tool_toggle" and fallback[path] == address then
+            if state.selected == mark.pick then return restore(state, stow) end
+            return stow(state, ctx)
+        end
         local source = find_pickaxe(state)
         if not source or state.items[source].id ~= mark.pick then return notify("tool_needed") end
         if action == "tool_toggle" then return notify("tool_transfer_first") end
         if action ~= "tool_prepare" then return end
         if state.index == source or state.held == mark.pick then return notify("tool_in_hand") end
-        local ok, why = adapter.move_tool(ctx, state, source, 6, log)
-        if not ok then return fail(why) end
-        return confirm(function(after)
-            if after.items[source].id or after.items[6].id ~= mark.pick then return fail("Transfer rejected") end
-            notify("tool_ready")
-        end)
+        return transfer(state, ctx, source, 6, function() notify("tool_ready") end)
     end
     if extra.id ~= mark.pick then return fail("Expected pickaxe missing") end
     if action == "tool_prepare" then return notify("tool_ready") end
-    if action == "tool_toggle" then
-        local target = 6
-        if state.index == 6 then
-            target = nil
-            for i = 0, native_count(state) - 1 do
-                if state.items[i].id and state.items[i].id == previous[path] then target = i break end
-            end
-            if not target then return notify("tool_no_previous") end
-        else
-            previous[path] = state.selected
-        end
-        local expected = state.items[target].id
-        local ok, why = adapter.select_tool(state, target)
-        if not ok then return fail(why) end
-        return confirm(function(after)
-            if after.index ~= target or after.selected ~= expected or after.held ~= expected then
-                return fail("Selection or held item mismatch")
-            end
-            notify("tool_selected", after.items[target].name, target + 1)
+    if action ~= "tool_toggle" then return end
+    if state.index == 6 then
+        return restore(state, function(back)
+            notify("tool_selected", back.items[back.index].name, back.index + 1)
         end)
     end
+    previous[path] = state.selected
+    local function equip(snapshot, target, on_empty)
+        local ok, why = adapter.select_tool(snapshot, target)
+        if not ok then return fail(why) end
+        local retried = false
+        local function check_selection(after)
+            if after.index ~= target or after.selected ~= mark.pick then return fail("Selection changed") end
+            if after.held == mark.pick then
+                if target ~= 6 then return notify("tool_borrowed", target + 1) end
+                return notify("tool_selected", after.items[target].name, target + 1)
+            end
+            if after.held then return fail("Selection or held item mismatch") end
+            if not retried then
+                retried = true
+                adapter.retry_tool_equip(after, log)
+                return confirm(check_selection)
+            end
+            log("Pickaxe: Selection or held item mismatch")
+            return restore(after, on_empty)
+        end
+        return confirm(check_selection)
+    end
+    local function borrow(snapshot, owner)
+        if snapshot.selected ~= previous[path] or snapshot.held ~= previous[path] then
+            return fail("Previous item not in hand")
+        end
+        fallback[path] = address
+        local target = empty_native_slot(snapshot, mark.origin)
+        if not target then return notify("tool_borrow_full") end
+        return transfer(snapshot, owner, 6, target, function(moved)
+            if moved.selected ~= previous[path] or moved.held ~= previous[path] or target >= native_count(moved) then
+                return fail("Loadout changed while borrowing slot")
+            end
+            equip(moved, target, function(back, fresh) stow(back, fresh, "tool_reverted") end)
+        end)
+    end
+    -- Skip the empty-hand transition on subsequent uses of this loadout.
+    if fallback[path] == address then return borrow(state, ctx) end
+    return equip(state, 6, borrow)
 end
 
 return poc

@@ -409,7 +409,13 @@ function adapter.tool_snapshot(ctx)
             local shooter = ctx.pawn.ShooterComponent
             if not is_valid(shooter) then return end
             local held = shooter:GetHasWeapon()
-            if is_valid(held) then return item_identity(held:GetItemId()) end
+            if not is_valid(held) then
+                state.hand_actor = "none"
+                return
+            end
+            local identity = safe(function() return item_identity(held:GetItemId()) end)
+            if not identity then state.hand_actor = safe(function() return held:GetFullName() end) end
+            return identity
         end)
         return state
     end)
@@ -489,6 +495,29 @@ function adapter.select_tool(state, index)
         assert(inspect_item(slot, index, state.id).id == assert(state.items[index].id))
         state.selector:SetWeaponLoadoutIndex(index)
     end)
+end
+
+function adapter.retry_tool_equip(state, log)
+    local selector = state.selector
+    if not is_valid(selector) then return end
+    local primary = safe(function() return selector:GetPrimaryInventoryType() end)
+    local found, count = false, 0
+    local scanned = pcall(function()
+        selector:GetWeaponList():ForEach(function(_, value)
+            local actor = unwrap(value)
+            if not is_valid(actor) then return end
+            count = count + 1
+            if safe(function() return actor:GetLoadoutSelectorIndex() end) == state.index
+                and safe(function() return item_identity(actor:GetItemId()) end) == state.selected then
+                found = true
+            end
+        end)
+    end)
+    log("Pickaxe actor check: hand=%s primary=%s actors=%s match=%s", state.hand_actor or "unknown",
+        tostring(primary), scanned and tostring(count) or "unknown", tostring(found))
+    if not scanned or not found or primary ~= weapon_kind then return end
+    local result = safe(function() return selector:TryEquipNowSelectedWeapon() end)
+    log("Pickaxe TryEquipNowSelectedWeapon: %s", tostring(result))
 end
 
 function adapter.remove_tool_slot(state)
