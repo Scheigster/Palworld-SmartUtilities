@@ -15,28 +15,67 @@ local function hand(s, index, id)
     return s.index == index and s.selected == id and s.held == id and s.items[index].id == id
 end
 
+local function matches(rec, s, vacant)
+    for _, role in ipairs(slots.list) do
+        local item = s.items[role.home]
+        local expected = rec.slots[tostring(role.home)]
+        if rec.swap and rec.swap.home == role.home then
+            if rec.swap.tool ~= expected then return false end
+            if vacant then expected = nil else item = s.items[rec.swap.index] end
+        end
+        if (item and item.id) ~= expected or (expected and slots.role(item.name) ~= role.key) then return false end
+    end
+    return true
+end
+
+local function assign(rec, home, id)
+    rec.slots[tostring(home)] = id
+    if rec.last_swap and rec.last_swap.home == home then rec.last_swap = nil end
+end
+
+-- Palworld can unequip a borrowed tool directly to the bag. Only a loan
+-- into an empty slot can end this way without owing another item a return.
+local function bag_return(rec, s)
+    if rec.edit or rec.legacy or rec.container ~= s.id or s.size ~= 10 or not s.bag_size
+        or s.held == rec.swap.tool or not matches(rec, s, true) then return end
+    for i = 1, s.bag_size do
+        local item = s.items[-i]
+        if item.id == rec.swap.tool then
+            if slots.role(item.name) == slots.list[rec.swap.home - 5].key then return -i end
+            return
+        end
+    end
+    return nil, "tool_missing"
+end
+
 -- An edit may have reached the server immediately before a quit. Accept only
 -- one of its two complete endpoint pairs, including the original bag identity.
 local function reconcile(rec, s, path)
-    local edit = rec.edit
+    local edit, dirty = rec.edit, rec.edit ~= nil
+    local returned, issue
     if edit then
         local a, b = s.items[edit.home], s.items[edit.other]
         if not a or not b or b.occupied or (edit.other < 0 and edit.bag ~= s.bag_id) then return false end
         if a.id == edit.after and b.id == edit.before then
-            rec.slots[tostring(edit.home)] = edit.after
-            if rec.last_swap and rec.last_swap.home == edit.home then rec.last_swap = nil end
+            assign(rec, edit.home, edit.after)
         elseif a.id ~= edit.before or b.id ~= edit.after then return false end
         rec.edit = nil
-        if not store.save(path, rec) then return false end
     end
     if rec.swap then
         local where = slots.pair(s, rec.swap)
         if not where then return false end
-        if where == "home" then
+        if where == "vacant" then
+            returned, issue = bag_return(rec, s)
+            if not returned then return false, issue end
+            assign(rec, rec.swap.home, nil)
+            rec.swap, dirty = nil, true
+        elseif where == "home" then
             rec.last_swap, rec.swap = rec.swap, nil
             if rec.legacy then
                 if not os.remove(path .. ".swap") then return false end
-            elseif not store.save(path, rec) then return false end
+            else
+                dirty = true
+            end
         end
     end
     if rec.legacy then
@@ -49,16 +88,9 @@ local function reconcile(rec, s, path)
     if not rec.swap and rec.last_swap and slots.pair(s, rec.last_swap) == "out" then
         rec.swap = rec.last_swap
     end
-    for _, role in ipairs(slots.list) do
-        local item = s.items[role.home]
-        local expected = rec.slots[tostring(role.home)]
-        if rec.swap and rec.swap.home == role.home then
-            if rec.swap.tool ~= expected then return false end
-            item = s.items[rec.swap.index]
-        end
-        if (item and item.id) ~= expected or (expected and slots.role(item.name) ~= role.key) then return false end
-    end
-    return true
+    if not matches(rec, s) then return false end
+    if dirty and not store.save(path, rec) then return false, "tool_failed" end
+    return true, returned
 end
 
 function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
@@ -71,6 +103,14 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     local with_bag = action == "tool_edit" or action == "tool_remove" or (action ~= "tool_report" and rec and rec.edit ~= nil)
     local s, why = adapter.tool_snapshot(ctx, with_bag)
     if not s then return fail(why) end
+    local pending = rec and rec.swap
+    local pair = slots.pair(s, pending)
+    if not with_bag and pair == "vacant" then
+        with_bag = true
+        s, why = adapter.tool_snapshot(ctx, true)
+        if not s then return fail(why) end
+        pair = slots.pair(s, pending)
+    end
     if action == "tool_report" then
         local names = {}
         if err then log("Tool journal: %s", tostring(err)) end
@@ -81,7 +121,17 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
 
         log("Tools: selected=%s held=%s pending=%s", tostring(s.selected), tostring(s.held),
             tostring(rec and (rec.swap or rec.edit) ~= nil))
-        return notify("tool_status", s.size, s.unlocked, s.index + 1, table.concat(names, " / "), choice and choice.warning or "")
+        local warning = choice and choice.warning or ""
+        if type(pending) == "table" then
+            local returned, issue
+            if pair == "vacant" then returned, issue = bag_return(rec, s) end
+            log("Tools borrow: home=%s index=%s tool=%s displaced=%s pair=%s bag=%s",
+                tostring(pending.home), tostring(pending.index), tostring(pending.tool), tostring(pending.displaced),
+                tostring(pair), tostring(returned))
+            if returned then return notify("tool_bag_return", -returned, warning) end
+            if issue then return notify(issue, pending.index + 1, warning) end
+        end
+        return notify("tool_status", s.size, s.unlocked, s.index + 1, table.concat(names, " / "), warning)
     end
     if not s.address or s.unlocked < 1 or s.unlocked > 6 or s.size < 6 or s.size > 10
         or (rec and rec.container ~= s.id) or (not rec and s.size ~= 6) then return notify("tool_layout") end
@@ -104,7 +154,15 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     if s.size ~= 10 and not rec.legacy and not (s.size == 6 and action == "tool_remove"
         and not next(rec.slots) and not rec.edit and not rec.swap) then return notify("tool_layout") end
     if action ~= "tool_remove" and created[path] == s.address then return notify("tool_reload") end
-    if not reconcile(rec, s, path) then return notify("tool_recovery") end
+    local ok, result = reconcile(rec, s, path)
+    if not ok then
+        if result == "tool_missing" then return notify(result, pending.index + 1, "") end
+        if result == "tool_failed" then return fail("Cannot update tool journal") end
+        return notify("tool_recovery")
+    end
+    if result then
+        log("Tools manual return: home=%d index=%d bag=%d tool=%s", pending.home, pending.index, result, pending.tool)
+    end
     if rec.legacy and action ~= "tool_remove" then return notify("tool_legacy") end
     if action == "tool_prepare" then return notify("tool_ready") end
     local swap = rec.swap
@@ -184,10 +242,10 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         notify("tool_removed")
     end
     if action == "tool_edit" then
-        if swap then return notify("tool_stow_first") end
         if choice and choice.invalid_drop then return notify("tool_invalid_drop") end
         if not choice or not choice.home then return notify("tool_recovery") end
         local home, source = choice.home, choice.source
+        if slots.reserved(swap, home, source, choice.id) then return notify("tool_stow_first") end
         local role = slots.list[home - 5]
         if not role or choice.container ~= s.id or choice.address ~= address or choice.bag ~= s.bag_id or choice.bag_address ~= bag
             or choice.expected ~= s.items[home].id then return notify("tool_recovery") end

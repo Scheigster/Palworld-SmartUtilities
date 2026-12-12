@@ -59,13 +59,20 @@ function slots.free(s)
     return free
 end
 
+function slots.reserved(swap, home, source, id)
+    return swap and (home == swap.home or source == swap.index or id == swap.previous)
+end
+
 function slots.pair(s, swap)
+    if type(swap) ~= "table" then return end
     local i, home = swap.index, swap.home
-    if math.type(i) ~= "integer" or i < 0 or i >= s.unlocked or not s.items[home]
-        or home < 6 or type(swap.tool) ~= "string" or type(swap.previous) ~= "string" then return end
+    if math.type(i) ~= "integer" or i < 0 or i >= s.unlocked or i >= 6 or not s.items[i]
+        or math.type(home) ~= "integer" or not slots.list[home - 5] or not s.items[home]
+        or type(swap.tool) ~= "string" or type(swap.previous) ~= "string" then return end
     local a, b = s.items[i].id, s.items[home].id
     if a == swap.tool and b == swap.displaced then return "out" end
     if b == swap.tool and a == swap.displaced then return "home" end
+    if not a and not b and swap.displaced == nil then return "vacant" end
 end
 
 return slots

@@ -104,7 +104,7 @@ local function choice(ui, role, source, lifted)
 end
 
 local function begin_drag(ui, widget)
-    if not ui or not ui.state or ui.busy or ui.swap or ui.state.size ~= 10 then return end
+    if not ui or not ui.state or ui.busy or ui.state.size ~= 10 then return end
     local source = adapter.drag_source(widget, ui.state) or adapter.tool_lift(ui.pc, ui.state)
     if not source then
         if valid(widget) then
@@ -144,7 +144,7 @@ local function drop(ui, role, drag)
         return false
     end
     print(("[UtilitySlots] Inventory drop: role=%s source=%s\n"):format(role.key, tostring(source)))
-    if not source or slots.role(state.items[source].name) ~= role.key or ui.swap or state.size ~= 10 then
+    if not source or slots.role(state.items[source].name) ~= role.key or state.size ~= 10 then
         ui.submit(ui, "tool_edit", { invalid_drop = true })
     else
         choice(ui, role, source, true)()
@@ -158,6 +158,7 @@ local function picker(ui, role, row)
     local function candidate(i)
         local item = state.items[i]
         if (i >= 0 and i == state.index) or not item.id or item.id == state.held
+            or slots.reserved(ui.swap, role.home, i, item.id)
             or slots.role(item.name) ~= role.key then return end
         local info = adapter.tool_details(ui.ctx, state, i)
         local where = t(ui.lang, i < 0 and "tool_bag" or "tool_grid", i < 0 and -i or i + 1)
@@ -203,7 +204,8 @@ end
 
 local function cell(ui, role, row)
     local home, state = role.home, ui.state
-    local index = ui.swap and ui.swap.home == home and ui.swap.index or home
+    local borrowed = ui.swap and ui.swap.home == home
+    local index = borrowed and ui.swap.index or home
     local item = state.items[index]
     if item and not item.id then item = nil end
     local title = t(ui.lang, role.key)
@@ -250,10 +252,10 @@ local function cell(ui, role, row)
         end
     end
     icon(ui, panel, role, item)
-    local help = state.size == 6 and "tool_prepare_first" or ui.swap and "tool_stow_first"
+    local help = state.size == 6 and "tool_prepare_first" or borrowed and "tool_stow_first"
         or item and "tool_replace" or "tool_choose"
     c.btn, c.hit = button(ui, outer, title, hint .. "\n" .. t(ui.lang, help), 0, 0, 92, 92, function()
-        if state.size ~= 10 or ui.swap then return ui.submit(ui, "tool_edit", {}) end
+        if state.size ~= 10 or borrowed then return ui.submit(ui, "tool_edit", { home = home }) end
         if drop(ui, role) then return end
         ui.drag = nil
         ui.focus = role
@@ -263,7 +265,7 @@ local function cell(ui, role, row)
     end)
     c.button_id = address(c.btn)
     if valid(c.btn) then c.inner_id = address(safe(function() return c.btn.WBP_PalInvisibleButton end)) end
-    if item and not ui.swap then c.remove = choice(ui, role) end
+    if item then c.remove = choice(ui, role) end
     if ui.pick == role then picker(ui, role, row) end
 end
 

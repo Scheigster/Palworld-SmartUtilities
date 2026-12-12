@@ -19,7 +19,7 @@ Glisse un outil du sac ou d’une case d’arme inactive sur la case corresponda
 | 3 | Hache | Bouclier |
 | 4 | Canne à pêche | Planeur |
 
-Répète pour ranger ou passe à un autre outil. Ne réorganise pas la grille pendant un emprunt. Pour la pioche, le transfert par le sélecteur, Alt gauche + 2 et le retrait par clic droit ont été validés en jeu. Le glisser-déposer reste à confirmer. Consulte le [guide des outils](TOOL_SLOTS.md) pour les conflits de touches, la reprise de l’ancien PoC et les essais restants.
+Répète pour ranger ou passe à un autre outil. Pendant l’emprunt, les trois autres cases utilitaires restent modifiables. Range l’outil avant de réorganiser la grille d’armes. Si tu l’as déjà remis dans le sac depuis une case prêtée vide, **F6** permet de vérifier où il se trouve. Le glisser-déposer depuis le sac et le retrait par clic droit ont été validés en jeu pour la pioche et la hache, ainsi qu’Alt gauche + 2 pour la pioche. Consulte le [guide des outils](TOOL_SLOTS.md) pour les conflits de touches, la reprise de l’ancien PoC et les essais restants.
 
 ## Installation
 

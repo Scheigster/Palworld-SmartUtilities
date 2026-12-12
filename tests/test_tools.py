@@ -418,3 +418,191 @@ def test_unreal_missing_digit_empty_tool_never_summons(lua, tmp_path, key):
         timers[300]()
         assert(active==-1 and not riding and swaps==0)
     """)
+
+
+def borrow_into_empty_third_slot(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        index=0
+        grapple=item("GrapplingGun4",441)
+        loadout:Get(2).item=grapple
+        loadout:Get(3).item=nil
+        choose(6,2)
+        choose(7,4)
+        press("One","LeftAlt") settle()
+        press("One","LeftAlt") settle()
+        press("Two","LeftAlt") settle()
+        assert(index==2 and loadout:Get(2).item==pick and loadout:Get(7):IsEmpty())
+        moves,selects=swaps,selections
+    """)
+    return next(tmp_path.glob("tools-*.json"))
+
+
+@pytest.mark.parametrize("operation", ["remove_grapple", "reassign_pickaxe"])
+def test_manual_bag_return_unblocks_next_edit(lua, tmp_path, operation):
+    journal = borrow_into_empty_third_slot(lua, tmp_path)
+    lua.execute("loadout:Get(2).item=nil bag:Get(1).item=pick")
+    if operation == "remove_grapple":
+        lua.execute("""
+            choose(6,nil)
+            assert(bag:Get(0).item==grapple and loadout:Get(6):IsEmpty(), "grapple still blocked")
+            assert(bag:Get(1).item==pick and loadout:Get(7):IsEmpty())
+        """)
+        assert not json.loads(journal.read_text())["slots"]
+    else:
+        lua.execute("""
+            index=0 reload()
+            choose(7,-2)
+            assert(loadout:Get(7).item==pick and bag:Get(1):IsEmpty(), "pickaxe still blocked")
+            assert(loadout:Get(6).item==grapple)
+        """)
+        assert set(json.loads(journal.read_text())["slots"]) == {"6", "7"}
+    lua.execute("assert(loadout:Get(2):IsEmpty() and swaps==moves+1 and selections==selects and exchanges==0)")
+    assert "swap" not in json.loads(journal.read_text())
+
+
+def test_redrop_same_borrowed_tool_from_bag(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        choose(7,4)
+        press("Two","LeftAlt") settle()
+        bag:Get(0).item,loadout:Get(4).item=loadout:Get(4).item,nil
+        choose(7,-1)
+        assert(loadout:Get(7).item==pick and bag:Get(0):IsEmpty(), "redrop rejected")
+    """)
+
+
+def test_manual_bag_return_report_is_read_only_then_shortcut_recovers(lua, tmp_path):
+    journal = borrow_into_empty_third_slot(lua, tmp_path)
+    before = journal.read_bytes()
+    lua.execute("""
+        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        index=0
+        loadout:Get(2).item=nil
+        bag:Get(1).item=pick
+        report()
+        assert(toast:find("bag slot 2") and swaps==moves and selections==selects)
+    """)
+    assert journal.read_bytes() == before
+    lua.execute("""
+        press("One","LeftAlt") settle()
+        assert(index==2 and loadout:Get(2).item==grapple and bag:Get(1).item==pick)
+        assert(swaps==moves+1 and selections==selects+1)
+    """)
+    record = json.loads(journal.read_text())
+    assert record["swap"]["home"] == 6 and set(record["slots"]) == {"6"}
+
+
+@pytest.mark.parametrize("change", [
+    "bag:Get(1).item=item('Pickaxe_Steal',991)",
+    "bag:Get(1).item.StaticId='Axe_Steal'",
+    "loadout:Get(2).item=item('Other',992)",
+    "loadout:Get(7).item=item('Pickaxe_Steal',993)",
+    "loadout:Get(6).item=item('GrapplingGun4',994)",
+    "unlocked=2",
+    "os.rename=function() return nil end",
+])
+def test_unverified_manual_return_keeps_entire_journal(lua, tmp_path, change):
+    journal = borrow_into_empty_third_slot(lua, tmp_path)
+    before = journal.read_bytes()
+    lua.execute("index=0 loadout:Get(2).item=nil bag:Get(1).item=pick")
+    lua.execute(change)
+    lua.execute("""
+        choose(6,nil)
+        press("One","LeftAlt") settle()
+        assert(swaps==moves and selections==selects and exchanges==0)
+    """)
+    assert journal.read_bytes() == before
+
+
+def test_manual_return_cannot_abandon_displaced_item(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        choose(7,4)
+        displaced=item("Other",995)
+        loadout:Get(4).item=displaced
+        press("Two","LeftAlt") settle()
+        index=1
+        loadout:Get(4).item=nil
+        bag:Get(0).item=pick
+        choose(7,-1)
+        remove() settle()
+        assert(loadout:Num()==10 and bag:Get(0).item==pick and loadout:Get(7).item==displaced)
+        assert(swaps==1 and exchanges==1)
+    """)
+    assert json.loads(next(tmp_path.glob("tools-*.json")).read_text())["swap"]["displaced"]
+
+
+def test_full_grid_other_assignment_preserves_both_endpoints_and_previous_tool(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        local old,previous=item("Other",1001),item("FishingRod_2",1002)
+        loadout:Get(1).item=previous
+        choose(7,4)
+        loadout:Get(4).item=old
+        press("Two","LeftAlt") settle()
+        assert(index==4 and loadout:Get(7).item==old)
+        choose(9,1)
+        choose(7,nil)
+        assert(loadout:Get(1).item==previous and loadout:Get(7).item==old and swaps==1)
+        local axe=item("Axe_Steal",1003)
+        bag:Get(1).item=axe
+        choose(8,-2)
+        assert(loadout:Get(8).item==axe and bag:Get(1):IsEmpty())
+        reload()
+        press("Two","LeftAlt") settle()
+        assert(index==1 and loadout:Get(1).item==previous and loadout:Get(4).item==old)
+        assert(loadout:Get(7).item==pick and exchanges==2 and swaps==2)
+    """)
+
+
+def test_interrupted_unrelated_edit_and_native_return_reconcile_together(lua, tmp_path):
+    journal = borrow_into_empty_third_slot(lua, tmp_path)
+    lua.execute("""
+        local save=require("UtilitySlots.tool_store").save
+        require("UtilitySlots.tool_store").save=function(path,rec)
+            if rec.edit then return save(path,rec) end
+            return false
+        end
+        choose(6,nil)
+        require("UtilitySlots.tool_store").save=save
+        assert(bag:Get(0).item==grapple)
+    """)
+    assert json.loads(journal.read_text())["edit"]["home"] == 6
+    lua.execute("""
+        loadout:Get(2).item=nil
+        bag:Get(1).item=pick
+        index=0 reload()
+        choose(7,-2)
+        assert(loadout:Get(7).item==pick and bag:Get(0).item==grapple)
+        assert(swaps==moves+2 and selections==selects)
+    """)
+    record = json.loads(journal.read_text())
+    assert "edit" not in record and "swap" not in record and set(record["slots"]) == {"7"}
+
+
+def test_f6_only_guides_manual_recovery_when_original_is_missing(lua, tmp_path):
+    journal = borrow_into_empty_third_slot(lua, tmp_path)
+    before = journal.read_bytes()
+    lua.execute("""
+        local t=require("UtilitySlots.i18n").t
+        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        loadout:Get(2).item=nil
+        index=0 reload()
+        bag:Get(1).item=item("Pickaxe_Steal",1021)
+        report()
+        assert(toast:find("loadout slot 3") and t("fr","tool_missing",3,""):find("case d’arme 3"))
+        bag:Get(1).item=pick
+        loadout:Get(6).item=item("GrapplingGun4",1022)
+        report()
+        assert(not toast:find("put it back") and not toast:find("Tool found"), "unrelated mismatch")
+        loadout:Get(6).item=grapple
+        report()
+        assert(toast:find("bag slot 2") and t("fr","tool_bag_return",2,""):find("sac, case 2"))
+        assert(swaps==moves and selections==selects)
+    """)
+    assert journal.read_bytes() == before

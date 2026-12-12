@@ -216,13 +216,14 @@ def test_bag_assignment_frees_slot_while_menu_hides_held_actor(lua, tmp_path):
     """)
 
 
-def lifted_tool(lua, tmp_path, *, missing=False):
+def lifted_tool(lua, tmp_path, *, missing=False, hide_actor=True):
     screen(lua, tmp_path, missing=missing)
+    if hide_actor:
+        lua.execute("function pc.Pawn.ShooterComponent:GetHasWeapon() return nil end")
     lua.execute("""
         backpack()
         tool=item("GrapplingGun4",551)
         bag:Get(0).item=tool
-        function pc.Pawn.ShooterComponent:GetHasWeapon() return nil end
         buttons={}
         for i=1,6 do timers[150]() end
         lift=obj({SourceItemSlotId=bag:Get(0):GetSlotId(),SourceLiftItemInfo={Num=1,ItemId=tool},
@@ -741,4 +742,60 @@ def test_pickaxe_drop_does_not_guess_from_invalid_or_outside_pointer(lua, tmp_pa
         function pc:GetMousePosition(x,y) x.LocationX,y.LocationY=1227,393 return true end
         release_pickaxe()
         assert(swaps==0 and bag:Get(14).item==pick and loadout:Get(7):IsEmpty())
+    """)
+
+
+def open_with_borrowed_pickaxe(lua, tmp_path):
+    lifted_tool(lua, tmp_path, hide_actor=False)
+    lua.execute("""
+        lift.reset=true
+        pc.bShowMouseCursor=false timers[150]()
+        choose(7,4)
+        press("Two","LeftAlt") settle()
+        assert(index==4 and loadout:Get(4).item==pick and swaps==2)
+        buttons={}
+        pc.bShowMouseCursor=true timers[900]()
+        local base="/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
+        function release_on(button,source)
+            local widget=obj({MyItemSlotWidget=obj({targetSlot=source})})
+            hooks[base.."OnDragDetected"](widget)
+            button.IsHovered=function() return true end
+            hooks[base.."OnDropCanceled_Internal"](widget)
+            button.IsHovered=nil
+        end
+    """)
+
+
+def test_native_drag_and_removal_of_other_tool_during_borrow(lua, tmp_path):
+    open_with_borrowed_pickaxe(lua, tmp_path)
+    lua.execute("""
+        release_on(buttons.Grapple,bag:Get(0))
+        assert(swaps==3 and loadout:Get(6).item==tool, "unrelated drag blocked")
+        timers[40]() buttons={} timers[150]()
+        buttons.Grapple.IsHovered=function() return true end
+        bindings[2]()
+        assert(swaps==4 and bag:Get(0).item==tool and loadout:Get(4).item==pick)
+        timers[40]() buttons={} timers[150]()
+        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        buttons.Pickaxe.IsHovered=function() return true end
+        bindings[2]()
+        assert(toast and toast:find("Stow") and swaps==4, "missing feedback on borrowed tool")
+        pc.bShowMouseCursor=false timers[150]()
+        press("Two","LeftAlt") settle()
+        assert(index==1 and loadout:Get(7).item==pick and loadout:Get(4):IsEmpty())
+    """)
+
+
+def test_native_redrop_after_manual_unequip_with_inventory_open(lua, tmp_path):
+    open_with_borrowed_pickaxe(lua, tmp_path)
+    lua.execute("""
+        bag:Get(1).item,loadout:Get(4).item=pick,nil
+        buttons={}
+        for i=1,6 do timers[150]() end
+        release_on(buttons.Pickaxe,bag:Get(1))
+        assert(swaps==3 and loadout:Get(7).item==pick and bag:Get(1):IsEmpty())
+        timers[40]() buttons={} timers[150]()
+        buttons.Pickaxe.IsHovered=function() return true end
+        bindings[2]()
+        assert(swaps==4 and bag:Get(1).item==pick and loadout:Get(7):IsEmpty())
     """)
