@@ -139,7 +139,9 @@ function layout.under_cursor(ui, button)
         end)
         if hit ~= nil then return hit end
     end
-    return safe(function() return button:IsHovered() end)
+    if safe(function() return button:IsHovered() end) then return true end
+    local inner = safe(function() return button.WBP_PalInvisibleButton end)
+    return valid(inner) and safe(function() return inner:IsHovered() end)
 end
 
 local function measured(ui)

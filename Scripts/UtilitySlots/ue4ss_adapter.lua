@@ -519,7 +519,56 @@ local function resolves_slot(manager, slot)
     end)
 end
 
--- Palworld keeps both click-to-place and lifted items in the HUD model.
+local function tool_source(state, slot, item, count)
+    local container, i = guid_to_string(slot.ContainerId), math.tointeger(slot.SlotIndex)
+    if not container or not i or i < 0 or count ~= 1 then return end
+    if container == state.bag_id then
+        i = -1 - i
+    elseif container ~= state.id or i >= state.unlocked or i == state.index then
+        return
+    end
+    local entry = state.items[i]
+    if entry and entry.id and entry.id == item_identity(item) then return i end
+end
+
+-- The native widget can finish the lift before the next game-thread poll.
+-- Resolve its actual slot while the drag operation still owns the payload.
+function adapter.drag_source(widget, state)
+    if not is_valid(widget) then return end
+    local slot = safe(function()
+        local inner = widget.MyItemSlotWidget
+        if is_valid(inner) then return inner.targetSlot end
+    end)
+    if not is_valid(slot) then
+        slot = safe(function()
+            local out = {}
+            local result = widget:GetTargetSlot(out)
+            return out.targetSlot or result
+        end)
+    end
+    if not is_valid(slot) then slot = widget end
+    return safe(function()
+        if not is_valid(slot) or slot:IsEmpty() ~= false then return end
+        return tool_source(state, slot:GetSlotId(), slot:GetItemId(), slot:GetStackCount())
+    end)
+end
+
+local slot_button = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
+local drag_hooks = {}
+function adapter.install_tool_drag(start, finish)
+    for name, callback in pairs({ OnDragDetected = start, OnDragCancelled = finish }) do
+        if not drag_hooks[name] then
+            local ok, err = pcall(RegisterHook, slot_button .. name, function(self)
+                local success, issue = pcall(callback, unwrap(self))
+                if not success then print("[UtilitySlots] Inventory drag: " .. tostring(issue) .. "\n") end
+            end)
+            drag_hooks[name] = true
+            if not ok then print("[UtilitySlots] Inventory hook " .. name .. ": " .. tostring(err) .. "\n") end
+        end
+    end
+end
+
+-- The HUD model also handles click-to-place without a Slate drag.
 -- nil means no lift, false means a lift we must leave alone.
 function adapter.tool_lift(pc, state)
     local model = safe(function()
@@ -530,18 +579,12 @@ function adapter.tool_lift(pc, state)
         if is_valid(hud) then return hud:GetLiftSlotModel() end
     end)
     if not is_valid(model) then return end
-    if not safe(function() return model:IsLift() end) then return nil, model end
+    local lifted = safe(function() return model:IsLift() end)
+    if lifted == false then return nil, model end
+    if lifted ~= true then return false, model end
     local source = safe(function()
         local slot, info = model.SourceItemSlotId, model.SourceLiftItemInfo
-        local container, i = guid_to_string(slot.ContainerId), math.tointeger(slot.SlotIndex)
-        if not container or not i or i < 0 or info.Num ~= 1 then return end
-        if container == state.bag_id then
-            i = -1 - i
-        elseif container ~= state.id or i >= state.unlocked or i == state.index then
-            return
-        end
-        local entry = state.items[i]
-        if entry and entry.id and entry.id == item_identity(info.ItemId) then return i end
+        return tool_source(state, slot, info.ItemId, info.Num)
     end)
     return source or false, model
 end
@@ -584,9 +627,14 @@ function adapter.move_tool(ctx, state, source, target, log, lifted)
         assert(from ~= false and to ~= false, "Item manager could not resolve the same slots")
         if lifted then
             local index, model = adapter.tool_lift(ctx.pc, state)
-            assert(index == source and is_valid(model), "Lifted item changed")
-            model:ResetLiftItem()
-            assert(is_valid(model) and model:IsLift() == false, "Cannot clear lifted item")
+            -- Only a verified drag can outlive the native cursor. The endpoints
+            -- are still checked against the pickup identities below.
+            assert(is_valid(model), "Lift model unavailable")
+            if lifted ~= "drag" or index ~= nil then
+                assert(index == source, "Lifted item changed")
+                model:ResetLiftItem()
+                assert(is_valid(model) and model:IsLift() == false, "Cannot clear lifted item")
+            end
         end
         local expected = assert(state.items[source].id)
         assert(inspect_item(a, ai, aid).id == expected, "Source changed")

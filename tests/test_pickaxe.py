@@ -8,6 +8,7 @@ def start(lua, tmp_path):
     lua.execute("""
         require("config").pickaxe_poc=true  -- preserved config cannot recreate the prototype
         Key.F5,Key.F6,Key.NUM_EIGHT=116,117,104
+        Key.LEFT_MOUSE_BUTTON,Key.RIGHT_MOUSE_BUTTON,Key.ESCAPE=1,2,27
         Key.ONE,Key.TWO,Key.THREE,Key.FOUR=49,50,51,52
         function LoopInGameThreadWithDelay(ms,fn) sample=fn end
         keys={}

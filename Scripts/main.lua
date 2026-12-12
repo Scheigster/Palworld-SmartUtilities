@@ -467,6 +467,18 @@ adapter.install_combat_cycle_guard(cfg, debug_log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
 bind_alt()
+if Key.ESCAPE then
+    -- Clear only the Lua gesture. The menu may consume Escape before the controller sees it.
+    local ok, err = pcall(RegisterKeyBind, Key.ESCAPE, inventory.cancel_drag)
+    if not ok then log("Inventory Escape binding unavailable: %s", tostring(err)) end
+end
+if Key.RIGHT_MOUSE_BUTTON then
+    local ok, err = pcall(RegisterKeyBind, Key.RIGHT_MOUSE_BUTTON, function()
+        local page = inventory.active_page()
+        if page then ExecuteInGameThread(function() guarded(function() inventory.right_click(page) end) end) end
+    end)
+    if not ok then log("Inventory right click unavailable: %s", tostring(err)) end
+end
 bind("tool_report", { "F6" })
 bind("tool_prepare", { "F6", "CONTROL" })
 bind("tool_remove", { "F5", "CONTROL" })

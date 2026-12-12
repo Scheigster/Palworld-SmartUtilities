@@ -11,6 +11,7 @@ def screen(lua, tmp_path, *, missing=False):
         page.IsVisible=function() return not hidden end
         local canvas=widget("CanvasPanel")
         page.WidgetTree=obj({RootWidget=canvas,GetOuter=function() return page end})
+        labels,bars={},{}
         local function panel(w)
             w.SetVisibility=function() end
             w.SetRenderTransformPivot=function() end
@@ -18,8 +19,9 @@ def screen(lua, tmp_path, *, missing=False):
             w.AddChildToCanvas=function(self,child)
                 child.parent=self
                 child.layout=obj({SetAnchors=function() end,SetAlignment=function() end,
-                    SetPosition=function(s,v) s.x,s.y=v.X,v.Y end,SetSize=function() end,
+                    SetPosition=function(s,v) s.x,s.y=v.X,v.Y end,SetSize=function(s,v) s.w,s.h=v.X,v.Y end,
                     SetZOrder=function() end})
+                if child.SetBrushColor then bars[#bars+1]=child end
                 return child.layout
             end
             w.GetParent=function(self) return self.parent end
@@ -67,7 +69,9 @@ def screen(lua, tmp_path, *, missing=False):
         icons=0
         function StaticConstructObject(cls,outer,...)
             if outer~=page.WidgetTree then return construct(cls,outer,...) end
-            return panel(obj({SetBrushFromTexture=function() icons=icons+1 end}))
+            return panel(obj({SetBrushFromTexture=function() icons=icons+1 end,
+                SetBrushColor=function(self,value) self.color=value end,
+                SetText=function(self,value) labels[value]=self end}))
         end
         timers[900]()
     """)
@@ -350,4 +354,152 @@ def test_escape_cancels_drop_and_active_actor_cannot_be_stored(lua, tmp_path):
         lift.SourceItemSlotId=loadout:Get(4):GetSlotId()
         drag(buttons.Pickaxe)
         assert(not lift.reset and swaps==0 and loadout:Get(4).item==pick)
+    """)
+
+
+def test_right_mouse_binding_over_tool_with_controller_input_consumed(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        click(buttons.Grapple)
+        timers[40]()
+        buttons={} timers[150]()
+        buttons.Grapple.IsHovered=function() return true end
+        if bindings[2] then bindings[2]() end
+        sample()
+        assert(swaps==2 and bag:Get(0).item==tool and loadout:Get(6):IsEmpty(), "right click ignored")
+    """)
+
+
+def test_lift_cleared_on_release_before_next_poll(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        keys.LeftMouseButton=true sample()
+        buttons.Grapple.IsHovered=function() return true end
+        sample()
+        lift.reset=true
+        keys.LeftMouseButton=false sample()
+        assert(swaps==1 and loadout:Get(6).item==tool and bag:Get(0):IsEmpty(), "drop ignored")
+    """)
+
+
+def test_tool_labels_and_focus_box_follow_native_size(lua, tmp_path):
+    screen(lua, tmp_path)
+    lua.execute("""
+        for _, name in ipairs({"Grapple","Pickaxe","Axe","Fishing rod"}) do
+            local panel=buttons[name].parent
+            local label=labels[name]
+            assert(label.layout.y+label.layout.h<0, "title inside slot")
+            local found=false
+            for _,bar in ipairs(bars) do
+                local b=bar.layout
+                if bar.parent==label.parent and b.y<0 and b.x<label.layout.x and b.w<b.h
+                    and bar.color and bar.color.B>bar.color.R then found=true end
+            end
+            assert(found,"missing cyan rule")
+            assert(math.abs(panel.layout.w-92)<0.1 and panel.layout.h==panel.layout.w)
+            assert((panel.scale or 1)==1)
+        end
+        scale=0.8 timers[150]()
+        local panel=buttons.Pickaxe.parent
+        assert(math.abs(panel.layout.w-73.6)<0.1 and (panel.scale or 1)==1)
+        assert(math.abs(buttons.Pickaxe.layout.w-73.6)<0.1 and buttons.Pickaxe.layout.h==panel.layout.h)
+    """)
+
+
+def test_native_widget_drag_when_controller_and_lift_are_both_cleared(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        local base="/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
+        local widget=obj({MyItemSlotWidget=obj({targetSlot=bag:Get(0)})})
+        lift.reset=true
+        local start=hooks[base.."OnDragDetected"]
+        local finish=hooks[base.."OnDragCancelled"]
+        if start then start(widget) end
+        buttons.Grapple.IsHovered=function() return true end
+        if finish then finish(widget) end
+        sample()
+        assert(swaps==1 and loadout:Get(6).item==tool and bag:Get(0):IsEmpty())
+    """)
+
+
+def test_drag_never_follows_a_replacement_or_an_escape(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        keys.LeftMouseButton=true sample()
+        buttons.Grapple.IsHovered=function() return true end
+        lift.reset=true keys.Escape=true sample()
+        keys={} sample()
+        assert(swaps==0)
+        lift.reset=false keys.LeftMouseButton=true sample()
+        bag:Get(0).item=item("GrapplingGun4",556)
+        buttons={}
+        for i=1,6 do timers[150]() end
+        buttons.Grapple.IsHovered=function() return true end
+        lift.reset=true keys.LeftMouseButton=false sample()
+        assert(swaps==0 and loadout:Get(6):IsEmpty())
+    """)
+
+
+def test_escape_key_binding_cancels_native_capture_while_over_tool(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        local base="/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
+        local widget=obj({MyItemSlotWidget=obj({targetSlot=bag:Get(0)})})
+        hooks[base.."OnDragDetected"](widget)
+        buttons.Grapple.IsHovered=function() return true end
+        lift.reset=true
+        if bindings[27] then bindings[27]() end
+        hooks[base.."OnDragCancelled"](widget)
+        sample()
+        assert(swaps==0 and bag:Get(0).item==tool)
+    """)
+
+
+def test_native_drop_handoff_and_right_click_retire_with_page(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        local base="/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
+        local widget=obj({MyItemSlotWidget=obj({targetSlot=bag:Get(0)})})
+        local immediate=ExecuteInGameThread
+        function ExecuteInGameThread(fn) queued=fn end
+        hooks[base.."OnDragDetected"](widget)
+        buttons.Grapple.IsHovered=function() return true end
+        lift.reset=true
+        hooks[base.."OnDragCancelled"](widget)
+        assert(queued)
+        hidden=true timers[150]()
+        hidden=false buttons={} timers[900]()
+        queued()
+        assert(swaps==0 and bag:Get(0).item==tool)
+        ExecuteInGameThread=immediate
+        lift.reset=false
+        click(buttons.Grapple)
+        timers[40]()
+        buttons={} timers[150]()
+        function ExecuteInGameThread(fn) queued=fn end
+        buttons.Grapple.IsHovered=function() return true end
+        bindings[2]()
+        hidden=true timers[150]()
+        hidden=false buttons={} timers[900]()
+        buttons.Grapple.IsHovered=function() return true end
+        queued()
+        assert(swaps==1 and loadout:Get(6).item==tool)
+    """)
+
+
+def test_slate_payload_without_live_lift_or_controller_click(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        local lib=StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
+        local op=obj({Payload=obj({GetTargetSlot=function(_,out) out.targetSlot=bag:Get(0) end})})
+        function lib:IsDragDropping() return dragging end
+        function lib:GetDragDroppingContent() return op end
+        lift.reset=true
+        dragging=true sample()
+        buttons.Grapple.IsHovered=function() return true end
+        dragging=false sample()
+        assert(swaps==1 and loadout:Get(6).item==tool)
+        timers[40]()
+        buttons={} timers[150]()
+        assert(labels.Grapple.layout.y<0)
     """)
