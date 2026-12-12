@@ -164,7 +164,7 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
             for i = 0, native_count(state) - 1 do if not state.items[i].id then target = i break end end
         end
         if not target then return notify("tool_full") end
-        local ok, why = adapter.swap_tool(ctx, state, 6, target)
+        local ok, why = adapter.move_tool(ctx, state, 6, target, log)
         if not ok then return fail(why) end
         return confirm(function(after)
             if after.items[target].id ~= mark.pick then return fail("Return rejected") end
@@ -177,7 +177,7 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
         if action == "tool_toggle" then return notify("tool_transfer_first") end
         if action ~= "tool_prepare" then return end
         if state.index == source or state.held == mark.pick then return notify("tool_in_hand") end
-        local ok, why = adapter.swap_tool(ctx, state, source, 6)
+        local ok, why = adapter.move_tool(ctx, state, source, 6, log)
         if not ok then return fail(why) end
         return confirm(function(after)
             if after.items[source].id or after.items[6].id ~= mark.pick then return fail("Transfer rejected") end

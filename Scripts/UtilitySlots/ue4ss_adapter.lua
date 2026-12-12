@@ -437,17 +437,27 @@ function adapter.append_tool_slot(state)
     end)
 end
 
-function adapter.swap_tool(ctx, state, source, target)
+local function resolves_slot(manager, slot)
+    if not is_valid(manager) or not is_valid(slot) then return nil end
+    return safe(function()
+        local out = {}
+        local found = manager:TryGetSlot(slot:GetSlotId(), out)
+        if found == false then return false end
+        local resolved = found == true and out.Slot or found
+        if is_valid(resolved) then return resolved:GetAddress() == slot:GetAddress() end
+    end)
+end
+
+function adapter.move_tool(ctx, state, source, target, log)
     return pcall(function()
-        -- Earlier game builds also took permission structs. Never invoke that overload.
-        local fn = StaticFindObject("/Script/Pal.PalNetworkItemComponent:RequestSwap_ToServer")
-        assert(is_valid(fn), "Missing RequestSwap_ToServer")
+        local fn = StaticFindObject("/Script/Pal.PalNetworkItemComponent:RequestMove_ToServer")
+        assert(is_valid(fn), "Missing RequestMove_ToServer")
         local params = {}
         fn:ForEachProperty(function(prop)
             params[#params + 1] = to_text(prop:GetFName()):lower()
         end)
         local signature = table.concat(params, ",")
-        assert(signature == "requestid,slota,slotb", "Unexpected swap parameters: " .. signature)
+        assert(signature == "requestid,to,froms", "Unexpected move parameters: " .. signature)
         local tx = safe(function() return ctx.pc:GetTransmitter() end) or ctx.pc.Transmitter
         assert(is_valid(tx), "Missing transmitter")
         local net = tx:GetItem()
@@ -455,12 +465,20 @@ function adapter.swap_tool(ctx, state, source, target)
         local container = state.container
         assert(is_valid(container) and container:Num() == 7)
         local a, b = container:Get(source), container:Get(target)
+        local manager = safe(function()
+            local utility = StaticFindObject("/Script/Pal.Default__PalUtility")
+            if is_valid(utility) then return utility:GetItemContainerManager(ctx.pc) end
+        end)
+        local from, to = resolves_slot(manager, a), resolves_slot(manager, b)
+        log("Pickaxe TryGetSlot: source=%s target=%s", tostring(from), tostring(to))
+        assert(from ~= false and to ~= false, "Item manager could not resolve the same slots")
         local expected = assert(state.items[source].id)
         assert(inspect_item(a, source, state.id).id == expected, "Source changed")
         assert(not inspect_item(b, target, state.id).id, "Target occupied")
         local function part() return math.random(-2147483648, 2147483647) end
         local request = { A = part(), B = part(), C = part(), D = part() }
-        net:RequestSwap_ToServer(request, a:GetSlotId(), b:GetSlotId())
+        log("Pickaxe RequestMove_ToServer: from=%d to=%d count=1", source, target)
+        net:RequestMove_ToServer(request, b:GetSlotId(), { { SlotId = a:GetSlotId(), Num = 1 } })
     end)
 end
 

@@ -89,17 +89,20 @@ def inventory(lua, unlocked=6):
         function pc:GetLoadoutSelectorComponent() return selector end
         local weapon=obj({GetItemId=function() return loadout:Get(index).item end})
         pc.Pawn.ShooterComponent=obj({GetHasWeapon=function() return weapon end})
-        net=obj({RequestSwap_ToServer=function(_,request,a,b)
+        net=obj({RequestMove_ToServer=function(_,request,b,froms)
+            assert(#froms==1 and froms[1].Num==1)
+            local a=froms[1].SlotId
             assert(request.A and a.ContainerId.ID.A==40 and b.ContainerId.ID.A==40)
             local x,y=loadout:Get(a.SlotIndex),loadout:Get(b.SlotIndex)
+            assert(x.item==pick and y:IsEmpty())
             x.item,y.item=y.item,x.item
             swaps=swaps+1
         end})
         function pc.Transmitter:GetItem() return net end
-        signature={"RequestID","SlotA","SlotB"}
+        signature={"RequestID","To","Froms"}
         local lookup=StaticFindObject
         function StaticFindObject(path)
-            if path=="/Script/Pal.PalNetworkItemComponent:RequestSwap_ToServer" then
+            if path=="/Script/Pal.PalNetworkItemComponent:RequestMove_ToServer" then
                 return obj({ForEachProperty=function(_,callback)
                     for _,name in ipairs(signature) do callback({GetFName=function() return name end}) end
                 end})
@@ -290,6 +293,37 @@ def test_unsafe_transfer_keeps_original_loadout(lua, tmp_path, change):
     """)
 
 
+@pytest.mark.parametrize("registered", [False, True])
+def test_native_manager_resolves_the_same_slot_before_transfer(lua, tmp_path, registered):
+    start(lua, tmp_path)
+    inventory(lua, unlocked=5)
+    lua.globals().registered = registered
+    lua.execute("""
+        prepare() reload() index=2
+        local lookup=StaticFindObject
+        local manager=obj({TryGetSlot=function(_,id,out)
+            if id.ContainerId.ID.A~=40 then return false end
+            if id.SlotIndex==6 and not registered then return false end
+            out.Slot=loadout:Get(id.SlotIndex)
+            return true
+        end})
+        function StaticFindObject(path)
+            if path=="/Script/Pal.Default__PalUtility" then
+                return obj({GetItemContainerManager=function() return manager end})
+            end
+            return lookup(path)
+        end
+        prepare()
+        if registered then
+            assert(loadout:Get(6).item==pick and swaps==1)
+        else
+            assert(loadout:Get(4).item==pick and swaps==0)
+        end
+    """)
+    report = (tmp_path / "pickaxe_poc.log").read_text(encoding="utf-8")
+    assert f"source=true target={str(registered).lower()}" in report
+
+
 @pytest.mark.parametrize("change", [
     "reload()",
     "pc.Pawn=obj({})",
@@ -325,11 +359,11 @@ def test_report_preserves_rejection_and_wrong_held_item_across_commands(lua, tmp
     inventory(lua)
     lua.execute("""
         prepare() reload()
-        local swap=net.RequestSwap_ToServer
-        net.RequestSwap_ToServer=function() end
+        local move=net.RequestMove_ToServer
+        net.RequestMove_ToServer=function() end
         prepare() timers[250]()
         assert(loadout:Get(4).item==pick and loadout:Get(6):IsEmpty())
-        net.RequestSwap_ToServer=swap
+        net.RequestMove_ToServer=move
         prepare() timers[250]()
         pc.Pawn.ShooterComponent.GetHasWeapon=function() return nil end
         bindings[104]() timers[250]()
