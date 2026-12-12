@@ -87,6 +87,7 @@ local function class_name_of(obj)
     end
     return "<unknown>"
 end
+adapter.class_name = class_name_of
 
 
 local function component(actor, name)
@@ -414,13 +415,28 @@ local function describe(pal, database, names, parameters)
     end
 end
 
-function adapter.snapshot(ctx, with_box)
-    local state = adapter.progression(ctx)
+local function describer()
     local db = safe(function() return FindFirstOf("PalDatabaseCharacterParameter") end)
     local parameters = safe(function()
         return StaticFindObject("/Game/Pal/DataTable/Character/DT_PalMonsterParameter.DT_PalMonsterParameter")
     end)
     local names = {}
+    return function(pal) describe(pal, db, names, parameters) end
+end
+
+function adapter.palbox_reader()
+    local enrich = describer()
+    return function(slot)
+        if not is_valid(slot) or safe(function() return slot:IsEmpty() end) ~= false then return end
+        local pal = read_slot_entry(slot, safe(function() return slot:GetSlotIndex() end))
+        if pal then enrich(pal) end
+        return pal
+    end
+end
+
+function adapter.snapshot(ctx, with_box)
+    local state = adapter.progression(ctx)
+    local enrich = describer()
     state.arena = adapter.is_in_arena()
     state.party, state.box, state.occupied = {}, {}, {}
     state.size = safe(function() return ctx.otomo_container:Num() end)
@@ -430,7 +446,7 @@ function adapter.snapshot(ctx, with_box)
         local slot, pal = inspect(ctx.otomo_container, i)
         if not slot then return nil end
         if pal then
-            describe(pal, db, names, parameters)
+            enrich(pal)
             state.party[#state.party + 1] = pal
         end
     end
@@ -440,7 +456,7 @@ function adapter.snapshot(ctx, with_box)
             -- Unreadable Palbox entries are never valid destinations.
             if not slot or pal then state.occupied[i] = true end
             if pal then
-                describe(pal, db, names, parameters)
+                enrich(pal)
                 state.box[#state.box + 1] = pal
             end
         end

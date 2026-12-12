@@ -11,6 +11,7 @@ local store = require("UtilitySlots.state_store")
 local adapter = require("UtilitySlots.ue4ss_adapter")
 local hud = require("UtilitySlots.hud_toast")
 local window = require("UtilitySlots.utility_ui")
+local palbox = require("UtilitySlots.palbox_ui")
 local t = require("UtilitySlots.i18n").t
 
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
@@ -51,6 +52,7 @@ end
 local function cancel()
     epoch, pending, busy = epoch + 1, nil, false
     window.close()
+    palbox.close()
 end
 
 local function current(ctx)
@@ -63,14 +65,19 @@ local function blocked(ctx)
         or (cfg.block_in_arena and adapter.is_in_arena())
 end
 
-local function delayed(ms, fn)
+local function delayed(ms, fn, origin)
     local ticket = epoch
     busy = true
     later(ms, function()
         if epoch ~= ticket then return end
         busy = false
         local ctx = adapter.get_context()
-        if blocked(ctx) or adapter.menu_open(ctx) then return notify("invalid") end
+        if blocked(ctx) then return notify("invalid") end
+        if origin then
+            if not palbox.current(origin) then return end
+        elseif palbox.active() or adapter.menu_open(ctx) then
+            return notify("invalid")
+        end
         fn(ctx)
     end)
 end
@@ -85,8 +92,9 @@ local function mirror(ctx, party, evacuated)
     return true
 end
 
-local function mutate(ctx, action, key, chosen, previous)
+local function mutate(ctx, action, key, chosen, previous, origin)
     if busy or blocked(ctx) or paused == ctx.token then return end
+    if origin and not palbox.current(origin) then return end
     local state = adapter.snapshot(ctx, true)
     if not state then return notify("invalid") end
     local shrink = action == "shrink"
@@ -98,25 +106,20 @@ local function mutate(ctx, action, key, chosen, previous)
             steps[#steps + 1] = { party = move.from_otomo_slot, box = move.to_palbox_slot, outgoing = move.stable_id }
         end
         if #steps > 0 then mirror(ctx, state.party) end
+    elseif action == "assign" then
+        local step, reason = manager.assignment(cfg, state, key, chosen, previous and previous.stable_id)
+        if not step then return notify(reason) end
+        steps[1] = step
     else
         local index = slots.index(key, base)
         local old = manager.find(state.party, index)
         if (old and old.stable_id) ~= (previous and previous.stable_id) then return notify("failed") end
         local step = { party = index, outgoing = old and old.stable_id }
-        if action == "assign" then
-            local pal = manager.find(state.box, chosen.slot_index)
-            if not pal or pal.stable_id ~= chosen.stable_id then return notify("failed") end
-            local reason = manager.validate(key, pal, cfg, state, false)
-            if reason then return notify(reason) end
-            step.box, step.incoming = pal.slot_index, pal.stable_id
-        elseif old then
-            for i = 0, state.capacity - 1 do
-                if not state.occupied[i] then step.box = i break end
-            end
-            if not step.box then return notify("full", 1) end
-        else
-            return notify("empty")
+        if not old then return notify("empty") end
+        for i = 0, state.capacity - 1 do
+            if not state.occupied[i] then step.box = i break end
         end
+        if not step.box then return notify("full", 1) end
         steps[1] = step
     end
 
@@ -138,7 +141,7 @@ local function mutate(ctx, action, key, chosen, previous)
     end
     if shrink or steps[1].outgoing or adapter.movement(ctx).spawned >= base then
         adapter.recall(ctx, base, shrink)
-        delayed(400, finish)
+        delayed(400, finish, origin)
     else
         finish(ctx)
     end
@@ -186,7 +189,7 @@ local function smart(ctx)
         if pending ~= ticket then return end
         pending = nil
         local fresh = adapter.get_context()
-        if not blocked(fresh) and not adapter.menu_open(fresh) then mount(fresh, key) end
+        if not blocked(fresh) and not palbox.active() and not adapter.menu_open(fresh) then mount(fresh, key) end
     end)
 end
 
@@ -196,7 +199,7 @@ local function handle(action)
         return
     end
     local ctx = adapter.get_context()
-    if busy or blocked(ctx) or adapter.menu_open(ctx) then return end
+    if busy or blocked(ctx) or palbox.active() or adapter.menu_open(ctx) then return end
     if paused == ctx.token then return notify("paused") end
     if session.conflict then return notify("conflict") end
     if action == "smart" then return smart(ctx) end
@@ -264,6 +267,10 @@ local function initialize(ctx)
     end
 end
 
+local function submit_palbox(...)
+    mutate(adapter.get_context(), ...)
+end
+
 local function tick()
     local ctx = adapter.get_context()
     if not ctx then
@@ -290,6 +297,9 @@ local function tick()
     session.inactive = false
     if window.is_open() then
         window.poll()
+    elseif palbox.active() then
+        pending = nil
+        palbox.poll(ctx, cfg, lang, submit_palbox, busy)
     elseif not busy then
         unlocks(adapter.progression(ctx))
     end
@@ -297,7 +307,7 @@ end
 
 local function poll()
     guarded(tick)
-    later(window.is_open() and 150 or 900, poll)
+    later(window.is_open() and 150 or palbox.active() and 300 or 900, poll)
 end
 
 local function bind(action, spec)
@@ -319,6 +329,7 @@ local debug_log = cfg.debug and log or nil
 adapter.install_startup_otomo_size_hook(cfg, debug_log)
 adapter.install_party_menu_guard(cfg, debug_log)
 adapter.install_combat_cycle_guard(cfg, debug_log)
+palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
 pcall(function()
     RegisterHook("/Script/Engine.PlayerController:ClientRestart", function()

@@ -6,8 +6,7 @@ import pytest
 from conftest import SCRIPTS_DIR
 
 
-@pytest.mark.parametrize("debug_unlock_all", [True, False])
-def test_host_assigns_rides_and_evacuates_then_restores_on_reload(lua, tmp_path, debug_unlock_all):
+def setup_host(lua, tmp_path):
     scripts = tmp_path / "Scripts"
     shutil.copytree(SCRIPTS_DIR, scripts)
     lua.execute("""
@@ -102,6 +101,12 @@ def test_host_assigns_rides_and_evacuates_then_restores_on_reload(lua, tmp_path,
         cfg.language,cfg.require_saddle="en",false
         assert(cfg.debug_unlock_all)
     """)
+    return scripts
+
+
+@pytest.mark.parametrize("debug_unlock_all", [True, False])
+def test_host_assigns_rides_and_evacuates_then_restores_on_reload(lua, tmp_path, debug_unlock_all):
+    scripts = setup_host(lua, tmp_path)
     if not debug_unlock_all:
         lua.execute('require("config").debug_unlock_all = false')
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
@@ -181,4 +186,211 @@ def test_host_assigns_rides_and_evacuates_then_restores_on_reload(lua, tmp_path,
         party:Get(5).pal.TryGetIndividualParameter=function() return obj({SaveParameter={CharacterID="Garm",HP={Value=0}}}) end
         bindings[97]()
         assert(active==-1)
+    """)
+
+
+def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
+    scripts = setup_host(lua, tmp_path)
+    lua.eval('require("config")').debug_unlock_all = unlocked
+    lua.eval('require("config")').require_saddle = require_saddle
+    lua.execute("""
+        local function canvas(name)
+            local w=widget(name or "CanvasPanel")
+            w.children={}
+            function w:AddChildToCanvas(child)
+                self.children[child]=true
+                child.RemoveFromParent=function() self.children[child]=nil end
+                return obj({SetAnchors=function() end,SetAlignment=function() end,
+                    SetPosition=function(_,v) self.position=v end,SetSize=function() end,SetZOrder=function() end})
+            end
+            return w
+        end
+        function StaticConstructObject() return canvas() end
+        local lib=StaticFindObject("WidgetBlueprintLibrary")
+        local create=lib.Create
+        function lib:Create()
+            local w=create()
+            w.Text_Main.SetText=function(_,text)
+                if text=="Assign" then assign_count=assign_count+1 end
+                buttons[text]=w
+            end
+            w.SetRenderOpacity=function() end
+            return w
+        end
+        menu=widget("WBP_PalStorageMenu_C")
+        menu.IsVisible=function() return true end
+        root,grid=canvas(),canvas()
+        local tree=obj({GetOuter=function() return menu end})
+        screen=widget("WBP_IngameMenu_PalBox_C")
+        screen.GetOuter=function() return tree end
+        screen.WidgetTree=obj({RootWidget=root})
+        screen.IsVisible=function() return true end
+        screen.WBP_IngameMenu_PalBox_PalList_4=obj({GetParent=function() return root end})
+        menu.WBP_IngameMenu_PalBox=screen
+        cell=widget("WBP_PalCommonCharacterSlotButton_C")
+        cell.CanvasPanel_36=grid
+        visual=obj({TargetSlot=box:Get(1)})
+        cell.WBP_PalCommonCharacterSlot=visual
+        local wrap=obj({GetChildrenCount=function() return 1 end,GetChildAt=function() return cell end})
+        screen.WBP_BoxPalList=obj({WBP_BoxPalListBase=obj({WBP_BoxPalScrollList=obj({MyBlock=obj({WrapBox_92=wrap})})})})
+        local find=FindAllOf
+        function FindAllOf(name)
+            if name=="WBP_IngameMenu_PalBox_C" then return {screen} end
+            return find(name)
+        end
+        box:Get(1).pal=pal(9,"Alpaca")
+        alpaca=box:Get(1).pal
+        storage="/Game/Pal/Blueprint/UI/PalStorage/WBP_PalStorageMenu.WBP_PalStorageMenu_C:"
+        function open_box()
+            buttons={}
+            pc.bShowMouseCursor=true
+            hooks[storage.."SetupInternal"](menu)
+            timers[75]()
+            assert(next(root.children))
+            timers[900]()
+            assert(next(root.children))
+        end
+        function close_box()
+            hooks[storage.."Destruct"](menu)
+            assert(not next(root.children) and not next(grid.children))
+        end
+        function choose_ground()
+            buttons["+"]=nil
+            click(buttons.Ground)
+            assert(buttons["+"] and next(grid.children))
+            return buttons["+"]
+        end
+    """)
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("timers[900](); open_box()")
+
+
+def test_palbox_click_rechecks_filtered_target_and_returns_pal(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        bindings[96]()
+        assert(assign_count==0)
+        click(buttons.Glider)
+        assert(not next(grid.children))
+        local stale=choose_ground()
+        visual.TargetSlot=box:Get(0)
+        click(stale)
+        assert(party:Get(5):IsEmpty())
+        visual.TargetSlot=box:Get(1)
+        timers[300]()
+        if not next(grid.children) then choose_ground() end
+        click(buttons["+"])
+        assert(party:Get(5).pal==alpaca and box:Get(0).pal==wolf and box:Get(1):IsEmpty())
+        assert(not next(grid.children) and pc.bShowMouseCursor)
+        timers[300]()
+        click(buttons.Ground)
+        click(buttons.Return)
+        timers[400]()
+        assert(box:Get(1).pal==alpaca and party:Get(5):IsEmpty())
+        close_box()
+        assert(pc.bShowMouseCursor)
+    """)
+
+
+def test_palbox_locked_slots_only_allow_return(lua, tmp_path):
+    setup_palbox(lua, tmp_path, unlocked=False)
+    lua.execute("""
+        assert(not buttons.Ground and not buttons.Glider and not next(grid.children))
+        party:Get(5).pal=pal(12,"Garm")
+        timers[300]()
+        click(buttons.Ground)
+        assert(buttons.Return and not next(grid.children))
+        close_box()
+    """)
+
+
+def test_palbox_debug_unlock_keeps_saddle_check(lua, tmp_path):
+    setup_palbox(lua, tmp_path, require_saddle=True)
+    lua.execute("""
+        assert(buttons.Ground and buttons.Glider)
+        click(buttons.Ground)
+        assert(not next(grid.children))
+        close_box()
+    """)
+
+
+def test_palbox_reopening_cancels_pending_replacement(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        party:Get(5).pal=pal(10,"Garm")
+        local previous=party:Get(5).pal
+        timers[300]()
+        local target=choose_ground()
+        click(target)
+        assert(timers[400] and party:Get(5).pal==previous)
+        close_box()
+        open_box()
+        timers[400]()
+        click(target)
+        assert(party:Get(5).pal==previous and box:Get(1).pal==alpaca)
+        timers[300]()
+        click(choose_ground())
+        timers[400]()
+        assert(party:Get(5).pal==alpaca and box:Get(1).pal==previous)
+        close_box()
+    """)
+
+
+def test_palbox_paging_cancellation_and_changed_party(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local previous=choose_ground()
+        visual.TargetSlot=box:Get(0)
+        timers[300]()
+        assert(buttons["+"]~=previous)
+        click(previous)
+        assert(party:Get(5):IsEmpty())
+        click(buttons.Ground)
+        assert(not next(grid.children))
+        local plus=choose_ground()
+        party:Get(5).pal=pal(14,"Garm")
+        click(plus)
+        assert(not timers[400] and box:Get(0).pal==wolf)
+        timers[300]()
+        choose_ground()
+        visual.TargetSlot=nil
+        timers[300]()
+        assert(not next(grid.children))
+        close_box()
+    """)
+
+
+def test_palbox_position_uses_last_party_row_and_checks_screen_owner(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        local outer=screen.GetOuter
+        screen.GetOuter=function() return obj({GetOuter=function() return widget("OtherMenu") end}) end
+        hooks[storage.."SetupInternal"](menu)
+        timers[75]()
+        assert(not next(root.children))
+        close_box()
+        screen.GetOuter=outer
+        local find=StaticFindObject
+        local slate=obj({
+            GetLocalSize=function(_,row) return row end,
+            LocalToAbsolute=function(_,row,point) return {X=210+point.X,Y=602+point.Y} end,
+            AbsoluteToLocal=function(_,parent,point) return {X=point.X-40,Y=point.Y-20} end
+        })
+        function StaticFindObject(path)
+            if path:find("SlateBlueprintLibrary") then return slate end
+            return find(path)
+        end
+        screen.WBP_IngameMenu_PalBox_PalList_4.GetCachedGeometry=function() return {X=420,Y=98} end
+        root.GetCachedGeometry=function() return {} end
+        open_box()
+        assert(root.position.X==170 and math.abs(root.position.Y-768.2)<0.01)
+        local old=choose_ground()
+        local queued={}
+        function ExecuteInGameThread(fn) queued[#queued+1]=fn end
+        click(old)
+        hooks[storage.."Destruct"](menu)
+        for _, fn in ipairs(queued) do fn() end
+        assert(not next(root.children) and not next(grid.children))
+        assert(party:Get(5):IsEmpty() and box:Get(1).pal==alpaca)
     """)

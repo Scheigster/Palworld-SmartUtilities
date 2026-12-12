@@ -28,6 +28,16 @@ En copie, `-PreserveConfig` conserve le fichier local. Les anciennes options du 
 
 ## Utilisation
 
+### Dans la Palbox
+
+1. Sous **Préréglage d’équipe**, clique sur **Terre**, **Eau**, **Air** ou **Planeur**.
+2. Dans la grille centrale, clique sur le **+ turquoise** du Pal à assigner. Seuls les Pals compatibles avec le rôle et la règle de selle ont ce bouton. Tu peux changer de page ou filtrer la grille pendant la sélection.
+3. Si le rôle est occupé, les deux Pals échangent leurs places. Pour libérer le rôle, sélectionne-le puis clique sur **Renvoyer**. Il faut alors une place libre dans la Palbox.
+
+Clique à nouveau sur le rôle pour annuler. La fermeture de la Palbox annule aussi un échange encore en attente du rappel. Les clics hors du **+** restent ceux du jeu. Le glisser-déposer vers les slots utilitaires n’est pas pris en charge.
+
+### Raccourcis hors de la Palbox
+
 | Touche par défaut | Action |
 | --- | --- |
 | Num 0 | Ouvrir ou fermer la gestion des slots |

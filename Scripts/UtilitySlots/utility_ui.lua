@@ -15,147 +15,12 @@ local WIDGET_LIB_PATH = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local OVERLAY_UI_CLASS = "/Script/Pal.PalUserWidgetOverlayUI"
 local DISPATCH_PARAM_CLASS = "/Script/Pal.PalHUDDispatchParameterBase"
 local STACKABLE_CLOSE_FN = "/Script/Pal.PalUserWidgetStackableUI:Close"
-local SMALL_BTN_ASSET = "/Game/Pal/Blueprint/UI/UserInterface/ESCMenu/WBP_MenuESC_Button_S"
-local SMALL_BTN_CLASS = SMALL_BTN_ASSET .. ".WBP_MenuESC_Button_S_C"
-local SMALL_BTN_CLICK_FN = SMALL_BTN_CLASS
-    .. ":BndEvt__WBP_MenuESC_Button_WBP_PalInvisibleButton_K2Node_ComponentBoundEvent_0_CommonButtonBaseClicked__DelegateSignature"
-local function safe(fn)
-    local ok, res = pcall(fn)
-    return ok and res or nil
-end
+local widgets = require("UtilitySlots.widgets")
+local safe, is_valid, addr_of, unwrap = widgets.safe, widgets.valid, widgets.address, widgets.unwrap
+local add_to_canvas, fill_canvas = widgets.add, widgets.fill
 
-local function is_valid(obj)
-    if not obj then return false end
-    local ok, v = pcall(function() return obj:IsValid() end)
-    return ok and v == true
-end
-
-local function addr_of(obj)
-    if not is_valid(obj) then return nil end
-    return safe(function() return obj:GetAddress() end)
-end
-
-local function unwrap(param)
-    if param == nil then return nil end
-    local ok, v = pcall(function() return param:get() end)
-    if ok and v ~= nil then return v end
-    return param
-end
-
-local function slate_color(rgba)
-    return {
-        SpecifiedColor = { R = rgba.R, G = rgba.G, B = rgba.B, A = rgba.A or 1.0 },
-        ColorUseRule = 0,
-    }
-end
-
-local function get_font_object()
-    if is_valid(ui.font_obj) then
-        return ui.font_obj
-    end
-    local f = safe(function() return StaticFindObject("/Engine/EngineFonts/Roboto.Roboto") end)
-    if is_valid(f) then
-        ui.font_obj = f
-        return f
-    end
-    return nil
-end
-
-local function construct_native(class_path)
-    if not is_valid(ui.widget_tree) then
-        return nil
-    end
-    local cls = safe(function() return StaticFindObject(class_path) end)
-    if not is_valid(cls) then
-        return nil
-    end
-    local obj = safe(function()
-        return StaticConstructObject(cls, ui.widget_tree, 0, 0, 0, nil, false, false, nil)
-    end)
-    return is_valid(obj) and obj or nil
-end
-
-local function set_button_text(btn, text)
-    if not is_valid(btn) then return end
-    pcall(function()
-        if btn.Text_Main and btn.Text_Main:IsValid() then
-            btn.Text_Main:SetText(FText(tostring(text or "")))
-        end
-    end)
-end
-
-local function create_game_button(label, on_click)
-    local lib = safe(function() return StaticFindObject(WIDGET_LIB_PATH) end)
-    if not is_valid(lib) or not is_valid(ui.pc) then
-        return nil
-    end
-    local cls = safe(function() return StaticFindObject(SMALL_BTN_CLASS) end)
-    if not is_valid(cls) then
-        pcall(function() LoadAsset(SMALL_BTN_ASSET) end)
-        cls = safe(function() return StaticFindObject(SMALL_BTN_CLASS) end)
-    end
-    if not is_valid(cls) then
-        return nil
-    end
-    local btn = safe(function() return lib:Create(ui.pc, cls, ui.pc) end)
-    if not is_valid(btn) then
-        return nil
-    end
-    set_button_text(btn, label)
-    local a = addr_of(btn)
-    if a and on_click then
-        ui.actions[a] = on_click
-    end
-    return btn
-end
-
-local function create_text(text, size, color, hit_test_invisible, auto_wrap)
-    local tb = construct_native("/Script/UMG.TextBlock")
-    if not tb then return nil end
-    pcall(function() tb:SetText(FText(tostring(text or ""))) end)
-    pcall(function() tb:SetColorAndOpacity(slate_color(color or COL.text_main)) end)
-    local fobj = get_font_object()
-    pcall(function()
-        local font = tb.Font
-        if fobj then
-            font.FontObject = fobj
-        end
-        font.Size = size or 14
-        tb:SetFont(font)
-    end)
-    if auto_wrap then
-        pcall(function() tb:SetAutoWrapText(true) end)
-        pcall(function() tb.AutoWrapText = true end)
-    end
-    if hit_test_invisible then
-        pcall(function() tb:SetVisibility(VIS_HIT_TEST_INVISIBLE) end)
-    end
-    return tb
-end
-
-local function create_border(color, hit_test_invisible)
-    local b = construct_native("/Script/UMG.Border")
-    if not b then return nil end
-    pcall(function() b:SetBrushColor(color) end)
-    if hit_test_invisible then
-        pcall(function() b:SetVisibility(VIS_HIT_TEST_INVISIBLE) end)
-    end
-    return b
-end
-
-local function add_to_canvas(canvas, child, x, y, w, h, z)
-    if not is_valid(canvas) or not is_valid(child) then return nil end
-    local slot = safe(function() return canvas:AddChildToCanvas(child) end)
-    if is_valid(slot) then
-        pcall(function()
-            slot:SetAnchors({ Minimum = { X = 0, Y = 0 }, Maximum = { X = 0, Y = 0 } })
-            slot:SetAlignment({ X = 0, Y = 0 })
-            slot:SetPosition({ X = x, Y = y })
-            slot:SetSize({ X = w, Y = h })
-            if z then slot:SetZOrder(z) end
-        end)
-    end
-    return slot
+local function create_border(color, invisible)
+    return widgets.border(ui.widget_tree, color, invisible)
 end
 
 local function add_centered_to_canvas(canvas, child, w, h, z)
@@ -167,19 +32,6 @@ local function add_centered_to_canvas(canvas, child, w, h, z)
             slot:SetAlignment({ X = 0.5, Y = 0.5 })
             slot:SetPosition({ X = 0, Y = 0 })
             slot:SetSize({ X = w, Y = h })
-            if z then slot:SetZOrder(z) end
-        end)
-    end
-    return slot
-end
-
-local function fill_canvas(canvas, child, z)
-    if not is_valid(canvas) or not is_valid(child) then return nil end
-    local slot = safe(function() return canvas:AddChildToCanvas(child) end)
-    if is_valid(slot) then
-        pcall(function()
-            slot:SetAnchors({ Minimum = { X = 0, Y = 0 }, Maximum = { X = 1, Y = 1 } })
-            slot:SetOffsets({ Left = 0, Top = 0, Right = 0, Bottom = 0 })
             if z then slot:SetZOrder(z) end
         end)
     end
@@ -200,44 +52,7 @@ local function add_framed_box(canvas, x, y, w, h, fill_col, border_col, border_t
 end
 
 local function install_button_hook()
-    if ui.hook_registered then
-        return true
-    end
-    pcall(function() LoadAsset(SMALL_BTN_ASSET) end)
-    local ok, err = pcall(function()
-        RegisterHook(SMALL_BTN_CLICK_FN, function(self_param)
-            if not ui.is_open then
-                return
-            end
-            local btn = unwrap(self_param)
-            local a = addr_of(btn)
-            if not a then
-                return
-            end
-            local fn = ui.actions[a]
-            if not fn then
-                return
-            end
-            -- Defer execution out of the button's CommonButtonBaseClicked ProcessEvent
-            -- so mutating or closing widgets never corrupts the live UFunction call stack.
-            local epoch = ui.window_epoch
-            local run = function()
-                if not ui.is_open or ui.window_epoch ~= epoch then
-                    return
-                end
-                local cok, cerr = pcall(fn)
-                if not cok then
-                    ui.log_fn("UI button callback error: %s", tostring(cerr))
-                end
-            end
-            if type(ExecuteInGameThread) == "function" then
-                ExecuteInGameThread(run)
-            else
-                run()
-            end
-        end)
-    end)
-    -- Sync when CommonUI / Escape natively closes our pushed PalUserWidgetOverlayUI
+    if not widgets.install() then return false end
     if not ui.esc_guard_registered then
         ui.esc_guard_registered = true
 
@@ -261,13 +76,7 @@ local function install_button_hook()
             end)
         end)
     end
-
-    if ok then
-        ui.hook_registered = true
-    else
-        ui.log_fn("Warning: failed to register WBP_MenuESC_Button_S click hook: %s", tostring(err))
-    end
-    return ok
+    return true
 end
 
 local function focus_widget_safely(pc, widget)
@@ -479,7 +288,7 @@ end
 
 local function destroy_root()
     ui.window_epoch = ui.window_epoch + 1
-    ui.actions = {}
+    widgets.release(ui)
     ui.refs = {}
     if is_valid(ui.root_widget) then
         pcall(function() ui.root_widget:RemoveFromParent() end)
@@ -516,7 +325,7 @@ local function create_root_window(pc)
     pcall(function() root_widget.bIsFocusable = true end)
     pcall(function() root_widget:SetVisibility(VIS_VISIBLE) end)
 
-    local root_canvas = construct_native("/Script/UMG.CanvasPanel")
+    local root_canvas = widgets.construct(ui.widget_tree, "/Script/UMG.CanvasPanel")
     if not root_canvas then
         destroy_root()
         return nil, nil
@@ -544,13 +353,13 @@ function window.close(native)
 end
 
 local function label(text, x, y, w, h, size, color)
-    local widget = create_text(text, size, color, true)
+    local widget = widgets.text(ui.widget_tree, text, size, color or COL.text_main, true)
     add_to_canvas(ui.canvas, widget, x, y, w, h, 5)
     return widget
 end
 
 local function button(text, x, y, w, fn)
-    local widget = create_game_button(text, fn)
+    local widget = widgets.button(ui, text, fn)
     if not is_valid(widget) then error("Button creation failed") end
     add_to_canvas(ui.canvas, widget, x, y, w, 42, 6)
     return widget
@@ -631,7 +440,7 @@ local function build(cfg, state, lang, recovery)
         end
     end
     ui.refs.title = label(tr("box"), 582, 21, 360, 34, 20, COL.accent)
-    ui.search = construct_native("/Script/UMG.EditableTextBox")
+    ui.search = widgets.construct(ui.widget_tree, "/Script/UMG.EditableTextBox")
     if not is_valid(ui.search) then error("Search field unavailable") end
     pcall(function() ui.search:SetHintText(FText(tr("search"))) end)
     add_to_canvas(canvas, ui.search, 576, 72, 518, 42, 6)
@@ -661,7 +470,7 @@ function window.open(ctx, cfg, state, lang, recovery, callback)
     if not canvas then return false end
     ui.cfg, ui.state, ui.lang, ui.callback = cfg, state, lang, callback
     ui.query, ui.page = "", 1
-    ui.canvas = construct_native("/Script/UMG.CanvasPanel")
+    ui.canvas = widgets.construct(ui.widget_tree, "/Script/UMG.CanvasPanel")
     add_centered_to_canvas(canvas, ui.canvas, 1120, 620, 1)
     local ok, err = pcall(build, cfg, state, lang, recovery)
     if not ok then

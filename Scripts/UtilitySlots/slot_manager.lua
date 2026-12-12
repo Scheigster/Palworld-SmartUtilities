@@ -97,6 +97,23 @@ function manager.find(entries, index)
     end
 end
 
+function manager.assignment(cfg, state, key, chosen, previous_id)
+    local index = slots.index(key, cfg.base_party_size)
+    local old = manager.find(state.party, index)
+    if (old and old.stable_id) ~= previous_id then return nil, "failed" end
+    local candidate
+    for _, pal in ipairs(state.box) do
+        if pal.stable_id == chosen.stable_id then
+            if candidate then return nil, "duplicate" end
+            candidate = pal
+        end
+    end
+    if not candidate then return nil, "failed" end
+    local reason = manager.validate(key, candidate, cfg, state, false)
+    if reason then return nil, reason end
+    return { party = index, box = candidate.slot_index, incoming = candidate.stable_id, outgoing = previous_id }
+end
+
 function manager.assignments(cfg, party)
     local result = {}
     for _, pal in ipairs(party) do

@@ -117,3 +117,25 @@ def test_base_change_requires_recovery_only_while_old_slots_are_in_use(lua):
     saved.evacuated = True
     assert not m.layout_conflict(5, 5, 9, saved)
     assert m.layout_conflict(5, 5, 10, saved)
+
+
+def test_palbox_assignment_uses_unique_instance_not_filtered_position(lua):
+    manager = require_mod(lua, "UtilitySlots.slot_manager")
+    cfg = require_mod(lua, "config")
+    cfg.progression = "free"
+    shown = lua.table(stable_id="chosen", slot_index=0)
+    other = lua.table(stable_id="other", slot_index=0, species_id="Garm")
+    actual = lua.table(stable_id="chosen", slot_index=127, species_id="Garm")
+    state = lua.table(box=lua.table_from([other, actual]), party=lua.table(), owned=lua.table(SkillUnlock_Garm=True))
+    step = manager.assignment(cfg, state, "ground_mount", shown, None)
+    assert (step.box, step.party, step.incoming) == (127, 5, "chosen")
+    state.box[3] = lua.table(stable_id="chosen", slot_index=133, species_id="Garm")
+    assert manager.assignment(cfg, state, "ground_mount", shown, None) == (None, "duplicate")
+    state.box = lua.table_from([other])
+    assert manager.assignment(cfg, state, "ground_mount", shown, None) == (None, "failed")
+    state.box = lua.table_from([actual])
+    state.party[1] = lua.table(stable_id="new", slot_index=5)
+    assert manager.assignment(cfg, state, "ground_mount", shown, None) == (None, "failed")
+    assert manager.assignment(cfg, state, "ground_mount", shown, "new").outgoing == "new"
+    state.owned = lua.table()
+    assert manager.assignment(cfg, state, "ground_mount", shown, "new") == (None, "saddle")
