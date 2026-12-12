@@ -1,6 +1,6 @@
 local strings = {
     title = { "Slots utilitaires", "Utility slots" },
-    tool_status = { "Pioche · %d cases, %d débloquées · sélection %d · %s", "Pickaxe · %d slots, %d unlocked · selected %d · %s" },
+    tool_status = { "Pioche · %d cases, %d débloquées · sélection %d · case 7 · %s", "Pickaxe · %d slots, %d unlocked · selected %d · slot 7 · %s" },
     tool_failed = { "Pioche · opération non confirmée. Consulte UE4SS.log.", "Pickaxe · operation unconfirmed. Check UE4SS.log." },
     tool_reload = { "Case 7 vide. Recharge le monde, prends une autre arme puis Ctrl+F6.", "Slot 7 empty. Reload, select another weapon, then Ctrl+F6." },
     tool_needed = { "Équipe une seule pioche. Garde celle choisie au départ.", "Equip just one pickaxe. Keep the original one." },
@@ -9,6 +9,9 @@ local strings = {
     tool_selected = { "En main · %s (case %d)", "In hand · %s (slot %d)" },
     tool_reverted = { "Pioche indisponible. Arme précédente rééquipée.", "Pickaxe unavailable. Previous weapon restored." },
     tool_borrowed = { "Pioche en main · case %d temporaire. Num 8 pour ranger.", "Pickaxe in hand · temporary slot %d. Num 8 to stow." },
+    tool_swapped = { "Pioche en main · objet de la case %d en case 7. Num 8 pour le remettre.", "Pickaxe in hand · item from slot %d in slot 7. Num 8 to restore." },
+    tool_swap_unconfirmed = { "Échange non confirmé. Vérifie la case 7 avec F6.", "Swap unconfirmed. Check slot 7 with F6." },
+    tool_stow_first = { "Range la pioche avec Num 8 pour remettre l’objet à sa place.", "Stow the pickaxe with Num 8 to restore the displaced item." },
     tool_borrow_full = { "Pioche en case 7. Libère une case d’arme débloquée pour l’utiliser.", "Pickaxe in slot 7. Free an unlocked weapon slot to use it." },
     tool_riding = { "Descends de ta monture puis réessaie.", "Dismount and try again." },
     tool_no_selection = { "Sélection indisponible. Prends une hache ou une arme.", "Selection unavailable. Select an axe or a weapon." },

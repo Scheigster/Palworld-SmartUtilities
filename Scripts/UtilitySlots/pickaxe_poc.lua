@@ -25,13 +25,13 @@ local function read_marker(path)
     return nil, "Invalid pickaxe marker"
 end
 
-local function write_marker(path, state, origin)
-    local mark = { container = state.id, origin = origin, pick = state.items[origin].id }
-    local file, err = io.open(path, "wb")
+local function write_marker(path, mark)
+    local tmp = path .. ".tmp"
+    local file, err = io.open(tmp, "wb")
     if not file then return nil, err end
     local wrote = file:write(json.encode(mark))
     if not file:close() or not wrote then return nil, "Could not save pickaxe marker" end
-    return true
+    return os.rename(tmp, path)
 end
 
 function poc.active(root, ctx)
@@ -57,6 +57,13 @@ local function empty_native_slot(state, origin)
     if origin < native_count(state) and not state.items[origin].id then return origin end
     for i = 0, native_count(state) - 1 do
         if not state.items[i].id then return i end
+    end
+end
+
+local function inactive_slot(state, origin)
+    if origin < native_count(state) and origin ~= state.index then return origin end
+    for i = native_count(state) - 1, 0, -1 do
+        if i ~= state.index then return i end
     end
 end
 
@@ -104,6 +111,13 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
     local mark, issue = read_marker(path)
     if issue then return fail(issue) end
     if mark and mark.container ~= state.id then return fail("Loadout changed") end
+    local swap_path = path .. ".swap"
+    local swap, problem = read_marker(swap_path)
+    if problem then return fail(problem) end
+    if swap and (not mark or swap.container ~= state.id or swap.pick ~= mark.pick or state.size ~= 7
+        or type(swap.displaced) ~= "string" or type(swap.previous) ~= "string") then
+        return fail("Cannot verify pending pickaxe swap")
+    end
     local current = state.items[state.index]
     if riding then return notify("tool_riding") end
     if not current or (state.index ~= 6 and state.index >= native_count(state))
@@ -132,7 +146,7 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
         local origin = find_pickaxe(state)
         if not origin then return notify("tool_needed") end
         if mark then return fail("Seventh slot missing after reload") end
-        local saved, why = write_marker(path, state, origin)
+        local saved, why = write_marker(path, { container = state.id, origin = origin, pick = state.items[origin].id })
         if not saved then return fail(why) end
         created[path] = state.address
         local ok, reason = adapter.append_tool_slot(state)
@@ -163,26 +177,48 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
             check(after, fresh)
         end)
     end
-    local function transfer(snapshot, owner, source, target, done)
-        if snapshot.items[source].id ~= mark.pick or snapshot.items[target].id
-            or snapshot.index == source or snapshot.held == mark.pick then
+    local function transfer(snapshot, owner, source, target, done, displaced)
+        if snapshot.items[source].id ~= mark.pick or snapshot.items[target].id ~= displaced
+            or snapshot.index == source or snapshot.index == target or snapshot.held == mark.pick
+            or (displaced and snapshot.held == displaced) then
             return fail("Unsafe pickaxe transfer")
         end
         local ok, why = adapter.move_tool(owner, snapshot, source, target, log)
         if not ok then return fail(why) end
         local function moved(after)
-            return not after.items[source].id and after.items[target].id == mark.pick
+            return after.items[source].id == displaced and after.items[target].id == mark.pick
         end
         local function ready(after)
             if source == 6 and after.selected == previous[path] and not after.held then return false end
             return moved(after)
         end
         return confirm(function(after, fresh)
+            if displaced and not moved(after) then
+                log("Pickaxe swap unconfirmed: from=%s to=%s expected=%s/%s",
+                    tostring(after.items[source].id), tostring(after.items[target].id), displaced, mark.pick)
+                return notify("tool_swap_unconfirmed")
+            end
             if not moved(after) then return fail("Transfer rejected") end
             done(after, fresh)
         end, ready)
     end
     local extra = state.items[6]
+    if swap and extra.id == mark.pick then
+        -- A rejected request or an interrupted cleanup left the pickaxe at home.
+        if native_index(state, swap.displaced) ~= swap.origin then
+            return fail("Displaced item not restored to its slot")
+        end
+        local removed, why = os.remove(swap_path)
+        if not removed then return fail(why) end
+        swap = nil
+    end
+    if swap then
+        if extra.id ~= swap.displaced or native_index(state, mark.pick) ~= swap.origin then
+            return fail("Borrowed slot changed")
+        end
+        if action ~= "tool_toggle" then return notify("tool_stow_first") end
+        previous[path] = swap.previous
+    end
     if action == "tool_remove" then
         if state.index == 6 or state.held == mark.pick then return notify("tool_in_hand") end
         local function shrink(snapshot)
@@ -221,10 +257,14 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
         if not source or not snapshot.selected or snapshot.selected ~= snapshot.held then
             return fail("Cannot confirm hand before stowing")
         end
-        return transfer(snapshot, owner, source, 6, function() notify(message or "tool_ready") end)
+        if swap and source ~= swap.origin then return fail("Borrowed slot changed") end
+        return transfer(snapshot, owner, source, 6, function()
+            if swap then os.remove(swap_path) end
+            notify(message or "tool_ready")
+        end, swap and swap.displaced)
     end
-    if not extra.id then
-        if action == "tool_toggle" and fallback[path] == address then
+    if swap or not extra.id then
+        if action == "tool_toggle" and (swap or fallback[path] == address) then
             if state.selected == mark.pick then return restore(state, stow) end
             return stow(state, ctx)
         end
@@ -251,7 +291,9 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
         local equipped = in_hand(target, mark.pick)
         local function check_selection(after)
             if after.index ~= target or after.selected ~= mark.pick then return fail("Selection changed") end
+            if swap and after.items[6].id ~= swap.displaced then return fail("Displaced item changed") end
             if after.held == mark.pick then
+                if swap then return notify("tool_swapped", target + 1) end
                 if target ~= 6 then return notify("tool_borrowed", target + 1) end
                 return notify("tool_selected", after.items[target].name, target + 1)
             end
@@ -271,14 +313,20 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
             return fail("Previous item not in hand")
         end
         fallback[path] = address
-        local target = empty_native_slot(snapshot, mark.origin)
+        local target = empty_native_slot(snapshot, mark.origin) or inactive_slot(snapshot, mark.origin)
         if not target then return notify("tool_borrow_full") end
+        local displaced = snapshot.items[target].id
+        if displaced then
+            swap = { container = id, pick = mark.pick, origin = target, displaced = displaced, previous = snapshot.selected }
+            local saved, why = write_marker(swap_path, swap)
+            if not saved then return fail(why) end
+        end
         return transfer(snapshot, owner, 6, target, function(moved)
             if moved.selected ~= previous[path] or moved.held ~= previous[path] or target >= native_count(moved) then
                 return fail("Loadout changed while borrowing slot")
             end
             equip(moved, target, function(back, fresh) stow(back, fresh, "tool_reverted") end)
-        end)
+        end, displaced)
     end
     -- Selecting a slot without a spawned actor can equip the dummy throw item.
     if fallback[path] == address or not adapter.has_tool_actor(state, 6, log) then

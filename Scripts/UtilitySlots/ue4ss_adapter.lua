@@ -456,14 +456,17 @@ end
 
 function adapter.move_tool(ctx, state, source, target, log)
     return pcall(function()
-        local fn = StaticFindObject("/Script/Pal.PalNetworkItemComponent:RequestMove_ToServer")
-        assert(is_valid(fn), "Missing RequestMove_ToServer")
+        local displaced = state.items[target].id
+        local method = displaced and "RequestSwap_ToServer" or "RequestMove_ToServer"
+        local fn = StaticFindObject("/Script/Pal.PalNetworkItemComponent:" .. method)
+        assert(is_valid(fn), "Missing " .. method)
         local params = {}
         fn:ForEachProperty(function(prop)
             params[#params + 1] = to_text(prop:GetFName()):lower()
         end)
         local signature = table.concat(params, ",")
-        assert(signature == "requestid,to,froms", "Unexpected move parameters: " .. signature)
+        local expected_signature = displaced and "requestid,slota,slotb" or "requestid,to,froms"
+        assert(signature == expected_signature, "Unexpected " .. method .. " parameters: " .. signature)
         local tx = safe(function() return ctx.pc:GetTransmitter() end) or ctx.pc.Transmitter
         assert(is_valid(tx), "Missing transmitter")
         local net = tx:GetItem()
@@ -480,11 +483,16 @@ function adapter.move_tool(ctx, state, source, target, log)
         assert(from ~= false and to ~= false, "Item manager could not resolve the same slots")
         local expected = assert(state.items[source].id)
         assert(inspect_item(a, source, state.id).id == expected, "Source changed")
-        assert(not inspect_item(b, target, state.id).id, "Target occupied")
+        assert(inspect_item(b, target, state.id).id == displaced, "Target changed")
         local function part() return math.random(-2147483648, 2147483647) end
         local request = { A = part(), B = part(), C = part(), D = part() }
-        log("Pickaxe RequestMove_ToServer: from=%d to=%d count=1", source, target)
-        net:RequestMove_ToServer(request, b:GetSlotId(), { { SlotId = a:GetSlotId(), Num = 1 } })
+        if displaced then
+            log("Pickaxe RequestSwap_ToServer: from=%d to=%d displaced=%s", source, target, displaced)
+            net:RequestSwap_ToServer(request, a:GetSlotId(), b:GetSlotId())
+        else
+            log("Pickaxe RequestMove_ToServer: from=%d to=%d count=1", source, target)
+            net:RequestMove_ToServer(request, b:GetSlotId(), { { SlotId = a:GetSlotId(), Num = 1 } })
+        end
     end)
 end
 

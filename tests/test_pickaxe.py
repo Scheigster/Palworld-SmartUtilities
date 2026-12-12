@@ -397,9 +397,9 @@ def test_report_preserves_rejection_and_wrong_held_item_across_commands(lua, tmp
     assert "size=7" in report
 
 
-def missing_actor(lua, tmp_path, *, listed=False):
+def missing_actor(lua, tmp_path, *, listed=False, unlocked=5):
     start(lua, tmp_path)
-    inventory(lua, unlocked=5)
+    inventory(lua, unlocked=unlocked)
     lua.execute("""
         index=2
         loadout:Get(2).item=item("Axe_Steal",30)
@@ -434,15 +434,160 @@ def test_num8_missing_actor_never_leaves_empty_hands(lua, tmp_path):
     """)
 
 
-def test_missing_actor_full_grid_preserves_every_item(lua, tmp_path):
-    missing_actor(lua, tmp_path)
+def full_grid(lua, tmp_path, unlocked=5):
+    missing_actor(lua, tmp_path, unlocked=unlocked)
     lua.execute("""
-        local replacement=item("Other",666)
-        loadout:Get(4).item=replacement
-        bindings[104]() settle()
-        assert(index==2 and swaps==1 and loadout:Get(4).item==replacement)
-        assert(loadout:Get(5):IsEmpty() and loadout:Get(6).item==pick)
+        loadout:Get(4).item=item("Other",666)
+        original={}
+        for i=0,6 do original[i]=loadout:Get(i).item end
+        exchanges=0
+        swap_signature={"RequestID","SlotA","SlotB"}
+        local lookup=StaticFindObject
+        function StaticFindObject(path)
+            if path=="/Script/Pal.PalNetworkItemComponent:RequestSwap_ToServer" then
+                return obj({ForEachProperty=function(_,callback)
+                    for _,name in ipairs(swap_signature) do callback({GetFName=function() return name end}) end
+                end})
+            end
+            return lookup(path)
+        end
+        function net:RequestSwap_ToServer(request,a,b)
+            assert(request.A and a.ContainerId.ID.A==40 and b.ContainerId.ID.A==40)
+            assert(a.SlotIndex~=index and b.SlotIndex~=index)
+            local x,y=loadout:Get(a.SlotIndex),loadout:Get(b.SlotIndex)
+            assert(x.item==pick and y.item and y.item~=pick)
+            x.item,y.item=y.item,x.item
+            exchanges=exchanges+1
+        end
     """)
+
+
+@pytest.mark.parametrize("unlocked,selected", [(5, 2), (5, 4), (6, 2), (6, 4)])
+def test_full_grid_round_trip_uses_one_inactive_slot(lua, tmp_path, unlocked, selected):
+    full_grid(lua, tmp_path, unlocked)
+    lua.globals().selected = selected
+    lua.execute("""
+        index=selected
+        elapsed=0
+        bindings[104]() settle()
+        assert(index~=selected and index<unlocked and exchanges==1 and elapsed<=100)
+        assert(pc.Pawn.ShooterComponent:GetHasWeapon():GetItemId()==pick)
+        assert(loadout:Get(6).item==original[index] and loadout:Get(selected).item==original[selected])
+        if selected~=4 then assert(index==4) end
+        press("Two","LeftAlt") settle()
+        assert(index==selected and exchanges==2 and swaps==1)
+        for i=0,6 do assert(loadout:Get(i).item==original[i]) end
+    """)
+    assert not list(tmp_path.glob("*.swap"))
+
+
+@pytest.mark.parametrize("manual", [False, True])
+def test_full_grid_recovers_after_restart_and_keeps_manual_selection(lua, tmp_path, manual):
+    full_grid(lua, tmp_path)
+    lua.execute("bindings[104]() settle() assert(exchanges==1 and index==4)")
+    assert list(tmp_path.glob("*.swap"))
+    lua.globals().main_path = (tmp_path / "Scripts/main.lua").as_posix()
+    lua.globals().manual = manual
+    lua.execute("""
+        package.loaded["UtilitySlots.pickaxe_poc"]=nil
+        dofile(main_path) reload()
+        if manual then index=0 end
+        remove() settle()
+        assert(loadout:Num()==7 and exchanges==1)
+        bindings[104]() settle()
+        assert(exchanges==2 and index==(manual and 0 or 2))
+        for i=0,6 do assert(loadout:Get(i).item==original[i]) end
+    """)
+    assert not list(tmp_path.glob("*.swap"))
+
+
+def test_full_grid_rejected_swap_never_selects_or_repeats(lua, tmp_path):
+    full_grid(lua, tmp_path)
+    lua.execute("""
+        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        local swap=net.RequestSwap_ToServer
+        local calls=0
+        net.RequestSwap_ToServer=function() calls=calls+1 end
+        bindings[104]() settle()
+        assert(calls==1 and selections==0 and index==2)
+        for i=0,6 do assert(loadout:Get(i).item==original[i]) end
+        assert(toast:find("Swap unconfirmed"))
+        net.RequestSwap_ToServer=swap
+        bindings[104]() settle()
+        assert(exchanges==1 and index==4)
+    """)
+
+
+def test_full_grid_return_rejection_can_be_retried(lua, tmp_path):
+    full_grid(lua, tmp_path)
+    lua.execute("""
+        bindings[104]() settle()
+        local swap=net.RequestSwap_ToServer
+        net.RequestSwap_ToServer=function() end
+        bindings[104]() settle()
+        assert(index==2 and exchanges==1 and loadout:Get(6).item==original[4])
+        net.RequestSwap_ToServer=swap
+        bindings[104]() settle()
+        assert(exchanges==2 and index==2)
+        for i=0,6 do assert(loadout:Get(i).item==original[i]) end
+    """)
+
+
+@pytest.mark.parametrize("change", [
+    "loadout:Get(6).item=item('Other',667)",
+    "loadout:Get(4).item=item('Pickaxe_Steal',668)",
+    "loadout:Get(6).item=nil",
+    "unlocked=4",
+])
+def test_full_grid_never_restores_a_different_pair(lua, tmp_path, change):
+    full_grid(lua, tmp_path)
+    lua.execute("bindings[104]() settle() index=2")
+    lua.execute(change)
+    lua.execute("bindings[104]() settle() remove() settle() assert(exchanges==1 and swaps==1 and loadout:Num()==7)")
+    assert list(tmp_path.glob("*.swap"))
+
+
+def test_full_grid_lost_seventh_slot_blocks_removal(lua, tmp_path):
+    full_grid(lua, tmp_path)
+    lua.execute("""
+        bindings[104]() settle()
+        index=2
+        loadout.ItemSlotArray[7]=nil
+        remove()
+    """)
+    assert list(tmp_path.glob("pickaxe-*.json"))
+
+
+def test_full_grid_requires_both_ids_when_return_looks_complete(lua, tmp_path):
+    full_grid(lua, tmp_path)
+    lua.execute("""
+        bindings[104]() settle()
+        local swap=net.RequestSwap_ToServer
+        function net:RequestSwap_ToServer(...)
+            swap(self,...)
+            loadout:Get(4).item=item("Other",667)
+        end
+        bindings[104]() settle()
+        assert(index==2 and exchanges==2 and loadout:Get(6).item==pick)
+        bindings[104]() settle()
+        assert(exchanges==2 and index==2)
+    """)
+    assert list(tmp_path.glob("*.swap"))
+
+
+@pytest.mark.parametrize("change", [
+    'swap_signature={"RequestID","SlotA","PermissionA","SlotB","PermissionB"}',
+    'os.rename=function() return nil,"cannot persist swap" end',
+    '''local lookup=StaticFindObject
+       function StaticFindObject(path)
+           if path:find("RequestSwap_ToServer") then loadout:Get(4).item=item("Other",667) end
+           return lookup(path)
+       end''',
+])
+def test_full_grid_cancels_before_unsafe_request(lua, tmp_path, change):
+    full_grid(lua, tmp_path)
+    lua.execute(change)
+    lua.execute("bindings[104]() settle() assert(exchanges==0 and selections==0 and loadout:Get(6).item==pick)")
 
 
 def test_ready_pickaxe_and_return_each_confirm_within_100ms(lua, tmp_path):
