@@ -200,12 +200,31 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             function w:AddChildToCanvas(child)
                 self.children[child]=true
                 child.RemoveFromParent=function() self.children[child]=nil end
-                return obj({SetAnchors=function() end,SetAlignment=function() end,
-                    SetPosition=function(_,v) self.position=v end,SetSize=function() end,SetZOrder=function() end})
+                local slot=obj({SetAnchors=function() end,SetAlignment=function() end,
+                    SetPosition=function(_,v) self.position=v end,SetSize=function(_,v) self.size=v end,
+                    GetPosition=function() return {X=self.position.X,Y=self.position.Y} end,
+                    SetZOrder=function() end})
+                child.Slot=slot
+                return slot
             end
             return w
         end
-        function StaticConstructObject() return canvas() end
+        function StaticConstructObject()
+            local w=canvas()
+            w.Font={}
+            w.Background={OutlineSettings={}}
+            w.Brush={OutlineSettings={}}
+            function w:SetText(value) self.text=value end
+            function w:SetFont(value)
+                self.Font={FontObject=value.FontObject, Size=value.Size, TypefaceFontName=value.TypefaceFontName}
+            end
+            function w:SetBrush(value) self.brush=value end
+            function w:SetBrushFromTexture(value) self.texture=value end
+            function w:SetVisibility(value) self.visibility=value end
+            function w:SetRenderTransformPivot(value) self.pivot=value end
+            function w:SetRenderScale(value) self.scale=value end
+            return w
+        end
         local lib=StaticFindObject("WidgetBlueprintLibrary")
         local create=lib.Create
         function lib:Create()
@@ -214,7 +233,8 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
                 if text=="Assign" then assign_count=assign_count+1 end
                 buttons[text]=w
             end
-            w.SetRenderOpacity=function() end
+            w.SetRenderOpacity=function(_,v) w.opacity=v end
+            w.SetToolTipText=function(_,v) w.tooltip=v end
             return w
         end
         menu=widget("WBP_PalStorageMenu_C")
@@ -233,6 +253,8 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
         cell.WBP_PalCommonCharacterSlot=visual
         local wrap=obj({GetChildrenCount=function() return 1 end,GetChildAt=function() return cell end})
         screen.WBP_BoxPalList=obj({WBP_BoxPalListBase=obj({WBP_BoxPalScrollList=obj({MyBlock=obj({WrapBox_92=wrap})})})})
+        native_title=obj({Font={FontObject=obj({}),Size=14,TypefaceFontName="Palbox"}})
+        screen.WBP_BoxPalList.WBP_BoxPalListBase.Text_BoxName=native_title
         local find=FindAllOf
         function FindAllOf(name)
             if name=="WBP_IngameMenu_PalBox_C" then return {screen} end
@@ -393,4 +415,90 @@ def test_palbox_position_uses_last_party_row_and_checks_screen_owner(lua, tmp_pa
         for _, fn in ipairs(queued) do fn() end
         assert(not next(root.children) and not next(grid.children))
         assert(party:Get(5):IsEmpty() and box:Get(1).pal==alpaca)
+    """)
+
+
+def test_palbox_missing_geometry_uses_nonzero_canvas_offsets_and_recovers(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        -- Blueprint geometry can be unavailable while opening. Nested anchor writes may be ignored.
+        assert(root.position.X==200 and root.position.Y==716)
+        assert(root.size.X==370)
+        local find=StaticFindObject
+        local viewport={X=3440,Y=1440}
+        local layout=obj({GetViewportSize=function() return viewport end,
+                          GetViewportScale=function() return 4/3 end})
+        function StaticFindObject(path)
+            if path:find("WidgetLayoutLibrary") then return layout end
+            return find(path)
+        end
+        timers[300]()
+        assert(root.position.X==530 and root.position.Y==716)
+        choose_ground()
+        assert(root.position.X==530 and root.position.Y==716)
+        close_box()
+    """)
+
+
+def test_palbox_uses_native_title_font_round_portraits_and_role_tooltips(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        party:Get(5).pal=pal(14,"Garm")
+        timers[300]()
+        local panel=next(root.children)
+        local labels, portrait={},nil
+        for widget in pairs(panel.children) do
+            if widget.text then labels[widget.text]=widget end
+            if widget.texture then portrait=widget end
+        end
+        assert(labels["Utility Pals"] and labels.Ground and labels.Glider)
+        assert(labels.Ground.Font.TypefaceFontName=="Palbox" and native_title.Font.Size==14)
+        assert(portrait and portrait.brush.DrawAs==4 and portrait.visibility==3)
+        assert(not labels.Garm and buttons.Ground.tooltip:find("Garm"))
+        assert(buttons.Ground.opacity<0.004)
+        choose_ground()
+        assert(buttons.Return)
+        close_box()
+    """)
+
+
+def test_palbox_recovers_when_canvas_ignores_position(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        local add=root.AddChildToCanvas
+        function root:AddChildToCanvas(child)
+            local slot=add(self,child)
+            root.position={X=0,Y=0}
+            slot.SetPosition=function() end
+            slot.GetOffsets=function() return {} end
+            slot.SetOffsets=function(_,v)
+                root.position={X=v.Left,Y=v.Top}
+                root.size={X=v.Right,Y=v.Bottom}
+            end
+            return slot
+        end
+        open_box()
+        assert(root.position.X==200 and root.position.Y==716 and root.size.X==370)
+        choose_ground()
+        assert(root.position.Y==716)
+        close_box()
+    """)
+
+
+def test_palbox_hides_unplaced_panel_and_retries_without_orphan_clicks(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local pending=choose_ground()
+        local panel=next(root.children)
+        root.position={X=0,Y=0}
+        panel.Slot.SetPosition=function() end
+        timers[300]()
+        assert(not next(root.children) and not next(grid.children))
+        click(pending)
+        assert(party:Get(5):IsEmpty())
+        timers[300]()
+        assert(next(root.children) and root.position.Y==716)
+        choose_ground()
+        close_box()
     """)

@@ -9,8 +9,9 @@ local palbox = {}
 local active
 local MENU = "/Game/Pal/Blueprint/UI/PalStorage/WBP_PalStorageMenu.WBP_PalStorageMenu_C"
 local SCREEN = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/WBP_IngameMenu_PalBox.WBP_IngameMenu_PalBox_C"
-local WIDTH, HEIGHT = 400, 144
-local accent, white, muted = rgb(83, 222, 230), rgb(242, 250, 253), rgb(185, 212, 220)
+local WIDTH, HEIGHT = 370, 140
+local accent, white, muted = rgb(0, 194, 248), rgb(240, 246, 247), rgb(172, 190, 195)
+local line, cap = rgb(166, 189, 195, 0.38), rgb(204, 221, 226, 0.72)
 
 local function remove_panel(ui)
     widgets.release(ui)
@@ -96,45 +97,122 @@ local function anchor(ui)
     if valid(canvas) then ui.tree, ui.canvas, ui.last = tree, canvas, last end
 end
 
-local function place(ui)
-    if not valid(ui.layout) or not valid(ui.last) or not valid(ui.canvas) then return end
+local function measured_bounds(ui)
     local slate = safe(function() return StaticFindObject("/Script/UMG.Default__SlateBlueprintLibrary") end)
-    local bounds = valid(slate) and safe(function()
+    if not valid(slate) or not valid(ui.last) or not valid(ui.canvas) then return end
+    return safe(function()
         local row, parent = ui.last:GetCachedGeometry(), ui.canvas:GetCachedGeometry()
         local size = slate:GetLocalSize(row)
         local function point(x)
-            return slate:AbsoluteToLocal(parent, slate:LocalToAbsolute(row, { X = x, Y = size.Y }))
+            local absolute = slate:LocalToAbsolute(row, { X = x, Y = size.Y })
+            local pos = slate:AbsoluteToLocal(parent, absolute)
+            return pos.X, pos.Y
         end
-        local left, right = point(0), point(size.X)
-        local width = right.X - left.X
-        if width < 100 then return end
-        -- Leave room for the team preset button below the last combat row.
-        return { x = left.X, y = left.Y + width * 0.21, scale = width / WIDTH }
+        local left, bottom = point(0)
+        local right = point(size.X)
+        local width = right - left
+        if width < 100 or left < 1 or bottom < width then return end
+        return { x = left, y = bottom + width * 0.21, scale = width / WIDTH, source = "party" }
     end)
-    local x, y, alignment = 0, 0, 0
-    if not bounds then
-        x, y, alignment = 0.19, 0.69, 0.5
-        bounds = { x = 0, y = 0, scale = 1 }
-    end
-    local old = ui.bounds
-    if old and old.x == bounds.x and old.y == bounds.y and old.scale == bounds.scale then return end
-    local ok = pcall(function()
-        ui.layout:SetAnchors({ Minimum = { X = x, Y = y }, Maximum = { X = x, Y = y } })
-        ui.layout:SetAlignment({ X = alignment, Y = 0 })
-        ui.layout:SetPosition({ X = bounds.x, Y = bounds.y })
-        ui.panel:SetRenderTransformPivot({ X = 0, Y = 0 })
-        ui.panel:SetRenderScale({ X = bounds.scale, Y = bounds.scale })
-    end)
-    if ok then ui.bounds = bounds end
 end
 
-local function label(ui, value, x, y, width, height, size, color)
+local function fallback_bounds(ui)
+    -- The Palbox is centered in a 1920 x 1080 design area. Use explicit local offsets:
+    -- a nested FAnchors table can leave both anchors at the origin in UE4SS.
+    local lib = safe(function() return StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary") end)
+    local viewport = valid(lib) and valid(ui.pc) and safe(function()
+        local size = lib:GetViewportSize(ui.pc)
+        local dpi = lib:GetViewportScale(ui.pc)
+        if dpi > 0 and size.X > 0 and size.Y > 0 then return { w = size.X / dpi, h = size.Y / dpi } end
+    end)
+    local w, h = viewport and viewport.w or 1920, viewport and viewport.h or 1080
+    local scale = math.min(w / 1920, h / 1080)
+    return { x = w / 2 - 760 * scale, y = h / 2 + 176 * scale, scale = scale, source = "viewport" }
+end
+
+local function positioned(slot, bounds)
+    if not valid(slot) then return false end
+    return safe(function()
+        local actual = slot:GetPosition()
+        return math.abs(actual.X - bounds.x) <= 1 and math.abs(actual.Y - bounds.y) <= 1
+    end)
+end
+
+local function place(ui)
+    local bounds = measured_bounds(ui) or fallback_bounds(ui)
+    local old = ui.bounds
+    if old and old.scale == bounds.scale and positioned(ui.layout, bounds) then return end
+    if not valid(ui.panel) then
+        ui.panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
+        ui.layout = add(ui.canvas, ui.panel, bounds.x, bounds.y, WIDTH, HEIGHT, 50)
+    end
+    if not valid(ui.layout) then return end
+    local slot = ui.layout
+    pcall(function()
+        local pos = slot:GetPosition()
+        pos.X, pos.Y = bounds.x, bounds.y
+        slot:SetPosition(pos)
+    end)
+    if not positioned(slot, bounds) then
+        pcall(function()
+            local offsets = slot:GetOffsets()
+            offsets.Left, offsets.Top = bounds.x, bounds.y
+            offsets.Right, offsets.Bottom = WIDTH, HEIGHT
+            slot:SetOffsets(offsets)
+        end)
+    end
+    if not positioned(slot, bounds) then
+        if not ui.warned_position then
+            print("[UtilitySlots] Palbox position unavailable. Hiding panel until layout is ready.\n")
+            ui.warned_position = true
+        end
+        grid.clear(ui)
+        ui.pick = nil
+        remove_panel(ui)
+        return
+    end
+    pcall(function() ui.panel:SetRenderTransformPivot({ X = 0, Y = 0 }) end)
+    pcall(function() ui.panel:SetRenderScale({ X = bounds.scale, Y = bounds.scale }) end)
+    if ui.position_source ~= bounds.source then
+        ui.position_source = bounds.source
+        print(("[UtilitySlots] Palbox panel (%s): x=%.1f y=%.1f scale=%.3f\n")
+            :format(bounds.source, bounds.x, bounds.y, bounds.scale))
+    end
+    ui.bounds = bounds
+end
+
+local function label(ui, value, x, y, width, height, size, color, left)
     local text = widgets.text(ui.tree, value, size, color, true)
     if valid(text) then
-        pcall(function() text:SetJustification(1) end)
+        if valid(ui.font_source) then
+            pcall(function()
+                text:SetFont(ui.font_source.Font)
+                local font = text.Font
+                font.Size = size
+                text:SetFont(font)
+            end)
+        end
+        pcall(function() text:SetJustification(left and 0 or 1) end)
         pcall(function() text:SetClipping(1) end)
+        pcall(function() text:SetTextOverflowPolicy(1) end)
         add(ui.panel, text, x, y, width, height, 4)
     end
+end
+
+local function round(widget, property)
+    if not valid(widget) then return end
+    pcall(function()
+        local brush = widget[property]
+        brush.DrawAs = 4 -- RoundedBox
+        brush.OutlineSettings.RoundingType = 1 -- HalfHeightRadius
+        widget:SetBrush(brush)
+    end)
+end
+
+local function rect(ui, color, x, y, w, h, z, circular)
+    local border = widgets.border(ui.tree, color, true)
+    if circular then round(border, "Background") end
+    add(ui.panel, border, x, y, w, h, z)
 end
 
 local function portrait(ui, pal, x)
@@ -153,7 +231,10 @@ local function portrait(ui, pal, x)
         image:SetBrushFromTexture(texture, false)
         image:SetVisibility(3)
     end)
-    if ok then add(ui.panel, image, x + 17, 53, 56, 56, 3) end
+    if ok then
+        round(image, "Brush")
+        add(ui.panel, image, x + 11, 40, 66, 66, 3)
+    end
     return ok
 end
 
@@ -168,33 +249,69 @@ local function submit(ui, action, pal)
     ui.submit(action, row.role.key, pal, row.pal, ui)
 end
 
+local function hit_area(ui, title, tooltip, x, y, width, height, click)
+    local button = widgets.button(ui, title, click)
+    if not valid(button) then return end
+    -- Keep CommonUI hit testing active without painting a second caption over the portrait.
+    pcall(function() button:SetRenderOpacity(0.001) end)
+    pcall(function() button:SetToolTipText(FText(tooltip)) end)
+    add(ui.panel, button, x, y, width, height, 5)
+end
+
 local function role(ui, row, x)
     local selected = ui.pick and ui.pick.role.key == row.role.key
-    local color = selected and rgb(13, 104, 132) or rgb(16, 51, 65)
-    add(ui.panel, widgets.border(ui.tree, color, true), x, 32, 90, 104, 1)
-    if selected then add(ui.panel, widgets.border(ui.tree, accent, true), x, 32, 90, 2, 2) end
+    local ring = selected and accent or rgb(40, 50, 56)
+    rect(ui, ring, x + 8, 37, 72, 72, 1, true)
+    rect(ui, rgb(24, 34, 40), x + 10, 39, 68, 68, 2, true)
     local title = t(ui.lang, row.role.key)
-    label(ui, title, x, 34, 90, 22, 12, selected and white or accent)
     if row.pal then
-        local icon = portrait(ui, row.pal, x)
-        label(ui, row.pal.display_name, x + 2, icon and 111 or 74, 86, 21, 11, white)
+        if not portrait(ui, row.pal, x) then
+            label(ui, row.pal.display_name, x + 4, 63, 80, 23, 11, white)
+        end
     elseif row.unlocked then
-        label(ui, "+", x, 60, 90, 52, 28, muted)
+        label(ui, "+", x, 52, 88, 42, 24, rgb(84, 99, 104))
     else
-        label(ui, t(ui.lang, "locked"), x, 76, 90, 24, 10, muted)
+        label(ui, t(ui.lang, "locked"), x, 64, 88, 23, 10, muted)
     end
+    label(ui, title, x, 110, 88, 23, 13, selected and accent or row.unlocked and white or muted)
     if ui.busy or not (row.unlocked or row.pal) then return end
-    local button = widgets.button(ui, title, function()
+    hit_area(ui, title, row.name .. "\n" .. row.detail, x, 34, 88, 100, function()
         if not palbox.current(ui) then return end
         grid.clear(ui)
         ui.pick = nil
         if not selected then ui.pick = row end
         refresh(ui)
     end)
-    if valid(button) then
-        pcall(function() button:SetRenderOpacity(0.08) end)
-        pcall(function() button:SetToolTipText(FText(row.name .. "\n" .. row.detail)) end)
-        add(ui.panel, button, x, 32, 90, 104, 5)
+end
+
+local function draw_panel(ui, hint)
+    local list = safe(function() return ui.screen.WBP_BoxPalList end)
+    local base = valid(list) and safe(function() return list.WBP_BoxPalListBase end)
+    ui.font_source = valid(base) and safe(function() return base.Text_BoxName end)
+    local blur = widgets.construct(ui.tree, "/Script/UMG.BackgroundBlur")
+    if valid(blur) then
+        pcall(function() blur:SetBlurStrength(6) end)
+        pcall(function() blur:SetVisibility(3) end)
+        add(ui.panel, blur, -8, -5, WIDTH + 16, HEIGHT + 10, -2)
+    end
+    rect(ui, rgb(7, 17, 25, 0.85), -8, -5, WIDTH + 16, HEIGHT + 10, -1)
+    rect(ui, rgb(56, 68, 70), 0, 0, WIDTH, 28, 0)
+    rect(ui, line, 0, 0, WIDTH, 1, 1)
+    rect(ui, line, 0, 27, WIDTH, 1, 1)
+    for _, x in ipairs({ 0, WIDTH - 2 }) do
+        rect(ui, cap, x, 0, 2, 2, 2)
+        rect(ui, cap, x, 26, 2, 2, 2)
+        rect(ui, line, x == 0 and 0 or WIDTH - 6, 34, 6, 3, 1)
+        rect(ui, line, x == 0 and 0 or WIDTH - 6, HEIGHT - 3, 6, 3, 1)
+    end
+    local can_return = ui.pick and ui.pick.pal
+    label(ui, t(ui.lang, hint), 14, 2, can_return and 236 or WIDTH - 24, 26, 14, white, true)
+    if can_return then
+        local title = t(ui.lang, "return_pal")
+        rect(ui, rgb(85, 95, 101), 256, 0, 114, 28, 1)
+        rect(ui, cap, 256, 0, 1, 28, 2)
+        label(ui, title, 256, 2, 114, 26, 14, white)
+        hit_area(ui, title, title, 256, 0, 114, 28, function() submit(ui, "return") end)
     end
 end
 
@@ -211,7 +328,7 @@ refresh = function(ui)
         end
         parts[#parts + 1] = tostring(id) .. row.name .. row.detail .. tostring(row.unlocked)
     end
-    local hint = ui.busy and "box_wait" or "box_choose"
+    local hint = ui.busy and "box_wait" or "box_title"
     if ui.pick then
         parts[#parts + 1] = ui.pick.role.key
         local count = ui.pick.unlocked and grid.refresh(ui, ui.pick, function(pal) submit(ui, "assign", pal) end) or 0
@@ -220,19 +337,10 @@ refresh = function(ui)
     local signature = table.concat(parts, "|") .. hint
     if ui.signature == signature and valid(ui.panel) then return place(ui) end
     remove_panel(ui)
-    ui.panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
-    ui.layout = add(ui.canvas, ui.panel, 0, 0, WIDTH, HEIGHT, 50)
-    if not valid(ui.layout) then return end
     place(ui)
-    add(ui.panel, widgets.border(ui.tree, rgb(8, 24, 32, 0.96), true), 0, 0, WIDTH, HEIGHT, 0)
-    if ui.pick and ui.pick.pal then
-        local button = widgets.button(ui, t(ui.lang, "return_pal"), function() submit(ui, "return") end)
-        add(ui.panel, button, 272, 0, 120, 30, 5)
-        label(ui, t(ui.lang, hint), 6, 5, 264, 24, 12, white)
-    else
-        label(ui, t(ui.lang, "title") .. "   ·   " .. t(ui.lang, hint), 6, 5, 388, 24, 12, white)
-    end
-    for i, row in ipairs(rows) do role(ui, row, 8 + (i - 1) * 98) end
+    if not valid(ui.layout) then return end
+    draw_panel(ui, hint)
+    for i, row in ipairs(rows) do role(ui, row, 9 + (i - 1) * 88) end
     ui.signature = signature
 end
 
