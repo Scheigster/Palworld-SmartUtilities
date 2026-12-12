@@ -1452,7 +1452,6 @@ function adapter.restore_utility_slots_after_ui(base_party_size, log_fn)
 end
 
 local PARTY_MENU_CLASSES = {
-    WBP_InGameMainMenu_C = true,
     WBP_MainMenu_Pal_00_C = true,
     WBP_Menu_PalList_C = true,
 }
