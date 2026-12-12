@@ -75,6 +75,32 @@ def test_pick_poc_candidates_prefers_flying_mount_and_glider(lua):
     assert passive2.species_id == "PinkCat"
 
 
+def test_pick_poc_candidates_prefers_follower_when_requested(lua):
+    logic = require_mod(lua, "UtilitySlots.poc_logic")
+    palbox = _to_lua_list(
+        lua,
+        [
+            {"slot_index": 1, "species_id": "JetDragon", "display_name": "Jetragon", "level": 55},
+            {"slot_index": 2, "species_id": "Eagle", "display_name": "Galeclaw", "level": 40},
+            {"slot_index": 3, "species_id": "Yeti", "display_name": "Wumpo", "level": 45},
+            {"slot_index": 4, "species_id": "DreamDemon", "display_name": "Daedream", "level": 15},
+            {"slot_index": 5, "species_id": "RaijinDaughter", "display_name": "Dazzi", "level": 28},
+        ],
+    )
+
+    mount, passive = logic.pick_poc_candidates(palbox, lua.table(prefer_follower=True))
+    assert mount.slot_index == 1
+    assert passive.slot_index == 5
+    assert passive.species_id == "RaijinDaughter"
+
+    # prefer_follower takes precedence over prefer_carry_weight
+    _, passive2 = logic.pick_poc_candidates(
+        palbox, lua.table(prefer_follower=True, prefer_carry_weight=True)
+    )
+    assert passive2.slot_index == 5
+    assert passive2.species_id == "RaijinDaughter"
+
+
 def test_pick_poc_candidates_prefers_eagle_over_higher_level_gliders(lua):
     logic = require_mod(lua, "UtilitySlots.poc_logic")
     palbox = _to_lua_list(

@@ -33,6 +33,10 @@ return {
     -- instead of Galeclaw, to measure PalPlayerInventoryData:GetMaxItemWeight() / PassiveBuffedMaxWeight.
     poc_prefer_carry_weight = false,
 
+    -- Set true to pick a collar/necklace follower (Daedream, Dazzi, Flopie) for slot 6
+    -- to verify whether autonomous followers spawn from slots >= 5.
+    poc_prefer_follower = false,
+
     -- Behavior options during PoC testing
     restore_combat_slot = true,
     poc_try_auto_mount = true,

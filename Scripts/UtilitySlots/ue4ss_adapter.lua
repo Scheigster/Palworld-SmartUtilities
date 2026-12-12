@@ -454,10 +454,15 @@ function adapter.run_probe(cfg)
         preferred_mount = cfg and cfg.preferred_mount_species or nil,
         preferred_passive = cfg and cfg.preferred_passive_species or nil,
         prefer_carry_weight = cfg and cfg.poc_prefer_carry_weight == true,
+        prefer_follower = cfg and cfg.poc_prefer_follower == true,
     })
     local _, carry_cand = logic.pick_poc_candidates(palbox_entries, {
         preferred_mount = cfg and cfg.preferred_mount_species or nil,
         prefer_carry_weight = true,
+    })
+    local _, follower_cand = logic.pick_poc_candidates(palbox_entries, {
+        preferred_mount = cfg and cfg.preferred_mount_species or nil,
+        prefer_follower = true,
     })
     local cand_lines = {
         mount_cand and string.format(
@@ -472,6 +477,10 @@ function adapter.run_probe(cfg)
             "  Best carry_weight     <- Palbox[%d] %s (%s, lv.%d, role=%s)",
             carry_cand.slot_index, carry_cand.display_name, carry_cand.species_id, carry_cand.level, carry_cand.role
         ) or "  Best carry_weight     <- <aucun Pal carry_weight en Palbox>",
+        follower_cand and string.format(
+            "  Best follower         <- Palbox[%d] %s (%s, lv.%d, role=%s)",
+            follower_cand.slot_index, follower_cand.display_name, follower_cand.species_id, follower_cand.level, follower_cand.role
+        ) or "  Best follower         <- <aucun compagnon à collier en Palbox>",
     }
     sections[#sections + 1] = { title = "AUTO-SELECTED POC CANDIDATES FROM PALBOX", lines = cand_lines }
 
@@ -531,6 +540,8 @@ function adapter.run_probe(cfg)
                     or lower:find("otomo", 1, true)
                     or lower:find("mainmenu", 1, true)
                     or lower:find("ingamemenu_pal", 1, true)
+                    or lower:find("storage", 1, true)
+                    or lower:find("palbox", 1, true)
                 ) then
                     seen_ui[cname] = true
                     matched_ui_classes[#matched_ui_classes + 1] = cname
@@ -799,15 +810,17 @@ function adapter.run_expand_and_populate(cfg)
     end
 
     local palbox_entries = adapter.read_container_entries(ctx.palbox_container)
-    local prefer_carry = (cfg and cfg.poc_prefer_carry_weight == true) or party_has_glider
+    local prefer_follower = (cfg and cfg.poc_prefer_follower == true)
+    local prefer_carry = (not prefer_follower) and ((cfg and cfg.poc_prefer_carry_weight == true) or party_has_glider)
     local mount_cand, passive_cand = logic.pick_poc_candidates(palbox_entries, {
         preferred_mount = cfg and cfg.preferred_mount_species or nil,
         preferred_passive = cfg and cfg.preferred_passive_species or nil,
         prefer_carry_weight = prefer_carry,
+        prefer_follower = prefer_follower,
     })
     trace[#trace + 1] = string.format(
-        "Party 0..%d has glider=%s | cfg.poc_prefer_carry_weight=%s -> prefer_carry_weight=%s",
-        base - 1, tostring(party_has_glider), tostring(cfg and cfg.poc_prefer_carry_weight == true), tostring(prefer_carry)
+        "Party 0..%d has glider=%s | prefer_follower=%s | prefer_carry_weight=%s",
+        base - 1, tostring(party_has_glider), tostring(prefer_follower), tostring(prefer_carry)
     )
 
     local moved = {}
@@ -1548,17 +1561,25 @@ function adapter.install_combat_cycle_guard(cfg, log_fn)
         end
     end
 
-    local ok_inc = safe_call(function()
-        RegisterHook("/Script/Pal.PalPlayerController:OnOtomoChangeIncrement", function()
-            clamp_if_needed(1)
+    local function bind_post_cycle_hook(fn_path, direction)
+        return safe_call(function()
+            RegisterHook(fn_path, function()
+                return function()
+                    clamp_if_needed(direction)
+                end
+            end)
         end)
-    end)
-    local ok_dec = safe_call(function()
-        RegisterHook("/Script/Pal.PalPlayerController:OnOtomoChangeDecrement", function()
-            clamp_if_needed(-1)
-        end)
-    end)
-    hooked = ok_inc or ok_dec
+    end
+
+    local ok_pc_inc = bind_post_cycle_hook("/Script/Pal.PalPlayerController:OnOtomoChangeIncrement", 1)
+    local ok_pc_dec = bind_post_cycle_hook("/Script/Pal.PalPlayerController:OnOtomoChangeDecrement", -1)
+    local ok_h_inc = bind_post_cycle_hook("/Script/Pal.PalOtomoHolderComponentBase:IncrementSelectOtomoID", 1)
+    local ok_h_dec = bind_post_cycle_hook("/Script/Pal.PalOtomoHolderComponentBase:DecrementSelectOtomoID", -1)
+    if log_fn then
+        log_fn("Combat cycle guard hooks: PC(inc=%s dec=%s) Holder(inc=%s dec=%s)",
+            tostring(ok_pc_inc), tostring(ok_pc_dec), tostring(ok_h_inc), tostring(ok_h_dec))
+    end
+    hooked = ok_pc_inc or ok_pc_dec or ok_h_inc or ok_h_dec
     return hooked
 end
 

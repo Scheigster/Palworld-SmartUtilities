@@ -173,6 +173,12 @@ local PASSIVE_PRIORITY_CARRY_FIRST = {
     follower = 3,
 }
 
+local PASSIVE_PRIORITY_FOLLOWER_FIRST = {
+    follower = 1,
+    glider = 2,
+    carry_weight = 3,
+}
+
 local GLIDER_SPECIES_BONUS = {
     Eagle = 0.5,
 }
@@ -180,9 +186,11 @@ local GLIDER_SPECIES_BONUS = {
 function poc_logic.pick_poc_candidates(palbox_entries, opts)
     local preferred_mount = opts and opts.preferred_mount or nil
     local preferred_passive = opts and opts.preferred_passive or nil
-    local prefer_carry = (opts and opts.prefer_carry_weight) == true
-    local passive_map = prefer_carry and PASSIVE_PRIORITY_CARRY_FIRST or PASSIVE_PRIORITY
-    local passive_bonus = (not prefer_carry) and GLIDER_SPECIES_BONUS or nil
+    local prefer_follower = (opts and opts.prefer_follower) == true
+    local prefer_carry = (not prefer_follower) and ((opts and opts.prefer_carry_weight) == true)
+    local passive_map = prefer_follower and PASSIVE_PRIORITY_FOLLOWER_FIRST
+        or (prefer_carry and PASSIVE_PRIORITY_CARRY_FIRST or PASSIVE_PRIORITY)
+    local passive_bonus = (not prefer_follower and not prefer_carry) and GLIDER_SPECIES_BONUS or nil
 
     local mount = pick_best(palbox_entries, MOUNT_PRIORITY, preferred_mount, nil, nil)
     local passive = pick_best(
