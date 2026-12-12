@@ -87,6 +87,10 @@ def inventory(lua, unlocked=6):
             GetNowSelectedItemSlot=function() return loadout:Get(index) end,
             SetWeaponLoadoutIndex=function(_,i) index=i selections=selections+1 end})
         function pc:GetLoadoutSelectorComponent() return selector end
+        local actor=obj({GetItemId=function() return pick end, GetLoadoutSelectorIndex=function() return 6 end})
+        function selector:GetWeaponList()
+            return {ForEach=function(_,fn) fn(1,actor) end}
+        end
         local weapon=obj({GetItemId=function() return loadout:Get(index).item end})
         pc.Pawn.ShooterComponent=obj({GetHasWeapon=function() return weapon end})
         net=obj({RequestMove_ToServer=function(_,request,b,froms)
@@ -112,13 +116,21 @@ def inventory(lua, unlocked=6):
         function prepare() bindings["117:2"]() end
         function remove() bindings["116:2"]() end
         function report() bindings[117]() end
-        function settle()
-            for i=1,10 do
-                local step=timers[250]
-                if not step then return end
-                timers[250]=nil
-                step()
+        elapsed=0
+        function step()
+            local next_ms
+            for ms in pairs(timers) do
+                if ms<=250 and (not next_ms or ms<next_ms) then next_ms=ms end
             end
+            if not next_ms then return false end
+            local callback=timers[next_ms]
+            timers[next_ms]=nil
+            elapsed=elapsed+next_ms
+            callback()
+            return true
+        end
+        function settle()
+            for i=1,20 do if not step() then return end end
             error("selection never settled")
         end
         function reload()
@@ -154,12 +166,12 @@ def test_native_transfer_then_alt_two_equips_and_returns(lua, tmp_path):
         reload()
         prepare()
         assert(swaps==1 and loadout:Get(4):IsEmpty() and loadout:Get(6).item==pick)
-        timers[250]()
+        step()
         press("Two","LeftAlt")
         assert(index==6 and selections==1)
-        timers[250]()
+        step()
         press("Two","LeftAlt")
-        timers[250]()
+        step()
         assert(index==1 and selections==2 and active==-1 and not timers[300])
     """)
 
@@ -177,13 +189,13 @@ def test_five_unlocked_slots_allow_prepare_with_pickaxe_in_hand(lua, tmp_path):
         prepare()
         assert(swaps==0 and loadout:Get(4).item==pick)
         index=0
-        prepare() timers[250]()
+        prepare() step()
         assert(loadout:Get(6).item==pick and loadout:Get(4):IsEmpty())
-        press("Two","LeftAlt") timers[250]()
+        press("Two","LeftAlt") step()
         assert(index==6)
-        press("Two","LeftAlt") timers[250]()
+        press("Two","LeftAlt") step()
         assert(index==0)
-        remove() timers[250]()
+        remove() step()
         assert(loadout:Num()==6 and loadout:Get(4).item==pick)
         assert(loadout:Get(5)==locked and locked:IsEmpty() and unlocked==5)
     """)
@@ -200,12 +212,12 @@ def test_idle_grapple_can_transfer_select_and_stow_pickaxe(lua, tmp_path):
         pc.Pawn.CharacterMovement=obj({IsGrappling=function() return false end})
         prepare()
         assert(swaps==1 and loadout:Get(6).item==pick and loadout:Get(4):IsEmpty())
-        timers[250]()
-        bindings[104]() timers[250]()
+        step()
+        bindings[104]() step()
         assert(index==6)
-        press("Two","LeftAlt") timers[250]()
+        press("Two","LeftAlt") step()
         assert(index==3)
-        remove() timers[250]()
+        remove() step()
         assert(loadout:Num()==6 and loadout:Get(4).item==pick and loadout:Get(5):IsEmpty())
     """)
 
@@ -215,7 +227,7 @@ def test_removal_waits_for_confirmed_return_and_respects_new_occupant(lua, tmp_p
     start(lua, tmp_path)
     inventory(lua, unlocked)
     lua.execute("""
-        prepare() reload() prepare() timers[250]()
+        prepare() reload() prepare() step()
         local other=item("Other",444)
         loadout:Get(4).item=other
         remove()
@@ -224,7 +236,7 @@ def test_removal_waits_for_confirmed_return_and_respects_new_occupant(lua, tmp_p
         loadout:Get(3).item=nil
         remove()
         assert(swaps==2 and loadout:Num()==7)
-        timers[250]()
+        step()
         assert(loadout:Num()==6 and loadout:Get(3).item==pick and loadout:Get(4).item==other)
     """)
     assert not list(tmp_path.glob("pickaxe-*.json"))
@@ -344,9 +356,9 @@ def test_native_manager_resolves_the_same_slot_before_transfer(lua, tmp_path, re
 def test_unconfirmed_return_never_shrinks(lua, tmp_path, change):
     start(lua, tmp_path)
     inventory(lua)
-    lua.execute("prepare() reload() prepare() timers[250]() remove()")
+    lua.execute("prepare() reload() prepare() step() remove()")
     lua.execute(change)
-    lua.execute("timers[250]() assert(loadout:Num()==7)")
+    lua.execute("step() assert(loadout:Num()==7)")
     assert list(tmp_path.glob("pickaxe-*.json"))
 
 
@@ -370,10 +382,10 @@ def test_report_preserves_rejection_and_wrong_held_item_across_commands(lua, tmp
         prepare() reload()
         local move=net.RequestMove_ToServer
         net.RequestMove_ToServer=function() end
-        prepare() timers[250]()
+        prepare() step()
         assert(loadout:Get(4).item==pick and loadout:Get(6):IsEmpty())
         net.RequestMove_ToServer=move
-        prepare() timers[250]()
+        prepare() step()
         pc.Pawn.ShooterComponent.GetHasWeapon=function() return nil end
         bindings[104]() settle()
         assert(index==1 and selections==2 and loadout:Get(6).item==pick)
@@ -385,19 +397,21 @@ def test_report_preserves_rejection_and_wrong_held_item_across_commands(lua, tmp
     assert "size=7" in report
 
 
-def missing_actor(lua, tmp_path):
+def missing_actor(lua, tmp_path, *, listed=False):
     start(lua, tmp_path)
     inventory(lua, unlocked=5)
     lua.execute("""
         index=2
         loadout:Get(2).item=item("Axe_Steal",30)
-        prepare() reload() prepare() timers[250]()
+        prepare() reload() prepare() step()
         local shooter=pc.Pawn.ShooterComponent
         local held=shooter.GetHasWeapon
         function shooter:GetHasWeapon()
             if index~=6 then return held(self) end
         end
     """)
+    if not listed:
+        lua.execute("selector.GetWeaponList=nil")
 
 
 def test_num8_missing_actor_never_leaves_empty_hands(lua, tmp_path):
@@ -407,6 +421,7 @@ def test_num8_missing_actor_never_leaves_empty_hands(lua, tmp_path):
         bindings[104]() settle()
         assert(shooter:GetHasWeapon(), "slot 7 selected but hand empty")
         assert(index==4 and shooter:GetHasWeapon():GetItemId()==pick and loadout:Get(6):IsEmpty())
+        assert(selections==1, "the first toggle should skip the empty hand and axe detour")
         press("Two","LeftAlt") settle()
         assert(index==2 and loadout:Get(6).item==pick and loadout:Get(4):IsEmpty())
         assert(swaps==3 and loadout:Get(5):IsEmpty())
@@ -430,10 +445,47 @@ def test_missing_actor_full_grid_preserves_every_item(lua, tmp_path):
     """)
 
 
+def test_ready_pickaxe_and_return_each_confirm_within_100ms(lua, tmp_path):
+    missing_actor(lua, tmp_path)
+    lua.execute("""
+        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        elapsed=0
+        bindings[104]() settle()
+        assert(index==4 and toast:find("Pickaxe in hand"))
+        assert(elapsed<=100, "equip waited "..elapsed.." ms")
+        elapsed=0
+        press("Two","LeftAlt") settle()
+        assert(index==2 and loadout:Get(6).item==pick and toast:find("Pickaxe in slot 7"))
+        assert(elapsed<=100, "stow waited "..elapsed.." ms")
+    """)
+
+
+def test_slow_move_waits_for_hand_without_resending(lua, tmp_path):
+    missing_actor(lua, tmp_path)
+    lua.execute("""
+        local move,requests=net.RequestMove_ToServer,0
+        function net:RequestMove_ToServer(request,to,froms)
+            requests=requests+1
+            finish=function() move(self,request,to,froms) end
+        end
+        bindings[104]() step()
+        assert(index==2 and selections==0 and requests==1)
+        finish()
+        local shooter=pc.Pawn.ShooterComponent
+        local held=shooter.GetHasWeapon
+        shooter.GetHasWeapon=function() return nil end
+        step()
+        assert(index==2 and selections==0)
+        shooter.GetHasWeapon=held
+        settle()
+        assert(index==4 and selections==1 and requests==1 and shooter:GetHasWeapon():GetItemId()==pick)
+    """)
+
+
 @pytest.mark.parametrize("change", ["index=0", "riding=true", "reload()"])
 def test_missing_actor_interrupted_restore_never_moves(lua, tmp_path, change):
-    missing_actor(lua, tmp_path)
-    lua.execute("bindings[104]() timers[250]() timers[250]() assert(index==2)")
+    missing_actor(lua, tmp_path, listed=True)
+    lua.execute("bindings[104]() while index==6 do assert(step()) end assert(index==2)")
     lua.execute(change)
     lua.execute("settle() assert(swaps==1 and loadout:Get(6).item==pick and selections==2)")
 
@@ -441,11 +493,11 @@ def test_missing_actor_interrupted_restore_never_moves(lua, tmp_path, change):
 def test_missing_actor_manual_selection_during_move_is_preserved(lua, tmp_path):
     missing_actor(lua, tmp_path)
     lua.execute("""
-        bindings[104]() timers[250]() timers[250]() timers[250]()
+        bindings[104]()
         assert(swaps==2 and loadout:Get(4).item==pick)
         index=0
         settle()
-        assert(index==0 and selections==2)
+        assert(index==0 and selections==0)
         bindings[104]() settle()
         assert(index==0 and swaps==3 and loadout:Get(6).item==pick)
     """)
@@ -474,11 +526,7 @@ def test_late_or_explicit_equip_stays_in_seventh_slot(lua, tmp_path, primary):
         local shooter=pc.Pawn.ShooterComponent
         local held=shooter:GetHasWeapon()
         local ready,attempts=false,0
-        function held:GetLoadoutSelectorIndex() return 6 end
         function selector:GetPrimaryInventoryType() return primary end
-        function selector:GetWeaponList()
-            return {ForEach=function(_,fn) fn(1,held) end}
-        end
         function selector:TryEquipNowSelectedWeapon()
             attempts=attempts+1
             ready=true
@@ -487,7 +535,7 @@ def test_late_or_explicit_equip_stays_in_seventh_slot(lua, tmp_path, primary):
         function shooter:GetHasWeapon()
             if index~=6 or ready then return held end
         end
-        bindings[104]() timers[250]()
+        bindings[104]() step()
         if primary~=3 then ready=true end
         settle()
         assert(index==6 and shooter:GetHasWeapon():GetItemId()==pick)
@@ -499,7 +547,7 @@ def test_removal_rejects_empty_slot_when_pickaxe_disappeared(lua, tmp_path):
     start(lua, tmp_path)
     inventory(lua)
     lua.execute("""
-        prepare() reload() prepare() timers[250]()
+        prepare() reload() prepare() step()
         loadout:Get(6).item=nil
         remove()
         assert(loadout:Num()==7)

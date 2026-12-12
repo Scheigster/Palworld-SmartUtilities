@@ -497,25 +497,33 @@ function adapter.select_tool(state, index)
     end)
 end
 
-function adapter.retry_tool_equip(state, log)
+function adapter.has_tool_actor(state, index, log)
     local selector = state.selector
-    if not is_valid(selector) then return end
-    local primary = safe(function() return selector:GetPrimaryInventoryType() end)
+    if not is_valid(selector) then return false end
+    local expected = state.items[index].id
     local found, count = false, 0
     local scanned = pcall(function()
         selector:GetWeaponList():ForEach(function(_, value)
             local actor = unwrap(value)
             if not is_valid(actor) then return end
             count = count + 1
-            if safe(function() return actor:GetLoadoutSelectorIndex() end) == state.index
-                and safe(function() return item_identity(actor:GetItemId()) end) == state.selected then
+            if safe(function() return actor:GetLoadoutSelectorIndex() end) == index
+                and safe(function() return item_identity(actor:GetItemId()) end) == expected then
                 found = true
             end
         end)
     end)
-    log("Pickaxe actor check: hand=%s primary=%s actors=%s match=%s", state.hand_actor or "unknown",
-        tostring(primary), scanned and tostring(count) or "unknown", tostring(found))
-    if not scanned or not found or primary ~= weapon_kind then return end
+    log("Pickaxe actor check: index=%d actors=%s match=%s", index,
+        scanned and tostring(count) or "unknown", tostring(found))
+    return scanned and found
+end
+
+function adapter.retry_tool_equip(state, log)
+    local selector = state.selector
+    if not is_valid(selector) then return end
+    local primary = safe(function() return selector:GetPrimaryInventoryType() end)
+    log("Pickaxe retry: hand=%s primary=%s", state.hand_actor or "unknown", tostring(primary))
+    if primary ~= weapon_kind or not adapter.has_tool_actor(state, state.index, log) then return end
     local result = safe(function() return selector:TryEquipNowSelectedWeapon() end)
     log("Pickaxe TryEquipNowSelectedWeapon: %s", tostring(result))
 end

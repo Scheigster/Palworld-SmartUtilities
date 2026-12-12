@@ -3,6 +3,7 @@ local poc = {}
 local created = {}
 local previous = {}
 local fallback = {}
+local toggle_delays = { 40, 60, 150 }
 
 local function marker_path(root, ctx)
     if ctx.world and ctx.player then return root .. "/pickaxe-" .. ctx.world .. "-" .. ctx.player .. ".json" end
@@ -144,16 +145,21 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
 
     -- Retain only scalar identity across the game-thread delay.
     local address, id = state.address, state.id
-    local function confirm(check)
-        delayed(250, function(fresh)
+    local function confirm(check, ready, attempt)
+        attempt = attempt or 1
+        local fast = action == "tool_toggle"
+        delayed(fast and toggle_delays[attempt] or 250, function(fresh)
             local after, why = adapter.tool_snapshot(fresh)
             if not after or after.address ~= address or after.id ~= id or after.size ~= 7 then
                 return fail(why or "Loadout changed during action")
             end
-            log("Pickaxe readback: index=%d selected=%s held=%s slot7=%s", after.index,
-                tostring(after.selected), tostring(after.held), after.items[6].name)
             if adapter.movement(fresh).riding then return notify("tool_riding") end
             if after.grappling then return notify("tool_grappling") end
+            if fast and attempt < #toggle_delays and not ready(after) then
+                return confirm(check, ready, attempt + 1)
+            end
+            log("Pickaxe readback: index=%d selected=%s held=%s slot7=%s attempt=%d", after.index,
+                tostring(after.selected), tostring(after.held), after.items[6].name, attempt)
             check(after, fresh)
         end)
     end
@@ -164,10 +170,17 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
         end
         local ok, why = adapter.move_tool(owner, snapshot, source, target, log)
         if not ok then return fail(why) end
+        local function moved(after)
+            return not after.items[source].id and after.items[target].id == mark.pick
+        end
+        local function ready(after)
+            if source == 6 and after.selected == previous[path] and not after.held then return false end
+            return moved(after)
+        end
         return confirm(function(after, fresh)
-            if after.items[source].id or after.items[target].id ~= mark.pick then return fail("Transfer rejected") end
+            if not moved(after) then return fail("Transfer rejected") end
             done(after, fresh)
-        end)
+        end, ready)
     end
     local extra = state.items[6]
     if action == "tool_remove" then
@@ -187,17 +200,21 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
         if not target then return notify("tool_full") end
         return transfer(state, ctx, 6, target, shrink)
     end
+    local function in_hand(target, expected)
+        return function(after)
+            return after.index == target and after.selected == expected and after.held == expected
+        end
+    end
     local function restore(snapshot, done)
         local target = native_index(snapshot, previous[path])
         if not target then return notify("tool_no_previous") end
         local ok, why = adapter.select_tool(snapshot, target)
         if not ok then return fail(why) end
+        local restored = in_hand(target, previous[path])
         return confirm(function(back, owner)
-            if back.index ~= target or back.selected ~= previous[path] or back.held ~= previous[path] then
-                return fail("Previous selection not confirmed")
-            end
+            if not restored(back) then return fail("Previous selection not confirmed") end
             done(back, owner)
-        end)
+        end, restored)
     end
     local function stow(snapshot, owner, message)
         local source = native_index(snapshot, mark.pick)
@@ -231,6 +248,7 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
         local ok, why = adapter.select_tool(snapshot, target)
         if not ok then return fail(why) end
         local retried = false
+        local equipped = in_hand(target, mark.pick)
         local function check_selection(after)
             if after.index ~= target or after.selected ~= mark.pick then return fail("Selection changed") end
             if after.held == mark.pick then
@@ -241,12 +259,12 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
             if not retried then
                 retried = true
                 adapter.retry_tool_equip(after, log)
-                return confirm(check_selection)
+                return confirm(check_selection, equipped)
             end
             log("Pickaxe: Selection or held item mismatch")
             return restore(after, on_empty)
         end
-        return confirm(check_selection)
+        return confirm(check_selection, equipped)
     end
     local function borrow(snapshot, owner)
         if snapshot.selected ~= previous[path] or snapshot.held ~= previous[path] then
@@ -262,8 +280,10 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
             equip(moved, target, function(back, fresh) stow(back, fresh, "tool_reverted") end)
         end)
     end
-    -- Skip the empty-hand transition on subsequent uses of this loadout.
-    if fallback[path] == address then return borrow(state, ctx) end
+    -- Selecting a slot without a spawned actor can equip the dummy throw item.
+    if fallback[path] == address or not adapter.has_tool_actor(state, 6, log) then
+        return borrow(state, ctx)
+    end
     return equip(state, 6, borrow)
 end
 
