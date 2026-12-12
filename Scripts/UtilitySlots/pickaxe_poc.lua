@@ -39,9 +39,14 @@ function poc.active(root, ctx)
     return mark ~= nil or issue ~= nil
 end
 
+-- The native grid reserves all six positions even before the last unlock.
+local function native_count(state)
+    return math.min(6, state.unlocked)
+end
+
 local function find_pickaxe(state)
     local origin
-    for i = 0, 5 do
+    for i = 0, native_count(state) - 1 do
         if state.items[i].name:lower():match("^pickaxe_") then
             if origin then return nil end
             origin = i
@@ -68,13 +73,13 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
     if not state then return fail(err) end
     local names = {}
     for i = 0, state.size - 1 do names[#names + 1] = state.items[i].name end
-    log("Pickaxe %s: size=%d unlocked=%d index=%d held=%s slots=[%s]", action, state.size,
-        state.unlocked, state.index, tostring(state.held), table.concat(names, ", "))
+    log("Pickaxe %s: size=%d unlocked=%d index=%d selected=%s held=%s slots=[%s]", action, state.size,
+        state.unlocked, state.index, tostring(state.selected), tostring(state.held), table.concat(names, ", "))
     if action == "tool_report" then
         return notify("tool_status", state.size, state.unlocked, state.index + 1, names[7] or "-")
     end
     if not ctx.world or not ctx.player or not state.address then return fail("No stable player identity") end
-    if (state.size ~= 6 and state.size ~= 7) or state.unlocked < 6 or state.unlocked > state.size then
+    if (state.size ~= 6 and state.size ~= 7) or state.unlocked < 1 or state.unlocked > state.size then
         return notify("tool_layout")
     end
     local path = marker_path(root, ctx)
@@ -82,11 +87,12 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
     if issue then return fail(issue) end
     if mark and mark.container ~= state.id then return fail("Loadout changed") end
     local function has_pick(snapshot)
-        for i = 0, 5 do if snapshot.items[i].id == mark.pick then return true end end
+        for i = 0, native_count(snapshot) - 1 do if snapshot.items[i].id == mark.pick then return true end end
         return false
     end
     local current = state.items[state.index]
-    if not current or not state.selected or current.id ~= state.selected or adapter.movement(ctx).riding
+    if not current or (state.index ~= 6 and state.index >= native_count(state))
+        or not state.selected or current.id ~= state.selected or adapter.movement(ctx).riding
         or current.name:lower():find("grapplinggun", 1, true) or current.name:lower():match("^fishingrod_") then
         return notify("tool_wait")
     end
@@ -104,7 +110,7 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
         end
         if action ~= "tool_prepare" then return fail("No extra slot") end
         local origin = find_pickaxe(state)
-        if not origin or state.index == origin then return notify("tool_needed") end
+        if not origin then return notify("tool_needed") end
         if mark then return fail("Seventh slot missing after reload") end
         local saved, why = write_marker(path, state, origin)
         if not saved then return fail(why) end
@@ -145,9 +151,9 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
         if not extra.id then return shrink(state) end
         if extra.id ~= mark.pick then return fail("Unexpected item in slot 7") end
         local target = mark.origin
-        if state.items[target].id then
+        if target >= native_count(state) or state.items[target].id then
             target = nil
-            for i = 0, 5 do if not state.items[i].id then target = i break end end
+            for i = 0, native_count(state) - 1 do if not state.items[i].id then target = i break end end
         end
         if not target then return notify("tool_full") end
         local ok, why = adapter.swap_tool(ctx, state, 6, target)
@@ -159,7 +165,7 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
     end
     if action == "tool_prepare" and not extra.id then
         local source = find_pickaxe(state)
-        if not source or state.items[source].id ~= mark.pick or state.index == source then
+        if not source or state.items[source].id ~= mark.pick or state.index == source or state.held == mark.pick then
             return notify("tool_needed")
         end
         local ok, why = adapter.swap_tool(ctx, state, source, 6)
@@ -175,7 +181,7 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
         local target = 6
         if state.index == 6 then
             target = nil
-            for i = 0, 5 do
+            for i = 0, native_count(state) - 1 do
                 if state.items[i].id and state.items[i].id == previous[path] then target = i break end
             end
             if not target then return notify("tool_wait") end

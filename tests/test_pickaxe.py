@@ -44,7 +44,8 @@ def test_tool_chord_cancels_both_mounts(lua, tmp_path, digit, alt_first):
     """)
 
 
-def inventory(lua):
+def inventory(lua, unlocked=6):
+    lua.globals().unlocked = unlocked
     lua.execute("""
         local function guid(n) return {A=n,B=1,C=2,D=3} end
         function item(name,n)
@@ -64,7 +65,7 @@ def inventory(lua):
         for i=0,5 do
             local s=slot(i)
             s.ContainerId=loadout:GetId()
-            s.item=item("Other",100+i)
+            if i<unlocked then s.item=item("Other",100+i) end
             loadout.ItemSlotArray[i+1]=s
         end
         pick=item("Pickaxe_Steal",22)
@@ -74,7 +75,7 @@ def inventory(lua):
             if c==cls and outer==loadout then return slot(-1) end
             return construct(c,outer,...)
         end
-        local inv=obj({GetUnlockedWeaponSlotNum=function() return 6 end})
+        local inv=obj({GetUnlockedWeaponSlotNum=function() return unlocked end})
         function inv:TryGetContainerFromInventoryType(kind,out)
             if kind~=3 then return false end
             out.OutContainer=loadout
@@ -151,15 +152,42 @@ def test_native_transfer_then_alt_two_equips_and_returns(lua, tmp_path):
     """)
 
 
-def test_removal_waits_for_confirmed_return_and_respects_new_occupant(lua, tmp_path):
+def test_five_unlocked_slots_allow_prepare_with_pickaxe_in_hand(lua, tmp_path):
     start(lua, tmp_path)
-    inventory(lua)
+    inventory(lua, unlocked=5)
+    lua.execute("""
+        local locked=loadout:Get(5)
+        index=4
+        prepare()
+        assert(loadout:Num()==7 and loadout:Get(6):IsEmpty())
+        assert(loadout:Get(4).item==pick and index==4 and swaps==0)
+        reload()
+        prepare()
+        assert(swaps==0 and loadout:Get(4).item==pick)
+        index=0
+        prepare() timers[250]()
+        assert(loadout:Get(6).item==pick and loadout:Get(4):IsEmpty())
+        press("Two","LeftAlt") timers[250]()
+        assert(index==6)
+        press("Two","LeftAlt") timers[250]()
+        assert(index==0)
+        remove() timers[250]()
+        assert(loadout:Num()==6 and loadout:Get(4).item==pick)
+        assert(loadout:Get(5)==locked and locked:IsEmpty() and unlocked==5)
+    """)
+
+
+@pytest.mark.parametrize("unlocked", [5, 6])
+def test_removal_waits_for_confirmed_return_and_respects_new_occupant(lua, tmp_path, unlocked):
+    start(lua, tmp_path)
+    inventory(lua, unlocked)
     lua.execute("""
         prepare() reload() prepare() timers[250]()
         local other=item("Other",444)
         loadout:Get(4).item=other
         remove()
         assert(swaps==1 and loadout:Get(6).item==pick)
+        if unlocked==5 then assert(loadout:Get(5):IsEmpty()) end
         loadout:Get(3).item=nil
         remove()
         assert(swaps==2 and loadout:Num()==7)
@@ -188,6 +216,7 @@ def test_cancel_before_reload_preserves_six_original_slots(lua, tmp_path):
     'loadout:Get(6).item=item("Other",444)',
     'loadout:Get(2).item=pick',
     'index=4',
+    'pc.Pawn.ShooterComponent.GetHasWeapon=function() return obj({GetItemId=function() return pick end}) end',
     'pc.bShowMouseCursor=true',
     'riding=true',
     'loadout:Get(1).item=item("FishingRod_02_1",999)',
