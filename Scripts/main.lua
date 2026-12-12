@@ -304,6 +304,9 @@ local function init()
         debug_log("Combat cycle guard hooked=%s", tostring(hooked))
     end
 
+    local menu_guard_hooked = adapter.install_party_menu_guard(config, debug_log)
+    debug_log("Party menu guard hooked=%s", tostring(menu_guard_hooked))
+
     log("Loaded. Press Num1 (probe), Num2 (expand+populate), Num3/Num4 (summon), Num0 (safe-shrink).")
 end
 

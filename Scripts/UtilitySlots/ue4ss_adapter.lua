@@ -5,6 +5,9 @@ local logic = require("UtilitySlots.poc_logic")
 
 local adapter = {}
 
+local stashed_utility_slots = nil
+local stashed_owner_class = nil
+
 local function safe(fn)
     local ok, res = pcall(fn)
     if ok then
@@ -764,6 +767,10 @@ function adapter.run_expand_and_populate(cfg)
     local target_size = base + extra
     local trace = {}
 
+    if stashed_utility_slots then
+        adapter.restore_utility_slots_after_ui(base)
+    end
+
     local weight_before, buff_before = adapter.read_max_weight(ctx)
     local glider_before = adapter.read_glider_state(ctx)
     trace[#trace + 1] = string.format(
@@ -1187,6 +1194,11 @@ function adapter.run_safe_shrink(cfg)
     local base = (cfg and cfg.base_party_size) or 5
     local trace = {}
 
+    if stashed_utility_slots then
+        adapter.restore_utility_slots_after_ui(base)
+        trace[#trace + 1] = "Restored stashed utility slots before safe-shrink."
+    end
+
     local otomo_entries = adapter.read_container_entries(ctx.otomo_container)
     local enriched = {}
     for _, e in ipairs(otomo_entries) do
@@ -1292,6 +1304,11 @@ function adapter.finalize_delayed_shrink(cfg)
     end
     local base = (cfg and cfg.base_party_size) or 5
     local trace = {}
+
+    if stashed_utility_slots then
+        adapter.restore_utility_slots_after_ui(base)
+        trace[#trace + 1] = "Restored stashed utility slots before safe-shrink."
+    end
     local remaining = 0
     local after_entries = adapter.read_container_entries(ctx.otomo_container)
     for _, e in ipairs(after_entries) do
@@ -1311,6 +1328,155 @@ function adapter.finalize_delayed_shrink(cfg)
     local final_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
     trace[#trace + 1] = string.format("Delayed shrink result: ok=%s, Otomo Num=%d (%s)", tostring(shrunk), final_num, tostring(method))
     return (shrunk or final_num == base), trace
+end
+
+function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn)
+    if stashed_utility_slots ~= nil then
+        return false
+    end
+    local base = tonumber(base_party_size) or 5
+    local ctx = adapter.get_context()
+    if not ctx or not is_valid(ctx.otomo_container) then
+        return false
+    end
+    local cur_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
+    if cur_num <= base then
+        return false
+    end
+    local slot_array = safe(function() return ctx.otomo_container.SlotArray end)
+    if not slot_array then
+        return false
+    end
+
+    local ok, err = safe_call(function()
+        local keep = {}
+        local stashed = {}
+        for i = 1, base do
+            keep[i] = ctx.otomo_container:Get(i - 1)
+            if not is_valid(keep[i]) then
+                error("Base slot " .. tostring(i - 1) .. " invalid during UI stash")
+            end
+        end
+        for idx = base, cur_num - 1 do
+            stashed[#stashed + 1] = {
+                idx = idx,
+                slot = ctx.otomo_container:Get(idx),
+            }
+        end
+        slot_array:Empty()
+        for i = 1, base do
+            slot_array[i] = keep[i]
+        end
+        stashed_utility_slots = stashed
+        stashed_owner_class = owner_class or "UI"
+    end)
+
+    if ok and stashed_utility_slots then
+        if log_fn then
+            log_fn("Menu guard [%s]: stashed %d utility slot(s) (Otomo Num -> %d)",
+                tostring(owner_class), #stashed_utility_slots, base)
+        end
+        return true
+    end
+    if log_fn then
+        log_fn("Menu guard stash error: %s", tostring(err))
+    end
+    return false
+end
+
+function adapter.restore_utility_slots_after_ui(base_party_size, log_fn)
+    if not stashed_utility_slots then
+        return false
+    end
+    local stashed = stashed_utility_slots
+    local owner = stashed_owner_class
+    stashed_utility_slots = nil
+    stashed_owner_class = nil
+
+    local base = tonumber(base_party_size) or 5
+    local ctx = adapter.get_context()
+    if not ctx or not is_valid(ctx.otomo_container) then
+        return false
+    end
+    local slot_array = safe(function() return ctx.otomo_container.SlotArray end)
+    if not slot_array then
+        return false
+    end
+
+    local restored = 0
+    local ok, err = safe_call(function()
+        local cur_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
+        if cur_num ~= base then
+            return
+        end
+        for i, item in ipairs(stashed) do
+            if is_valid(item.slot) then
+                slot_array[base + i] = item.slot
+                restored = restored + 1
+            end
+        end
+    end)
+
+    if ok and restored > 0 and is_valid(ctx.glider_comp) then
+        safe_call(function() ctx.glider_comp:RequestCheckAndUpdateCurrentGlider_ToAll() end)
+    end
+
+    if log_fn then
+        if ok then
+            log_fn("Menu guard [%s]: restored %d utility slot(s) (Otomo Num -> %d)",
+                tostring(owner), restored, tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0)
+        else
+            log_fn("Menu guard restore error: %s", tostring(err))
+        end
+    end
+    return ok and restored > 0
+end
+
+local PARTY_MENU_CLASSES = {
+    WBP_InGameMainMenu_C = true,
+    WBP_MainMenu_Pal_00_C = true,
+    WBP_Menu_PalList_C = true,
+}
+
+function adapter.install_party_menu_guard(cfg, log_fn)
+    local base = (cfg and cfg.base_party_size) or 5
+
+    local function on_widget_open(widget_param)
+        local w = unwrap(widget_param)
+        if not is_valid(w) then
+            return
+        end
+        local cname = class_name_of(w)
+        if PARTY_MENU_CLASSES[cname] then
+            adapter.stash_utility_slots_for_ui(base, cname, log_fn)
+        end
+    end
+
+    local function on_widget_close(widget_param)
+        local w = unwrap(widget_param)
+        if not is_valid(w) then
+            return
+        end
+        local cname = class_name_of(w)
+        if stashed_utility_slots and cname == stashed_owner_class then
+            adapter.restore_utility_slots_after_ui(base, log_fn)
+        end
+    end
+
+    local ok_setup = safe_call(function()
+        RegisterHook("/Script/Pal.PalUserWidget:OnSetup", on_widget_open)
+    end)
+    local ok_closed = safe_call(function()
+        RegisterHook("/Script/Pal.PalUserWidget:OnClosed", on_widget_close)
+    end)
+    local ok_construct = safe_call(function()
+        RegisterHook("/Script/UMG.UserWidget:Construct", on_widget_open)
+    end)
+    local ok_destruct = safe_call(function()
+        RegisterHook("/Script/UMG.UserWidget:Destruct", on_widget_close)
+    end)
+
+    return (ok_setup or ok_construct) and (ok_closed or ok_destruct)
 end
 
 function adapter.install_combat_cycle_guard(cfg, log_fn)
