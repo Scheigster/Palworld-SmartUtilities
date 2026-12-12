@@ -3,6 +3,7 @@ local config = require("UtilitySlots.defaults")
 
 -- config.language = "auto"       -- auto, fr, en
 -- config.progression = "auto"    -- auto, milestones, palschema, free
+config.debug_unlock_all = true   -- Ignore purchases and tower milestones. Saddle rules still apply.
 -- config.base_party_size = 5
 -- config.allow_hybrid_mounts = true
 -- config.require_saddle = true
@@ -13,7 +14,7 @@ local config = require("UtilitySlots.defaults")
 -- config.debug = false
 
 -- UE4SS Key followed by ModifierKey names. Use false to disable a binding.
--- config.hotkeys.menu = { "F7" }
+-- config.hotkeys.menu = { "NUM_ZERO" }
 -- config.hotkeys.smart = { "F", "ALT" }
 -- config.hotkeys.ground_mount = { "NUM_ONE" }
 -- config.hotkeys.water_mount = { "NUM_TWO" }

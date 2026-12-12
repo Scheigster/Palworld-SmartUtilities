@@ -1,8 +1,9 @@
-local cfg = require("config")
 -- Preserved PoC configurations have no production bindings or progression settings.
-for key, value in pairs(require("UtilitySlots.defaults")) do
-    if cfg[key] == nil then cfg[key] = value end
-end
+local cfg = {}
+for key, value in pairs(require("UtilitySlots.defaults")) do cfg[key] = value end
+for key, value in pairs(require("config")) do cfg[key] = value end
+if cfg.debug_unlock_all then cfg.progression = "free" end
+
 local slots = require("UtilitySlots.slot_definitions")
 local manager = require("UtilitySlots.slot_manager")
 local policy = require("UtilitySlots.unlock_policy")

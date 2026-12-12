@@ -1,6 +1,7 @@
 return {
     language = "auto", -- auto, fr, en
     progression = "auto", -- auto, milestones, palschema, free
+    debug_unlock_all = false,
     base_party_size = 5,
     allow_hybrid_mounts = true,
     require_saddle = true,
@@ -9,7 +10,7 @@ return {
     double_tap_ms = 300,
     toast_duration_frames = 300,
     hotkeys = {
-        menu = { "F7" },
+        menu = { "NUM_ZERO" },
         smart = { "F", "ALT" },
         ground_mount = { "NUM_ONE" },
         water_mount = { "NUM_TWO" },

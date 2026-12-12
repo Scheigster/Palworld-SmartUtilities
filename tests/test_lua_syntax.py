@@ -13,7 +13,7 @@ def test_all_lua_scripts_parse_cleanly(lua):
 
 def test_default_controls_and_role_offsets(lua):
     cfg = require_mod(lua, "config")
-    assert cfg.hotkeys.menu[1] == "F7"
+    assert tuple(cfg.hotkeys.menu.values()) == ("NUM_ZERO",)
     assert tuple(cfg.hotkeys.smart.values()) == ("F", "ALT")
     assert tuple(cfg.hotkeys.shrink.values()) == ("NUM_ZERO", "CONTROL", "ALT")
     roles = require_mod(lua, "UtilitySlots.slot_definitions")

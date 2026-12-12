@@ -30,17 +30,19 @@ En copie, `-PreserveConfig` conserve le fichier local. Les anciennes options du 
 
 | Touche par défaut | Action |
 | --- | --- |
-| F7 | Ouvrir ou fermer la gestion des slots |
+| Num 0 | Ouvrir ou fermer la gestion des slots |
 | Alt + F | Smart Mount. Dans l’eau, Eau. En chute, Air. Au sol, Terre ou Air si Terre est vide. En selle, descendre et rappeler. |
 | Alt + F deux fois au sol | Air dans les 300 ms |
 | Num 1, Num 2, Num 3 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
 | Ctrl + Alt + Num 0 | Tout renvoyer en Palbox et réduire l’équipe (Safe-Shrink) |
 
-Dans F7, choisis **Assigner** ou **Remplacer**, puis recherche un Pal par nom, espèce ou identifiant interne. Seuls les Pals de la Palbox compatibles avec le rôle sont listés. Un remplacement échange les deux Pals sans place libre supplémentaire. **Renvoyer** libère un seul slot. En cas d’alerte de récupération (ancien POC, rôle incompatible ou changement de progression), vérifie les occupants et renvoie-les avant de les réassigner.
+Appuie sur **0 du pavé numérique**, choisis **Assigner** ou **Remplacer**, puis recherche un Pal par nom, espèce ou identifiant interne. Seuls les Pals de la Palbox compatibles avec le rôle sont listés. Un remplacement échange les deux Pals sans place libre supplémentaire. **Renvoyer** libère un seul slot. En cas d’alerte de récupération (ancien POC, rôle incompatible ou changement de progression), vérifie les occupants et renvoie-les avant de les réassigner.
 
 La selle de la variante exacte est exigée par défaut pour les montures. Le planeur ne nécessite pas de gants. Un Pal K.O. ne peut pas être invoqué. Si la monte automatique échoue, utilise F près du Pal. Les raccourcis sont bloqués dans les menus, le chat et la Palbox. En Arène, les utilitaires sont rappelés et les raccourcis bloqués par défaut.
 
 ## Progression et configuration
+
+**Mode de test actif** — `config.debug_unlock_all = true` dans [config.lua](Scripts/config.lua) ouvre les quatre slots sans achat ni victoire de tour. Ce réglage conserve les exigences de selle et ne donne aucun objet. Les assignations restent réelles et sont sauvegardées. Avant de revenir à la progression normale, renvoie en Palbox les Pals des slots que tu n’as pas encore débloqués. Passe ensuite cette option à `false` et redémarre le jeu. `config.debug` contrôle uniquement les logs.
 
 Le mode `auto` utilise le [compagnon PalSchema](PalSchema/UtilitySlots/) si ses quatre objets existent dans le jeu. Le [Marchand de médailles](https://paldb.cc/en/Medal_Merchant) les vend uniquement en Dog Coins. Le pack [ajoute les offres au stock](https://okaetsu.github.io/PalSchema/docs/dev/types/arrayproperty) sans modifier les autres articles ni la monnaie. Sans compagnon, le nombre de boss de tour distincts vaincus débloque les slots dans cet ordre, quelles que soient les tours choisies.
 
@@ -60,7 +62,7 @@ Dans [config.lua](Scripts/config.lua), décommente les réglages à modifier, pu
 Les Pals restent dans la sauvegarde native. Le fichier `UtilitySlots/state_store.json` mémorise uniquement les GUID d’assignation par monde et joueur. Il ne contient pas les données des Pals. Si le mod est toujours présent au prochain chargement, il tente de restaurer les Pals retrouvés dans la Palbox vers leurs slots vides et débloqués. Un miroir illisible ne sera pas écrasé.
 
 1. Pour chaque monde concerné, libère une place en Palbox par Pal utilitaire occupé.
-2. En monde ouvert, utilise **Ctrl + Alt + Num 0** ou le bouton d’évacuation de F7. Attends la confirmation, vérifie les Pals en Palbox. En cas d’échec, garde le mod installé et vérifie l’équipe avant de réessayer.
+2. En monde ouvert, utilise **Ctrl + Alt + Num 0** ou le bouton d’évacuation du menu **Num 0**. Attends la confirmation, vérifie les Pals en Palbox. En cas d’échec, garde le mod installé et vérifie l’équipe avant de réessayer.
 3. Sauvegarde et quitte le jeu. Les slots restent désactivés pour la session après le Safe-Shrink. Pour plusieurs mondes, passe au suivant sans rouvrir ceux déjà évacués.
 4. Jeu fermé, retire `UtilitySlots` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles. Le compagnon peut rester installé pour conserver les objets achetés. Le retrait des objets personnalisés déjà possédés n’a pas été validé.
 

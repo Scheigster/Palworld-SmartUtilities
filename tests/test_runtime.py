@@ -86,13 +86,16 @@ def test_startup_extends_before_world_load_and_binds_only_production_keys(lua, o
         Key = {F7=7,F=70,NUM_ZERO=96,NUM_ONE=97,NUM_TWO=98,NUM_THREE=99}
         ModifierKey = {CONTROL=2,ALT=1}
         bindings = {}
-        function RegisterKeyBind(key,mods,fn) bindings[key]={mods,fn} end
+        function RegisterKeyBind(key,mods,fn)
+            local chord = fn and (key .. ":" .. table.concat(mods, "+")) or tostring(key)
+            bindings[chord] = fn or mods
+        end
         function ExecuteInGameThread(fn) fn() end
         function ExecuteInGameThreadWithDelay(ms,fn) tick=fn end
     """)
     lua.execute(f"dofile('{SCRIPTS_DIR.as_posix()}/main.lua')")
     assert lua.globals().setting.OtomoSlotNum == 9
-    assert set(lua.globals().bindings.keys()) == {7, 70, 96, 97, 98, 99}
+    assert set(lua.globals().bindings.keys()) == {"70:1", "96", "96:2+1", "97", "98", "99"}
     lua.globals().tick()
 
 
