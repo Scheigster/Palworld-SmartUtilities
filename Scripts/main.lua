@@ -392,7 +392,7 @@ end
 
 local debug_log = cfg.debug and log or nil
 adapter.install_startup_otomo_size_hook(cfg, debug_log)
-adapter.install_party_menu_guard(cfg, debug_log)
+adapter.install_party_menu_guard(cfg, debug_log, log)
 adapter.install_combat_cycle_guard(cfg, debug_log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end

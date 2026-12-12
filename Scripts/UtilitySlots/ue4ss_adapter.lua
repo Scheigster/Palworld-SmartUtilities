@@ -1,16 +1,8 @@
 local logic = require("UtilitySlots.slot_manager")
 local slots = require("UtilitySlots.slot_definitions")
-local stash_container
 local adapter = {}
 
-local stashed_utility_slots = nil
-local stashed_owner_class = nil
-local stash_widget, quiet_polls
-
-local function clear_stash()
-    stashed_utility_slots, stashed_owner_class, stash_container = nil, nil, nil
-    stash_widget, quiet_polls = nil, nil
-end
+local menu_stash, stash_referencer
 
 local function safe(fn)
     local ok, res = pcall(fn)
@@ -33,6 +25,25 @@ local function is_valid(obj)
         return obj:IsValid()
     end)
     return ok and valid == true
+end
+
+local function clear_stash()
+    if is_valid(stash_referencer) then
+        stash_referencer.ReferencedObjects:Empty()
+    end
+    menu_stash = nil
+end
+
+local function slot_references()
+    if not is_valid(stash_referencer) then
+        local class = StaticFindObject("/Script/Engine.ObjectReferencer")
+        local outer = StaticFindObject("/Engine/Transient")
+        if not is_valid(class) or not is_valid(outer) then error("Missing slot referencer class or package") end
+        local flags = EObjectFlags.RF_Transient | EObjectFlags.RF_MarkAsRootSet
+        stash_referencer = StaticConstructObject(class, outer, 0, flags)
+        if not is_valid(stash_referencer) then error("Could not construct slot referencer") end
+    end
+    return stash_referencer.ReferencedObjects
 end
 
 local function unwrap(value)
@@ -252,7 +263,7 @@ local function update_size(size)
 end
 
 function adapter.expand(ctx, size)
-    if stashed_utility_slots then return false end
+    if menu_stash then return false end
     local container = ctx.otomo_container
     local before = safe(function() return container:Num() end)
     if not before or before < 1 then return false end
@@ -316,7 +327,7 @@ local function swap(ctx, step)
 end
 
 function adapter.apply(ctx, steps, base, shrink)
-    if stashed_utility_slots then return false end
+    if menu_stash then return false end
     for _, step in ipairs(steps) do
         if step.party < base or not matches(ctx.otomo_container, step.party, step.outgoing)
             or not matches(ctx.palbox_container, step.box, step.incoming) then return false end
@@ -585,7 +596,7 @@ local function native_menu_open(ctx)
 end
 
 function adapter.menu_open(ctx)
-    return stashed_utility_slots ~= nil or native_menu_open(ctx)
+    return menu_stash ~= nil or native_menu_open(ctx)
 end
 
 function adapter.culture()
@@ -593,13 +604,13 @@ function adapter.culture()
     return is_valid(lib) and to_text(safe(function() return lib:GetCurrentCulture() end)) or "en"
 end
 
-function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn, widget)
-    if stashed_utility_slots ~= nil then
+function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn, widget, error_log)
+    if menu_stash then
         return false
     end
     local base = tonumber(base_party_size) or 5
     local ctx = adapter.get_context()
-    if not ctx or not is_valid(ctx.otomo_container) then
+    if not ctx or not ctx.token or not is_valid(ctx.otomo_container) then
         return false
     end
     local cur_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
@@ -613,97 +624,105 @@ function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn
     end
 
     local ok, err = safe_call(function()
-        local keep = {}
-        local stashed = {}
-        for i = 1, base do
-            keep[i] = ctx.otomo_container:Get(i - 1)
-            if not is_valid(keep[i]) then
-                error("Base slot " .. tostring(i - 1) .. " invalid during UI stash")
+        local references = slot_references()
+        -- Lua wrappers do not keep UObjects alive while the party has no reference to them.
+        for i = 1, cur_num do
+            local slot = ctx.otomo_container:Get(i - 1)
+            if not is_valid(slot) then error("Invalid party slot " .. tostring(i - 1)) end
+            references[i] = slot
+            local held = references[i]
+            if not is_valid(held) or held:GetAddress() ~= slot:GetAddress() then
+                error("Could not keep party slot " .. tostring(i - 1) .. " alive")
             end
         end
-        for idx = base, cur_num - 1 do
-            stashed[#stashed + 1] = {
-                idx = idx,
-                slot = ctx.otomo_container:Get(idx),
-            }
-        end
-        for _, item in ipairs(stashed) do
-            if not is_valid(item.slot) then error("Invalid utility slot") end
-        end
-        stash_container = ctx.token
+        menu_stash = {
+            references = references,
+            count = cur_num,
+            container = ctx.otomo_container,
+            token = ctx.token,
+            owner_class = owner_class or "UI",
+            widget = widget,
+            quiet_polls = 0,
+            shrink_incomplete = true,
+        }
         slot_array:Empty()
         for i = 1, base do
-            slot_array[i] = keep[i]
+            slot_array[i] = references[i]
         end
-        stashed_utility_slots = stashed
-        stashed_owner_class = owner_class or "UI"
-        stash_widget, quiet_polls = widget, 0
+        if ctx.otomo_container:Num() ~= base then error("Party shrink failed") end
+        menu_stash.shrink_incomplete = false
     end)
 
-    if ok and stashed_utility_slots then
+    if ok then
         if log_fn then
             log_fn("Menu guard [%s]: stashed %d utility slot(s) (Otomo Num -> %d)",
-                tostring(owner_class), #stashed_utility_slots, base)
+                tostring(owner_class), cur_num - base, base)
         end
         return true
     end
-    if log_fn then
-        log_fn("Menu guard stash error: %s", tostring(err))
+    if menu_stash then
+        adapter.restore_utility_slots_after_ui(base, error_log or log_fn)
+    else
+        safe_call(clear_stash)
     end
+    local report_error = error_log or log_fn
+    if report_error then report_error("Menu guard stash error: %s", tostring(err)) end
     return false
 end
 
-function adapter.restore_utility_slots_after_ui(base_party_size, log_fn)
-    if not stashed_utility_slots then
+function adapter.restore_utility_slots_after_ui(base_party_size, log_fn, leaving_map)
+    local stash = menu_stash
+    if not stash then
         return false
     end
-    local stashed = stashed_utility_slots
-    local owner = stashed_owner_class
-
 
     local base = tonumber(base_party_size) or 5
-    local ctx = adapter.get_context()
-    if not ctx or not is_valid(ctx.otomo_container) then
-        return false
-    end
-    local slot_array = safe(function() return ctx.otomo_container.SlotArray end)
-    if not slot_array then
+    local ctx = not leaving_map and adapter.get_context()
+    if not leaving_map and (not ctx or ctx.token ~= stash.token) then return false end
+    local container = stash.container
+    if not is_valid(container) then
+        safe_call(clear_stash)
         return false
     end
 
-    if ctx.token ~= stash_container then return false end
-    local restored = 0
     local ok, err = safe_call(function()
-        local cur_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
-        if cur_num < base or cur_num > base + #stashed then
-            return
+        local cur_num = container:Num()
+        if cur_num > stash.count or (not stash.shrink_incomplete and cur_num < base) then
+            error("Party size changed while utility slots were hidden")
         end
-        for i, item in ipairs(stashed) do
-            if base + i > cur_num and not is_valid(item.slot) then error("Invalid stashed slot") end
+        local first_saved = stash.shrink_incomplete and 1 or base + 1
+        local first_missing = stash.shrink_incomplete and 1 or cur_num + 1
+        for i = first_saved, stash.count do
+            local slot = stash.references[i]
+            if not is_valid(slot) then error("Invalid stashed slot") end
+            if i < first_missing then
+                local existing = container:Get(i - 1)
+                if not is_valid(existing) or existing:GetAddress() ~= slot:GetAddress() then
+                    error("Utility slot changed while hidden")
+                end
+            end
         end
-        for i, item in ipairs(stashed) do
-            if base + i > cur_num then slot_array[base + i] = item.slot end
-            if not is_valid(ctx.otomo_container:Get(base + i - 1)) then error("Slot restore failed") end
+        local slot_array = container.SlotArray
+        for i = first_missing, stash.count do
+            local slot = stash.references[i]
+            slot_array[i] = slot
+            local restored = container:Get(i - 1)
+            if not is_valid(restored) or restored:GetAddress() ~= slot:GetAddress() then error("Slot restore failed") end
         end
-        restored = #stashed
+        if container:Num() ~= stash.count then error("Party restore failed") end
+        clear_stash()
     end)
 
-    if ok and restored == #stashed then
-        clear_stash()
-    end
-    if ok and restored > 0 and is_valid(ctx.glider_comp) then
-        safe_call(function() ctx.glider_comp:RequestCheckAndUpdateCurrentGlider_ToAll() end)
-    end
-
+    if ok and ctx then refresh_glider(ctx) end
     if log_fn then
         if ok then
             log_fn("Menu guard [%s]: restored %d utility slot(s) (Otomo Num -> %d)",
-                tostring(owner), restored, tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0)
+                stash.owner_class, stash.count - base, stash.count)
         else
             log_fn("Menu guard restore error: %s", tostring(err))
         end
     end
-    return ok and restored > 0
+    return ok
 end
 
 local PARTY_MENU_CLASSES = {
@@ -713,7 +732,7 @@ local PARTY_MENU_CLASSES = {
 
 local hooked_bp_widget_classes = {}
 
-function adapter.install_party_menu_guard(cfg, log_fn)
+function adapter.install_party_menu_guard(cfg, log_fn, error_log)
     local base = (cfg and cfg.base_party_size) or 5
 
     local function on_widget_open(widget_param)
@@ -723,7 +742,7 @@ function adapter.install_party_menu_guard(cfg, log_fn)
         end
         local cname = class_name_of(w)
         if PARTY_MENU_CLASSES[cname] then
-            adapter.stash_utility_slots_for_ui(base, cname, log_fn, w)
+            adapter.stash_utility_slots_for_ui(base, cname, log_fn, w, error_log)
         end
     end
 
@@ -733,7 +752,7 @@ function adapter.install_party_menu_guard(cfg, log_fn)
             return
         end
         local cname = class_name_of(w)
-        if stashed_utility_slots and (cname == stashed_owner_class or cname == "WBP_InGameMainMenu_C") then
+        if menu_stash and (cname == menu_stash.owner_class or cname == "WBP_InGameMainMenu_C") then
             adapter.restore_utility_slots_after_ui(base, log_fn)
         end
     end
@@ -771,6 +790,13 @@ function adapter.install_party_menu_guard(cfg, log_fn)
     local ok_close = safe_call(function()
         RegisterHook("/Script/Pal.PalUserWidgetStackableUI:Close", on_widget_close)
     end)
+    if type(RegisterLoadMapPreHook) == "function" then
+        safe_call(function()
+            RegisterLoadMapPreHook(function()
+                adapter.restore_utility_slots_after_ui(base, log_fn or error_log, true)
+            end)
+        end)
+    end
 
     -- 2) Native NotifyOnNewObject fires BEFORE Blueprint Construct/OnSetup
     local ok_notify = safe_call(function()
@@ -782,7 +808,7 @@ function adapter.install_party_menu_guard(cfg, log_fn)
                 local cname = class_name_of(obj)
                 if PARTY_MENU_CLASSES[cname] then
                     hook_bp_class_if_needed(obj, cname)
-                    adapter.stash_utility_slots_for_ui(base, cname, log_fn, obj)
+                    adapter.stash_utility_slots_for_ui(base, cname, log_fn, obj, error_log)
                 end
             end)
         end
@@ -884,24 +910,25 @@ end
 
 
 function adapter.menu_stashed(ctx)
-    if stashed_utility_slots and ctx.token ~= stash_container then
-        clear_stash()
+    if menu_stash and ctx.token ~= menu_stash.token then
+        safe_call(clear_stash)
     end
-    return stashed_utility_slots ~= nil
+    return menu_stash ~= nil
 end
 
 -- A controller restart can skip the Blueprint close event. Wait for two gameplay
 -- polls so that a widget being constructed cannot be mistaken for a closed menu.
 function adapter.recover_menu(ctx, base, log_fn)
     if not adapter.menu_stashed(ctx) then return true end
+    local stash = menu_stash
     if adapter.in_transition(ctx) or native_menu_open(ctx)
-        or (is_valid(stash_widget) and safe(function() return stash_widget:IsActivated() end)) then
-        quiet_polls = 0
+        or (is_valid(stash.widget) and safe(function() return stash.widget:IsActivated() end)) then
+        stash.quiet_polls = 0
         return false
     end
-    quiet_polls = quiet_polls + 1
-    if quiet_polls < 2 then return false end
-    return adapter.restore_utility_slots_after_ui(base, quiet_polls == 2 and log_fn or nil)
+    stash.quiet_polls = stash.quiet_polls + 1
+    if stash.quiet_polls < 2 then return false end
+    return adapter.restore_utility_slots_after_ui(base, stash.quiet_polls == 2 and log_fn or nil)
 end
 
 function adapter.party_size(ctx)

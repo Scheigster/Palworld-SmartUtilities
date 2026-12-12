@@ -18,8 +18,11 @@ def setup_host(lua, tmp_path):
             t.GetAddress = function() return id end
             return t
         end
+        local function native_array()
+            return {Empty=function(s) for i=#s,1,-1 do s[i]=nil end end}
+        end
         function container(count)
-            local array = {Empty=function(s) for i=#s,1,-1 do s[i]=nil end end}
+            local array = native_array()
             for i=1,count do
                 array[i]=obj({
                     GetHandle=function(s) return s.pal end,
@@ -69,8 +72,32 @@ def setup_host(lua, tmp_path):
         end
         function FText(value) return value end
         function FName(value) return value end
-        function StaticFindObject(path) if path:find("WidgetBlueprintLibrary") then return lib end return obj({}) end
-        function StaticConstructObject() return obj({}) end
+        EObjectFlags={RF_Transient=0x40,RF_MarkAsRootSet=0x80}
+        local referencer_class=obj({})
+        local rooted_referencers={}
+        function StaticFindObject(path)
+            if path:find("WidgetBlueprintLibrary") then return lib end
+            if path=="/Script/Engine.ObjectReferencer" then return referencer_class end
+            return obj({})
+        end
+        function StaticConstructObject(class, outer, name, flags)
+            if class~=referencer_class then return obj({}) end
+            local referencer=obj({ReferencedObjects=native_array()})
+            if (flags & EObjectFlags.RF_MarkAsRootSet)~=0 then
+                rooted_referencers[#rooted_referencers+1]=referencer
+            end
+            return referencer
+        end
+        function collect_slots(slots)
+            local reachable={}
+            for _,slot in ipairs(party.SlotArray) do reachable[slot]=true end
+            for _,referencer in ipairs(rooted_referencers) do
+                for _,slot in ipairs(referencer.ReferencedObjects) do reachable[slot]=true end
+            end
+            for _,slot in ipairs(slots) do
+                if not reachable[slot] then slot.IsValid=function() return false end end
+            end
+        end
         function FindFirstOf(name)
             if name=="PalGameInstance" then return game end
             if name=="PalItemIDManager" then return obj({GetStaticItemData=function() return obj({}) end}) end
@@ -90,6 +117,7 @@ def setup_host(lua, tmp_path):
             if path:find("DelegateSignature") then click=fn end
             hooks[path]=post or fn
         end
+        function RegisterLoadMapPreHook(fn) before_load_map=fn end
         Key={F7=7,F=70,NUM_ZERO=96,NUM_ONE=97,NUM_TWO=98,NUM_THREE=99}
         ModifierKey={ALT=1,CONTROL=2}
         function RegisterKeyBind(k,mods,fn)
@@ -664,6 +692,90 @@ def test_guard_recovers_only_after_team_ui_and_cursor_are_gone(lua, tmp_path):
         assert(party:Num()==9 and party:Get(5).pal==wolf)
         bindings[97]()
         assert(active==5)
+    """)
+
+
+@pytest.mark.parametrize("leave_menu", ["close", "load_map"])
+def test_team_menu_keeps_utility_slots_alive_through_unreal_gc(lua, tmp_path, leave_menu):
+    scripts = setup_host(lua, tmp_path)
+    lua.globals().leave_menu = leave_menu
+    lua.execute('require("config").hotkeys.smart={"F","ALT"}')
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("""
+        timers[900]()
+        party:Get(5).pal=wolf
+        box:Get(0).pal=nil
+        local utility={}
+        for i=1,4 do utility[i]=party:Get(4+i) end
+        local page=widget("WBP_Menu_PalList_C")
+        for i=1,2 do
+            hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](page)
+            assert(party:Num()==5, "team menu must see only combat slots")
+            collect_slots(utility)
+            if leave_menu=="load_map" then
+                local player=pc.PlayerState
+                pc.PlayerState=nil
+                before_load_map()
+                pc.PlayerState=player
+            else
+                hooks["/Script/CommonUI.CommonActivatableWidget:DeactivateWidget"](page)
+            end
+            assert(party:Num()==9, "team menu failed to restore slots after garbage collection")
+            for idx,slot in ipairs(utility) do
+                assert(slot:IsValid() and party:Get(4+idx)==slot)
+            end
+        end
+        bindings["70:1"]()
+        assert(timers[300], "Smart Mount must accept input after restoration")
+        timers[300]()
+        assert(active==5 and party:Get(5).pal==wolf)
+        party.SlotArray:Empty()
+        collect_slots(utility)
+        for _,slot in ipairs(utility) do
+            assert(not slot:IsValid(), "menu guard kept a slot alive after restoration")
+        end
+    """)
+
+
+@pytest.mark.parametrize("failure", ["missing_referencer", "interrupted_shrink"])
+def test_team_menu_preserves_party_if_slots_cannot_be_hidden(lua, tmp_path, failure):
+    scripts = setup_host(lua, tmp_path)
+    lua.globals().stash_failure = failure
+    lua.execute("""
+        if stash_failure=="missing_referencer" then
+            local find=StaticFindObject
+            function StaticFindObject(path)
+                if path~="/Script/Engine.ObjectReferencer" then return find(path) end
+            end
+        end
+    """)
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("""
+        timers[900]()
+        local ground=party:Get(5)
+        ground.pal=wolf
+        box:Get(0).pal=nil
+        local original={}
+        for idx,slot in ipairs(party.SlotArray) do original[idx]=slot end
+        if stash_failure=="interrupted_shrink" then
+            local failed=false
+            setmetatable(party.SlotArray, {__newindex=function(array,idx,slot)
+                if idx==3 and not failed then
+                    failed=true
+                    error("simulated failure rebuilding combat slots")
+                end
+                rawset(array,idx,slot)
+            end})
+        end
+        local page=widget("WBP_Menu_PalList_C")
+        hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](page)
+        assert(party:Num()==9)
+        for idx,slot in ipairs(original) do
+            assert(party:Get(idx-1)==slot)
+        end
+        hooks["/Script/CommonUI.CommonActivatableWidget:DeactivateWidget"](page)
+        bindings[97]()
+        assert(active==5 and ground.pal==wolf)
     """)
 
 
