@@ -903,9 +903,9 @@ function adapter.run_expand_and_populate(cfg)
         weight_after = weight_after,
         moved = moved,
         summary = string.format(
-            "Otomo=%d | Gliders=[%s] | MaxW: %s->%s",
+            "Otomo=%d | Glider=%s | MaxW: %s->%s",
             otomo_num,
-            table.concat(glider_after.all_glider_pal_names, ","),
+            tostring(glider_after.current_glider_pal_id),
             tostring(weight_before),
             tostring(weight_after)
         ),
