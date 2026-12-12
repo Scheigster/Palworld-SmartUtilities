@@ -1,8 +1,9 @@
 from test_pickaxe import ready
 
 
-def screen(lua, tmp_path):
+def screen(lua, tmp_path, *, missing=False):
     ready(lua, tmp_path)
+    lua.globals().missing = missing
     lua.execute("""
         pc.bShowMouseCursor=true
         local find,lookup=FindAllOf,StaticFindObject
@@ -25,9 +26,10 @@ def screen(lua, tmp_path):
             w.RemoveFromParent=function(self) self.parent=nil end
             return w
         end
+        function page:GetCachedGeometry() return {X=0,Y=0,w=2000,h=1133} end
         function canvas:GetOuter() return page.WidgetTree end
         panel(canvas)
-        function canvas:GetCachedGeometry() return {X=0,Y=0,w=2000,h=1052} end
+        function canvas:GetCachedGeometry() return {X=0,Y=0,w=2000,h=1133} end
         local refs={}
         scale=1
         for i=1,5 do
@@ -40,8 +42,17 @@ def screen(lua, tmp_path):
             end
             refs[i]=w
         end
+        scans,pages,reads,walks=0,0,0,0
+        function canvas:GetChildrenCount() walks=walks+1 return missing and 0 or #refs end
+        function canvas:GetChildAt(i) return refs[i+1] end
+        local get=loadout.Get
+        function loadout:Get(i) reads=reads+1 return get(self,i) end
         function FindAllOf(name)
-            if name=="WBP_InventoryEquipment_C" then return {page} end
+            if name:find("WBP_PalInGameMenuItemSlot") then
+                scans=scans+1
+                if missing then return {} end
+            end
+            if name=="WBP_InventoryEquipment_C" then pages=pages+1 return {page} end
             if name=="WBP_PalInGameMenuItemSlot_C" then return refs end
             return find(name)
         end
@@ -93,7 +104,7 @@ def test_sort_rejects_stale_candidate_and_right_click_returns_to_bag(lua, tmp_pa
         bag:Get(0).item=a
         bag:Get(1).item=b
         buttons={}
-        timers[150]()
+        for i=1,6 do timers[150]() end
         click(buttons.Axe)
         bag:Get(0).item,bag:Get(1).item=b,a
         click(assert(buttons["Axe_Steal  ·  Bag 1"]))
@@ -127,4 +138,51 @@ def test_detaching_page_retires_selection_and_reopening_rebuilds(lua, tmp_path):
         assert(buttons.Pickaxe and not buttons["Pickaxe_Steal  ·  Loadout 5"])
         click(old)
         assert(swaps==0 and loadout:Get(4).item==pick)
+    """)
+
+
+def test_missing_equipment_anchors_still_draw_once_without_repeated_scans(lua, tmp_path):
+    screen(lua, tmp_path, missing=True)
+    lua.execute("""
+        for i=1,10 do timers[150]() end
+        assert(icons==4 and scans==0 and pages==1 and walks==1 and reads<=25,
+            ("icons=%d, slot scans=%d, page scans=%d, tree walks=%d, reads=%d"):format(icons,scans,pages,walks,reads))
+        local head=buttons.Grapple.parent.layout
+        local rod=buttons["Fishing rod"].parent.layout
+        assert(math.abs(head.x-1238)<6 and math.abs(head.y-231)<6 and math.abs(rod.y-652)<6)
+    """)
+
+
+def test_inner_inventory_canvas_rescales_without_recreating_buttons(lua, tmp_path):
+    screen(lua, tmp_path, missing=True)
+    lua.execute("""
+        local panel=buttons.Grapple.parent
+        function page.WidgetTree.RootWidget:GetCachedGeometry()
+            return {X=155,Y=135,w=1704*scale,h=890*scale}
+        end
+        timers[150]()
+        assert(math.abs(panel.layout.x-1083)<2 and panel.layout.y==96)
+        scale=0.7
+        timers[150]()
+        assert(math.abs(panel.layout.x-758)<2 and math.abs(panel.layout.y-67)<2)
+        assert(buttons.Grapple.parent==panel and icons==4 and walks==1)
+    """)
+
+
+def test_overlay_root_without_canvas_keeps_tools_inside_inventory(lua, tmp_path):
+    screen(lua, tmp_path, missing=True)
+    lua.execute("""
+        hidden=true timers[150]()
+        local root=page.WidgetTree.RootWidget
+        root.GetClass=widget("Overlay").GetClass
+        function root:AddChildToOverlay(w)
+            w.parent=self
+            w.GetCachedGeometry=self.GetCachedGeometry
+            return obj({SetHorizontalAlignment=function() end,SetVerticalAlignment=function() end})
+        end
+        hidden=false buttons={} timers[900]()
+        local host=assert(buttons.Grapple).parent.parent
+        assert(host.parent==root)
+        hidden=true timers[150]()
+        assert(not host.parent)
     """)

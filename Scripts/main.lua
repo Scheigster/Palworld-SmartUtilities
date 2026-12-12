@@ -355,7 +355,9 @@ local function start_polling()
     local generation = poll_generation
     local function poll()
         if generation ~= poll_generation then return end
-        guarded(tick)
+        guarded(function()
+            if busy or not inventory.idle() then tick() end
+        end)
         later((window.is_open() or inventory.active()) and 150 or palbox.active() and 300 or 900, poll)
     end
     later(900, poll)

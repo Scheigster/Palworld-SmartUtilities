@@ -22,7 +22,10 @@ local function clear(ui)
 end
 
 function inventory.close()
-    if active then clear(active) end
+    if active then
+        clear(active)
+        if valid(active.host) then pcall(function() active.host:RemoveFromParent() end) end
+    end
     active = nil
 end
 
@@ -196,7 +199,10 @@ end
 local function highlight(c, selected)
     local hover = valid(c.btn) and safe(function() return c.btn:IsHovered() end)
     local focus = valid(c.btn) and safe(function() return c.btn:HasKeyboardFocus() or c.btn:HasFocusedDescendants() end)
-    if valid(c.edge) then pcall(function() c.edge:SetBrushColor((selected or focus or hover) and cyan or edge) end) end
+    local color = (selected or focus or hover) and cyan or edge
+    if c.color ~= color and valid(c.edge) then
+        if pcall(function() c.edge:SetBrushColor(color) end) then c.color = color end
+    end
     return hover
 end
 
@@ -206,6 +212,8 @@ local function place(ui)
         local r = ui.rows[c.row]
         local scale = r.w / 92
         local x = r.x - 1.34 * r.w - offset * scale
+        if x == c.x and r.y == c.y and scale == c.scale then return end
+        c.x, c.y, c.scale = x, r.y, scale
         pcall(function()
             c.slot:SetPosition({ X = x, Y = r.y })
             c.panel:SetRenderScale({ X = scale, Y = scale })
@@ -250,49 +258,73 @@ function inventory.sample(pc)
     end
 end
 
-function inventory.poll(ctx, root, lang, keys, submit, busy)
-    local page
+-- Between normal session polls only refresh geometry, hover and focus.
+-- A submitted command always bypasses the display cache.
+function inventory.idle()
+    local ui = active
+    if not ui or ui.busy or ui.ticks >= 5 or not valid(ui.pc) or not layout.visible(ui.page)
+        or safe(function() return ui.pc.bShowMouseCursor end) ~= true then return false end
+    ui.ticks = ui.ticks + 1
+    if ui.signature then
+        local rows = layout.find(ui)
+        if not rows then return false end
+        ui.rows = rows
+        place(ui)
+    end
+    return true
+end
+
+local function find_page(pc)
     for _, candidate in ipairs(safe(function() return FindAllOf("WBP_InventoryEquipment_C") end) or {}) do
         if layout.visible(candidate) then
             local name = safe(function() return candidate:GetFullName() end) or ""
             local owner = safe(function() return candidate:GetOwningPlayer() end)
-            if not name:find("Default__", 1, true) and (not valid(owner) or address(owner) == address(ctx.pc)) then
-                page = candidate
-                break
+            if not name:find("Default__", 1, true) and (not valid(owner) or address(owner) == address(pc)) then
+                return candidate
             end
         end
     end
-    if not page then return inventory.close() end
-    if active and active.owner ~= address(page) then inventory.close() end
-    if not active then active = { page = page, owner = address(page), actions = {}, cells = {} } end
-    local ui = active
-    local rows = layout.find(page, ui.rows)
-    local tree = safe(function() return page.WidgetTree end)
-    if not rows or not valid(tree) or not widgets.install() then
-        if not ui.warned then print("[UtilitySlots] Inventory equipment anchors unavailable.\n") ui.warned = true end
-        ui.rows, ui.pick = nil, nil
-        return clear(ui)
+end
+
+local function hide(ui, reason)
+    if ui.warning ~= reason then
+        print("[UtilitySlots] Inventory tools hidden: " .. reason .. "\n")
+        ui.warning = reason
     end
+    ui.pick = nil
+    clear(ui)
+end
+
+function inventory.poll(ctx, root, lang, keys, submit, busy)
+    if active and (not layout.visible(active.page) or address(ctx.pc) ~= address(active.pc)) then inventory.close() end
+    if not active then
+        local page = find_page(ctx.pc)
+        if not page then return end
+        active = { page = page, pc = ctx.pc, actions = {}, cells = {} }
+    end
+    local ui = active
+    ui.ticks, ui.busy = 0, busy
+    if not valid(ui.canvas) or not valid(ui.tree) then
+        if ui.attempts and ui.attempts >= 2 then return end
+        ui.attempts = (ui.attempts or 0) + 1
+        local reason = layout.open(ui)
+        if reason then return hide(ui, reason) end
+        ui.attempts = nil
+    end
+    local rows, source = layout.find(ui)
+    if not rows then return hide(ui, "geometry unavailable on " .. ui.root_class) end
+    if not widgets.install() then return hide(ui, "click hook unavailable") end
     local state, why = adapter.tool_snapshot(ctx, true)
     local rec, _, err = store.load(root, ctx)
     if not state or err or (state.size ~= 6 and state.size ~= 10) or (rec and rec.legacy)
         or (state.size == 10 and (not rec or rec.container ~= state.id)) then
-        if not ui.warned then
-            print("[UtilitySlots] Inventory tools hidden: " .. tostring(why or err or "unrecognized layout") .. "\n")
-            ui.warned = true
-        end
-        return clear(ui)
+        return hide(ui, tostring(why or err or "unrecognized layout"))
     end
-    if not ui.attached then
-        local first = rows[1]
-        print(("[UtilitySlots] Inventory tools: head=%.1f,%.1f size=%.1f slots=%d\n")
-            :format(first.x, first.y, first.w, state.size))
-        ui.attached = true
-    end
+    ui.warning = nil
     local swap = rec and (rec.swap or rec.last_swap)
     if swap and slots.pair(state, swap) ~= "out" then swap = nil end
-    ui.pc, ui.ctx, ui.lang, ui.keys, ui.tree = ctx.pc, ctx, lang, keys, tree
-    ui.rows, ui.canvas, ui.submit = rows, rows[1].canvas, submit
+    ui.ctx, ui.lang, ui.keys = ctx, lang, keys
+    ui.rows, ui.submit = rows, submit
     ui.state, ui.busy, ui.swap = state, busy, swap
     local parts = { tostring(address(ui.canvas)), tostring(state.address), tostring(state.index),
         tostring(state.unlocked), tostring(state.bag_address), tostring(swap and swap.tool), tostring(busy) }
@@ -307,6 +339,12 @@ function inventory.poll(ctx, root, lang, keys, submit, busy)
         ui.signature, ui.pick = signature, nil
         draw(ui)
     else place(ui) end
+    if ui.attached ~= source then
+        local first = rows[1]
+        print(("[UtilitySlots] Inventory tools: source=%s root=%s cells=%d head=%.1f,%.1f size=%.1f slots=%d\n")
+            :format(source, ui.root_class, #ui.cells, first.x, first.y, first.w, state.size))
+        ui.attached = source
+    end
 end
 
 return inventory
