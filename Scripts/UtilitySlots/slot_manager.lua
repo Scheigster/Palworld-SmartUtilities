@@ -1,0 +1,151 @@
+local slots = require("UtilitySlots.slot_definitions")
+local classifier = require("UtilitySlots.pal_classifier")
+local policy = require("UtilitySlots.unlock_policy")
+local manager = {}
+
+function manager.validate(key, pal, cfg, state, summon)
+    local role = slots.by_key[key]
+    if state.arena and cfg.block_in_arena then return "arena" end
+    if not role or not policy.unlocked(role, cfg.progression, state) then return "locked" end
+    if not pal then return "empty" end
+    if not pal.stable_id or pal.stable_id == "" then return "invalid" end
+    if summon and pal.dead then return "ko" end
+    if (summon and not role.mount) or not classifier.accepts(pal, key, cfg) then return "incompatible" end
+    if role.mount and cfg.require_saddle and not classifier.saddled(pal, state.owned, cfg) then return "saddle" end
+    for _, other in ipairs(state.party or {}) do
+        if other.stable_id == pal.stable_id and (not summon or other.slot_index ~= slots.index(key, cfg.base_party_size)) then
+            return "duplicate"
+        end
+    end
+    return nil
+end
+
+function manager.build_evacuation_plan(otomo_entries, palbox_occupied_set, palbox_capacity, base_party_size)
+    local base = tonumber(base_party_size) or 5
+    local cap = tonumber(palbox_capacity) or 0
+    local occupied = palbox_occupied_set or {}
+
+    local utility_entries = {}
+    for _, entry in ipairs(otomo_entries or {}) do
+        if entry and tonumber(entry.slot_index) and tonumber(entry.slot_index) >= base then
+            utility_entries[#utility_entries + 1] = entry
+        end
+    end
+    table.sort(utility_entries, function(a, b)
+        return (tonumber(a.slot_index) or 0) < (tonumber(b.slot_index) or 0)
+    end)
+
+    local free_slots = {}
+    for idx = 0, cap - 1 do
+        if not occupied[idx] then
+            free_slots[#free_slots + 1] = idx
+            if #free_slots >= #utility_entries then
+                break
+            end
+        end
+    end
+
+    local plan = {}
+    local missing = 0
+    for i, entry in ipairs(utility_entries) do
+        local dest = free_slots[i]
+        if dest ~= nil then
+            plan[#plan + 1] = {
+                from_otomo_slot = entry.slot_index,
+                stable_id = entry.stable_id,
+                to_palbox_slot = dest,
+                species_id = entry.species_id or "",
+                display_name = entry.display_name or entry.species_id or ("Slot#" .. tostring(entry.slot_index)),
+            }
+        else
+            missing = missing + 1
+        end
+    end
+
+    return missing == 0 and plan or {}, missing
+end
+
+function manager.next_combat_slot(current_slot, direction, base_party_size)
+    local base = math.max(1, math.floor(tonumber(base_party_size) or 5))
+    local step = (tonumber(direction) or 1) >= 0 and 1 or -1
+    local cur = math.floor(tonumber(current_slot) or 0)
+    if cur < 0 or cur >= base then
+        return step > 0 and 0 or (base - 1)
+    end
+    return (cur + step) % base
+end
+
+function manager.srgb_to_linear(r, g, b, a)
+    local function ch(v)
+        local c = math.max(0.0, math.min(1.0, (tonumber(v) or 0) / 255.0))
+        if c <= 0.04045 then
+            return c / 12.92
+        end
+        return ((c + 0.055) / 1.055) ^ 2.4
+    end
+    return {
+        R = ch(r),
+        G = ch(g),
+        B = ch(b),
+        A = a == nil and 1.0 or tonumber(a) or 1.0,
+    }
+end
+
+function manager.find(entries, index)
+    for _, pal in ipairs(entries) do
+        if pal.slot_index == index then return pal end
+    end
+end
+
+function manager.assignments(cfg, party)
+    local result = {}
+    for _, pal in ipairs(party) do
+        local role = slots.list[pal.slot_index - cfg.base_party_size + 1]
+        if role then result[role.key] = pal.stable_id end
+    end
+    return result
+end
+
+function manager.recovery_needed(cfg, state, saved)
+    for _, pal in ipairs(state.party) do
+        if pal.slot_index >= cfg.base_party_size then
+            local role = slots.list[pal.slot_index - cfg.base_party_size + 1]
+            if not role or saved[role.key] ~= pal.stable_id or
+                not policy.unlocked(role, cfg.progression, state) or
+                not classifier.accepts(pal, role.key, cfg) or
+                (cfg.require_saddle and not classifier.saddled(pal, state.owned, cfg)) then return true end
+        end
+    end
+    return false
+end
+
+function manager.restore(cfg, state, saved)
+    local plan, used, by_id = {}, {}, {}
+    for _, pal in ipairs(state.box) do by_id[pal.stable_id] = pal end
+    for _, role in ipairs(slots.list) do
+        local id = saved[role.key]
+        local pal = by_id[id]
+        local index = slots.index(role.key, cfg.base_party_size)
+        if pal and not used[id] and not manager.find(state.party, index)
+            and not manager.validate(role.key, pal, cfg, state, false) then
+            plan[#plan + 1] = { party = index, box = pal.slot_index, incoming = id }
+            used[id] = true
+        end
+    end
+    return plan
+end
+
+function manager.smart(movement, has_ground, double)
+    if movement.riding then return "recall" end
+    if movement.swimming then return "water_mount" end
+    if movement.falling or not has_ground or double then return "flying_mount" end
+    return "ground_mount"
+end
+
+function manager.layout_conflict(base, combat, size, record)
+    if combat and combat > 0 and combat ~= base then return true end
+    if size > base + #slots.list then return true end
+    return record ~= nil and record.base ~= nil and record.base ~= base
+        and not record.evacuated and next(record.slots) ~= nil
+end
+return manager

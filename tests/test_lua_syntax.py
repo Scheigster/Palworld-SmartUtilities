@@ -11,16 +11,11 @@ def test_all_lua_scripts_parse_cleanly(lua):
         assert ok, f"Syntax error in {f}: {err}"
 
 
-def test_config_defaults_match_poc_spec(lua):
+def test_default_controls_and_role_offsets(lua):
     cfg = require_mod(lua, "config")
-    assert cfg.probe_hotkey == "NUM_ONE"
-    assert cfg.expand_hotkey == "NUM_TWO"
-    assert cfg.summon_mount_hotkey == "NUM_THREE"
-    assert cfg.summon_passive_hotkey == "NUM_FOUR"
-    assert cfg.shrink_hotkey == "NUM_ZERO"
-    assert cfg.base_party_size == 5
-    assert cfg.poc_extra_slots == 2
-    assert cfg.restore_combat_slot is True
-    assert cfg.poc_try_auto_mount is True
-    assert cfg.lock_combat_cycle is True
-    assert cfg.report_filename == "poc_report.log"
+    assert cfg.hotkeys.menu[1] == "F7"
+    assert tuple(cfg.hotkeys.smart.values()) == ("F", "ALT")
+    assert tuple(cfg.hotkeys.shrink.values()) == ("NUM_ZERO", "CONTROL", "ALT")
+    roles = require_mod(lua, "UtilitySlots.slot_definitions")
+    assert [roles.index(k, 7) for k in ("ground_mount", "water_mount", "flying_mount", "glider")] == [7, 8, 9, 10]
+    assert [cfg.hotkeys[r.key][1] for r in roles.list.values() if r.mount] == ["NUM_ONE", "NUM_TWO", "NUM_THREE"]

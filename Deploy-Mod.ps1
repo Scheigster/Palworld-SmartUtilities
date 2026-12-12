@@ -1,39 +1,54 @@
 [CmdletBinding()]
 param(
     [string]$PalworldDir = "D:\SteamLibrary\steamapps\common\Palworld",
-    [string]$ModName = "UtilitySlots",
-    [switch]$PreserveConfig
+    [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$ModName = "UtilitySlots",
+    [switch]$PreserveConfig,
+    [switch]$Link,
+    [switch]$PalSchema
 )
 
 $ErrorActionPreference = "Stop"
-
-$repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$sourceScripts = Join-Path $repoRoot "Scripts"
-$ue4ssModsDir = Join-Path $PalworldDir "Mods\NativeMods\UE4SS\Mods"
-
-if (-not (Test-Path $ue4ssModsDir)) {
-    throw "UE4SS Mods directory not found: $ue4ssModsDir"
+$mods = Join-Path $PalworldDir "Mods\NativeMods\UE4SS\Mods"
+if (-not (Test-Path -LiteralPath $mods -PathType Container)) { throw "Missing UE4SS Mods directory: $mods" }
+$schemaDir = Join-Path $mods "PalSchema"
+if ($PalSchema -and -not (Test-Path -LiteralPath $schemaDir -PathType Container)) {
+    throw "Install PalSchema before deploying its companion."
 }
 
-$targetModDir = Join-Path $ue4ssModsDir $ModName
-$targetScripts = Join-Path $targetModDir "Scripts"
-$targetConfig = Join-Path $targetScripts "config.lua"
-
-$savedConfig = $null
-if ($PreserveConfig -and (Test-Path $targetConfig)) {
-    $savedConfig = Get-Content -Raw -Path $targetConfig
+function Install-ModDirectory([string]$Source, [string]$Destination) {
+    $existing = Get-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+    if ($existing -and ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        if ($Link -and $existing.LinkTarget -eq $Source) { return }
+        $existing.Delete()
+    } elseif ($existing -and $Link) {
+        # Keep the original directory, including local edits, outside the mod loader's search path.
+        $backup = Join-Path $PalworldDir ("UtilitySlots-backup-" + [guid]::NewGuid())
+        if (-not $existing.FullName.StartsWith([IO.Path]::GetFullPath($mods) + "\", [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Unexpected mod path: $Destination"
+        }
+        Move-Item -LiteralPath $existing.FullName -Destination $backup
+        Write-Host "Previous copy backed up to $backup"
+    }
+    if ($Link) {
+        New-Item -ItemType Junction -Path $Destination -Target $Source | Out-Null
+    } else {
+        New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+        foreach ($item in Get-ChildItem -LiteralPath $Source) {
+            if ($PreserveConfig -and $item.Name -eq 'config.lua' -and (Test-Path -LiteralPath (Join-Path $Destination $item.Name))) {
+                continue
+            }
+            Copy-Item -LiteralPath $item.FullName -Destination $Destination -Recurse -Force
+        }
+    }
+    Write-Host "Deployed $Destination"
 }
 
-New-Item -ItemType Directory -Force -Path $targetScripts | Out-Null
-Copy-Item -Path (Join-Path $sourceScripts "*") -Destination $targetScripts -Recurse -Force
-
-if ($null -ne $savedConfig) {
-    Set-Content -Path $targetConfig -Value $savedConfig -Encoding UTF8 -NoNewline
+$target = Join-Path $mods $ModName
+New-Item -ItemType Directory -Force -Path $target | Out-Null
+Install-ModDirectory (Join-Path $PSScriptRoot "Scripts") (Join-Path $target "Scripts")
+New-Item -ItemType File -Path (Join-Path $target "enabled.txt") -Force | Out-Null
+if ($PalSchema) {
+    $packs = Join-Path $schemaDir "mods"
+    New-Item -ItemType Directory -Force -Path $packs | Out-Null
+    Install-ModDirectory (Join-Path $PSScriptRoot "PalSchema\UtilitySlots") (Join-Path $packs "UtilitySlots")
 }
-
-$enabledFile = Join-Path $targetModDir "enabled.txt"
-if (-not (Test-Path $enabledFile)) {
-    New-Item -ItemType File -Force -Path $enabledFile | Out-Null
-}
-
-Write-Host "Deployed $ModName -> $targetModDir"

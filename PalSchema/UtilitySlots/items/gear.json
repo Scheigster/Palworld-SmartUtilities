@@ -1,0 +1,50 @@
+{
+  "UtilitySlots_Ground": {
+    "Type": "Generic",
+    "TypeA": "Essential",
+    "TypeB": "Essential",
+    "IconTexture": "$resource/UtilitySlots/Ground",
+    "Rank": 0,
+    "Rarity": 2,
+    "Weight": 0,
+    "MaxStackCount": 1,
+    "Price": 0,
+    "SortID": 101950
+  },
+  "UtilitySlots_Glider": {
+    "Type": "Generic",
+    "TypeA": "Essential",
+    "TypeB": "Essential",
+    "IconTexture": "$resource/UtilitySlots/Glider",
+    "Rank": 0,
+    "Rarity": 2,
+    "Weight": 0,
+    "MaxStackCount": 1,
+    "Price": 0,
+    "SortID": 101975
+  },
+  "UtilitySlots_Water": {
+    "Type": "Generic",
+    "TypeA": "Essential",
+    "TypeB": "Essential",
+    "IconTexture": "$resource/UtilitySlots/Water",
+    "Rank": 0,
+    "Rarity": 2,
+    "Weight": 0,
+    "MaxStackCount": 1,
+    "Price": 0,
+    "SortID": 102000
+  },
+  "UtilitySlots_Air": {
+    "Type": "Generic",
+    "TypeA": "Essential",
+    "TypeB": "Essential",
+    "IconTexture": "$resource/UtilitySlots/Air",
+    "Rank": 0,
+    "Rarity": 2,
+    "Weight": 0,
+    "MaxStackCount": 1,
+    "Price": 0,
+    "SortID": 102050
+  }
+}

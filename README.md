@@ -1,47 +1,76 @@
-# PalworldUtilitySlots (PoC)
+# Utility Slots
 
-Preuve de concept (PoC) pour **Palworld 1.0.5** / **UE4SS v4.0.0** visant à valider techniquement l'ajout de **slots dédiés pour Pals utilitaires** (montures terrestre, aquatique, volante, planeur type Galeclaw et accessoires) en dehors des 5 slots de l'équipe de combat (`0..4`).
+Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pals de combat. Les montures restent hors de la rotation de combat. Le planeur fonctionne avec le saut normal. Le mod ne simule aucun passif de poids ou de compagnon.
 
-> **Important (sécurité de sauvegarde)** : avant de lancer les tests d'extension (`Num2`), fais une copie de sauvegarde de ton dossier `Saved\SaveGames` (ou teste sur une partie dédiée). Exécute toujours `Num0` (*Safe-Shrink*) avant de sauvegarder/quitter si tu souhaites retirer le mod.
+**Cible** — Palworld 1.0.5 sous Windows, UE4SS v4.0.0, solo ou joueur hôte en coop. Les clients distants et les serveurs dédiés ne sont pas pris en charge.
 
-## Déploiement
+**État** — Les mécanismes natifs ont été validés en jeu sur le POC à deux slots. La version à quatre slots a été testée hors jeu. Utilise une copie de sauvegarde pour le premier essai. La [roadmap](ROADMAP.md) distingue les vérifications déjà faites des essais en jeu restants.
 
-Depuis la racine du dépôt `PalworldMods` (PowerShell 7) :
+## Installation
+
+1. Ferme Palworld et copie le dossier `%LOCALAPPDATA%\Pal\Saved\SaveGames`.
+2. Depuis la racine du dépôt, lance une des commandes suivantes sous PowerShell 7.
 
 ```pwsh
-# Mode dev recommandé (jonction NTFS sur Scripts/ pour hot-reload UE4SS)
-pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldUtilitySlots -Link
-
-# Ou copie classique
+# Mod Lua autonome, progression par tours
 pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldUtilitySlots -PreserveConfig
+
+# Mod Lua avec le compagnon du Marchand de médailles, si PalSchema est installé
+pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldUtilitySlots -PalSchema -PreserveConfig
+
+# Développement, avec jonctions NTFS vers les deux dossiers du dépôt
+pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldUtilitySlots -Link -PalSchema
 ```
 
-## Protocole de test PoC en jeu
+Le script accepte `-PalworldDir` pour une installation personnalisée. Le dossier cible est `Mods\NativeMods\UE4SS\Mods\UtilitySlots`. Le compagnon va dans `Mods\NativeMods\UE4SS\Mods\PalSchema\mods\UtilitySlots`. Omettre `-PalSchema` laisse un compagnon existant en place.
 
-Assure-toi d'avoir au moins **1 monture** (idéalement volante) et **1 Pal planeur** (Galeclaw / Hangyu / Celaray / Killamari) ou **porteur** (Cattiva / Lunaris / Kingpaca / Wumpo) dans ta **Palbox**, ainsi que 2 emplacements libres dans la Palbox pour l'évacuation.
+En copie, `-PreserveConfig` conserve le fichier local. Les anciennes options du POC sont ignorées et les réglages absents prennent les valeurs par défaut. En mode `-Link`, la configuration active est celle du dépôt. Le script sauvegarde les anciennes copies dans un dossier `UtilitySlots-backup-*` à la racine du jeu.
 
-1. **`Num1` — Sonde lecture seule (100 % sans risque)**
-   - Inspecte les instances runtime (`OtomoHolder`, `PalIndividualCharacterContainer`, `PalStorage`, `PalGliderComponent`, `PalRiderComponent`, `PalNetworkCharacterContainerComponent`, `PalGameSetting`) et dumpe leurs propriétés et signatures `UFunction` exactes dans `poc_report.log`.
-2. **`Num2` — Test 1 & 2 : Extension `5 -> 7` + Passifs en slots `>= 5`**
-   - Tente d'agrandir le conteneur `Otomo` à 7 slots et de déplacer automatiquement une monture en slot `5` et un planeur/porteur en slot `6` depuis la Palbox.
-   - **À vérifier en jeu** :
-     - Si slot `6` contient **Galeclaw** (avec un planeur standard équipé), saute et plane : le boost de vitesse + tir en vol s'active-t-il ?
-     - Si slot `6` contient un Pal de **poids max** (Cattiva, Lunaris, etc.), vérifie le delta `MaxWeight` affiché dans le toast et `poc_report.log`.
-     - Teste les touches `1` / `3` : le cycle combat reste-t-il bien confiné à `0..4` ?
-3. **`Num3` / `Num4` — Test 3 : Invocation directe + Auto-Mount**
-   - `Num3` : invoque le Pal du slot `5` près du joueur, tente un montage automatique (`PalRiderComponent`), puis restaure ton slot combat actif (`0..4`).
-   - `Num4` : invoque le Pal du slot `6`.
-4. **`Num0` — Test 4 : Safe-Shrink (Évacuation vers la Palbox)**
-   - Rappelle tout Pal utilitaire actif, renvoie tous les Pals des slots `>= 5` vers des slots libres de la Palbox et ramène le conteneur `Otomo` à 5 slots.
+## Utilisation
 
-## Où trouver le rapport
+| Touche par défaut | Action |
+| --- | --- |
+| F7 | Ouvrir ou fermer la gestion des slots |
+| Alt + F | Smart Mount. Dans l’eau, Eau. En chute, Air. Au sol, Terre ou Air si Terre est vide. En selle, descendre et rappeler. |
+| Alt + F deux fois au sol | Air dans les 300 ms |
+| Num 1, Num 2, Num 3 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
+| Ctrl + Alt + Num 0 | Tout renvoyer en Palbox et réduire l’équipe (Safe-Shrink) |
 
-Le rapport détaillé est généré/complété automatiquement dans :
-- Mode `-Link` : `PalworldUtilitySlots/poc_report.log` (ignoré par Git)
-- Mode copie : `D:\SteamLibrary\steamapps\common\Palworld\Mods\NativeMods\UE4SS\Mods\UtilitySlots\poc_report.log`
+Dans F7, choisis **Assigner** ou **Remplacer**, puis recherche un Pal par nom, espèce ou identifiant interne. Seuls les Pals de la Palbox compatibles avec le rôle sont listés. Un remplacement échange les deux Pals sans place libre supplémentaire. **Renvoyer** libère un seul slot. En cas d’alerte de récupération (ancien POC, rôle incompatible ou changement de progression), vérifie les occupants et renvoie-les avant de les réassigner.
 
-## Tests automatisés
+La selle de la variante exacte est exigée par défaut pour les montures. Le planeur ne nécessite pas de gants. Un Pal K.O. ne peut pas être invoqué. Si la monte automatique échoue, utilise F près du Pal. Les raccourcis sont bloqués dans les menus, le chat et la Palbox. En Arène, les utilitaires sont rappelés et les raccourcis bloqués par défaut.
+
+## Progression et configuration
+
+Le mode `auto` utilise le [compagnon PalSchema](PalSchema/UtilitySlots/) si ses quatre objets existent dans le jeu. Le [Marchand de médailles](https://paldb.cc/en/Medal_Merchant) les vend uniquement en Dog Coins. Le pack [ajoute les offres au stock](https://okaetsu.github.io/PalSchema/docs/dev/types/arrayproperty) sans modifier les autres articles ni la monnaie. Sans compagnon, le nombre de boss de tour distincts vaincus débloque les slots dans cet ordre, quelles que soient les tours choisies.
+
+| Slot | Objet clé | Dog Coins | Boss de tour |
+| --- | --- | ---: | ---: |
+| Terre | Harnais terrestre | 50 | 1 |
+| Planeur | Étui planeur | 75 | 2 |
+| Eau | Harnais aquatique | 100 | 3 |
+| Air | Harnais aérien | 150 | 4 |
+
+Dans [config.lua](Scripts/config.lua), décommente les réglages à modifier, puis redémarre le jeu. `progression` accepte `auto`, `milestones`, `palschema` et `free`. Le mode `free` ouvre tous les slots et conserve la règle des selles. `language` accepte `auto`, `fr` ou `en`. Les noms de touches sont ceux d’UE4SS. Chaque raccourci peut être désactivé avec `false`.
+
+`allow_hybrid_mounts` autorise les rôles secondaires. À `false`, seul le rôle principal est autorisé. Les [profils de montures](https://paldb.cc/en/Mounts) peuvent être complétés avec `config.species`. Utilise le CharacterID interne du Pal, par exemple `config.species.MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }`. Le mod ne crée ni selle ni aptitude native.
+
+## Sauvegarde et désinstallation
+
+Les Pals restent dans la sauvegarde native. Le fichier `UtilitySlots/state_store.json` mémorise uniquement les GUID d’assignation par monde et joueur. Il ne contient pas les données des Pals. Si le mod est toujours présent au prochain chargement, il tente de restaurer les Pals retrouvés dans la Palbox vers leurs slots vides et débloqués. Un miroir illisible ne sera pas écrasé.
+
+1. Pour chaque monde concerné, libère une place en Palbox par Pal utilitaire occupé.
+2. En monde ouvert, utilise **Ctrl + Alt + Num 0** ou le bouton d’évacuation de F7. Attends la confirmation, vérifie les Pals en Palbox. En cas d’échec, garde le mod installé et vérifie l’équipe avant de réessayer.
+3. Sauvegarde et quitte le jeu. Les slots restent désactivés pour la session après le Safe-Shrink. Pour plusieurs mondes, passe au suivant sans rouvrir ceux déjà évacués.
+4. Jeu fermé, retire `UtilitySlots` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles. Le compagnon peut rester installé pour conserver les objets achetés. Le retrait des objets personnalisés déjà possédés n’a pas été validé.
+
+**Compatibilité** — BaseMonitor et PalDumper gardent leurs touches. PalWheel et InstantPalboxSearch restent indépendants. L’essai conjoint à quatre slots reste à faire. Avant de modifier `base_party_size` ou d’ajouter un mod de taille d’équipe comme More Pal Slots, fais un Safe-Shrink. Si la taille de combat détectée diffère de la configuration, les actions sont suspendues. Rétablis la configuration précédente, évacue, sauvegarde et quitte avant de changer de taille.
+
+## Tests ciblés
 
 ```pwsh
-pytest -v PalworldUtilitySlots
+python -m pip install pytest lupa
+pytest -q PalworldUtilitySlots
 ```
+
+Le miroir utilise [json.lua v0.1.2](https://github.com/rxi/json.lua/tree/v0.1.2), distribué sous licence MIT avec le mod.

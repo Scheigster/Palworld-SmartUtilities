@@ -1,6 +1,6 @@
--- Non-intrusive ReceiveDrawHUD toast notification for PalworldUtilitySlots PoC.
+-- Non-intrusive ReceiveDrawHUD toast notification for PalworldUtilitySlots.
 
-local logic = require("UtilitySlots.poc_logic")
+local logic = require("UtilitySlots.slot_manager")
 local srgb = logic.srgb_to_linear
 
 local hud_toast = {}
@@ -27,14 +27,20 @@ local function unwrap_number(v, fallback)
     return fallback
 end
 
+local function valid(obj)
+    if not obj then return false end
+    local ok, result = pcall(function() return obj:IsValid() end)
+    return ok and result == true
+end
+
 local function get_font()
-    if cached_font and pcall(function() return cached_font:IsValid() end) and cached_font:IsValid() then
+    if valid(cached_font) then
         return cached_font
     end
     local ok, font = pcall(function()
         return StaticFindObject("/Engine/EngineFonts/Roboto.Roboto")
     end)
-    if ok and font and font:IsValid() then
+    if ok and valid(font) then
         cached_font = font
         return font
     end
@@ -131,7 +137,7 @@ function hud_toast.register_hook()
                     hud = hud:get()
                 end
             end)
-            if not hud or not pcall(function() return hud:IsValid() end) or not hud:IsValid() then
+            if not valid(hud) then
                 return
             end
             local w = unwrap_number(size_x, 1920)

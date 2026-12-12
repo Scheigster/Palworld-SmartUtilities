@@ -1,318 +1,332 @@
--- PalworldUtilitySlots PoC - Palworld 1.0.5 / UE4SS v4.0.0
--- Feasibility proof-of-concept for dedicated utility Pal slots:
---   - [Num1]     Read-only runtime & UClass reflection probe -> poc_report.log
---   - [Num2]     Test 1 & 2: Expand Otomo (5 -> 7) + move mount & glider/carry-weight Pals from Palbox
---   - [Num3]     Test 3a: Direct summon utility slot 5 (mount) + optional auto-mount + combat slot restore
---   - [Num4]     Test 3b: Direct summon utility slot 6 (passive/accessory) + combat slot restore
---   - [Num0]     Test 4: Safe-Shrink (evacuate slots >= 5 back to Palbox + restore 5 slots)
-
-local config = require("config")
-local logic = require("UtilitySlots.poc_logic")
-local hud_toast = require("UtilitySlots.hud_toast")
+local cfg = require("config")
+-- Preserved PoC configurations have no production bindings or progression settings.
+for key, value in pairs(require("UtilitySlots.defaults")) do
+    if cfg[key] == nil then cfg[key] = value end
+end
+local slots = require("UtilitySlots.slot_definitions")
+local manager = require("UtilitySlots.slot_manager")
+local policy = require("UtilitySlots.unlock_policy")
+local store = require("UtilitySlots.state_store")
 local adapter = require("UtilitySlots.ue4ss_adapter")
+local hud = require("UtilitySlots.hud_toast")
+local window = require("UtilitySlots.utility_ui")
+local t = require("UtilitySlots.i18n").t
 
-local MOD_TAG = "[UtilitySlots PoC] "
-local COLOR_INFO = logic.srgb_to_linear(64, 212, 220, 1.0)
-local COLOR_OK   = logic.srgb_to_linear(92, 224, 148, 1.0)
-local COLOR_WARN = logic.srgb_to_linear(248, 192, 58, 1.0)
-local COLOR_ERR  = logic.srgb_to_linear(244, 88, 88, 1.0)
-
-local is_busy = false
+local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
+local path = root .. "/state_store.json"
+local base = assert(math.tointeger(cfg.base_party_size))
+assert(base > 0, "Invalid base_party_size")
+local lang, session, busy, pending, paused = "en", nil, false, nil, nil
+local epoch = 0
 
 local function log(fmt, ...)
-    local ok, msg = pcall(string.format, fmt, ...)
-    print(MOD_TAG .. (ok and msg or tostring(fmt)) .. "\n")
+    print("[UtilitySlots] " .. fmt:format(...) .. "\n")
 end
 
-local function debug_log(fmt, ...)
-    if config.debug then
-        log(fmt, ...)
-    end
+local function notify(key, ...)
+    local message = t(lang, key, ...)
+    log("%s", message)
+    hud.show(t(lang, "title") .. "\n" .. message, cfg.toast_duration_frames)
 end
 
-local function resolve_mod_dir()
-    local src = debug.getinfo(1, "S").source or ""
-    src = src:gsub("^@", "")
-    -- Scripts/main.lua -> parent mod directory
-    local scripts_dir = src:match("^(.*)[/\\][^/\\]+$") or "."
-    local mod_dir = scripts_dir:match("^(.*)[/\\]Scripts$") or scripts_dir
-    return mod_dir
-end
-
-local function write_report(tag, sections, overwrite)
-    local timestamp = os.date("%Y-%m-%d %H:%M:%S")
-    local content = logic.format_report(tag, timestamp, sections)
-    local report_path = resolve_mod_dir() .. "/" .. (config.report_filename or "poc_report.log")
-    local mode = overwrite and "w" or "a"
-    local f, err = io.open(report_path, mode)
-    if not f then
-        log("Impossible d'écrire le rapport (%s): %s", report_path, tostring(err))
-        return nil
-    end
-    f:write(content)
-    f:close()
-    log("Rapport écrit dans %s", report_path)
-    return report_path
-end
-
-local function schedule_game_thread(delay_ms, fn)
-    if type(ExecuteInGameThreadWithDelay) == "function" then
-        ExecuteInGameThreadWithDelay(delay_ms, fn)
-        return true
-    end
-    if type(ExecuteWithDelay) == "function" then
-        ExecuteWithDelay(delay_ms, function()
-            if type(ExecuteInGameThread) == "function" then
-                ExecuteInGameThread(fn)
-            else
-                fn()
-            end
-        end)
-        return true
-    end
-    return false
-end
-
-local function run_guarded(action_name, fn)
-    if is_busy then
-        debug_log("Ignored %s: another PoC action is running.", action_name)
-        return
-    end
-    is_busy = true
+local function guarded(fn)
     local ok, err = pcall(fn)
     if not ok then
-        log("ERROR in %s: %s", action_name, tostring(err))
-        hud_toast.show("UtilitySlots PoC - Erreur (" .. action_name .. ")\n" .. tostring(err), config.toast_duration_frames, COLOR_ERR)
+        busy, pending = false, nil
+        log("Action failed: %s", tostring(err))
+        notify("invalid")
     end
-    is_busy = false
 end
 
-local function on_probe()
-    run_guarded("PROBE", function()
-        local res, err = adapter.run_probe(config)
-        if not res then
-            hud_toast.show("UtilitySlots PoC [Num1]\n" .. tostring(err), config.toast_duration_frames, COLOR_WARN)
-            return
-        end
-        local path = write_report("PROBE", res.sections, true)
-        log("PROBE: %s", res.summary)
-        hud_toast.show(
-            "UtilitySlots PoC [Num1 - Sonde]\n" .. res.summary .. "\nLog: " .. (path or "UE4SS.log"),
-            config.toast_duration_frames,
-            COLOR_INFO
-        )
-    end)
-end
-
-local function on_expand()
-    run_guarded("EXPAND", function()
-        local res, err = adapter.run_expand_and_populate(config)
-        if not res then
-            hud_toast.show("UtilitySlots PoC [Num2]\n" .. tostring(err), config.toast_duration_frames, COLOR_WARN)
-            return
-        end
-        write_report("EXPAND", res.sections)
-        log("EXPAND: %s", res.summary)
-        local extra_hint = res.ok
-            and "\nTeste maintenant : saut/planeur (slot 6) et Num3 (slot 5) !"
-            or "\nLance Num1 puis vérifie poc_report.log."
-        hud_toast.show(
-            "UtilitySlots PoC [Num2 - Expand]\n" .. res.summary .. extra_hint,
-            config.toast_duration_frames,
-            res.ok and COLOR_OK or COLOR_WARN
-        )
-        if res.ok then
-            schedule_game_thread(400, function()
-                local lines = adapter.verify_expand_post_delay(config, res.weight_before)
-                write_report("EXPAND_VERIFY_400MS", { { title = "POST-EXPAND VERIFY (400ms)", lines = lines } })
-                log("EXPAND_VERIFY: %s", table.concat(lines, " | "))
-            end)
-        end
-    end)
-end
-
-local function on_summon(slot_offset, try_mount)
-    run_guarded("SUMMON", function()
-        local slot_idx = (config.base_party_size or 5) + slot_offset
-        local res, err = adapter.summon_utility_slot(slot_idx, config, try_mount)
-        if not res then
-            hud_toast.show("UtilitySlots PoC [Summon]\n" .. tostring(err), config.toast_duration_frames, COLOR_WARN)
-            return
-        end
-        log("SUMMON: %s", res.summary)
-        hud_toast.show(
-            "UtilitySlots PoC\n" .. res.summary,
-            config.toast_duration_frames,
-            res.ok and COLOR_OK or COLOR_WARN
-        )
-        if res.ok then
-            schedule_game_thread(350, function()
-                local followup_lines = adapter.post_summon_followup(
-                    slot_idx,
-                    res.restore_slot,
-                    res.try_mount and (config.poc_try_auto_mount == true),
-                    config.restore_combat_slot == true
-                )
-                local sections = res.sections or {}
-                sections[#sections + 1] = { title = "POST-SUMMON FOLLOWUP", lines = followup_lines }
-                write_report("SUMMON_SLOT_" .. tostring(slot_idx), sections)
-            end)
-        else
-            write_report("SUMMON_SLOT_" .. tostring(slot_idx), res.sections)
-        end
-    end)
-end
-
-local function schedule_delayed_shrink_finalize()
-    schedule_game_thread(400, function()
-        local ok_final, lines = adapter.finalize_delayed_shrink(config)
-        write_report("SAFE_SHRINK_FINAL", { { title = "SAFE-SHRINK DELAYED FINALIZE (400ms)", lines = lines } })
-        hud_toast.show(
-            "UtilitySlots PoC [Num0 - Safe-Shrink Final]\n" .. (ok_final and "OK : retour à 5 slots propre !" or "Attention : voir poc_report.log"),
-            config.toast_duration_frames,
-            ok_final and COLOR_OK or COLOR_ERR
-        )
-    end)
-end
-
-local function on_shrink()
-    run_guarded("SAFE_SHRINK", function()
-        local res, err = adapter.run_safe_shrink(config)
-        if not res then
-            hud_toast.show("UtilitySlots PoC [Num0]\n" .. tostring(err), config.toast_duration_frames, COLOR_WARN)
-            return
-        end
-        write_report("SAFE_SHRINK", res.sections)
-        log("SAFE_SHRINK: %s", res.summary)
-        hud_toast.show(
-            "UtilitySlots PoC [Num0 - Safe-Shrink]\n" .. res.summary,
-            config.toast_duration_frames,
-            res.ok and COLOR_OK or COLOR_WARN
-        )
-        if res.needs_delayed_evacuate then
-            schedule_game_thread(400, function()
-                local ev_res, ev_err = adapter.execute_safe_shrink_evacuate(config)
-                if not ev_res then
-                    log("SAFE_SHRINK_EVACUATE ERROR: %s", tostring(ev_err))
-                    hud_toast.show("UtilitySlots PoC [Num0]\n" .. tostring(ev_err), config.toast_duration_frames, COLOR_ERR)
-                    return
-                end
-                write_report("SAFE_SHRINK_EVACUATE", ev_res.sections)
-                log("SAFE_SHRINK_EVACUATE: %s", ev_res.summary)
-                hud_toast.show(
-                    "UtilitySlots PoC [Num0 - Safe-Shrink]\n" .. ev_res.summary,
-                    config.toast_duration_frames,
-                    ev_res.ok and COLOR_OK or COLOR_WARN
-                )
-                if ev_res.needs_delayed_shrink then
-                    schedule_delayed_shrink_finalize()
-                end
-            end)
-        elseif res.needs_delayed_shrink then
-            schedule_delayed_shrink_finalize()
-        end
-    end)
-end
-
-local function resolve_key(name)
-    if type(Key) ~= "table" or not name then
-        return nil
-    end
-    return Key[string.upper(tostring(name))]
-end
-
-local function resolve_modifiers(mod_list)
-    if type(ModifierKey) ~= "table" or type(mod_list) ~= "table" then
-        return {}
-    end
-    local out = {}
-    for _, name in ipairs(mod_list) do
-        local m = ModifierKey[string.upper(tostring(name))]
-        if m ~= nil then
-            out[#out + 1] = m
-        end
-    end
-    return out
-end
-
-local function bind_hotkey(label, key_name, mod_names, callback)
-    local key_code = resolve_key(key_name)
-    if not key_code then
-        log("WARNING: Unknown key '%s' for %s", tostring(key_name), label)
-        return
-    end
-    local mods = resolve_modifiers(mod_names)
-    local wrapped = function()
-        ExecuteInGameThread(callback)
-    end
-    if #mods > 0 then
-        RegisterKeyBind(key_code, mods, wrapped)
+local function later(ms, fn)
+    local run = function() guarded(fn) end
+    if type(ExecuteInGameThreadWithDelay) == "function" then
+        ExecuteInGameThreadWithDelay(ms, run)
     else
-        RegisterKeyBind(key_code, wrapped)
-    end
-    log("Hotkey registered [%s]: %s%s", label, (#mods > 0) and (table.concat(mod_names, "+") .. "+") or "", tostring(key_name))
-end
-
-local function init_hud_hook_with_retry(attempt)
-    if hud_toast.register_hook() then
-        debug_log("HUD hook registered on attempt %d.", attempt)
-        return
-    end
-    if attempt < 15 then
-        schedule_game_thread(2000, function()
-            init_hud_hook_with_retry(attempt + 1)
-        end)
+        ExecuteWithDelay(ms, function() ExecuteInGameThread(run) end)
     end
 end
 
-local function init()
-    pcall(function()
-        RegisterHook("/Script/Engine.PlayerController:ClientRestart", function()
-            init_hud_hook_with_retry(1)
-        end)
+local function cancel()
+    epoch, pending, busy = epoch + 1, nil, false
+    window.close()
+end
+
+local function current(ctx)
+    return session and ctx and ctx.token == session.token and ctx.pawn_id == session.pawn
+        and ctx.player == session.player and ctx.world == session.world
+end
+
+local function blocked(ctx)
+    return not current(ctx) or adapter.menu_stashed(ctx) or adapter.in_transition(ctx)
+        or (cfg.block_in_arena and adapter.is_in_arena())
+end
+
+local function delayed(ms, fn)
+    local ticket = epoch
+    busy = true
+    later(ms, function()
+        if epoch ~= ticket then return end
+        busy = false
+        local ctx = adapter.get_context()
+        if blocked(ctx) or adapter.menu_open(ctx) then return notify("invalid") end
+        fn(ctx)
     end)
+end
 
-    pcall(function()
-        if type(NotifyOnNewObject) == "function" then
-            NotifyOnNewObject("/Game/Pal/Blueprint/UI/BP_PalHUD_InGame.BP_PalHUD_InGame_C", function()
-                ExecuteInGameThread(function()
-                    init_hud_hook_with_retry(1)
-                end)
-            end)
+local function mirror(ctx, party, evacuated)
+    local saved = manager.assignments(cfg, party)
+    if not store.save(path, ctx.world, ctx.player, base, saved, evacuated) then
+        notify("mirror")
+        return false
+    end
+    session.saved = saved
+    return true
+end
+
+local function mutate(ctx, action, key, chosen, previous)
+    if busy or blocked(ctx) or paused == ctx.token then return end
+    local state = adapter.snapshot(ctx, true)
+    if not state then return notify("invalid") end
+    local shrink = action == "shrink"
+    local steps = {}
+    if shrink then
+        local plan, missing = manager.build_evacuation_plan(state.party, state.occupied, state.capacity, base)
+        if missing > 0 then return notify("full", missing) end
+        for _, move in ipairs(plan) do
+            steps[#steps + 1] = { party = move.from_otomo_slot, box = move.to_palbox_slot, outgoing = move.stable_id }
         end
-    end)
-
-    init_hud_hook_with_retry(1)
-
-    if type(RegisterKeyBind) ~= "function" then
-        log("ERROR: RegisterKeyBind unavailable.")
-        return
+        if #steps > 0 then mirror(ctx, state.party) end
+    else
+        local index = slots.index(key, base)
+        local old = manager.find(state.party, index)
+        if (old and old.stable_id) ~= (previous and previous.stable_id) then return notify("failed") end
+        local step = { party = index, outgoing = old and old.stable_id }
+        if action == "assign" then
+            local pal = manager.find(state.box, chosen.slot_index)
+            if not pal or pal.stable_id ~= chosen.stable_id then return notify("failed") end
+            local reason = manager.validate(key, pal, cfg, state, false)
+            if reason then return notify(reason) end
+            step.box, step.incoming = pal.slot_index, pal.stable_id
+        elseif old then
+            for i = 0, state.capacity - 1 do
+                if not state.occupied[i] then step.box = i break end
+            end
+            if not step.box then return notify("full", 1) end
+        else
+            return notify("empty")
+        end
+        steps[1] = step
     end
 
-    bind_hotkey("Probe", config.probe_hotkey, config.probe_modifiers, on_probe)
-    bind_hotkey("Expand", config.expand_hotkey, config.expand_modifiers, on_expand)
-    bind_hotkey("Safe-Shrink", config.shrink_hotkey, config.shrink_modifiers, on_shrink)
-    bind_hotkey("Summon Mount (slot 5)", config.summon_mount_hotkey, config.summon_mount_modifiers, function()
-        on_summon(0, true)
-    end)
-    bind_hotkey("Summon Passive (slot 6)", config.summon_passive_hotkey, config.summon_passive_modifiers, function()
-        on_summon(1, false)
-    end)
-
-    if config.poc_apply_otomo_size_on_startup then
-        local startup_hooked = adapter.install_startup_otomo_size_hook(config, debug_log)
-        debug_log("Startup OtomoSlotNum hook active=%s", tostring(startup_hooked))
+    local function finish(fresh)
+        local movement = adapter.movement(fresh)
+        if movement.spawned >= base or (shrink and movement.riding) then return notify("failed") end
+        if not adapter.apply(fresh, steps, base, shrink) then return notify("failed") end
+        if shrink then
+            paused = fresh.token
+            if not mirror(fresh, state.party, true) then return notify("safe_no_mirror") end
+            return notify("safe")
+        end
+        local after = adapter.snapshot(fresh, false)
+        if not after then return notify("failed") end
+        if mirror(fresh, after.party) then
+            session.recovery = manager.recovery_needed(cfg, after, session.saved)
+            notify("updated")
+        end
     end
-
-    if config.lock_combat_cycle then
-        local hooked = adapter.install_combat_cycle_guard(config, debug_log)
-        debug_log("Combat cycle guard hooked=%s", tostring(hooked))
+    if shrink or steps[1].outgoing or adapter.movement(ctx).spawned >= base then
+        adapter.recall(ctx, base, shrink)
+        delayed(400, finish)
+    else
+        finish(ctx)
     end
-
-    local menu_guard_hooked = adapter.install_party_menu_guard(config, debug_log)
-    debug_log("Party menu guard hooked=%s", tostring(menu_guard_hooked))
-
-    log("Loaded. Press Num1 (probe), Num2 (expand+populate), Num3/Num4 (summon), Num0 (safe-shrink).")
 end
 
-init()
+local function mount(ctx, key, switching, expected)
+    local movement = adapter.movement(ctx)
+    if key == "recall" then
+        adapter.recall(ctx, base, true)
+        return
+    end
+    local index = slots.index(key, base)
+    if not switching and movement.spawned == index then
+        adapter.recall(ctx, base, true)
+        return
+    end
+    local state = adapter.snapshot(ctx, false)
+    if not state then return notify("invalid") end
+    local pal = manager.find(state.party, index)
+    local reason = manager.validate(key, pal, cfg, state, true)
+    if reason then return notify(reason) end
+    if expected and pal.stable_id ~= expected then return notify("failed") end
+    if movement.riding or movement.spawned >= base then
+        if switching then return notify("failed") end
+        adapter.recall(ctx, base, true)
+        delayed(400, function(fresh) mount(fresh, key, true, pal.stable_id) end)
+        return
+    end
+    if not adapter.summon(ctx, index, base) then return notify("summon_failed") end
+    if cfg.auto_mount then
+        delayed(350, function(fresh) adapter.try_ride(fresh, index, pal.stable_id) end)
+    end
+end
+
+local function smart(ctx)
+    local state = adapter.snapshot(ctx, false)
+    if not state then return notify("invalid") end
+    local key = manager.smart(adapter.movement(ctx), manager.find(state.party, slots.index("ground_mount", base)), pending ~= nil)
+    pending = nil
+    if key ~= "ground_mount" then return mount(ctx, key) end
+    -- Wait only on the ground, so the first press cannot mount and consume the second as a dismount.
+    local ticket = {}
+    pending = ticket
+    later(cfg.double_tap_ms, function()
+        if pending ~= ticket then return end
+        pending = nil
+        local fresh = adapter.get_context()
+        if not blocked(fresh) and not adapter.menu_open(fresh) then mount(fresh, key) end
+    end)
+end
+
+local function handle(action)
+    if window.is_open() then
+        if action == "menu" then window.close() end
+        return
+    end
+    local ctx = adapter.get_context()
+    if busy or blocked(ctx) or adapter.menu_open(ctx) then return end
+    if paused == ctx.token then return notify("paused") end
+    if session.conflict then return notify("conflict") end
+    if action == "smart" then return smart(ctx) end
+    pending = nil
+    if action == "menu" then
+        local state = adapter.snapshot(ctx, true)
+        if not state then return notify("invalid") end
+        local opened = window.open(ctx, cfg, state, lang, session.recovery, function(...)
+            local fresh = adapter.get_context()
+            if not blocked(fresh) then mutate(fresh, ...) end
+        end)
+        if not opened then notify("invalid") end
+    elseif action == "shrink" then
+        mutate(ctx, action)
+    elseif slots.by_key[action] and slots.by_key[action].mount then
+        mount(ctx, action)
+    end
+end
+
+local function unlocks(state)
+    local result, changed = {}, {}
+    for _, role in ipairs(slots.list) do
+        result[role.key] = policy.unlocked(role, cfg.progression, state)
+        if session.unlocked and not session.unlocked[role.key] and result[role.key] then
+            changed[#changed + 1] = t(lang, role.key)
+        end
+    end
+    session.unlocked = result
+    if #changed > 0 then notify("unlocked", table.concat(changed, ", ")) end
+end
+
+local function initialize(ctx)
+    local lang_code = cfg.language == "auto" and adapter.culture() or cfg.language
+    lang = lang_code:lower():sub(1, 2) == "fr" and "fr" or "en"
+    local record = store.load(path, ctx.world, ctx.player)
+    local size, combat = adapter.party_size(ctx), adapter.combat_size(ctx)
+    if size == 0 or not ctx.token then return end
+    session = { token = ctx.token, pawn = ctx.pawn_id, world = ctx.world, player = ctx.player,
+        saved = record and record.slots or {} }
+    if paused == ctx.token then return end
+    if size < base or manager.layout_conflict(base, combat, size, record) then
+        session.conflict = true
+        notify("conflict")
+        return
+    end
+    if not adapter.expand(ctx, base + #slots.list) then
+        session = nil
+        return
+    end
+    local state = adapter.snapshot(ctx, next(session.saved) ~= nil)
+    if not state then session = nil return end
+    unlocks(state)
+    session.recovery = manager.recovery_needed(cfg, state, session.saved)
+    if session.recovery then return notify("recovery") end
+    if not record then return notify("mirror") end
+    if state.arena and cfg.block_in_arena then return end
+    local plan = manager.restore(cfg, state, session.saved)
+    if #plan > 0 then
+        if not adapter.apply(ctx, plan, base, false) then return notify("failed") end
+        local after = adapter.snapshot(ctx, false)
+        if not after or not mirror(ctx, after.party) then return end
+        notify("restored")
+    elseif cfg.progression == "auto" and not state.pack and not state.towers then
+        notify("no_progress")
+    end
+end
+
+local function tick()
+    local ctx = adapter.get_context()
+    if not ctx then
+        if session then cancel() session = nil end
+        return
+    end
+    if adapter.menu_stashed(ctx) then return end
+    if not current(ctx) then
+        cancel()
+        session = nil
+        if adapter.in_transition(ctx) or adapter.menu_open(ctx) then return end
+        initialize(ctx)
+    end
+    if not session or session.conflict or paused == ctx.token then return end
+    local inactive = adapter.in_transition(ctx) or (cfg.block_in_arena and adapter.is_in_arena())
+    if inactive then
+        if not session.inactive then
+            cancel()
+            adapter.recall(ctx, base, false)
+        end
+        session.inactive = true
+        return
+    end
+    session.inactive = false
+    if window.is_open() then
+        window.poll()
+    elseif not busy then
+        unlocks(adapter.progression(ctx))
+    end
+end
+
+local function poll()
+    guarded(tick)
+    later(window.is_open() and 150 or 900, poll)
+end
+
+local function bind(action, spec)
+    if spec == false then return end
+    local key = Key[spec[1]]
+    if not key then return log("Invalid key for %s", action) end
+    local mods = {}
+    for i = 2, #spec do
+        if not ModifierKey[spec[i]] then return log("Invalid modifier for %s", action) end
+        mods[#mods + 1] = ModifierKey[spec[i]]
+    end
+    local callback = function()
+        ExecuteInGameThread(function() guarded(function() handle(action) end) end)
+    end
+    if #mods > 0 then RegisterKeyBind(key, mods, callback) else RegisterKeyBind(key, callback) end
+end
+
+local debug_log = cfg.debug and log or nil
+adapter.install_startup_otomo_size_hook(cfg, debug_log)
+adapter.install_party_menu_guard(cfg, debug_log)
+adapter.install_combat_cycle_guard(cfg, debug_log)
+for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
+pcall(function()
+    RegisterHook("/Script/Engine.PlayerController:ClientRestart", function()
+        ExecuteInGameThread(function()
+            cancel()
+            session = nil
+            hud.register_hook()
+        end)
+    end)
+end)
+later(900, poll)
+log("Loaded %d utility slots.", #slots.list)

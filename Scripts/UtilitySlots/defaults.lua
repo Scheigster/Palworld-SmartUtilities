@@ -1,0 +1,23 @@
+return {
+    language = "auto", -- auto, fr, en
+    progression = "auto", -- auto, milestones, palschema, free
+    base_party_size = 5,
+    allow_hybrid_mounts = true,
+    require_saddle = true,
+    auto_mount = true,
+    block_in_arena = true,
+    double_tap_ms = 300,
+    toast_duration_frames = 300,
+    hotkeys = {
+        menu = { "F7" },
+        smart = { "F", "ALT" },
+        ground_mount = { "NUM_ONE" },
+        water_mount = { "NUM_TWO" },
+        flying_mount = { "NUM_THREE" },
+        shrink = { "NUM_ZERO", "CONTROL", "ALT" },
+    },
+    -- Exact CharacterID takes precedence over the base species.
+    -- Example: MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }
+    species = {},
+    debug = false,
+}

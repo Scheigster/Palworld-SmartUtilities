@@ -1,26 +1,12 @@
 # PalworldUtilitySlots
 
-Mod UE4SS (Lua 5.4) pour **Palworld 1.0.5** — phase **PoC de faisabilité** pour des slots dédiés aux Pals utilitaires (montures terrestre/aquatique/volante, planeur, accessoires) sans occuper les 5 slots d'équipe combat (`0..4`).
+Mod UE4SS Lua 5.4 pour Palworld 1.0.5, solo et hôte Windows. Voir [README.md](README.md) pour les commandes, les touches et la désinstallation.
 
-## Déploiement & Hotkeys
-
-- Nom déployé : `UtilitySlots`
-- Hotkeys PoC (pavé numérique `0..4`, sans collision avec `BaseMonitor` `F8`/`X`, `PalDumper` `F9`, `ConsoleEnablerMod` `F10`, `FOVControl` `Num5`/`Num6` ni `Keybinds` `Ctrl+Num5..9`) :
-  - `Num1` : Sonde lecture seule (état runtime + réflexion UClass/UFunction/UProperty -> `poc_report.log`)
-  - `Num2` : Test 1 & 2 — Extension `Otomo` (`5 -> 7`) + transfert Palbox -> slots `5` (monture) & `6` (planeur/porteur)
-  - `Num3` : Test 3a — Invocation directe slot `5` + tentative auto-mount + restauration index combat
-  - `Num4` : Test 3b — Invocation directe slot `6` + restauration index combat
-  - `Num0` : Test 4 — Safe-Shrink (évacuation slots `>= 5` vers Palbox + retour à 5 slots)
-
-## Architecture
-
-- `Scripts/UtilitySlots/poc_logic.lua` : logique pure Lua (classification des espèces, sélection de candidats Palbox, plan d'évacuation *safe-shrink*, clamping du cycle combat `0..4`, formatage du rapport).
-- `Scripts/UtilitySlots/ue4ss_adapter.lua` : glue UE4SS isolée (`pcall` + `:IsValid()`), réflexion dynamique et appels conteneur/invocation/monte.
-- `Scripts/UtilitySlots/hud_toast.lua` : notifications HUD `ReceiveDrawHUD`.
-- `Scripts/main.lua` : enregistrement des hotkeys, dispatch `ExecuteInGameThread`, garde-fou de cycle combat et écriture de `poc_report.log`.
-
-## Tests
-
-```pwsh
-pytest -v PalworldUtilitySlots
-```
+- `Scripts/main.lua` orchestre les événements sur le GameThread. Les callbacks différés doivent retrouver le même joueur, pawn et conteneur. Ne pas utiliser `LoopAsync` pour accéder au moteur.
+- `slot_definitions.lua` fixe les offsets physiques indépendamment de l’ordre des déblocages. `pal_classifier.lua`, `slot_manager.lua`, `unlock_policy.lua` et `view_model.lua` restent testables hors UE4SS.
+- `ue4ss_adapter.lua` isole les UObjects et les hooks. Appliquer la taille avant chargement. Ne jamais retirer les slots sur le menu principal. Le Party Menu Guard ne les cache qu’aux deux écrans d’équipe.
+- Utiliser uniquement des échanges natifs confirmés par InstanceId. Ne jamais traiter une lecture échouée comme une place libre. Vérifier la capacité avant le rappel, puis revérifier les deux extrémités avant chaque échange. Ne réduire qu’une fois tous les emplacements supplémentaires vides.
+- `utility_ui.lua` gère les widgets, le focus et la souris. Différer les clics hors de ProcessEvent. `hud_toast.lua` affiche les messages localisés.
+- `state_store.lua` ne sérialise aucun UObject. Le miroir reste à côté de Scripts, hors du dépôt en mode jonction. Le codec MIT est dans `json.lua`.
+- Le compagnon optionnel est dans `PalSchema/UtilitySlots`. Maintenir la cohérence des identifiants, des tarifs, des icônes et des traductions. Conserver la forme additive `productDataArray.Items`.
+- Vérifications ciblées depuis la racine avec `pytest -q PalworldUtilitySlots`. Les doubles UE4SS ne remplacent pas la validation sur copie de sauvegarde de la [roadmap](ROADMAP.md).

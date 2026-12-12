@@ -1,0 +1,119 @@
+from conftest import require_mod
+
+
+def test_unlocks_follow_tower_count_or_essential_inventory(lua):
+    policy = require_mod(lua, "UtilitySlots.unlock_policy")
+    role = require_mod(lua, "UtilitySlots.slot_definitions").list[4]
+    assert not policy.unlocked(role, "auto", lua.table(towers=1))
+    assert policy.unlocked(role, "auto", lua.table(towers=2))
+    state = lua.table(pack=True, towers=6, owned=lua.table())
+    assert not policy.unlocked(role, "auto", state)
+    assert policy.unlocked(role, "milestones", state)
+    state.owned["UtilitySlots_Glider"] = True
+    assert policy.unlocked(role, "auto", state)
+    assert policy.unlocked(role, "free", lua.table())
+    assert not policy.unlocked(role, "palschema", lua.table())
+
+
+def test_hybrid_and_variant_gear_respect_exact_character_id(lua):
+    classify = require_mod(lua, "UtilitySlots.pal_classifier")
+    cfg = require_mod(lua, "config")
+    pal = lua.table(species_id="BOSS_IceHorse_Dark")
+    assert classify.accepts(pal, "ground_mount", cfg)
+    assert not classify.saddled(pal, lua.table(SkillUnlock_IceHorse=True), cfg)
+    assert classify.saddled(pal, lua.table(SkillUnlock_IceHorse_Dark=True), cfg)
+    cfg.allow_hybrid_mounts = False
+    assert not classify.accepts(pal, "ground_mount", cfg)
+    assert classify.accepts(pal, "flying_mount", cfg)
+    for prefix in ("GYM_", "RAID_", "PREDATOR_"):
+        assert classify.accepts(lua.table(species_id=prefix+"Eagle"), "glider", cfg)
+    assert not classify.accepts(lua.table(species_id="PinkCat"), "ground_mount", cfg)
+    assert classify.accepts(lua.table(species_id="Unknown", ride_marker=True, fly=True), "flying_mount", cfg)
+
+
+def test_assignment_and_summon_revalidate_against_current_party(lua):
+    m = require_mod(lua, "UtilitySlots.slot_manager")
+    cfg = require_mod(lua, "config")
+    cfg.progression = "free"
+    state = lua.table(owned=lua.table())
+    pal = lua.table(species_id="Garm", stable_id="id", slot_index=12, dead=True)
+    check = lambda: m.validate("ground_mount", pal, cfg, state, False)
+    assert check() == "saddle"
+    cfg.require_saddle = False
+    assert check() is None
+    assert m.validate("ground_mount", pal, cfg, state, True) == "ko"
+    state.party = lua.table_from([pal])
+    assert check() == "duplicate"
+    state.arena = True
+    assert check() == "arena"
+    cfg.block_in_arena = False
+    cfg.progression = "milestones"
+    assert check() == "locked"
+
+
+def test_restore_never_overwrites_or_uses_old_box_indices(lua):
+    m = require_mod(lua, "UtilitySlots.slot_manager")
+    cfg = require_mod(lua, "config")
+    cfg.progression = "free"
+    gale = lua.table(slot_index=119, stable_id="ga", species_id="Eagle")
+    wolf = lua.table(slot_index=5, stable_id="wo", species_id="Garm")
+    state = lua.table(owned=lua.table(), party=lua.table_from([wolf]), box=lua.table_from([gale]))
+    saved = lua.table(ground_mount="old", glider="ga", flying_mount="ga")
+    assert m.recovery_needed(cfg, state, saved)
+    plan = m.restore(cfg, state, saved)
+    assert len(plan) == 1
+    assert (plan[1].box, plan[1].party, plan[1].incoming) == (119, 8, "ga")
+    assert m.assignments(cfg, state.party).ground_mount == "wo"
+    state.party[2] = lua.table(slot_index=8, stable_id="other", species_id="Eagle")
+    assert len(m.restore(cfg, state, saved)) == 0
+
+
+def test_smart_mount_priority_and_double_tap(lua):
+    smart = require_mod(lua, "UtilitySlots.slot_manager").smart
+    assert smart(lua.table(riding=True, swimming=True), True, False) == "recall"
+    assert smart(lua.table(swimming=True, falling=True), True, False) == "water_mount"
+    assert smart(lua.table(falling=True), True, False) == "flying_mount"
+    assert smart(lua.table(), False, False) == "flying_mount"
+    assert smart(lua.table(), True, True) == "flying_mount"
+    assert smart(lua.table(), True, False) == "ground_mount"
+
+
+def test_mirror_is_scoped_and_corruption_is_preserved(lua, tmp_path):
+    import json
+    store = require_mod(lua, "UtilitySlots.state_store")
+    path = tmp_path / "state_store.json"
+    assert store.save(str(path), "w1", "player", 5, lua.table(glider="ga"))
+    assert store.save(str(path), "w2", "player", 6, lua.table(glider="other"))
+    assert store.load(str(path), "w1", "player").slots.glider == "ga"
+    assert store.load(str(path), "w1", "host").slots.glider is None
+    assert json.loads(path.read_text())["w2"]["player"]["base"] == 6
+    path.write_text("{bad")
+    assert not store.save(str(path), "w2", "player", 5, lua.table())
+    assert path.read_text() == "{bad"
+
+
+def test_ui_displays_unlock_cost_and_filters_by_localized_name(lua):
+    cfg = require_mod(lua, "config")
+    ui = require_mod(lua, "UtilitySlots.view_model")
+    state = lua.table(pack=True, owned=lua.table(), party=lua.table(), box=lua.table_from([
+        lua.table(species_id="Eagle", species_name="Galeclaw", display_name="Cloud", stable_id="a"),
+        lua.table(species_id="Garm", display_name="Cloud", stable_id="b"),
+    ]))
+    assert "75 Dog Coins" in ui.rows(cfg, state, "en")[4].detail
+    assert "75" in ui.rows(cfg, state, "fr")[4].detail
+    state.pack = False
+    assert "2" in ui.rows(cfg, state, "fr")[4].detail
+    assert len(ui.search(cfg, state, "glider", "CLOUD")) == 1
+    assert ui.search(cfg, state, "glider", "gale")[1].stable_id == "a"
+    assert len(ui.search(cfg, state, "glider", "%")) == 0
+
+
+def test_base_change_requires_recovery_only_while_old_slots_are_in_use(lua):
+    m = require_mod(lua, "UtilitySlots.slot_manager")
+    saved = lua.table(base=6, slots=lua.table(glider="ga"))
+    assert m.layout_conflict(5, 6, 9, saved)
+    assert m.layout_conflict(5, 5, 10, saved)
+    assert m.layout_conflict(5, 5, 9, saved)
+    saved.evacuated = True
+    assert not m.layout_conflict(5, 5, 9, saved)
+    assert m.layout_conflict(5, 5, 10, saved)
