@@ -177,6 +177,27 @@ def test_five_unlocked_slots_allow_prepare_with_pickaxe_in_hand(lua, tmp_path):
     """)
 
 
+def test_idle_grapple_can_transfer_select_and_stow_pickaxe(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua, unlocked=5)
+    lua.execute("""
+        index=4
+        prepare() reload()
+        loadout:Get(3).item=item("GrapplingGun4",33)
+        index=3
+        pc.Pawn.CharacterMovement=obj({IsGrappling=function() return false end})
+        prepare()
+        assert(swaps==1 and loadout:Get(6).item==pick and loadout:Get(4):IsEmpty())
+        timers[250]()
+        bindings[104]() timers[250]()
+        assert(index==6)
+        press("Two","LeftAlt") timers[250]()
+        assert(index==3)
+        remove() timers[250]()
+        assert(loadout:Num()==6 and loadout:Get(4).item==pick and loadout:Get(5):IsEmpty())
+    """)
+
+
 @pytest.mark.parametrize("unlocked", [5, 6])
 def test_removal_waits_for_confirmed_return_and_respects_new_occupant(lua, tmp_path, unlocked):
     start(lua, tmp_path)
@@ -195,6 +216,42 @@ def test_removal_waits_for_confirmed_return_and_respects_new_occupant(lua, tmp_p
         assert(loadout:Num()==6 and loadout:Get(3).item==pick and loadout:Get(4).item==other)
     """)
     assert not list(tmp_path.glob("pickaxe-*.json"))
+
+
+@pytest.mark.parametrize(("condition", "hint"), [
+    ("riding=true", "Dismount"),
+    ("pc.Pawn.CharacterMovement=obj({IsGrappling=function() return true end})", "Wait for grappling"),
+    ("pc.Pawn.CharacterMovement=obj({IsGrappling=function() error('unavailable') end})", "Grapple state unknown"),
+    ("index=4", "Pickaxe in hand"),
+    ("loadout:Get(3).item=item('FishingRod_02_1',33)", "fishing rod"),
+    ("selector.GetNowSelectedItemSlot=function() return nil end", "Selection unavailable"),
+])
+def test_blocked_transfer_explains_actual_cause(lua, tmp_path, condition, hint):
+    start(lua, tmp_path)
+    inventory(lua, unlocked=5)
+    lua.execute("""
+        prepare() reload()
+        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        loadout:Get(3).item=item("GrapplingGun4",33)
+        index=3
+    """)
+    lua.execute(condition)
+    lua.execute("prepare() assert(swaps==0 and loadout:Get(4).item==pick)")
+    assert hint in lua.globals().toast
+    assert ("Dismount" in lua.globals().toast) == (condition == "riding=true")
+
+
+def test_toggle_before_transfer_prompts_for_prepare(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua, unlocked=5)
+    lua.execute("""
+        prepare() reload()
+        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        index=4
+        bindings[104]()
+        assert(swaps==0 and selections==0)
+    """)
+    assert "Ctrl+F6" in lua.globals().toast
 
 
 def test_cancel_before_reload_preserves_six_original_slots(lua, tmp_path):

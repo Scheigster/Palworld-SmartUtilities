@@ -73,8 +73,10 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
     if not state then return fail(err) end
     local names = {}
     for i = 0, state.size - 1 do names[#names + 1] = state.items[i].name end
-    log("Pickaxe %s: size=%d unlocked=%d index=%d selected=%s held=%s slots=[%s]", action, state.size,
-        state.unlocked, state.index, tostring(state.selected), tostring(state.held), table.concat(names, ", "))
+    local riding = adapter.movement(ctx).riding
+    log("Pickaxe %s: size=%d unlocked=%d index=%d selected=%s held=%s riding=%s grappling=%s slots=[%s]",
+        action, state.size, state.unlocked, state.index, tostring(state.selected), tostring(state.held),
+        tostring(riding), tostring(state.grappling), table.concat(names, ", "))
     if action == "tool_report" then
         return notify("tool_status", state.size, state.unlocked, state.index + 1, names[7] or "-")
     end
@@ -91,11 +93,16 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
         return false
     end
     local current = state.items[state.index]
+    if riding then return notify("tool_riding") end
     if not current or (state.index ~= 6 and state.index >= native_count(state))
-        or not state.selected or current.id ~= state.selected or adapter.movement(ctx).riding
-        or current.name:lower():find("grapplinggun", 1, true) or current.name:lower():match("^fishingrod_") then
-        return notify("tool_wait")
+        or not state.selected or current.id ~= state.selected then
+        return notify("tool_no_selection")
     end
+    if state.grappling then return notify("tool_grappling") end
+    if state.grappling == nil and current.name:lower():find("grapplinggun", 1, true) then
+        return notify("tool_grapple_unknown")
+    end
+    if current.name:lower():match("^fishingrod_") then return notify("tool_rod") end
     local function clear()
         local ok, why = os.remove(path)
         if not ok then return fail(why) end
@@ -108,6 +115,7 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
             if has_pick(state) then return clear() end
             return fail("Original pickaxe missing")
         end
+        if action == "tool_toggle" and not mark then return notify("tool_prepare_first") end
         if action ~= "tool_prepare" then return fail("No extra slot") end
         local origin = find_pickaxe(state)
         if not origin then return notify("tool_needed") end
@@ -138,7 +146,7 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
     end
     local extra = state.items[6]
     if action == "tool_remove" then
-        if state.index == 6 or state.held == mark.pick then return notify("tool_wait") end
+        if state.index == 6 or state.held == mark.pick then return notify("tool_in_hand") end
         local function shrink(snapshot)
             if not has_pick(snapshot) then return fail("Original pickaxe missing") end
             if not snapshot.selected or snapshot.index == 6 or snapshot.items[6].id or snapshot.held == mark.pick then
@@ -163,11 +171,12 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
             shrink(after)
         end)
     end
-    if action == "tool_prepare" and not extra.id then
+    if not extra.id then
         local source = find_pickaxe(state)
-        if not source or state.items[source].id ~= mark.pick or state.index == source or state.held == mark.pick then
-            return notify("tool_needed")
-        end
+        if not source or state.items[source].id ~= mark.pick then return notify("tool_needed") end
+        if action == "tool_toggle" then return notify("tool_transfer_first") end
+        if action ~= "tool_prepare" then return end
+        if state.index == source or state.held == mark.pick then return notify("tool_in_hand") end
         local ok, why = adapter.swap_tool(ctx, state, source, 6)
         if not ok then return fail(why) end
         return confirm(function(after)
@@ -184,7 +193,7 @@ function poc.run(action, ctx, root, adapter, notify, console, delayed)
             for i = 0, native_count(state) - 1 do
                 if state.items[i].id and state.items[i].id == previous[path] then target = i break end
             end
-            if not target then return notify("tool_wait") end
+            if not target then return notify("tool_no_previous") end
         else
             previous[path] = state.selected
         end

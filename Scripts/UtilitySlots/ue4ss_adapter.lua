@@ -401,6 +401,10 @@ function adapter.tool_snapshot(ctx)
         if is_valid(selected) and state.items[state.index] then
             state.selected = inspect_item(selected, state.index, id).id
         end
+        state.grappling = safe(function()
+            local movement = ctx.pawn.CharacterMovement
+            if is_valid(movement) then return movement:IsGrappling() end
+        end)
         state.held = safe(function()
             local shooter = ctx.pawn.ShooterComponent
             if not is_valid(shooter) then return end
