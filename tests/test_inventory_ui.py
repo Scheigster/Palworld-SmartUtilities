@@ -216,8 +216,8 @@ def test_bag_assignment_frees_slot_while_menu_hides_held_actor(lua, tmp_path):
     """)
 
 
-def lifted_tool(lua, tmp_path):
-    screen(lua, tmp_path)
+def lifted_tool(lua, tmp_path, *, missing=False):
+    screen(lua, tmp_path, missing=missing)
     lua.execute("""
         backpack()
         tool=item("GrapplingGun4",551)
@@ -668,4 +668,77 @@ def test_drag_cancel_outside_cell_cannot_drop_after_cursor_moves(lua, tmp_path):
         buttons.Grapple.IsHovered=function() return true end
         sample()
         assert(swaps==0 and bag:Get(0).item==tool)
+    """)
+
+
+def viewport_pickaxe(lua, tmp_path):
+    lifted_tool(lua, tmp_path, missing=True)
+    lua.execute("""
+        local base="/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
+        local ui=require("UtilitySlots.inventory_ui").active_page()
+        function ui.canvas:GetCachedGeometry() return {X=0,Y=0,w=1920,h=1080} end
+        function ui.lib:GetViewportWidgetGeometry() return {X=0,Y=0} end
+        function ui.slate:AbsoluteToLocal() return {X=0/0,Y=0/0} end
+        for i=4,14 do
+            local entry=slot(i)
+            entry.ContainerId=bag:GetId()
+            bag.SlotArray[i+1]=entry
+        end
+        for i=1,13 do bag:Get(i).item=item("Wood",800+i) end
+        index=4
+        bag:Get(14).item,loadout:Get(4).item=pick,nil
+        lift.reset=true
+        buttons={}
+        for i=1,6 do timers[150]() end
+        local widget=obj({MyItemSlotWidget=obj({targetSlot=bag:Get(14)})})
+        function release_pickaxe()
+            hooks[base.."OnDragDetected"](widget)
+            hooks[base.."OnDropCanceled_Internal"](widget)
+        end
+        layout_lib=ui.lib
+    """)
+
+
+def test_pickaxe_drop_in_viewport_ignores_nan_slate_transform(lua, tmp_path):
+    viewport_pickaxe(lua, tmp_path)
+    lua.execute("""
+        function layout_lib:GetMousePositionOnViewport() return {X=1227,Y=393} end
+        release_pickaxe()
+        assert(swaps==1 and loadout:Get(7).item==pick and bag:Get(14):IsEmpty(), "pickaxe drop missed")
+        timers[40]()
+        buttons={} timers[150]()
+        buttons.Pickaxe.IsHovered=function() return true end
+        bindings[2]()
+        assert(swaps==2 and bag:Get(14).item==pick and loadout:Get(7):IsEmpty())
+    """)
+
+
+def test_pickaxe_drop_recovers_nonfinite_viewport_input_from_dpi_scaled_pixels(lua, tmp_path):
+    viewport_pickaxe(lua, tmp_path)
+    lua.execute("""
+        function layout_lib:GetMousePositionOnViewport() return {X=0/0,Y=math.huge} end
+        function layout_lib:GetViewportScale() return 4/3 end
+        function pc:GetMousePosition(x,y)
+            x.LocationX,y.LocationY=1636,524
+            return true
+        end
+        release_pickaxe()
+        assert(swaps==1 and loadout:Get(7).item==pick and bag:Get(14):IsEmpty())
+    """)
+
+
+def test_pickaxe_drop_does_not_guess_from_invalid_or_outside_pointer(lua, tmp_path):
+    viewport_pickaxe(lua, tmp_path)
+    lua.execute("""
+        function layout_lib:GetMousePositionOnViewport() return {X=0/0,Y=393} end
+        function layout_lib:GetViewportScale() return 0 end
+        function pc:GetMousePosition(x,y) x.LocationX,y.LocationY=1227,393 return true end
+        release_pickaxe()
+        function layout_lib:GetViewportScale() return 1 end
+        function pc:GetMousePosition(x,y) x.LocationX,y.LocationY=1227,393 return false end
+        release_pickaxe()
+        function layout_lib:GetMousePositionOnViewport() return {X=1227,Y=320} end
+        function pc:GetMousePosition(x,y) x.LocationX,y.LocationY=1227,393 return true end
+        release_pickaxe()
+        assert(swaps==0 and bag:Get(14).item==pick and loadout:Get(7):IsEmpty())
     """)

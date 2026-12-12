@@ -142,20 +142,43 @@ function layout.open(ui)
     if not valid(ui.canvas) then return "no canvas under " .. ui.root_class end
 end
 
--- A captured drag can suppress hover. Convert the viewport pointer through
--- both geometries, including the window offset and the inventory's DPI scale.
+local function finite(n)
+    return type(n) == "number" and n > -math.huge and n < math.huge
+end
+
+local function point(vector)
+    if not vector then return end
+    local x, y = tonumber(vector.X), tonumber(vector.Y)
+    if finite(x) and finite(y) then return { X = x, Y = y } end
+end
+
+local function viewport_mouse(ui)
+    local mouse = safe(function() return point(ui.lib:GetMousePositionOnViewport(ui.pc)) end)
+    if mouse then return mouse, "viewport" end
+    -- PlayerController gives physical pixels. Convert only that source.
+    local scaled = safe(function()
+        local x, y = {}, {}
+        if ui.pc:GetMousePosition(x, y) ~= true then return end
+        local dpi = ui.lib:GetViewportScale(ui.pc)
+        if not finite(dpi) or dpi <= 0 then return end
+        return point({ X = x.LocationX / dpi, Y = y.LocationY / dpi })
+    end)
+    return scaled, "controller"
+end
+
 local function canvas_position(ui)
     if not valid(ui.lib) or not valid(ui.pc) or not valid(ui.canvas) then return end
-    return safe(function()
-        local mouse = ui.lib:GetMousePositionOnViewport(ui.pc)
-        local pos = safe(function()
-            if not valid(ui.slate) then return end
-            local absolute = ui.slate:LocalToAbsolute(ui.lib:GetViewportWidgetGeometry(ui.pc), mouse)
-            return ui.slate:AbsoluteToLocal(ui.canvas:GetCachedGeometry(), absolute)
-        end)
-        if not pos and ui.attached == "viewport" then pos = mouse end
-        if pos and tonumber(pos.X) and tonumber(pos.Y) then return { x = pos.X, y = pos.Y } end
+    local mouse, origin = viewport_mouse(ui)
+    if not mouse then return end
+    -- In viewport mode the cells and mouse already use the same DPI-scaled
+    -- coordinates. Round-tripping through Slate can yield NaN during a drag.
+    if ui.attached == "viewport" then return mouse, origin end
+    if not valid(ui.slate) then return end
+    local pos = safe(function()
+        local absolute = point(ui.slate:LocalToAbsolute(ui.lib:GetViewportWidgetGeometry(ui.pc), mouse))
+        if absolute then return point(ui.slate:AbsoluteToLocal(ui.canvas:GetCachedGeometry(), absolute)) end
     end)
+    return pos, "canvas"
 end
 
 function layout.target(ui)
@@ -164,18 +187,18 @@ function layout.target(ui)
         local inner = valid(c.btn) and safe(function() return c.btn.WBP_PalInvisibleButton end)
         if valid(inner) and safe(function() return inner:IsHovered() end) then return c, "button" end
     end
-    local pos = canvas_position(ui)
+    local pos, origin = canvas_position(ui)
     if pos then
         for _, c in ipairs(ui.cells) do
             local w = ui.rows[c.row].w
-            if c.x and pos.x >= c.x and pos.x < c.x + w and pos.y >= c.y and pos.y < c.y + w then
-                return c, "viewport"
+            if c.x and pos.X >= c.x and pos.X < c.x + w and pos.Y >= c.y and pos.Y < c.y + w then
+                return c, ("%s x=%.1f y=%.1f"):format(origin, pos.X, pos.Y)
             end
         end
-        return nil, ("outside x=%.1f y=%.1f"):format(pos.x, pos.y)
+        return nil, ("outside %s x=%.1f y=%.1f"):format(origin, pos.X, pos.Y)
     end
     if valid(ui.lib) and valid(ui.slate) then
-        local mouse = safe(function() return ui.lib:GetMousePositionOnPlatform() end)
+        local mouse = safe(function() return point(ui.lib:GetMousePositionOnPlatform()) end)
         for _, c in ipairs(ui.cells) do
             if mouse and valid(c.btn) and safe(function()
                 return ui.slate:IsUnderLocation(c.btn:GetCachedGeometry(), mouse)
