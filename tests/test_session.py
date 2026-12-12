@@ -199,6 +199,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             w.children={}
             function w:AddChildToCanvas(child)
                 self.children[child]=true
+                child.GetParent=function() if self.children[child] then return self end end
                 child.RemoveFromParent=function() self.children[child]=nil end
                 local slot=obj({SetAnchors=function() end,SetAlignment=function() end,
                     SetPosition=function(_,v) self.position=v end,SetSize=function(_,v) self.size=v end,
@@ -223,6 +224,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             function w:SetVisibility(value) self.visibility=value end
             function w:SetRenderTransformPivot(value) self.pivot=value end
             function w:SetRenderScale(value) self.scale=value end
+            function w:SetRenderTranslation(value) self.translation=value end
             return w
         end
         local lib=StaticFindObject("WidgetBlueprintLibrary")
@@ -486,19 +488,131 @@ def test_palbox_recovers_when_canvas_ignores_position(lua, tmp_path):
     """)
 
 
-def test_palbox_hides_unplaced_panel_and_retries_without_orphan_clicks(lua, tmp_path):
+def test_palbox_uses_render_translation_if_canvas_stays_at_origin(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
-        local pending=choose_ground()
+        choose_ground()
         local panel=next(root.children)
         root.position={X=0,Y=0}
         panel.Slot.SetPosition=function() end
         timers[300]()
-        assert(not next(root.children) and not next(grid.children))
-        click(pending)
-        assert(party:Get(5):IsEmpty())
+        assert(next(root.children)==panel and next(grid.children))
+        assert(panel.translation.X==200 and panel.translation.Y==716)
         timers[300]()
-        assert(next(root.children) and root.position.Y==716)
+        assert(next(root.children)==panel)
+        click(buttons["+"])
+        assert(party:Get(5).pal==alpaca)
+        close_box()
+    """)
+
+
+def test_palbox_stays_attached_when_position_readback_is_unavailable(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        local add=root.AddChildToCanvas
+        function root:AddChildToCanvas(child)
+            local slot=add(self,child)
+            slot.GetPosition=function() error("unavailable") end
+            return slot
+        end
+        open_box()
+        local panel=next(root.children)
+        for _=1,20 do timers[300]() end
+        assert(next(root.children)==panel and root.position.Y==716)
+        choose_ground()
+        close_box()
+    """)
+
+
+def test_palbox_recovers_after_temporary_menu_hide(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local previous=choose_ground()
+        menu.IsVisible=function() return false end
+        timers[300]()
+        assert(not next(grid.children))
+        menu.IsVisible=function() return true end
+        timers[300]()
+        assert(next(root.children))
+        click(previous)
+        assert(party:Get(5):IsEmpty())
+        choose_ground()
+        close_box()
+    """)
+
+
+def test_palbox_invalid_slate_coordinates_use_viewport_instead_of_disappearing(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        local find=StaticFindObject
+        local slate=obj({
+            GetLocalSize=function() return {X=370,Y=82} end,
+            LocalToAbsolute=function(_,_,point) return point end,
+            AbsoluteToLocal=function() return {X=0/0,Y=0/0} end
+        })
+        function StaticFindObject(path)
+            if path:find("SlateBlueprintLibrary") then return slate end
+            return find(path)
+        end
+        screen.WBP_IngameMenu_PalBox_PalList_4.GetCachedGeometry=function() return {} end
+        root.GetCachedGeometry=function() return {} end
+        open_box()
+        assert(root.position.X==200 and root.position.Y==716)
+        choose_ground()
+        close_box()
+    """)
+
+
+def test_palbox_recovers_after_transient_party_read_failure(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local previous=choose_ground()
+        local get=party.Get
+        party.Get=function() return nil end
+        timers[300]()
+        party.Get=get
+        timers[300]()
+        assert(next(root.children))
+        click(previous)
+        assert(party:Get(5):IsEmpty())
+        choose_ground()
+        close_box()
+    """)
+
+
+def test_palbox_rebuilds_detached_panel_and_cancels_stale_click(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local old=choose_ground()
+        local panel=next(root.children)
+        panel:RemoveFromParent()
+        timers[300]()
+        assert(next(root.children) and next(root.children)~=panel)
+        assert(not next(grid.children))
+        click(old)
+        assert(party:Get(5):IsEmpty())
+        choose_ground()
+        close_box()
+    """)
+
+
+def test_palbox_suspension_invalidates_pending_swap_even_after_resume(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local occupant=pal(14,"Garm")
+        party:Get(5).pal=occupant
+        timers[300]()
+        click(choose_ground())
+        assert(timers[400])
+        menu.IsVisible=function() return false end
+        timers[300]()
+        menu.IsVisible=function() return true end
+        timers[300]()
+        timers[400]()
+        assert(party:Get(5).pal==occupant and box:Get(1).pal==alpaca)
+        timers[300]()
         choose_ground()
         close_box()
     """)

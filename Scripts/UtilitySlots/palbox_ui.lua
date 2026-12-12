@@ -16,7 +16,7 @@ local line, cap = rgb(166, 189, 195, 0.38), rgb(204, 221, 226, 0.72)
 local function remove_panel(ui)
     widgets.release(ui)
     if valid(ui.panel) then pcall(function() ui.panel:RemoveFromParent() end) end
-    ui.panel, ui.layout, ui.signature, ui.bounds = nil, nil, nil, nil
+    ui.panel, ui.layout, ui.signature, ui.bounds, ui.translated = nil, nil, nil, nil, nil
 end
 
 function palbox.close()
@@ -42,6 +42,27 @@ function palbox.current(ui)
     return active == ui and visible(ui.menu) and visible(ui.screen)
 end
 
+local function new_view(menu, owner)
+    return { owner = owner, menu = menu, cells = {}, actions = {} }
+end
+
+local function suspend(ui)
+    if not ui.panel and not ui.pick and not ui.busy then return end
+    -- Invalidate callbacks from the old view, but keep polling the same live menu.
+    active = new_view(ui.menu, ui.owner)
+    grid.clear(ui)
+    remove_panel(ui)
+end
+
+local function detached(ui)
+    if not ui.panel then return false end
+    if not valid(ui.panel) or not valid(ui.layout) or not valid(ui.canvas) or not valid(ui.screen) then
+        return true
+    end
+    local ok, parent = pcall(function() return ui.panel:GetParent() end)
+    return ok and address(parent) ~= address(ui.canvas)
+end
+
 function palbox.install(wake)
     local opened, closed
     local function register()
@@ -56,7 +77,7 @@ function palbox.install(wake)
                 local owner = address(menu)
                 if not owner then return end
                 palbox.close()
-                active = { owner = owner, menu = menu, cells = {}, actions = {} }
+                active = new_view(menu, owner)
                 wake()
             end)
         end
@@ -97,6 +118,10 @@ local function anchor(ui)
     if valid(canvas) then ui.tree, ui.canvas, ui.last = tree, canvas, last end
 end
 
+local function finite(n)
+    return type(n) == "number" and n > -math.huge and n < math.huge
+end
+
 local function measured_bounds(ui)
     local slate = safe(function() return StaticFindObject("/Script/UMG.Default__SlateBlueprintLibrary") end)
     if not valid(slate) or not valid(ui.last) or not valid(ui.canvas) then return end
@@ -111,6 +136,7 @@ local function measured_bounds(ui)
         local left, bottom = point(0)
         local right = point(size.X)
         local width = right - left
+        if not finite(width) or not finite(left) or not finite(bottom) then return end
         if width < 100 or left < 1 or bottom < width then return end
         return { x = left, y = bottom + width * 0.21, scale = width / WIDTH, source = "party" }
     end)
@@ -123,60 +149,79 @@ local function fallback_bounds(ui)
     local viewport = valid(lib) and valid(ui.pc) and safe(function()
         local size = lib:GetViewportSize(ui.pc)
         local dpi = lib:GetViewportScale(ui.pc)
-        if dpi > 0 and size.X > 0 and size.Y > 0 then return { w = size.X / dpi, h = size.Y / dpi } end
+        local w, h = size.X / dpi, size.Y / dpi
+        if finite(w) and finite(h) and w > 0 and h > 0 then return { w = w, h = h } end
     end)
     local w, h = viewport and viewport.w or 1920, viewport and viewport.h or 1080
     local scale = math.min(w / 1920, h / 1080)
     return { x = w / 2 - 760 * scale, y = h / 2 + 176 * scale, scale = scale, source = "viewport" }
 end
 
-local function positioned(slot, bounds)
-    if not valid(slot) then return false end
+local function read_position(slot)
+    if not valid(slot) then return end
     return safe(function()
-        local actual = slot:GetPosition()
-        return math.abs(actual.X - bounds.x) <= 1 and math.abs(actual.Y - bounds.y) <= 1
+        local pos = slot:GetPosition()
+        if finite(pos.X) and finite(pos.Y) then return { x = pos.X, y = pos.Y } end
     end)
+end
+
+local function matches(pos, bounds)
+    return pos and math.abs(pos.x - bounds.x) <= 1 and math.abs(pos.y - bounds.y) <= 1
 end
 
 local function place(ui)
     local bounds = measured_bounds(ui) or fallback_bounds(ui)
-    local old = ui.bounds
-    if old and old.scale == bounds.scale and positioned(ui.layout, bounds) then return end
     if not valid(ui.panel) then
         ui.panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
         ui.layout = add(ui.canvas, ui.panel, bounds.x, bounds.y, WIDTH, HEIGHT, 50)
     end
-    if not valid(ui.layout) then return end
     local slot = ui.layout
-    pcall(function()
-        local pos = slot:GetPosition()
-        pos.X, pos.Y = bounds.x, bounds.y
-        slot:SetPosition(pos)
-    end)
-    if not positioned(slot, bounds) then
+    if not valid(slot) then return end
+    local pos = read_position(slot)
+    local old = ui.bounds
+    if matches(old, bounds) and old.scale == bounds.scale then
+        if not pos or matches(pos, ui.translated or bounds) then return end
+    end
+
+    -- Some Canvas slots accept coordinates without exposing a readable FVector2D.
+    -- A failed read must never tear down a successfully attached panel.
+    if not matches(pos, bounds) then
+        local v = safe(function() return slot:GetPosition() end) or {}
+        pcall(function()
+            v.X, v.Y = bounds.x, bounds.y
+            slot:SetPosition(v)
+        end)
+        pos = read_position(slot)
+    end
+    if pos and not matches(pos, bounds) then
         pcall(function()
             local offsets = slot:GetOffsets()
             offsets.Left, offsets.Top = bounds.x, bounds.y
             offsets.Right, offsets.Bottom = WIDTH, HEIGHT
             slot:SetOffsets(offsets)
         end)
+        pos = read_position(slot)
     end
-    if not positioned(slot, bounds) then
-        if not ui.warned_position then
-            print("[UtilitySlots] Palbox position unavailable. Hiding panel until layout is ready.\n")
-            ui.warned_position = true
-        end
-        grid.clear(ui)
-        ui.pick = nil
-        remove_panel(ui)
-        return
+
+    local method = pos and "canvas" or "unverified"
+    if pos and not matches(pos, bounds) then
+        local ok = pcall(function()
+            ui.panel:SetRenderTranslation({ X = bounds.x - pos.x, Y = bounds.y - pos.y })
+        end)
+        ui.translated = ok and pos or nil
+        method = ok and "translation" or "translation failed"
+    elseif ui.translated then
+        pcall(function() ui.panel:SetRenderTranslation({ X = 0, Y = 0 }) end)
+        ui.translated = nil
     end
     pcall(function() ui.panel:SetRenderTransformPivot({ X = 0, Y = 0 }) end)
     pcall(function() ui.panel:SetRenderScale({ X = bounds.scale, Y = bounds.scale }) end)
-    if ui.position_source ~= bounds.source then
-        ui.position_source = bounds.source
-        print(("[UtilitySlots] Palbox panel (%s): x=%.1f y=%.1f scale=%.3f\n")
-            :format(bounds.source, bounds.x, bounds.y, bounds.scale))
+    local source = bounds.source .. "/" .. method
+    if ui.position_source ~= source then
+        ui.position_source = source
+        local actual = pos and ("%.1f,%.1f"):format(pos.x, pos.y) or "unavailable"
+        print(("[UtilitySlots] Palbox panel (%s): target=%.1f,%.1f canvas=%s scale=%.3f\n")
+            :format(source, bounds.x, bounds.y, actual, bounds.scale))
     end
     ui.bounds = bounds
 end
@@ -347,14 +392,13 @@ end
 function palbox.poll(ctx, cfg, lang, submit_action, busy)
     local ui = active
     if not ui then return end
-    if not valid(ui.menu) or (ui.panel and not visible(ui.menu)) then return palbox.close() end
-    if not valid(ui.screen) then ui.screen = find_screen(ui) end
-    if not palbox.current(ui) then
-        grid.clear(ui)
-        remove_panel(ui)
-        ui.pick = nil
-        return
+    if not valid(ui.menu) then return palbox.close() end
+    if detached(ui) then
+        suspend(ui)
+        ui = active
     end
+    if not valid(ui.screen) then ui.screen = find_screen(ui) end
+    if not palbox.current(ui) then return suspend(ui) end
     if not valid(ui.canvas) then anchor(ui) end
     if not valid(ui.canvas) then
         if not ui.warned then
@@ -365,7 +409,7 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy)
     end
     if not widgets.install() then return end
     local state = adapter.snapshot(ctx, false)
-    if not state then return palbox.close() end
+    if not state then return suspend(ui) end
     ui.pc, ui.cfg, ui.lang, ui.submit = ctx.pc, cfg, lang, submit_action
     ui.state, ui.busy = state, busy
     refresh(ui)
