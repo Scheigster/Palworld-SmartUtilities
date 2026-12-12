@@ -799,3 +799,66 @@ def test_native_redrop_after_manual_unequip_with_inventory_open(lua, tmp_path):
         bindings[2]()
         assert(swaps==4 and bag:Get(1).item==pick and loadout:Get(7):IsEmpty())
     """)
+
+
+def test_quick_stack_suspends_tools_and_picker_inside_visible_inventory(lua, tmp_path):
+    screen(lua, tmp_path, missing=True)
+    lua.execute("""
+        local stacking=false
+        page.Canvas_QuickStack=obj({IsVisible=function() return stacking end})
+        page.Canvas_EquipmentSlots=obj({IsVisible=function() return not stacking end})
+        click(buttons.Pickaxe)
+        local old=assert(buttons["Pickaxe_Steal  ·  Loadout 5"])
+        local cell=buttons.Pickaxe.parent
+        stacking=true
+        click(old)
+        assert(swaps==0, "queued selection reached the quick stack panel")
+        timers[150]()
+        assert(not cell.parent and not old.parent.parent and page:IsVisible(), "overlay is still mounted")
+        local count,opened=reads,pages
+        for i=1,10 do timers[150]() end
+        assert(reads==count and pages==opened, "hidden panel is still scanning")
+        buttons={} stacking=false timers[150]()
+        assert(buttons.Pickaxe and buttons.Pickaxe.parent.parent and not buttons["Pickaxe_Steal  ·  Loadout 5"])
+        click(old)
+        assert(swaps==0)
+    """)
+
+
+def test_native_quick_stack_toggle_retires_pending_drag_without_waiting_for_poll(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        local base="/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
+        local path="/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment."
+            .."WBP_InventoryEquipment_C:ToggleQuickStackPanel"
+        local toggle=assert(hooks[path], "missing native toggle")
+        local quick=1
+        page.Canvas_QuickStack=obj({GetVisibility=function() return quick end})
+        local widget=obj({MyItemSlotWidget=obj({targetSlot=bag:Get(0)})})
+        local panel=buttons.Grapple.parent
+        lift.reset=true
+        hooks[base.."OnDragDetected"](widget)
+        buttons.Grapple.IsHovered=function() return true end
+        quick=0
+        toggle(obj({get=function() return page end}))
+        assert(not panel.parent)
+        quick=1 buttons={}
+        toggle(page)
+        assert(buttons.Grapple and buttons.Grapple.parent.parent)
+        buttons.Grapple.IsHovered=function() return true end
+        hooks[base.."OnDropCanceled_Internal"](widget)
+        assert(swaps==0 and bag:Get(0).item==tool)
+    """)
+
+
+def test_equipment_panel_hidden_without_quick_stack_suspends_fallback(lua, tmp_path):
+    screen(lua, tmp_path, missing=True)
+    lua.execute("""
+        local panel=buttons.Pickaxe.parent
+        page.Canvas_EquipmentSlots=obj({IsVisible=function() return false end})
+        timers[150]()
+        assert(not panel.parent)
+        page.Canvas_EquipmentSlots.IsVisible=function() return true end
+        buttons={} timers[150]()
+        assert(buttons.Pickaxe and buttons.Pickaxe.parent.parent)
+    """)

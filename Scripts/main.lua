@@ -38,6 +38,7 @@ end
 local function guarded(fn)
     local ok, err = pcall(fn)
     if not ok then
+        adapter.guard_orders(nil, log)
         busy, pending = false, nil
         log("Action failed: %s", tostring(err))
         notify("invalid")
@@ -55,6 +56,7 @@ end
 
 local function cancel()
     epoch, pending, busy = epoch + 1, nil, false
+    adapter.guard_orders(nil, log)
     alt_pressed = nil
     window.close()
     palbox.close()
@@ -73,14 +75,18 @@ local function blocked(ctx)
     if cfg.block_in_arena and adapter.is_in_arena() then return "arena" end
 end
 
-local function shortcut_block(ctx)
-    if busy then return "action pending" end
+local function shortcut_context_block(ctx)
     local reason = blocked(ctx)
     if reason then return reason end
     if window.is_open() then return "utility menu" end
     if palbox.active() then return "Palbox" end
     if inventory.active() then return "inventory" end
     if adapter.menu_open(ctx) then return "game menu or chat" end
+end
+
+local function shortcut_block(ctx)
+    if busy then return "action pending" end
+    return shortcut_context_block(ctx)
 end
 
 local function delayed(ms, fn, origin)
@@ -335,7 +341,7 @@ local function tick()
     if window.is_open() or palbox.active() or adapter.menu_stashed(ctx) or not adapter.inventory_input(ctx) then
         inventory.close()
     else
-        inventory.poll(ctx, root, lang, cfg.tool_keys, submit_tool, busy)
+        inventory.poll(ctx, root, lang, cfg.tool_keys, submit_tool, busy, function() guarded(tick) end)
     end
     if inventory.active() then
         pending = nil
@@ -367,6 +373,7 @@ end
 -- and wait for release so a held key or another shortcut cannot repeat a summon.
 local function sample_alt(physical)
     local down, chord = adapter.left_alt(input_pc, cfg.tool_keys, alt_pressed ~= nil)
+    if not down or chord == true then adapter.guard_orders(nil, log) end
     if down == nil then
         if input_pc and not alt_unavailable then
             log("Left Alt input unavailable on the current controller. Retrying.")
@@ -383,8 +390,10 @@ local function sample_alt(physical)
     end
     if physical and chord ~= true and (down or alt_pressed) then chord = physical end
     if down and not alt_pressed then
-        local reason = shortcut_block(adapter.get_context())
-        alt_pressed = { allowed = not reason }
+        local reason = shortcut_context_block(adapter.get_context())
+        alt_pressed = { allowed = not reason and not busy }
+        -- Even a repeated chord during a transfer must not open the wheel.
+        if not reason and chord ~= true then adapter.guard_orders(input_pc, log) end
         if reason and not chord then log("Left Alt ignored: %s", reason) end
     end
     local press = alt_pressed

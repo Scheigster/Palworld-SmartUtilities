@@ -606,3 +606,89 @@ def test_f6_only_guides_manual_recovery_when_original_is_missing(lua, tmp_path):
         assert(swaps==moves and selections==selects)
     """)
     assert journal.read_bytes() == before
+
+
+def test_alt_four_protects_rod_before_native_orders_and_releases_plain_four(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        local rod=item("FishingRod_02_1",400)
+        loadout:Get(4).item=rod
+        choose(9,4)
+        local muted,changes=false,0
+        function pc:SetDisablePartnerInstructionsFlag(name,value)
+            assert(name=="UtilitySlots" and type(value)=="boolean")
+            muted,changes=value,changes+1
+        end
+        for i=1,2 do
+            keys.LeftAlt=true sample() sample()
+            assert(muted, "native order wheel gets Four before UE4SS")
+            bindings["52:1"]()
+            settle()
+            assert(muted and changes==2*i-1)
+            keys={} sample()
+            assert(not muted and changes==2*i, "plain Four still blocked")
+            if i==1 then assert(index==4 and loadout:Get(4).item==rod) end
+        end
+        assert(index==1 and loadout:Get(9).item==rod and swaps==3 and not timers[300])
+    """)
+
+
+def test_live_key_table_refresh_and_reserved_modifiers_do_not_block_plain_orders(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        local find=FindFirstOf
+        local order={MainKey={KeyName="P"},SecondaryKey={KeyName="None"}}
+        local settings={MouseAndKeyboardActionMappings={PartnerPalInstructions=order}}
+        function FindFirstOf(name)
+            if name=="PalOptionSubsystem" then return obj({GetKeyConfigSettings=function() return settings end}) end
+            return find(name)
+        end
+        local calls=0
+        function pc:SetDisablePartnerInstructionsFlag(name,value)
+            assert(name=="UtilitySlots")
+            calls=calls+1
+            muted=value
+        end
+        report()
+        keys.LeftAlt=true sample()
+        assert(calls==0, "unrelated binding muted")
+        keys.Tab=true sample()
+        keys={} sample()
+        order.SecondaryKey.KeyName="Four"
+        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        report()
+        assert(toast:find("Keys shared"))
+        keys={LeftControl=true,RightAlt=true,LeftAlt=true} sample()
+        keys={} sample()
+        pc.bShowMouseCursor=true keys.LeftAlt=true sample()
+        keys={} sample() pc.bShowMouseCursor=false
+        assert(calls==0)
+        keys.LeftAlt=true sample()
+        assert(muted)
+        keys.Tab=true sample()
+        assert(not muted)
+        keys={} sample()
+        keys.LeftAlt=true sample()
+        assert(muted)
+        before_load_map()
+        assert(not muted and calls==4)
+    """)
+
+
+def test_alt_four_cannot_open_orders_during_confirmation_or_leave_flag_after_input_loss(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        loadout:Get(4).item=item("FishingRod_02_1",402)
+        choose(9,4)
+        function pc:SetDisablePartnerInstructionsFlag(name,value) muted=value end
+        press("Four","LeftAlt")
+        assert(swaps==2 and timers[40] and not muted)
+        keys.LeftAlt=true sample()
+        assert(muted, "wheel unprotected during transfer")
+        bindings["52:1"]()
+        settle()
+        assert(swaps==2 and index==4)
+        pc.IsInputKeyDown=function() return nil end
+        sample()
+        assert(not muted)
+    """)

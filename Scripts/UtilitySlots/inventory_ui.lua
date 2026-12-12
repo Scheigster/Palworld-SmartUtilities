@@ -31,7 +31,17 @@ function inventory.close()
 end
 
 function inventory.current(ui)
-    return ui and active == ui and layout.visible(ui.page)
+    return ui and active == ui and not ui.suspended and layout.visible(ui.page) and layout.equipment_visible(ui.page)
+end
+
+local function suspend_if_hidden(ui)
+    if layout.equipment_visible(ui.page) then return false end
+    if not ui.suspended then
+        ui.suspended, ui.pick, ui.drag, ui.focus, ui.cancel_drag = true, nil, nil, nil, true
+        clear(ui)
+        print("[UtilitySlots] Inventory tools hidden: equipment panel inactive\n")
+    end
+    return true
 end
 
 function inventory.active_page()
@@ -394,7 +404,7 @@ end
 
 function inventory.sample(pc)
     local ui = active
-    if not ui then return end
+    if not ui or ui.suspended then return end
     local down = adapter.right_click(pc)
     local left, released = adapter.left_mouse(pc)
     local dragging = valid(ui.widget_lib) and safe(function() return ui.widget_lib:IsDragDropping() end)
@@ -433,9 +443,12 @@ end
 -- A submitted command always bypasses the display cache.
 function inventory.idle()
     local ui = active
-    if not ui or ui.busy or ui.ticks >= 5 or not valid(ui.pc) or not layout.visible(ui.page)
+    if not ui or ui.busy or not valid(ui.pc) or not layout.visible(ui.page)
         or safe(function() return ui.pc.bShowMouseCursor end) ~= true then return false end
+    if ui.ticks >= 5 then return false end
     ui.ticks = ui.ticks + 1
+    if suspend_if_hidden(ui) then return true end
+    if ui.suspended then return false end
     if ui.signature then
         local rows = layout.find(ui)
         if not rows then return false end
@@ -466,15 +479,24 @@ local function hide(ui, reason)
     clear(ui)
 end
 
-function inventory.poll(ctx, root, lang, keys, submit, busy)
+function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
     if active and (not layout.visible(active.page) or address(ctx.pc) ~= address(active.pc)) then inventory.close() end
     if not active then
         local page = find_page(ctx.pc)
         if not page then return end
         active = { page = page, pc = ctx.pc, actions = {}, cells = {} }
+        adapter.install_tool_input(start_native, finish_native, preview_mouse, function(sender)
+            local ui = active
+            if not ui or not valid(sender) or address(sender) ~= address(ui.page) then return end
+            ExecuteInGameThread(function()
+                if active == ui then refresh() end
+            end)
+        end)
     end
     local ui = active
     ui.ticks, ui.busy = 0, busy
+    if suspend_if_hidden(ui) then return end
+    ui.suspended = nil
     if not valid(ui.canvas) or not valid(ui.tree) then
         if ui.attempts and ui.attempts >= 2 then return end
         ui.attempts = (ui.attempts or 0) + 1
@@ -484,7 +506,6 @@ function inventory.poll(ctx, root, lang, keys, submit, busy)
     end
     local rows, source = layout.find(ui)
     if not rows then return hide(ui, "geometry unavailable on " .. ui.root_class) end
-    adapter.install_tool_input(start_native, finish_native, preview_mouse)
     if not widgets.install() then return hide(ui, "click hook unavailable") end
     local state, why = adapter.tool_snapshot(ctx, true)
     local rec, _, err = store.load(root, ctx)

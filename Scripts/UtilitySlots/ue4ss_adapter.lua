@@ -555,7 +555,7 @@ end
 
 local slot_button = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
 local input_installed = false
-function adapter.install_tool_input(start, finish, preview)
+function adapter.install_tool_input(start, finish, preview, panel_changed)
     if input_installed then return end
     input_installed = true
     local function install(path, callback)
@@ -570,6 +570,8 @@ function adapter.install_tool_input(start, finish, preview)
     install(slot_button .. "OnDragDetected", start)
     install(slot_button .. "OnDropCanceled_Internal", finish)
     install("/Script/UMG.UserWidget:OnPreviewMouseButtonDown", preview)
+    install("/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment."
+        .. "WBP_InventoryEquipment_C:ToggleQuickStackPanel", panel_changed)
 end
 
 function adapter.right_button_event(event)
@@ -952,23 +954,55 @@ function adapter.left_alt(pc, keys, tracking)
     return down, false
 end
 
+-- The native action fires on key-down, before UE4SS delivers Alt+digit.
+-- Use our own named flag so releasing Alt preserves other input owners.
+local orders_owner, orders_warning, reserve_orders
+function adapter.guard_orders(pc, log)
+    local enable = pc ~= nil
+    if enable and (orders_owner or reserve_orders == false) then return end
+    local owner = pc or orders_owner
+    if not owner then return end
+    if not is_valid(owner) then orders_owner = nil return end
+    local ok, err = pcall(function() owner:SetDisablePartnerInstructionsFlag(FName("UtilitySlots"), enable) end)
+    if ok then
+        if orders_warning == nil then log("Pal orders reserved on LeftAlt") end
+        orders_owner, orders_warning = pc, false
+    elseif not orders_warning then
+        log("Cannot set Pal orders flag to %s: %s", tostring(enable), tostring(err))
+        orders_warning = true
+    end
+end
+
 function adapter.key_conflicts(keys, log)
+    local watched, conflicts = { LeftAlt = true }, {}
+    for _, name in pairs(keys) do if name then watched[name] = true end end
+    -- If the profile isn't exposed, protect the default Four chord.
+    reserve_orders = watched.Four == true
     local options = safe(function() return FindFirstOf("PalOptionSubsystem") end)
     if not is_valid(options) then return end
-    local watched = { LeftAlt = true }
-    for _, name in pairs(keys) do if name then watched[name] = true end end
-    local conflicts = {}
-    local ok = pcall(function()
-        local settings = options:GetKeyConfigSettings()
-        settings.MouseAndKeyboardActionMappings:ForEach(function(action, value)
-            local mapping = unwrap(value)
-            for _, field in ipairs({ "MainKey", "SecondaryKey" }) do
-                local name = to_text(mapping[field].KeyName)
-                if watched[name] then conflicts[#conflicts + 1] = name .. "=" .. to_text(unwrap(action)) end
+    local orders
+    local function inspect(action, value)
+        local label, mapping = to_text(unwrap(action)), unwrap(value)
+        for _, field in ipairs({ "MainKey", "SecondaryKey" }) do
+            local key = unwrap(mapping[field])
+            local name = to_text(key and unwrap(key.KeyName))
+            if name ~= "" and name ~= "None" then
+                if label == "PartnerPalInstructions" then orders = orders or watched[name] == true end
+                if watched[name] then conflicts[#conflicts + 1] = name .. "=" .. label end
             end
-        end)
+        end
+    end
+    local ok, err = pcall(function()
+        local settings = unwrap(options:GetKeyConfigSettings())
+        local mappings = unwrap(settings.MouseAndKeyboardActionMappings)
+        if type(mappings) == "table" and not mappings.ForEach then
+            for action, value in pairs(mappings) do inspect(action, value) end
+        else
+            mappings:ForEach(inspect)
+        end
     end)
-    if not ok then log("Unable to read native bindings") return end
+    if not ok then log("Unable to read native bindings: %s", tostring(err)) return end
+    if orders ~= nil then reserve_orders = orders end
     if #conflicts > 0 then
         log("Shared native bindings: %s", table.concat(conflicts, ", "))
         return true
@@ -1222,6 +1256,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log)
     if type(RegisterLoadMapPreHook) == "function" then
         safe_call(function()
             RegisterLoadMapPreHook(function()
+                adapter.guard_orders(nil, log_fn or error_log)
                 adapter.restore_utility_slots_after_ui(base, log_fn or error_log, true)
             end)
         end)

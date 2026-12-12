@@ -26,6 +26,24 @@ function layout.visible(page)
     return true
 end
 
+-- Quick Stack replaces only the right side of WBP_InventoryEquipment.
+-- Its root and cached equipment geometry stay visible to Slate.
+local function panel_visible(panel)
+    if not valid(panel) then return end
+    local shown = safe(function() return panel:IsVisible() end)
+    if shown ~= nil then return shown end
+    local visibility = safe(function() return panel:GetVisibility() end)
+    if type(visibility) == "number" then return visibility ~= 1 and visibility ~= 2 end
+end
+
+function layout.equipment_visible(page)
+    if not valid(page) then return false end
+    local quick = safe(function() return page.Canvas_QuickStack end)
+    if panel_visible(quick) then return false end
+    local equipment = safe(function() return page.Canvas_EquipmentSlots end)
+    return panel_visible(equipment) ~= false
+end
+
 local function measure(slate, ref, canvas)
     if not valid(ref) or not valid(canvas) then return end
     return safe(function()
