@@ -127,7 +127,7 @@ local function matches_preferred(entry, preferred_id)
     return base ~= nil and base == target
 end
 
-local function pick_best(entries, priority_map, preferred_id, excluded_slot)
+local function pick_best(entries, priority_map, preferred_id, excluded_slot, preferred_species_bonus)
     local best = nil
     local best_score = nil
 
@@ -139,6 +139,14 @@ local function pick_best(entries, priority_map, preferred_id, excluded_slot)
             else
                 local role = poc_logic.classify_species(entry.species_id)
                 score = priority_map[role] or 99
+                if preferred_species_bonus then
+                    local clean = normalize_species_id(entry.species_id)
+                    local base = clean:match("^(.+)_[^_]+$")
+                    local bonus = preferred_species_bonus[clean] or (base and preferred_species_bonus[base])
+                    if bonus and score < 99 then
+                        score = score - bonus
+                    end
+                end
             end
             local lvl = tonumber(entry.level) or 0
             local better = false
@@ -165,19 +173,64 @@ local PASSIVE_PRIORITY_CARRY_FIRST = {
     follower = 3,
 }
 
+local GLIDER_SPECIES_BONUS = {
+    Eagle = 0.5,
+}
+
 function poc_logic.pick_poc_candidates(palbox_entries, opts)
     local preferred_mount = opts and opts.preferred_mount or nil
     local preferred_passive = opts and opts.preferred_passive or nil
-    local passive_map = (opts and opts.prefer_carry_weight) and PASSIVE_PRIORITY_CARRY_FIRST or PASSIVE_PRIORITY
+    local prefer_carry = (opts and opts.prefer_carry_weight) == true
+    local passive_map = prefer_carry and PASSIVE_PRIORITY_CARRY_FIRST or PASSIVE_PRIORITY
+    local passive_bonus = (not prefer_carry) and GLIDER_SPECIES_BONUS or nil
 
-    local mount = pick_best(palbox_entries, MOUNT_PRIORITY, preferred_mount, nil)
+    local mount = pick_best(palbox_entries, MOUNT_PRIORITY, preferred_mount, nil, nil)
     local passive = pick_best(
         palbox_entries,
         passive_map,
         preferred_passive,
-        mount and mount.slot_index or nil
+        mount and mount.slot_index or nil,
+        passive_bonus
     )
     return mount, passive
+end
+
+function poc_logic.plan_utility_recall(otomo_entries, base_party_size, selected_slot, spawned_slot, is_riding)
+    local base = tonumber(base_party_size) or 5
+    local sel = tonumber(selected_slot)
+    local spawned = tonumber(spawned_slot)
+    local seen = {}
+    local slots_to_inactivate = {}
+
+    for _, entry in ipairs(otomo_entries or {}) do
+        local idx = entry and tonumber(entry.slot_index) or nil
+        if idx and idx >= base then
+            if entry.has_actor == true or (spawned ~= nil and idx == spawned) then
+                if not seen[idx] then
+                    seen[idx] = true
+                    slots_to_inactivate[#slots_to_inactivate + 1] = idx
+                end
+            end
+        end
+    end
+
+    if spawned ~= nil and spawned >= base and not seen[spawned] then
+        seen[spawned] = true
+        slots_to_inactivate[#slots_to_inactivate + 1] = spawned
+    end
+
+    table.sort(slots_to_inactivate)
+
+    local should_dismount = (is_riding == true)
+    local reset_selected_slot = (sel ~= nil and sel >= base)
+    local needs_delay = should_dismount or (#slots_to_inactivate > 0)
+
+    return {
+        should_dismount = should_dismount,
+        reset_selected_slot = reset_selected_slot,
+        slots_to_inactivate = slots_to_inactivate,
+        needs_delay = needs_delay,
+    }
 end
 
 function poc_logic.build_evacuation_plan(otomo_entries, palbox_occupied_set, palbox_capacity, base_party_size)

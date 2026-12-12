@@ -450,21 +450,73 @@ function adapter.run_probe(cfg)
     local mount_cand, passive_cand = logic.pick_poc_candidates(palbox_entries, {
         preferred_mount = cfg and cfg.preferred_mount_species or nil,
         preferred_passive = cfg and cfg.preferred_passive_species or nil,
+        prefer_carry_weight = cfg and cfg.poc_prefer_carry_weight == true,
+    })
+    local _, carry_cand = logic.pick_poc_candidates(palbox_entries, {
+        preferred_mount = cfg and cfg.preferred_mount_species or nil,
+        prefer_carry_weight = true,
     })
     local cand_lines = {
         mount_cand and string.format(
-            "  Slot 5 (mount)   <- Palbox[%d] %s (%s, lv.%d, role=%s)",
+            "  Slot 5 (mount)        <- Palbox[%d] %s (%s, lv.%d, role=%s)",
             mount_cand.slot_index, mount_cand.display_name, mount_cand.species_id, mount_cand.level, mount_cand.role
-        ) or "  Slot 5 (mount)   <- <aucun Pal trouvé en Palbox>",
+        ) or "  Slot 5 (mount)        <- <aucun Pal trouvé en Palbox>",
         passive_cand and string.format(
-            "  Slot 6 (passive) <- Palbox[%d] %s (%s, lv.%d, role=%s)",
+            "  Slot 6 (passive)      <- Palbox[%d] %s (%s, lv.%d, role=%s)",
             passive_cand.slot_index, passive_cand.display_name, passive_cand.species_id, passive_cand.level, passive_cand.role
-        ) or "  Slot 6 (passive) <- <aucun second Pal trouvé en Palbox>",
+        ) or "  Slot 6 (passive)      <- <aucun second Pal trouvé en Palbox>",
+        carry_cand and string.format(
+            "  Best carry_weight     <- Palbox[%d] %s (%s, lv.%d, role=%s)",
+            carry_cand.slot_index, carry_cand.display_name, carry_cand.species_id, carry_cand.level, carry_cand.role
+        ) or "  Best carry_weight     <- <aucun Pal carry_weight en Palbox>",
     }
     sections[#sections + 1] = { title = "AUTO-SELECTED POC CANDIDATES FROM PALBOX", lines = cand_lines }
 
+    -- Diagnostic snapshot of SlotArray and every Otomo slot (including actor & validity)
+    local diag_lines = {}
+    local slot_array = is_valid(ctx.otomo_container) and safe(function() return ctx.otomo_container.SlotArray end) or nil
+    if slot_array then
+        local arr_num = safe(function() return slot_array:GetArrayNum() end)
+        local arr_max = safe(function() return slot_array:GetArrayMax() end)
+        local has_remove = safe(function() return type(slot_array.Remove) == "function" end)
+        local has_pop = safe(function() return type(slot_array.Pop) == "function" end)
+        local has_setnum = safe(function() return type(slot_array.SetNum) == "function" end)
+        diag_lines[#diag_lines + 1] = string.format(
+            "SlotArray: Num=%s Max=%s | methods: Remove=%s Pop=%s SetNum=%s",
+            tostring(arr_num), tostring(arr_max), tostring(has_remove), tostring(has_pop), tostring(has_setnum)
+        )
+    else
+        diag_lines[#diag_lines + 1] = "SlotArray: <unavailable>"
+    end
+    local spawned_id = is_valid(ctx.holder) and safe(function() return ctx.holder:GetSpawnedOtomoID() end) or nil
+    local otomo_count = is_valid(ctx.holder) and safe(function() return ctx.holder:GetOtomoCount() end) or nil
+    local is_all_empty = is_valid(ctx.holder) and safe(function() return ctx.holder:IsALLEmpty() end) or nil
+    diag_lines[#diag_lines + 1] = string.format(
+        "Holder: GetOtomoCount=%s IsALLEmpty=%s GetSpawnedOtomoID=%s IsRiding=%s",
+        tostring(otomo_count), tostring(is_all_empty), tostring(spawned_id),
+        tostring(is_valid(ctx.rider_comp) and safe(function() return ctx.rider_comp:IsRiding() end) or nil)
+    )
+    for idx = 0, otomo_num - 1 do
+        local s = safe(function() return ctx.otomo_container:Get(idx) end)
+        local s_valid = is_valid(s)
+        local s_idx = s_valid and safe(function() return s:GetSlotIndex() end) or nil
+        local s_empty = s_valid and safe(function() return s:IsEmpty() end) or nil
+        local entry = s_valid and read_slot_entry(s, idx) or nil
+        local actor = is_valid(ctx.holder) and safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(idx) end) or nil
+        diag_lines[#diag_lines + 1] = string.format(
+            "  Slot[%d]: valid=%s slotIdx=%s empty=%s pal=%s actor=%s",
+            idx, tostring(s_valid), tostring(s_idx), tostring(s_empty),
+            entry and entry.species_id or "<none>",
+            is_valid(actor) and class_name_of(actor) or "<none>"
+        )
+    end
+    sections[#sections + 1] = { title = "OTOMO SLOT DIAGNOSTICS", lines = diag_lines }
+
     -- Inspect relevant UClasses (exact Palworld 1.0.5 signatures for resize, swap, glider, ride)
     local sample_slot = is_valid(ctx.otomo_container) and safe(function() return ctx.otomo_container:Get(0) end) or nil
+    local party_ui = safe(function() return FindFirstOf("WBP_Menu_PalList_C") end)
+        or safe(function() return FindFirstOf("WBP_PalStatus_C") end)
+        or safe(function() return FindFirstOf("PalUIPalStatus") end)
     local inspect_targets = {
         { label = "OtomoHolder", obj = ctx.holder, filter = nil },
         { label = "PalIndividualCharacterContainer", obj = ctx.otomo_container, filter = nil },
@@ -473,6 +525,7 @@ function adapter.run_probe(cfg)
         { label = "PalCharacterContainerManager", obj = ctx.container_mgr, filter = nil },
         { label = "PalGliderComponent", obj = ctx.glider_comp, filter = nil },
         { label = "PalRiderComponent", obj = ctx.rider_comp, filter = nil },
+        { label = "PartyUI (if loaded)", obj = party_ui, filter = nil },
         { label = "PalPlayerInventoryData (weight)", obj = ctx.inv_data, filter = "weight" },
         { label = "PalGameSetting (otomo)", obj = ctx.game_setting, filter = "otomo" },
         { label = "PalGameSetting (slot)", obj = ctx.game_setting, filter = "slot" },
@@ -585,11 +638,15 @@ local function try_resize_otomo(ctx, target_size, trace)
             end
         end
     else
-        -- Shrink via UE4SS TArray copy -> Empty() -> re-assign 1..target_size
+        -- Shrink SlotArray back to target_size and verify slots 0..target_size-1 survive intact
+        local method_used = "SlotArray:Empty+Reassign"
         local ok_shrink, shrink_err = safe_call(function()
             local keep = {}
             for i = 1, target_size do
                 keep[i] = ctx.otomo_container:Get(i - 1)
+                if not is_valid(keep[i]) then
+                    error("Slot[" .. tostring(i - 1) .. "] invalid before shrink")
+                end
             end
             slot_array:Empty()
             for i = 1, target_size do
@@ -597,9 +654,20 @@ local function try_resize_otomo(ctx, target_size, trace)
             end
         end)
         trace[#trace + 1] = string.format(
-            "  shrink SlotArray to %d -> ok=%s%s",
-            target_size, tostring(ok_shrink), (not ok_shrink and shrink_err) and (" err=" .. tostring(shrink_err)) or ""
+            "  shrink SlotArray to %d (%s) -> ok=%s%s",
+            target_size, method_used, tostring(ok_shrink), (not ok_shrink and shrink_err) and (" err=" .. tostring(shrink_err)) or ""
         )
+        for idx = 0, target_size - 1 do
+            local s = safe(function() return ctx.otomo_container:Get(idx) end)
+            local entry = is_valid(s) and read_slot_entry(s, idx) or nil
+            trace[#trace + 1] = string.format(
+                "    post-shrink Slot[%d]: valid=%s empty=%s pal=%s",
+                idx,
+                tostring(is_valid(s)),
+                tostring(is_valid(s) and safe(function() return s:IsEmpty() end) or nil),
+                entry and entry.species_id or "<none>"
+            )
+        end
     end
 
     local after_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
@@ -697,12 +765,16 @@ function adapter.run_expand_and_populate(cfg)
     end
 
     local palbox_entries = adapter.read_container_entries(ctx.palbox_container)
+    local prefer_carry = (cfg and cfg.poc_prefer_carry_weight == true) or party_has_glider
     local mount_cand, passive_cand = logic.pick_poc_candidates(palbox_entries, {
         preferred_mount = cfg and cfg.preferred_mount_species or nil,
         preferred_passive = cfg and cfg.preferred_passive_species or nil,
-        prefer_carry_weight = party_has_glider,
+        prefer_carry_weight = prefer_carry,
     })
-    trace[#trace + 1] = string.format("Party 0..%d has glider=%s (prefer_carry_weight=%s)", base - 1, tostring(party_has_glider), tostring(party_has_glider))
+    trace[#trace + 1] = string.format(
+        "Party 0..%d has glider=%s | cfg.poc_prefer_carry_weight=%s -> prefer_carry_weight=%s",
+        base - 1, tostring(party_has_glider), tostring(cfg and cfg.poc_prefer_carry_weight == true), tostring(prefer_carry)
+    )
 
     local moved = {}
     local targets = {
@@ -963,7 +1035,20 @@ function adapter.post_summon_followup(slot_index, restore_slot, do_auto_mount, d
     return trace
 end
 
-function adapter.run_safe_shrink(cfg)
+local function is_player_riding(ctx)
+    if not ctx then
+        return false
+    end
+    if is_valid(ctx.rider_comp) and safe(function() return ctx.rider_comp:IsRiding() == true end) then
+        return true
+    end
+    if is_valid(ctx.pc) and safe(function() return ctx.pc:IsRiding() == true end) then
+        return true
+    end
+    return false
+end
+
+function adapter.execute_safe_shrink_evacuate(cfg, prior_trace)
     local ctx, err = adapter.get_context()
     if not ctx then
         return nil, err
@@ -973,14 +1058,15 @@ function adapter.run_safe_shrink(cfg)
     end
 
     local base = (cfg and cfg.base_party_size) or 5
-    local trace = {}
+    local trace = prior_trace or {}
 
-    -- Recall any active utility Pal before evacuating
-    local sel = tonumber(safe(function() return ctx.holder:GetSelectedOtomoID() end)) or 0
-    if sel >= base then
-        safe_call(function() ctx.holder:InactivateAllOtomo() end)
-        safe_call(function() ctx.pc:SetOtomoSlot(0) end)
-        trace[#trace + 1] = "Recalled active utility Pal and reset selected slot to 0."
+    if is_player_riding(ctx) then
+        trace[#trace + 1] = "ABORT evacuate: player is still riding after dismount!"
+        return {
+            ok = false,
+            summary = "Échec Safe-Shrink : toujours en selle (descente manuelle requise).",
+            sections = { { title = "SAFE-SHRINK EVACUATE TRACE", lines = trace } },
+        }
     end
 
     local otomo_entries, _, otomo_num = adapter.read_container_entries(ctx.otomo_container)
@@ -1002,6 +1088,8 @@ function adapter.run_safe_shrink(cfg)
 
     local evacuated = 0
     for _, step in ipairs(plan) do
+        local src_slot = safe(function() return ctx.otomo_container:Get(step.from_otomo_slot) end)
+        local old_handle = is_valid(src_slot) and safe(function() return src_slot:GetHandle() end) or nil
         trace[#trace + 1] = string.format(
             "Evacuating Otomo[%d] %s -> Palbox[%d]",
             step.from_otomo_slot, step.display_name, step.to_palbox_slot
@@ -1011,7 +1099,21 @@ function adapter.run_safe_shrink(cfg)
         )
         if ok_swap then
             evacuated = evacuated + 1
+            if is_valid(ctx.holder) then
+                local ok_us, err_us = safe_call(function() ctx.holder:UpdateSlotInServer(step.from_otomo_slot, old_handle) end)
+                local ok_ul, err_ul = safe_call(function() ctx.holder:UpdateSlot(step.from_otomo_slot, old_handle) end)
+                trace[#trace + 1] = string.format(
+                    "  notify evacuated slot[%d]: UpdateSlotInServer=%s%s | UpdateSlot=%s%s",
+                    step.from_otomo_slot,
+                    tostring(ok_us), (not ok_us and err_us) and ("(" .. tostring(err_us) .. ")") or "",
+                    tostring(ok_ul), (not ok_ul and err_ul) and ("(" .. tostring(err_ul) .. ")") or ""
+                )
+            end
         end
+    end
+
+    if is_valid(ctx.glider_comp) then
+        safe_call(function() ctx.glider_comp:RequestCheckAndUpdateCurrentGlider_ToAll() end)
     end
 
     local remaining_after = {}
@@ -1040,6 +1142,114 @@ function adapter.run_safe_shrink(cfg)
         ),
         sections = { { title = "SAFE-SHRINK TRACE", lines = trace } },
     }
+end
+
+function adapter.run_safe_shrink(cfg)
+    local ctx, err = adapter.get_context()
+    if not ctx then
+        return nil, err
+    end
+    if not is_valid(ctx.otomo_container) or not is_valid(ctx.palbox_container) then
+        return nil, "Conteneurs Otomo ou Palbox introuvables"
+    end
+
+    local base = (cfg and cfg.base_party_size) or 5
+    local trace = {}
+
+    local otomo_entries = adapter.read_container_entries(ctx.otomo_container)
+    local enriched = {}
+    for _, e in ipairs(otomo_entries) do
+        local actor = is_valid(ctx.holder) and safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(e.slot_index) end) or nil
+        enriched[#enriched + 1] = {
+            slot_index = e.slot_index,
+            species_id = e.species_id,
+            display_name = e.display_name,
+            handle = e.handle,
+            has_actor = is_valid(actor),
+        }
+    end
+
+    local sel = tonumber(safe(function() return ctx.holder:GetSelectedOtomoID() end)) or 0
+    local spawned = tonumber(safe(function() return ctx.holder:GetSpawnedOtomoID() end)) or -1
+    local riding = is_player_riding(ctx)
+    local recall_plan = logic.plan_utility_recall(enriched, base, sel, spawned, riding)
+
+    trace[#trace + 1] = string.format(
+        "Pre-shrink state: selected=%d spawned=%d riding=%s | slots_to_inactivate=%d needs_delay=%s",
+        sel, spawned, tostring(riding), #recall_plan.slots_to_inactivate, tostring(recall_plan.needs_delay)
+    )
+
+    if recall_plan.should_dismount and is_valid(ctx.rider_comp) then
+        local ok_off, err_off = safe_call(function() ctx.rider_comp:GetOff(true, false) end)
+        local still_riding = is_player_riding(ctx)
+        trace[#trace + 1] = string.format(
+            "  dismount rider_comp:GetOff(true, false) -> ok=%s still_riding=%s%s",
+            tostring(ok_off), tostring(still_riding),
+            (not ok_off and err_off) and (" err=" .. tostring(err_off)) or ""
+        )
+        if still_riding then
+            local ok_det, err_det = safe_call(function() ctx.rider_comp:DettachRiderNoAnimation() end)
+            trace[#trace + 1] = string.format(
+                "  fallback rider_comp:DettachRiderNoAnimation() -> ok=%s still_riding=%s%s",
+                tostring(ok_det), tostring(is_player_riding(ctx)),
+                (not ok_det and err_det) and (" err=" .. tostring(err_det)) or ""
+            )
+        end
+    end
+
+    for _, slot_idx in ipairs(recall_plan.slots_to_inactivate) do
+        local slot_obj = safe(function() return ctx.otomo_container:Get(slot_idx) end)
+        local handle = is_valid(slot_obj) and safe(function() return slot_obj:GetHandle() end) or nil
+        local actor = is_valid(ctx.holder) and safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(slot_idx) end) or nil
+
+        local ok_inact = false
+        local err_inact = nil
+        if is_valid(ctx.holder) and is_valid(handle) then
+            ok_inact, err_inact = safe_call(function()
+                return ctx.holder["Inactivate Otomo By Handle"](ctx.holder, handle, false)
+            end)
+        end
+        trace[#trace + 1] = string.format(
+            "  inactivate utility slot[%d] via 'Inactivate Otomo By Handle' -> ok=%s%s",
+            slot_idx, tostring(ok_inact),
+            (not ok_inact and err_inact) and (" err=" .. tostring(err_inact)) or ""
+        )
+        if is_valid(ctx.holder) and is_valid(actor) then
+            local ok_ia, err_ia = safe_call(function()
+                return ctx.holder:InactiveActor(actor, false)
+            end)
+            trace[#trace + 1] = string.format(
+                "  ensure inactive actor slot[%d] via InactiveActor(actor, false) -> ok=%s%s",
+                slot_idx, tostring(ok_ia),
+                (not ok_ia and err_ia) and (" err=" .. tostring(err_ia)) or ""
+            )
+        end
+    end
+
+    if spawned >= base and is_valid(ctx.holder) then
+        local ok_sid, err_sid = safe_call(function() ctx.holder:SetActivateOtomoID_ToALL(-1) end)
+        trace[#trace + 1] = string.format(
+            "  reset activated otomo ID -> -1: ok=%s%s",
+            tostring(ok_sid), (not ok_sid and err_sid) and (" err=" .. tostring(err_sid)) or ""
+        )
+    end
+
+    if recall_plan.reset_selected_slot then
+        safe_call(function() ctx.pc:SetOtomoSlot(0) end)
+        trace[#trace + 1] = "  reset selected slot to 0."
+    end
+
+    if recall_plan.needs_delay then
+        trace[#trace + 1] = "Deferring evacuation + shrink by 400ms to let engine finish dismount/inactivation."
+        return {
+            ok = true,
+            needs_delayed_evacuate = true,
+            summary = "Rappel/descente en cours — évacuation & shrink dans 400 ms...",
+            sections = { { title = "SAFE-SHRINK PHASE 1 (DISMOUNT & RECALL)", lines = trace } },
+        }
+    end
+
+    return adapter.execute_safe_shrink_evacuate(cfg, trace)
 end
 
 function adapter.finalize_delayed_shrink(cfg)

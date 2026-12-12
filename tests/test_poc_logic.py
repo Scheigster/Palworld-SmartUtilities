@@ -75,6 +75,83 @@ def test_pick_poc_candidates_prefers_flying_mount_and_glider(lua):
     assert passive2.species_id == "PinkCat"
 
 
+def test_pick_poc_candidates_prefers_eagle_over_higher_level_gliders(lua):
+    logic = require_mod(lua, "UtilitySlots.poc_logic")
+    palbox = _to_lua_list(
+        lua,
+        [
+            {"slot_index": 1, "species_id": "BirdDragon_Ice", "display_name": "Vanwyrm Cryst", "level": 42},
+            {"slot_index": 2, "species_id": "NegativeOctopus", "display_name": "Killamari", "level": 57},
+            {"slot_index": 3, "species_id": "Eagle", "display_name": "Galeclaw", "level": 20},
+            {"slot_index": 4, "species_id": "Yeti", "display_name": "Wumpo", "level": 45},
+        ],
+    )
+
+    mount, passive = logic.pick_poc_candidates(palbox, None)
+    assert mount.slot_index == 1
+    assert passive.slot_index == 3
+    assert passive.species_id == "Eagle"
+
+    _, carry = logic.pick_poc_candidates(palbox, lua.table(prefer_carry_weight=True))
+    assert carry.slot_index == 4
+    assert carry.species_id == "Yeti"
+
+
+def test_pick_poc_candidates_falls_back_to_other_glider_without_eagle(lua):
+    logic = require_mod(lua, "UtilitySlots.poc_logic")
+    palbox = _to_lua_list(
+        lua,
+        [
+            {"slot_index": 1, "species_id": "BirdDragon_Ice", "display_name": "Vanwyrm Cryst", "level": 42},
+            {"slot_index": 2, "species_id": "NegativeOctopus", "display_name": "Killamari", "level": 57},
+            {"slot_index": 4, "species_id": "Yeti", "display_name": "Wumpo", "level": 45},
+        ],
+    )
+
+    _, passive = logic.pick_poc_candidates(palbox, None)
+    assert passive.slot_index == 2
+    assert passive.species_id == "NegativeOctopus"
+
+
+def test_plan_utility_recall_detects_riding_and_utility_slots_even_when_selected_is_zero(lua):
+    logic = require_mod(lua, "UtilitySlots.poc_logic")
+    otomo = _to_lua_list(
+        lua,
+        [
+            {"slot_index": 0, "species_id": "BirdDragon", "display_name": "Vanwyrm", "has_actor": True},
+            {"slot_index": 5, "species_id": "BirdDragon_Ice", "display_name": "Vanwyrm Cryst", "has_actor": True},
+            {"slot_index": 6, "species_id": "Eagle", "display_name": "Galeclaw", "has_actor": False},
+        ],
+    )
+
+    plan = logic.plan_utility_recall(otomo, 5, 0, 5, True)
+    assert plan.should_dismount is True
+    assert plan.needs_delay is True
+    assert plan.reset_selected_slot is False
+    assert len(plan.slots_to_inactivate) == 1
+    assert plan.slots_to_inactivate[1] == 5
+
+    # Even when not riding and selected=0, an active utility actor still needs recall + delay
+    plan2 = logic.plan_utility_recall(otomo, 5, 0, -1, False)
+    assert plan2.should_dismount is False
+    assert plan2.needs_delay is True
+    assert len(plan2.slots_to_inactivate) == 1
+    assert plan2.slots_to_inactivate[1] == 5
+
+    # When no utility slot has an actor, not riding, and selected < base -> no delay needed
+    otomo_clean = _to_lua_list(
+        lua,
+        [
+            {"slot_index": 0, "species_id": "BirdDragon", "display_name": "Vanwyrm", "has_actor": True},
+            {"slot_index": 5, "species_id": "BirdDragon_Ice", "display_name": "Vanwyrm Cryst", "has_actor": False},
+        ],
+    )
+    plan3 = logic.plan_utility_recall(otomo_clean, 5, 0, -1, False)
+    assert plan3.should_dismount is False
+    assert plan3.needs_delay is False
+    assert len(plan3.slots_to_inactivate) == 0
+
+
 def test_pick_poc_candidates_respects_overrides_and_never_duplicates_slot(lua):
     logic = require_mod(lua, "UtilitySlots.poc_logic")
     palbox = _to_lua_list(

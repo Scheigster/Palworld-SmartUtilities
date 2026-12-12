@@ -24,10 +24,14 @@ return {
     base_party_size = 5,
     poc_extra_slots = 2,
 
-    -- Optional PoC species overrides (internal Palworld CharacterID, e.g. "JetDragon", "Eagle")
-    -- Leave nil to auto-pick the best mount and glider/carry-weight candidate from the Palbox.
+    -- Optional PoC species overrides (internal Palworld CharacterID, e.g. "JetDragon", "Eagle", "Yeti", "PinkCat")
+    -- Leave nil to auto-pick the best mount and Galeclaw (glider) candidate from the Palbox.
     preferred_mount_species = nil,
     preferred_passive_species = nil,
+
+    -- Set true to pick a carry-weight Pal (Cattiva, Lunaris, Kingpaca, Broncherry, Wumpo) for slot 6
+    -- instead of Galeclaw, to measure PalPlayerInventoryData:GetMaxItemWeight() / PassiveBuffedMaxWeight.
+    poc_prefer_carry_weight = false,
 
     -- Behavior options during PoC testing
     restore_combat_slot = true,

@@ -163,6 +163,18 @@ local function on_summon(slot_offset, try_mount)
     end)
 end
 
+local function schedule_delayed_shrink_finalize()
+    schedule_game_thread(400, function()
+        local ok_final, lines = adapter.finalize_delayed_shrink(config)
+        write_report("SAFE_SHRINK_FINAL", { { title = "SAFE-SHRINK DELAYED FINALIZE (400ms)", lines = lines } })
+        hud_toast.show(
+            "UtilitySlots PoC [Num0 - Safe-Shrink Final]\n" .. (ok_final and "OK : retour à 5 slots propre !" or "Attention : voir poc_report.log"),
+            config.toast_duration_frames,
+            ok_final and COLOR_OK or COLOR_ERR
+        )
+    end)
+end
+
 local function on_shrink()
     run_guarded("SAFE_SHRINK", function()
         local res, err = adapter.run_safe_shrink(config)
@@ -177,16 +189,27 @@ local function on_shrink()
             config.toast_duration_frames,
             res.ok and COLOR_OK or COLOR_WARN
         )
-        if res.needs_delayed_shrink then
+        if res.needs_delayed_evacuate then
             schedule_game_thread(400, function()
-                local ok_final, lines = adapter.finalize_delayed_shrink(config)
-                write_report("SAFE_SHRINK_FINAL", { { title = "SAFE-SHRINK DELAYED FINALIZE (400ms)", lines = lines } })
+                local ev_res, ev_err = adapter.execute_safe_shrink_evacuate(config)
+                if not ev_res then
+                    log("SAFE_SHRINK_EVACUATE ERROR: %s", tostring(ev_err))
+                    hud_toast.show("UtilitySlots PoC [Num0]\n" .. tostring(ev_err), config.toast_duration_frames, COLOR_ERR)
+                    return
+                end
+                write_report("SAFE_SHRINK_EVACUATE", ev_res.sections)
+                log("SAFE_SHRINK_EVACUATE: %s", ev_res.summary)
                 hud_toast.show(
-                    "UtilitySlots PoC [Num0 - Safe-Shrink Final]\n" .. (ok_final and "OK : retour à 5 slots propre !" or "Attention : voir poc_report.log"),
+                    "UtilitySlots PoC [Num0 - Safe-Shrink]\n" .. ev_res.summary,
                     config.toast_duration_frames,
-                    ok_final and COLOR_OK or COLOR_ERR
+                    ev_res.ok and COLOR_OK or COLOR_WARN
                 )
+                if ev_res.needs_delayed_shrink then
+                    schedule_delayed_shrink_finalize()
+                end
             end)
+        elseif res.needs_delayed_shrink then
+            schedule_delayed_shrink_finalize()
         end
     end)
 end
