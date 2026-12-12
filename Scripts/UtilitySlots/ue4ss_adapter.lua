@@ -5,6 +5,12 @@ local adapter = {}
 
 local stashed_utility_slots = nil
 local stashed_owner_class = nil
+local stash_widget, quiet_polls
+
+local function clear_stash()
+    stashed_utility_slots, stashed_owner_class, stash_container = nil, nil, nil
+    stash_widget, quiet_polls = nil, nil
+end
 
 local function safe(fn)
     local ok, res = pcall(fn)
@@ -535,6 +541,24 @@ function adapter.try_ride(ctx, index, id)
     if is_valid(marker) then safe_call(function() ctx.rider_comp:Ride(marker, false) end) end
 end
 
+local input_keys = {}
+local function key_down(pc, name)
+    if not input_keys[name] then input_keys[name] = { KeyName = FName(name) } end
+    return pc:IsInputKeyDown(input_keys[name])
+end
+
+local alt_chords = { "LeftControl", "RightControl", "RightAlt", "Tab", "Escape", "F4", "NumPadZero" }
+
+function adapter.left_alt(pc)
+    if not is_valid(pc) then return nil end
+    local down = safe(function() return key_down(pc, "LeftAlt") end)
+    if down ~= true then return down end
+    for _, name in ipairs(alt_chords) do
+        if safe(function() return key_down(pc, name) end) then return true, true end
+    end
+    return true, false
+end
+
 function adapter.in_transition(ctx)
     local health = safe(function() return ctx.pawn:GetCharacterParameterComponent() end)
     local teleport = component(ctx.pawn, "PalSyncTeleportComponent")
@@ -543,8 +567,8 @@ function adapter.in_transition(ctx)
         or safe(function() return ctx.pawn:IsDead() end)
 end
 
-function adapter.menu_open(ctx)
-    if stashed_utility_slots or safe(function() return ctx.pc.bShowMouseCursor end)
+local function native_menu_open(ctx)
+    if safe(function() return ctx.pc.bShowMouseCursor end)
         or safe(function() return ctx.pc.isOpenConstructionMenu end) then return true end
     local service = safe(function() return FindFirstOf("PalHUDService") end)
     if is_valid(service) and (safe(function() return service:IsAnyOverlayUIActive() end)
@@ -560,12 +584,16 @@ function adapter.menu_open(ctx)
     return false
 end
 
+function adapter.menu_open(ctx)
+    return stashed_utility_slots ~= nil or native_menu_open(ctx)
+end
+
 function adapter.culture()
     local lib = safe(function() return StaticFindObject("/Script/Engine.Default__KismetInternationalizationLibrary") end)
     return is_valid(lib) and to_text(safe(function() return lib:GetCurrentCulture() end)) or "en"
 end
 
-function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn)
+function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn, widget)
     if stashed_utility_slots ~= nil then
         return false
     end
@@ -609,6 +637,7 @@ function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn
         end
         stashed_utility_slots = stashed
         stashed_owner_class = owner_class or "UI"
+        stash_widget, quiet_polls = widget, 0
     end)
 
     if ok and stashed_utility_slots then
@@ -650,14 +679,17 @@ function adapter.restore_utility_slots_after_ui(base_party_size, log_fn)
             return
         end
         for i, item in ipairs(stashed) do
-            if not is_valid(item.slot) then error("Invalid stashed slot") end
-            if base + i > cur_num then slot_array[base + i] = item.slot end
-            restored = restored + 1
+            if base + i > cur_num and not is_valid(item.slot) then error("Invalid stashed slot") end
         end
+        for i, item in ipairs(stashed) do
+            if base + i > cur_num then slot_array[base + i] = item.slot end
+            if not is_valid(ctx.otomo_container:Get(base + i - 1)) then error("Slot restore failed") end
+        end
+        restored = #stashed
     end)
 
     if ok and restored == #stashed then
-        stashed_utility_slots, stashed_owner_class, stash_container = nil, nil, nil
+        clear_stash()
     end
     if ok and restored > 0 and is_valid(ctx.glider_comp) then
         safe_call(function() ctx.glider_comp:RequestCheckAndUpdateCurrentGlider_ToAll() end)
@@ -691,7 +723,7 @@ function adapter.install_party_menu_guard(cfg, log_fn)
         end
         local cname = class_name_of(w)
         if PARTY_MENU_CLASSES[cname] then
-            adapter.stash_utility_slots_for_ui(base, cname, log_fn)
+            adapter.stash_utility_slots_for_ui(base, cname, log_fn, w)
         end
     end
 
@@ -750,7 +782,7 @@ function adapter.install_party_menu_guard(cfg, log_fn)
                 local cname = class_name_of(obj)
                 if PARTY_MENU_CLASSES[cname] then
                     hook_bp_class_if_needed(obj, cname)
-                    adapter.stash_utility_slots_for_ui(base, cname, log_fn)
+                    adapter.stash_utility_slots_for_ui(base, cname, log_fn, obj)
                 end
             end)
         end
@@ -853,9 +885,23 @@ end
 
 function adapter.menu_stashed(ctx)
     if stashed_utility_slots and ctx.token ~= stash_container then
-        stashed_utility_slots, stashed_owner_class, stash_container = nil, nil, nil
+        clear_stash()
     end
     return stashed_utility_slots ~= nil
+end
+
+-- A controller restart can skip the Blueprint close event. Wait for two gameplay
+-- polls so that a widget being constructed cannot be mistaken for a closed menu.
+function adapter.recover_menu(ctx, base, log_fn)
+    if not adapter.menu_stashed(ctx) then return true end
+    if adapter.in_transition(ctx) or native_menu_open(ctx)
+        or (is_valid(stash_widget) and safe(function() return stash_widget:IsActivated() end)) then
+        quiet_polls = 0
+        return false
+    end
+    quiet_polls = quiet_polls + 1
+    if quiet_polls < 2 then return false end
+    return adapter.restore_utility_slots_after_ui(base, quiet_polls == 2 and log_fn or nil)
 end
 
 function adapter.party_size(ctx)

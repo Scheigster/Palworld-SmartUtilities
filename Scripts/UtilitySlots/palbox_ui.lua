@@ -50,6 +50,7 @@ local function suspend(ui)
     if not ui.panel and not ui.pick and not ui.busy then return end
     -- Invalidate callbacks from the old view, but keep polling the same live menu.
     active = new_view(ui.menu, ui.owner)
+    active.was_open = ui.was_open
     grid.clear(ui)
     remove_panel(ui)
 end
@@ -398,7 +399,14 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy)
         ui = active
     end
     if not valid(ui.screen) then ui.screen = find_screen(ui) end
-    if not palbox.current(ui) then return suspend(ui) end
+    if not palbox.current(ui) then
+        if ui.was_open and safe(function() return ui.menu:IsVisible() end) == false
+            and not adapter.menu_open(ctx) then
+            return palbox.close()
+        end
+        return suspend(ui)
+    end
+    ui.was_open = true
     if not valid(ui.canvas) then anchor(ui) end
     if not valid(ui.canvas) then
         if not ui.warned then

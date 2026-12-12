@@ -107,6 +107,7 @@ def setup_host(lua, tmp_path):
 @pytest.mark.parametrize("debug_unlock_all", [True, False])
 def test_host_assigns_rides_and_evacuates_then_restores_on_reload(lua, tmp_path, debug_unlock_all):
     scripts = setup_host(lua, tmp_path)
+    lua.execute('require("config").hotkeys.smart={"F","ALT"}')
     if not debug_unlock_all:
         lua.execute('require("config").debug_unlock_all = false')
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
@@ -615,4 +616,150 @@ def test_palbox_suspension_invalidates_pending_swap_even_after_resume(lua, tmp_p
         timers[300]()
         choose_ground()
         close_box()
+    """)
+
+
+def test_smart_mount_recovers_after_restart_during_team_menu(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    lua.execute('require("config").hotkeys.smart={"F","ALT"}')
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("""
+        timers[900]()
+        party:Get(5).pal=wolf
+        box:Get(0).pal=nil
+        pc.bShowMouseCursor=true
+        hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](widget("WBP_Menu_PalList_C"))
+        assert(party:Num()==5)
+        bindings["70:1"]()
+        assert(not timers[300])
+        hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
+        pc.bShowMouseCursor=false
+        for i=1,10 do timers[900]() end
+        bindings["70:1"]()
+        assert(timers[300],"Smart Mount stopped accepting input after ClientRestart")
+        timers[300]()
+        assert(active==5 and party:Get(5).pal==wolf)
+    """)
+
+
+def test_guard_recovers_only_after_team_ui_and_cursor_are_gone(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("""
+        timers[900]()
+        local page=widget("WBP_Menu_PalList_C")
+        local activePage=true
+        page.IsActivated=function() return activePage end
+        party:Get(5).pal=wolf
+        box:Get(0).pal=nil
+        hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](page)
+        for i=1,3 do timers[900]() end
+        assert(party:Num()==5)
+        activePage=false
+        pc.bShowMouseCursor=true
+        for i=1,3 do timers[900]() end
+        assert(party:Num()==5)
+        pc.bShowMouseCursor=false
+        for i=1,3 do timers[900]() end
+        assert(party:Num()==9 and party:Get(5).pal==wolf)
+        bindings[97]()
+        assert(active==5)
+    """)
+
+
+def test_controller_restart_rearms_missing_poll_and_ignores_old_callback(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("""
+        timers[900]()
+        local old=timers[900]
+        timers[900]=nil
+        local restart=hooks["/Script/Engine.PlayerController:ClientRestart"]
+        for i=1,8 do restart(pc) end
+        assert(timers[900])
+        local live=timers[900]
+        old()
+        assert(timers[900]==live)
+        live()
+        party:Get(5).pal=wolf
+        bindings[97]()
+        assert(active==5)
+    """)
+
+
+def test_left_alt_taps_summon_once_and_ignore_menu_and_shortcut_chords(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    lua.execute("""
+        function LoopInGameThreadWithDelay(ms,fn) read_alt=fn end
+        keys={}
+        function pc:IsInputKeyDown(key) return keys[key.KeyName] or false end
+        function tap()
+            keys.LeftAlt=true
+            read_alt()
+            read_alt()
+            keys.LeftAlt=false
+            read_alt()
+        end
+    """)
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("""
+        timers[900]()
+        party:Get(5).pal=wolf
+        party:Get(7).pal=pal(12,"JetDragon")
+        box:Get(0).pal=nil
+        assert(read_alt and not bindings["70:1"])
+        read_alt()
+        keys.RightAlt=true
+        read_alt()
+        keys.RightAlt=false
+        read_alt()
+        pc.bShowMouseCursor=true
+        tap()
+        pc.bShowMouseCursor=false
+        keys.LeftControl=true
+        tap()
+        keys.LeftControl=false
+        keys.LeftAlt=true
+        read_alt()
+        keys.Tab=true
+        read_alt()
+        keys.Tab=false
+        keys.LeftAlt=false
+        read_alt()
+        assert(not timers[300] and active==-1)
+        keys.LeftAlt=true
+        for i=1,10 do read_alt() end
+        assert(not timers[300])
+        keys.LeftAlt=false
+        read_alt()
+        read_alt()
+        assert(timers[300] and active==-1)
+        timers[300]()
+        timers[350]()
+        assert(active==5 and riding)
+        tap()
+        assert(active==-1 and not riding)
+        tap()
+        tap()
+        timers[300]()
+        timers[350]()
+        assert(active==7 and riding)
+        hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
+        timers[900]()
+        tap()
+        assert(active==-1 and not riding)
+    """)
+
+
+def test_smart_mount_after_palbox_closed_without_destruct(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        party:Get(5).pal=wolf
+        box:Get(0).pal=nil
+        menu.IsVisible=function() return false end
+        pc.bShowMouseCursor=false
+        timers[300]()
+        timers[900]()
+        bindings[97]()
+        assert(active==5,"stale Palbox prevented gameplay shortcuts")
     """)

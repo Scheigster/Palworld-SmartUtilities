@@ -92,10 +92,12 @@ def test_startup_extends_before_world_load_and_binds_only_production_keys(lua, o
         end
         function ExecuteInGameThread(fn) fn() end
         function ExecuteInGameThreadWithDelay(ms,fn) tick=fn end
+        function LoopInGameThreadWithDelay(ms,fn) read_alt=fn end
     """)
     lua.execute(f"dofile('{SCRIPTS_DIR.as_posix()}/main.lua')")
     assert lua.globals().setting.OtomoSlotNum == 9
-    assert set(lua.globals().bindings.keys()) == {"70:1", "96", "96:2+1", "97", "98", "99"}
+    assert set(lua.globals().bindings.keys()) == {"96", "96:2+1", "97", "98", "99"}
+    assert lua.globals().read_alt is not None
     lua.globals().tick()
 
 

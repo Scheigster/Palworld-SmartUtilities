@@ -11,7 +11,7 @@ return {
     toast_duration_frames = 300,
     hotkeys = {
         menu = { "NUM_ZERO" },
-        smart = { "F", "ALT" },
+        smart = { "LEFT_ALT" },
         ground_mount = { "NUM_ONE" },
         water_mount = { "NUM_TWO" },
         flying_mount = { "NUM_THREE" },

@@ -14,7 +14,7 @@ def test_all_lua_scripts_parse_cleanly(lua):
 def test_default_controls_and_role_offsets(lua):
     cfg = require_mod(lua, "config")
     assert tuple(cfg.hotkeys.menu.values()) == ("NUM_ZERO",)
-    assert tuple(cfg.hotkeys.smart.values()) == ("F", "ALT")
+    assert tuple(cfg.hotkeys.smart.values()) == ("LEFT_ALT",)
     assert tuple(cfg.hotkeys.shrink.values()) == ("NUM_ZERO", "CONTROL", "ALT")
     roles = require_mod(lua, "UtilitySlots.slot_definitions")
     assert [roles.index(k, 7) for k in ("ground_mount", "water_mount", "flying_mount", "glider")] == [7, 8, 9, 10]

@@ -20,6 +20,7 @@ local base = assert(math.tointeger(cfg.base_party_size))
 assert(base > 0, "Invalid base_party_size")
 local lang, session, busy, pending, paused = "en", nil, false, nil, nil
 local epoch = 0
+local input_pc, alt_pressed, alt_unavailable
 
 local function log(fmt, ...)
     print("[UtilitySlots] " .. fmt:format(...) .. "\n")
@@ -51,6 +52,7 @@ end
 
 local function cancel()
     epoch, pending, busy = epoch + 1, nil, false
+    alt_pressed = nil
     window.close()
     palbox.close()
 end
@@ -61,8 +63,19 @@ local function current(ctx)
 end
 
 local function blocked(ctx)
-    return not current(ctx) or adapter.menu_stashed(ctx) or adapter.in_transition(ctx)
-        or (cfg.block_in_arena and adapter.is_in_arena())
+    if not current(ctx) then return "session not ready" end
+    if adapter.menu_stashed(ctx) then return "party slots hidden" end
+    if adapter.in_transition(ctx) then return "player in transition" end
+    if cfg.block_in_arena and adapter.is_in_arena() then return "arena" end
+end
+
+local function shortcut_block(ctx)
+    if busy then return "action pending" end
+    local reason = blocked(ctx)
+    if reason then return reason end
+    if window.is_open() then return "utility menu" end
+    if palbox.active() then return "Palbox" end
+    if adapter.menu_open(ctx) then return "game menu or chat" end
 end
 
 local function delayed(ms, fn, origin)
@@ -189,7 +202,9 @@ local function smart(ctx)
         if pending ~= ticket then return end
         pending = nil
         local fresh = adapter.get_context()
-        if not blocked(fresh) and not palbox.active() and not adapter.menu_open(fresh) then mount(fresh, key) end
+        local reason = shortcut_block(fresh)
+        if reason then return log("Smart Mount cancelled: %s", reason) end
+        mount(fresh, key)
     end)
 end
 
@@ -199,7 +214,8 @@ local function handle(action)
         return
     end
     local ctx = adapter.get_context()
-    if busy or blocked(ctx) or palbox.active() or adapter.menu_open(ctx) then return end
+    local reason = shortcut_block(ctx)
+    if reason then return log("Shortcut %s ignored: %s", action, reason) end
     if paused == ctx.token then return notify("paused") end
     if session.conflict then return notify("conflict") end
     if action == "smart" then return smart(ctx) end
@@ -273,11 +289,12 @@ end
 
 local function tick()
     local ctx = adapter.get_context()
+    input_pc = ctx and ctx.pc
     if not ctx then
         if session then cancel() session = nil end
         return
     end
-    if adapter.menu_stashed(ctx) then return end
+    if not adapter.recover_menu(ctx, base, log) then return end
     if not current(ctx) then
         cancel()
         session = nil
@@ -305,13 +322,61 @@ local function tick()
     end
 end
 
-local function poll()
-    guarded(tick)
-    later(window.is_open() and 150 or palbox.active() and 300 or 900, poll)
+local poll_generation = 0
+local function start_polling()
+    poll_generation = poll_generation + 1
+    local generation = poll_generation
+    local function poll()
+        if generation ~= poll_generation then return end
+        guarded(tick)
+        later(window.is_open() and 150 or palbox.active() and 300 or 900, poll)
+    end
+    later(900, poll)
+end
+
+-- UE4SS normally treats Alt as a modifier. Observe LeftAlt on the game thread
+-- and wait for release so a held key or another shortcut cannot repeat a summon.
+local function sample_alt()
+    local down, chord = adapter.left_alt(input_pc)
+    if down == nil then
+        if input_pc and not alt_unavailable then
+            log("Left Alt input unavailable on the current controller. Retrying.")
+            alt_unavailable = true
+        end
+        alt_pressed = nil
+        return
+    end
+    alt_unavailable = false
+    if down then
+        if alt_pressed == nil then
+            local reason = shortcut_block(adapter.get_context())
+            alt_pressed = not reason
+            if reason and not chord then log("Left Alt ignored: %s", reason) end
+        end
+        if chord then alt_pressed = false end
+    else
+        local tapped = alt_pressed
+        alt_pressed = nil
+        if tapped then handle("smart") end
+    end
+end
+
+local function bind_alt()
+    local function sample() guarded(sample_alt) end
+    if type(LoopInGameThreadWithDelay) == "function" then
+        LoopInGameThreadWithDelay(16, sample)
+    else
+        local function repeat_sample()
+            sample()
+            later(16, repeat_sample)
+        end
+        later(16, repeat_sample)
+    end
 end
 
 local function bind(action, spec)
     if spec == false then return end
+    if action == "smart" and #spec == 1 and spec[1] == "LEFT_ALT" then return bind_alt() end
     local key = Key[spec[1]]
     if not key then return log("Invalid key for %s", action) end
     local mods = {}
@@ -335,10 +400,11 @@ pcall(function()
     RegisterHook("/Script/Engine.PlayerController:ClientRestart", function()
         ExecuteInGameThread(function()
             cancel()
-            session = nil
+            session, input_pc = nil, nil
+            start_polling()
             hud.register_hook()
         end)
     end)
 end)
-later(900, poll)
+start_polling()
 log("Loaded %d utility slots.", #slots.list)

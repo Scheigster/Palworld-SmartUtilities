@@ -15,7 +15,7 @@ config.debug_unlock_all = true   -- Ignore purchases and tower milestones. Saddl
 
 -- UE4SS Key followed by ModifierKey names. Use false to disable a binding.
 -- config.hotkeys.menu = { "NUM_ZERO" }
--- config.hotkeys.smart = { "F", "ALT" }
+-- config.hotkeys.smart = { "LEFT_ALT" }  -- Left Alt on release. Use { "F", "ALT" } for Alt+F.
 -- config.hotkeys.ground_mount = { "NUM_ONE" }
 -- config.hotkeys.water_mount = { "NUM_TWO" }
 -- config.hotkeys.flying_mount = { "NUM_THREE" }

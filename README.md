@@ -41,10 +41,12 @@ Clique à nouveau sur le rôle pour annuler. La fermeture de la Palbox annule au
 | Touche par défaut | Action |
 | --- | --- |
 | Num 0 | Ouvrir ou fermer la gestion des slots |
-| Alt + F | Smart Mount. Dans l’eau, Eau. En chute, Air. Au sol, Terre ou Air si Terre est vide. En selle, descendre et rappeler. |
-| Alt + F deux fois au sol | Air dans les 300 ms |
+| Alt gauche | Smart Mount. Dans l’eau, Eau. En chute, Air. Au sol, Terre ou Air si Terre est vide. En selle, descendre et rappeler. |
+| Alt gauche deux fois au sol | Air dans les 300 ms |
 | Num 1, Num 2, Num 3 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
 | Ctrl + Alt + Num 0 | Tout renvoyer en Palbox et réduire l’équipe (Safe-Shrink) |
+
+**Smart Mount** se déclenche au relâchement d’**Alt gauche**. Maintenir la touche ne répète pas l’action. AltGr reste disponible. Pour rétablir Alt + F, décommente la ligne `config.hotkeys.smart` dans [config.lua](Scripts/config.lua) et utilise `config.hotkeys.smart = { "F", "ALT" }`.
 
 Appuie sur **0 du pavé numérique**, choisis **Assigner** ou **Remplacer**, puis recherche un Pal par nom, espèce ou identifiant interne. Seuls les Pals de la Palbox compatibles avec le rôle sont listés. Un remplacement échange les deux Pals sans place libre supplémentaire. **Renvoyer** libère un seul slot. En cas d’alerte de récupération (ancien POC, rôle incompatible ou changement de progression), vérifie les occupants et renvoie-les avant de les réassigner.
 
