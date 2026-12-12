@@ -514,9 +514,36 @@ function adapter.run_probe(cfg)
 
     -- Inspect relevant UClasses (exact Palworld 1.0.5 signatures for resize, swap, glider, ride)
     local sample_slot = is_valid(ctx.otomo_container) and safe(function() return ctx.otomo_container:Get(0) end) or nil
-    local party_ui = safe(function() return FindFirstOf("WBP_Menu_PalList_C") end)
-        or safe(function() return FindFirstOf("WBP_PalStatus_C") end)
-        or safe(function() return FindFirstOf("PalUIPalStatus") end)
+    local party_list_widget = nil
+    local matched_ui_classes = {}
+    local seen_ui = {}
+    local all_widgets = safe(function() return FindAllOf("PalUserWidget") end)
+    if all_widgets then
+        for _, w in ipairs(all_widgets) do
+            if is_valid(w) then
+                local cname = class_name_of(w)
+                local lower = cname:lower()
+                if not seen_ui[cname] and (
+                    lower:find("pallist", 1, true)
+                    or lower:find("otomo", 1, true)
+                    or lower:find("mainmenu", 1, true)
+                    or lower:find("ingamemenu_pal", 1, true)
+                ) then
+                    seen_ui[cname] = true
+                    matched_ui_classes[#matched_ui_classes + 1] = cname
+                    if not party_list_widget and (lower:find("pallist", 1, true) or lower:find("ingamemenu_pal", 1, true)) then
+                        party_list_widget = w
+                    end
+                end
+            end
+        end
+    end
+    table.sort(matched_ui_classes)
+    sections[#sections + 1] = {
+        title = "LOADED PARTY / OTOMO UI WIDGETS",
+        lines = (#matched_ui_classes > 0) and matched_ui_classes or { "<none found — open Tab -> Party once before Num1>" },
+    }
+
     local inspect_targets = {
         { label = "OtomoHolder", obj = ctx.holder, filter = nil },
         { label = "PalIndividualCharacterContainer", obj = ctx.otomo_container, filter = nil },
@@ -525,7 +552,7 @@ function adapter.run_probe(cfg)
         { label = "PalCharacterContainerManager", obj = ctx.container_mgr, filter = nil },
         { label = "PalGliderComponent", obj = ctx.glider_comp, filter = nil },
         { label = "PalRiderComponent", obj = ctx.rider_comp, filter = nil },
-        { label = "PartyUI (if loaded)", obj = party_ui, filter = nil },
+        { label = "PartyListWidget (if loaded)", obj = party_list_widget, filter = nil },
         { label = "PalPlayerInventoryData (weight)", obj = ctx.inv_data, filter = "weight" },
         { label = "PalGameSetting (otomo)", obj = ctx.game_setting, filter = "otomo" },
         { label = "PalGameSetting (slot)", obj = ctx.game_setting, filter = "slot" },
@@ -799,12 +826,14 @@ function adapter.run_expand_and_populate(cfg)
                 if ok_swap then
                     moved[#moved + 1] = string.format("[%d]=%s (%s)", item.otomo_idx, item.cand.display_name, method)
                     -- Notify OtomoHolder & GliderComponent about newly populated utility slot
+                    local ok_ou, err_ou = safe_call(function() ctx.holder:OnUpdateSlot(slot_obj, nil) end)
                     local ok_us, err_us = safe_call(function() ctx.holder:UpdateSlotInServer(item.otomo_idx, nil) end)
                     local ok_ul, err_ul = safe_call(function() ctx.holder:UpdateSlot(item.otomo_idx, nil) end)
                     local actor_now = safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(item.otomo_idx) end)
                     trace[#trace + 1] = string.format(
-                        "  notify slot[%d]: UpdateSlotInServer=%s%s | UpdateSlot=%s%s | actor=%s",
+                        "  notify slot[%d]: OnUpdateSlot=%s%s | UpdateSlotInServer=%s%s | UpdateSlot=%s%s | actor=%s",
                         item.otomo_idx,
+                        tostring(ok_ou), (not ok_ou and err_ou) and ("(" .. tostring(err_ou) .. ")") or "",
                         tostring(ok_us), (not ok_us and err_us) and ("(" .. tostring(err_us) .. ")") or "",
                         tostring(ok_ul), (not ok_ul and err_ul) and ("(" .. tostring(err_ul) .. ")") or "",
                         is_valid(actor_now) and class_name_of(actor_now) or "<none>"
@@ -1100,11 +1129,13 @@ function adapter.execute_safe_shrink_evacuate(cfg, prior_trace)
         if ok_swap then
             evacuated = evacuated + 1
             if is_valid(ctx.holder) then
+                local ok_ou, err_ou = safe_call(function() ctx.holder:OnUpdateSlot(src_slot, old_handle) end)
                 local ok_us, err_us = safe_call(function() ctx.holder:UpdateSlotInServer(step.from_otomo_slot, old_handle) end)
                 local ok_ul, err_ul = safe_call(function() ctx.holder:UpdateSlot(step.from_otomo_slot, old_handle) end)
                 trace[#trace + 1] = string.format(
-                    "  notify evacuated slot[%d]: UpdateSlotInServer=%s%s | UpdateSlot=%s%s",
+                    "  notify evacuated slot[%d]: OnUpdateSlot=%s%s | UpdateSlotInServer=%s%s | UpdateSlot=%s%s",
                     step.from_otomo_slot,
+                    tostring(ok_ou), (not ok_ou and err_ou) and ("(" .. tostring(err_ou) .. ")") or "",
                     tostring(ok_us), (not ok_us and err_us) and ("(" .. tostring(err_us) .. ")") or "",
                     tostring(ok_ul), (not ok_ul and err_ul) and ("(" .. tostring(err_ul) .. ")") or ""
                 )
@@ -1204,9 +1235,10 @@ function adapter.run_safe_shrink(cfg)
 
         local ok_inact = false
         local err_inact = nil
+        local out_inact = {}
         if is_valid(ctx.holder) and is_valid(handle) then
             ok_inact, err_inact = safe_call(function()
-                return ctx.holder["Inactivate Otomo By Handle"](ctx.holder, handle, false)
+                return ctx.holder["Inactivate Otomo By Handle"](ctx.holder, handle, false, out_inact)
             end)
         end
         trace[#trace + 1] = string.format(
@@ -1215,11 +1247,12 @@ function adapter.run_safe_shrink(cfg)
             (not ok_inact and err_inact) and (" err=" .. tostring(err_inact)) or ""
         )
         if is_valid(ctx.holder) and is_valid(actor) then
+            local out_ia = {}
             local ok_ia, err_ia = safe_call(function()
-                return ctx.holder:InactiveActor(actor, false)
+                return ctx.holder:InactiveActor(actor, false, out_ia)
             end)
             trace[#trace + 1] = string.format(
-                "  ensure inactive actor slot[%d] via InactiveActor(actor, false) -> ok=%s%s",
+                "  ensure inactive actor slot[%d] via InactiveActor(actor, false, {}) -> ok=%s%s",
                 slot_idx, tostring(ok_ia),
                 (not ok_ia and err_ia) and (" err=" .. tostring(err_ia)) or ""
             )
