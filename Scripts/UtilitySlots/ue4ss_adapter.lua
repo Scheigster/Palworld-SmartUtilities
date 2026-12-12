@@ -554,18 +554,31 @@ function adapter.drag_source(widget, state)
 end
 
 local slot_button = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
-local drag_hooks = {}
-function adapter.install_tool_drag(start, finish)
-    for name, callback in pairs({ OnDragDetected = start, OnDragCancelled = finish }) do
-        if not drag_hooks[name] then
-            local ok, err = pcall(RegisterHook, slot_button .. name, function(self)
-                local success, issue = pcall(callback, unwrap(self))
-                if not success then print("[UtilitySlots] Inventory drag: " .. tostring(issue) .. "\n") end
-            end)
-            drag_hooks[name] = true
-            if not ok then print("[UtilitySlots] Inventory hook " .. name .. ": " .. tostring(err) .. "\n") end
-        end
+local input_installed = false
+function adapter.install_tool_input(start, finish, preview)
+    if input_installed then return end
+    input_installed = true
+    local function install(path, callback)
+        local ok, err = pcall(RegisterHook, path, function(self, _, event)
+            local success, issue = pcall(callback, unwrap(self), event)
+            if not success then print("[UtilitySlots] Inventory input: " .. tostring(issue) .. "\n") end
+        end)
+        if not ok then print("[UtilitySlots] Inventory hook " .. path .. ": " .. tostring(err) .. "\n") end
     end
+    -- OnDragCancelled is a delegate of UDragDropOperation. The source binds
+    -- its exported Blueprint function to that delegate in OnDragDetected.
+    install(slot_button .. "OnDragDetected", start)
+    install(slot_button .. "OnDropCanceled_Internal", finish)
+    install("/Script/UMG.UserWidget:OnPreviewMouseButtonDown", preview)
+end
+
+function adapter.right_button_event(event)
+    return safe(function()
+        local lib = StaticFindObject("/Script/Engine.Default__KismetInputLibrary")
+        if not is_valid(lib) then return false end
+        local key = lib:PointerEvent_GetEffectingButton(unwrap(event))
+        return to_text(key.KeyName) == "RightMouseButton"
+    end)
 end
 
 -- The HUD model also handles click-to-place without a Slate drag.

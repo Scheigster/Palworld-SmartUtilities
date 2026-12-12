@@ -105,13 +105,25 @@ local function mount_overlay(ui, overlay)
     ui.host, ui.canvas = canvas, canvas
 end
 
+-- These four named properties belong to WBP_InventoryEquipment_C in 1.0.5.
+-- They are available even if the widget tree stops at a nested UserWidget.
+local function equipment_buttons(page)
+    local refs = {}
+    for i, key in ipairs({ "Head", "Body", "Shield", "Glider" }) do
+        local ref = safe(function() return page["WBP_ItemSlotButton_" .. key] end)
+        if not valid(ref) then return end
+        refs[i] = ref
+    end
+    return refs
+end
+
 function layout.open(ui)
     local tree = safe(function() return ui.page.WidgetTree end)
     if not valid(tree) then tree = safe(function() return ui.page:GetOuter() end) end
     if not valid(tree) then return "no inventory WidgetTree" end
     local root = safe(function() return tree.RootWidget end)
     if not valid(root) then return "no inventory root" end
-    ui.tree = tree
+    ui.tree, ui.equipment = tree, equipment_buttons(ui.page)
     local overlay
     ui.canvas, ui.refs, overlay = discover(root)
     ui.slate = safe(function() return StaticFindObject("/Script/UMG.Default__SlateBlueprintLibrary") end)
@@ -130,18 +142,58 @@ function layout.open(ui)
     if not valid(ui.canvas) then return "no canvas under " .. ui.root_class end
 end
 
--- Slate mouse capture during a drag can suppress the usual hover event.
-function layout.under_cursor(ui, button)
-    if not valid(button) then return false end
-    if valid(ui.lib) and valid(ui.slate) then
-        local hit = safe(function()
-            return ui.slate:IsUnderLocation(button:GetCachedGeometry(), ui.lib:GetMousePositionOnPlatform())
+-- A captured drag can suppress hover. Convert the viewport pointer through
+-- both geometries, including the window offset and the inventory's DPI scale.
+local function canvas_position(ui)
+    if not valid(ui.lib) or not valid(ui.pc) or not valid(ui.canvas) then return end
+    return safe(function()
+        local mouse = ui.lib:GetMousePositionOnViewport(ui.pc)
+        local pos = safe(function()
+            if not valid(ui.slate) then return end
+            local absolute = ui.slate:LocalToAbsolute(ui.lib:GetViewportWidgetGeometry(ui.pc), mouse)
+            return ui.slate:AbsoluteToLocal(ui.canvas:GetCachedGeometry(), absolute)
         end)
-        if hit ~= nil then return hit end
+        if not pos and ui.attached == "viewport" then pos = mouse end
+        if pos and tonumber(pos.X) and tonumber(pos.Y) then return { x = pos.X, y = pos.Y } end
+    end)
+end
+
+function layout.target(ui)
+    for _, c in ipairs(ui.cells) do
+        if valid(c.btn) and safe(function() return c.btn:IsHovered() end) then return c, "hover" end
+        local inner = valid(c.btn) and safe(function() return c.btn.WBP_PalInvisibleButton end)
+        if valid(inner) and safe(function() return inner:IsHovered() end) then return c, "button" end
     end
-    if safe(function() return button:IsHovered() end) then return true end
-    local inner = safe(function() return button.WBP_PalInvisibleButton end)
-    return valid(inner) and safe(function() return inner:IsHovered() end)
+    local pos = canvas_position(ui)
+    if pos then
+        for _, c in ipairs(ui.cells) do
+            local w = ui.rows[c.row].w
+            if c.x and pos.x >= c.x and pos.x < c.x + w and pos.y >= c.y and pos.y < c.y + w then
+                return c, "viewport"
+            end
+        end
+        return nil, ("outside x=%.1f y=%.1f"):format(pos.x, pos.y)
+    end
+    if valid(ui.lib) and valid(ui.slate) then
+        local mouse = safe(function() return ui.lib:GetMousePositionOnPlatform() end)
+        for _, c in ipairs(ui.cells) do
+            if mouse and valid(c.btn) and safe(function()
+                return ui.slate:IsUnderLocation(c.btn:GetCachedGeometry(), mouse)
+            end) then return c, "platform" end
+        end
+    end
+    return nil, "no hit"
+end
+
+local function native_rows(ui)
+    if not ui.equipment or not valid(ui.slate) then return end
+    local rows = {}
+    for i, ref in ipairs(ui.equipment) do
+        local row = measure(ui.slate, ref, ui.canvas)
+        if not row or (i > 1 and row.y <= rows[i - 1].y) then return end
+        rows[i] = row
+    end
+    return rows
 end
 
 local function measured(ui)
@@ -183,6 +235,8 @@ end
 -- 2000 x 1133 viewport. Some builds expose only this inner panel to Lua.
 function layout.find(ui)
     if not valid(ui.canvas) then return end
+    local native = native_rows(ui)
+    if native then return native, "buttons" end
     local group = measured(ui)
     if group then return group, "equipment" end
     local rect = bounds(ui)
@@ -196,9 +250,10 @@ function layout.find(ui)
         scale = math.min(w / 2000, h / 1125)
         x, y, source = w / (2 * scale) + 345, h / (2 * scale) - 335, "viewport"
     end
+    -- The shield and glider do not share the head/body spacing.
     local rows = {}
-    for i = 1, 4 do
-        rows[i] = { x = x * scale, y = (y + (i - 1) * 140) * scale, w = 80 * scale }
+    for i, offset in ipairs({ 1.5, 141.5, 275, 418.5 }) do
+        rows[i] = { x = x * scale, y = (y + offset) * scale, w = 80 * scale }
     end
     return rows, source
 end

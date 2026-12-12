@@ -475,7 +475,7 @@ end
 if Key.RIGHT_MOUSE_BUTTON then
     local ok, err = pcall(RegisterKeyBind, Key.RIGHT_MOUSE_BUTTON, function()
         local page = inventory.active_page()
-        if page then ExecuteInGameThread(function() guarded(function() inventory.right_click(page) end) end) end
+        if page then ExecuteInGameThread(function() guarded(function() inventory.right_click(page, "UE4SS") end) end) end
     end)
     if not ok then log("Inventory right click unavailable: %s", tostring(err)) end
 end
