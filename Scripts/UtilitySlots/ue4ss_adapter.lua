@@ -987,8 +987,15 @@ function adapter.key_conflicts(keys, log)
             local key = unwrap(mapping[field])
             local name = to_text(key and unwrap(key.KeyName))
             if name ~= "" and name ~= "None" then
-                if label == "PartnerPalInstructions" then orders = orders or watched[name] == true end
-                if watched[name] then conflicts[#conflicts + 1] = name .. "=" .. label end
+                local shared = watched[name] == true
+                if label == "PartnerPalInstructions" then
+                    -- On French AZERTY the game saves Apostrophe for the same
+                    -- top-row key that UE4SS reports as Four. Only guard the
+                    -- wheel here, never register a second tool shortcut.
+                    if name == "Apostrophe" and watched.Four then shared = true end
+                    orders = orders or shared
+                end
+                if shared then conflicts[#conflicts + 1] = name .. "=" .. label end
             end
         end
     end

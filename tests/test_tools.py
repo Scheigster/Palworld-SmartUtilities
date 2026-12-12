@@ -692,3 +692,46 @@ def test_alt_four_cannot_open_orders_during_confirmation_or_leave_flag_after_inp
         sample()
         assert(not muted)
     """)
+
+
+def test_azerty_order_wheel_does_not_consume_physical_alt_four(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        local rod=item("FishingRod_02_1",404)
+        loadout:Get(4).item=rod
+        choose(9,4)
+        local find=FindFirstOf
+        local order={MainKey={KeyName="Apostrophe"},SecondaryKey={KeyName="None"}}
+        local attack={MainKey={KeyName="LeftAlt"},SecondaryKey={KeyName="None"}}
+        local settings={MouseAndKeyboardActionMappings={PartnerPalInstructions=order,DirectAttackOrder=attack}}
+        function FindFirstOf(name)
+            if name=="PalOptionSubsystem" then return obj({GetKeyConfigSettings=function() return settings end}) end
+            return find(name)
+        end
+        local guarded=false
+        function pc:SetDisablePartnerInstructionsFlag(name,value)
+            assert(name=="UtilitySlots")
+            guarded=value
+        end
+        report()
+        for i=1,2 do
+            keys.LeftAlt=true sample()
+            keys.Apostrophe=true
+            assert(guarded, "AZERTY order wheel opened before physical Alt+4")
+            sample()
+            bindings["52:1"]()
+            sample()
+            keys.Apostrophe=false sample()
+            keys.LeftAlt=false sample()
+            settle()
+            assert(not guarded, "plain Four still blocked")
+            if i==1 then assert(index==4 and loadout:Get(4).item==rod) end
+        end
+        press("Apostrophe")
+        assert(order.MainKey.KeyName=="Apostrophe" and not guarded)
+        assert(index==1 and loadout:Get(9).item==rod and swaps==3 and selections==2 and not timers[300])
+        require("config").tool_keys.rod="P"
+        report()
+        keys.LeftAlt=true sample()
+        assert(not guarded, "Apostrophe still reserved after remapping Four")
+    """)
