@@ -1,0 +1,240 @@
+local store = require("UtilitySlots.tool_store")
+local slots = require("UtilitySlots.tool_slots")
+local tools = {}
+local created = {}
+local delays = { 40, 60, 150 }
+
+function tools.active(root, ctx, adapter)
+    local record, _, err = store.load(root, ctx)
+    if record or err then return true end
+    local state = adapter.tool_snapshot(ctx)
+    return state and state.size > 6
+end
+
+local function hand(s, index, id)
+    return s.index == index and s.selected == id and s.held == id and s.items[index].id == id
+end
+
+-- An edit may have reached the server immediately before a quit. Accept only
+-- one of its two complete endpoint pairs, including the original bag identity.
+local function reconcile(rec, s, path)
+    local edit = rec.edit
+    if edit then
+        local a, b = s.items[edit.home], s.items[edit.other]
+        if not a or not b or b.occupied or (edit.other < 0 and edit.bag ~= s.bag_id) then return false end
+        if a.id == edit.after and b.id == edit.before then
+            rec.slots[tostring(edit.home)] = edit.after
+            if rec.last_swap and rec.last_swap.home == edit.home then rec.last_swap = nil end
+        elseif a.id ~= edit.before or b.id ~= edit.after then return false end
+        rec.edit = nil
+        if not store.save(path, rec) then return false end
+    end
+    if rec.swap then
+        local where = slots.pair(s, rec.swap)
+        if not where then return false end
+        if where == "home" then
+            rec.last_swap, rec.swap = rec.swap, nil
+            if rec.legacy then
+                if not os.remove(path .. ".swap") then return false end
+            elseif not store.save(path, rec) then return false end
+        end
+    end
+    if rec.legacy then
+        if s.size > 7 then return false end
+        if rec.swap then return true end
+        if s.items[6] and s.items[6].id then return s.items[6].id == rec.pick end
+        return slots.native(s, rec.pick)
+    end
+    -- A native autosave can predate our most recent confirmed return.
+    if not rec.swap and rec.last_swap and slots.pair(s, rec.last_swap) == "out" then
+        rec.swap = rec.last_swap
+    end
+    for _, role in ipairs(slots.list) do
+        local item = s.items[role.home]
+        local expected = rec.slots[tostring(role.home)]
+        if rec.swap and rec.swap.home == role.home then
+            if rec.swap.tool ~= expected then return false end
+            item = s.items[rec.swap.index]
+        end
+        if (item and item.id) ~= expected or (expected and slots.role(item.name) ~= role.key) then return false end
+    end
+    return true
+end
+
+function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
+    local function fail(reason)
+        log("Tools: %s", tostring(reason))
+        notify("tool_failed")
+    end
+    local rec, path, err = store.load(root, ctx)
+    if err and action ~= "tool_report" then return fail(err) end
+    local with_bag = action == "tool_edit" or action == "tool_remove" or (action ~= "tool_report" and rec and rec.edit ~= nil)
+    local s, why = adapter.tool_snapshot(ctx, with_bag)
+    if not s then return fail(why) end
+    if action == "tool_report" then
+        local names = {}
+        if err then log("Tool journal: %s", tostring(err)) end
+        for i = 0, s.size - 1 do
+            log("Tools slot %d: %s %s", i, s.items[i].name, tostring(s.items[i].id))
+            if i >= 6 then names[#names + 1] = s.items[i].name end
+        end
+
+        log("Tools: selected=%s held=%s pending=%s", tostring(s.selected), tostring(s.held),
+            tostring(rec and (rec.swap or rec.edit) ~= nil))
+        return notify("tool_status", s.size, s.unlocked, s.index + 1, table.concat(names, " / "), choice and choice.warning or "")
+    end
+    if not s.address or s.unlocked < 1 or s.unlocked > 6 or s.size < 6 or s.size > 10
+        or (rec and rec.container ~= s.id) or (not rec and s.size ~= 6) then return notify("tool_layout") end
+    local reason = slots.blocked(s)
+    if reason then return notify(reason) end
+    if not rec then
+        if not hand(s, s.index, s.selected) then return notify("tool_no_selection") end
+        if action ~= "tool_prepare" then return notify("tool_prepare_first") end
+        if not store.save(path, { version = 1, container = s.id, slots = {} }) then return fail("Journal unavailable") end
+        created[path] = s.address
+        local ok, issue = adapter.resize_tools(s, 10)
+        if not ok then return fail(issue) end
+        return notify("tool_reload")
+    end
+    if s.size ~= 10 and not rec.legacy and not (s.size == 6 and action == "tool_remove"
+        and not next(rec.slots) and not rec.edit and not rec.swap) then return notify("tool_layout") end
+    if action ~= "tool_remove" and created[path] == s.address then return notify("tool_reload") end
+    if not reconcile(rec, s, path) then return notify("tool_recovery") end
+    if rec.legacy and action ~= "tool_remove" then return notify("tool_legacy") end
+    if action == "tool_prepare" then return notify("tool_ready") end
+    local swap = rec.swap
+    if s.held ~= s.selected and not (swap and s.selected == swap.tool and not s.held) then
+        return notify("tool_no_selection")
+    end
+    local size, unlocked, address, bag = s.size, s.unlocked, s.address, s.bag_address
+    local function confirm(test, done, timeout, attempt)
+        attempt = attempt or 1
+        delayed(delays[attempt], function(owner)
+            local after, issue = adapter.tool_snapshot(owner, with_bag)
+            if not after or after.address ~= address or after.id ~= rec.container or after.size ~= size
+                or after.unlocked ~= unlocked or after.bag_address ~= bag then return fail(issue or "Inventory changed") end
+            if after.riding or after.fishing or after.grappling then return notify(slots.blocked(after)) end
+            if not test(after) and attempt < #delays then return confirm(test, done, timeout, attempt + 1) end
+            log("Tools readback: index=%d selected=%s held=%s attempt=%d", after.index,
+                tostring(after.selected), tostring(after.held), attempt)
+            local block = slots.blocked(after)
+            if block then return notify(block) end
+            if test(after) then return done(after, owner) end
+            if timeout then return timeout(after, owner) end
+            fail("Unconfirmed request")
+        end)
+    end
+    local function transfer(state, owner, source, target, done)
+        local a, b = state.items[source].id, state.items[target].id
+        local selected, index = state.selected, state.index
+        if not a or source == index or target == index or a == selected or b == selected
+            or not hand(state, index, selected) then return fail("Unsafe transfer") end
+        local ok, issue = adapter.move_tool(owner, state, source, target, log)
+        if not ok then return fail(issue) end
+        return confirm(function(after)
+            return after.items[source].id == b and after.items[target].id == a and hand(after, index, selected)
+        end, done)
+    end
+    local function edit(state, owner, home, other, incoming, done)
+        local outgoing = state.items[home].id
+        if not rec.legacy then
+            rec.edit = { home = home, other = other, before = outgoing, after = incoming, bag = state.bag_id }
+            if not store.save(path, rec) then return fail("Cannot journal assignment") end
+        end
+        return transfer(state, owner, incoming and other or home, incoming and home or other, function(after, fresh)
+            if not reconcile(rec, after, path) then return notify("tool_recovery") end
+            done(after, fresh)
+        end)
+    end
+    local function evacuate(state, owner)
+        local occupied, free = {}, slots.free(state)
+        if rec.legacy then
+            free = {}
+            for i = 0, unlocked - 1 do
+                if not state.items[i].id then free[#free + 1] = i end
+            end
+        end
+        for i = 6, size - 1 do
+            if state.items[i].id then occupied[#occupied + 1] = i end
+        end
+        if #occupied > #free then return notify("tool_full", #occupied - #free) end
+        if #occupied > 0 then return edit(state, owner, occupied[1], free[1], nil, evacuate) end
+        if next(rec.slots) or rec.swap or rec.edit then return notify("tool_recovery") end
+        if size > 6 then
+            local ok, issue = adapter.resize_tools(state, 6)
+            if not ok then return fail(issue) end
+        end
+        if not store.clear(path) then return fail("Journal removal failed") end
+        created[path] = nil
+        notify("tool_removed")
+    end
+    if action == "tool_edit" then
+        if swap then return notify("tool_stow_first") end
+        if not choice or not choice.home then return notify("tool_recovery") end
+        local home, source = choice.home, choice.source
+        local role = slots.list[home - 5]
+        if not role or choice.container ~= s.id or choice.address ~= address or choice.bag ~= s.bag_id or choice.bag_address ~= bag
+            or choice.expected ~= s.items[home].id then return notify("tool_recovery") end
+        if source then
+            local item = s.items[source]
+            if not item or not item.id or item.id ~= choice.id or source >= unlocked or source == s.index
+                or slots.role(item.name) ~= role.key then return notify("tool_recovery") end
+        else
+            if not choice.expected then return notify("tool_empty") end
+            source = slots.free(s)[1]
+            if not source then return notify("tool_full", 1) end
+        end
+        return edit(s, ctx, home, source, choice.id, function() notify("updated") end)
+    end
+
+    local role = slots.by_key[action:sub(6)]
+    local function select_item(state, target, expected, done, timeout)
+        local ok, issue = adapter.select_tool(state, target)
+        if not ok then return fail(issue) end
+        return confirm(function(after) return hand(after, target, expected) and slots.pair(after, swap) == "out" end,
+            done, timeout)
+    end
+    local function stow(state, owner, done)
+        if slots.pair(state, swap) ~= "out" then return notify("tool_recovery") end
+        if state.selected == swap.tool then
+            local previous = slots.native(state, swap.previous)
+            if not previous then return notify("tool_no_previous") end
+            return select_item(state, previous, swap.previous, function(back, fresh) stow(back, fresh, done) end)
+        end
+        return transfer(state, owner, swap.index, swap.home, function(after, fresh)
+            if not reconcile(rec, after, path) or rec.swap then return notify("tool_recovery") end
+            done(after, fresh)
+        end)
+    end
+    local function borrow(state, owner)
+        local home = role.home
+        local item = state.items[home]
+        local target = slots.borrow(state)
+        if not target then return notify("tool_borrow_full") end
+        swap = { home = home, tool = item.id, previous = state.selected,
+            index = target, displaced = state.items[target].id }
+        rec.swap = swap
+        if not store.save(path, rec) then return fail("Cannot journal borrow") end
+        transfer(state, owner, home, target, function(after)
+            select_item(after, target, swap.tool, function(equipped)
+                notify("tool_selected", equipped.items[target].name, target + 1)
+            end, function(failed, fresh)
+                if failed.index == target and failed.selected == swap.tool and not failed.held then
+                    return stow(failed, fresh, function() notify("tool_reverted") end)
+                end
+                notify("tool_recovery")
+            end)
+        end)
+    end
+    if action == "tool_remove" then
+        if swap then return stow(s, ctx, function() notify("tool_stowed") end) end
+        return evacuate(s, ctx)
+    end
+    if not role then return end
+    if swap and role.home == swap.home then return stow(s, ctx, function() notify("tool_stowed") end) end
+    if not s.items[role.home].id then return notify("tool_empty") end
+    if swap then return stow(s, ctx, borrow) end
+    borrow(s, ctx)
+end
+
+return tools

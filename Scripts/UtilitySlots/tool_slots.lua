@@ -1,0 +1,69 @@
+local slots = {
+    list = {
+        { key = "grapple", home = 6, icon = "GrapplingGun" },
+        { key = "pickaxe", home = 7, icon = "Pickaxe_Tier_03" },
+        { key = "axe", home = 8, icon = "Axe_Tier_03" },
+        { key = "rod", home = 9, icon = "FishingRod_2" },
+    },
+    by_key = {},
+}
+for _, role in ipairs(slots.list) do slots.by_key[role.key] = role end
+
+function slots.role(name)
+    local id = name:lower()
+    if id:find("test") or id:find("recipe") or id:find("blueprint") or id:find("schematic") then return end
+    if id:match("^grapplinggun%d*$") or id:match("^grapplinggun_%d+$") then return "grapple" end
+    if id:match("^pickaxe_[%w_]+$") then return "pickaxe" end
+    if id:match("^axe_[%w_]+$") then return "axe" end
+    if id:match("^fishingrod_[%d_]+$") then return "rod" end
+end
+
+function slots.blocked(s)
+    if s.riding then return "tool_riding" end
+    if s.grappling then return "tool_grappling" end
+    if s.fishing then return "tool_fishing" end
+    if s.index < 0 or s.index >= s.unlocked or not s.selected or s.items[s.index].id ~= s.selected then
+        return "tool_no_selection"
+    end
+    local current = slots.role(s.items[s.index].name)
+    if current == "grapple" and s.grappling == nil then return "tool_grapple_unknown" end
+    if current == "rod" and s.fishing == nil then return "tool_rod" end
+end
+
+function slots.native(s, id)
+    if not id then return end
+    for i = 0, s.unlocked - 1 do
+        if s.items[i].id == id then return i end
+    end
+end
+
+function slots.borrow(s)
+    for i = 0, s.unlocked - 1 do
+        if i ~= s.index and not s.items[i].id then return i end
+    end
+    for i = s.unlocked - 1, 0, -1 do
+        if i ~= s.index then return i end
+    end
+end
+
+function slots.free(s)
+    local free = {}
+    for i = 1, s.bag_size or 0 do
+        if s.items[-i].empty then free[#free + 1] = -i end
+    end
+    for i = 0, s.unlocked - 1 do
+        if i ~= s.index and not s.items[i].id then free[#free + 1] = i end
+    end
+    return free
+end
+
+function slots.pair(s, swap)
+    local i, home = swap.index, swap.home
+    if math.type(i) ~= "integer" or i < 0 or i >= s.unlocked or not s.items[home]
+        or home < 6 or type(swap.tool) ~= "string" or type(swap.previous) ~= "string" then return end
+    local a, b = s.items[i].id, s.items[home].id
+    if a == swap.tool and b == swap.displaced then return "out" end
+    if b == swap.tool and a == swap.displaced then return "home" end
+end
+
+return slots

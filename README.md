@@ -6,9 +6,18 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **État** — Les mécanismes natifs ont été validés en jeu sur le POC à deux slots. La version à quatre slots a été testée hors jeu. Utilise une copie de sauvegarde pour le premier essai. La [roadmap](ROADMAP.md) distingue les vérifications déjà faites des essais en jeu restants.
 
-## PoC pioche · essai sur copie uniquement
+## Outils dans l’inventaire
 
-Le [prototype de septième case](TOOL_SLOTS.md#tester-la-pioche) est activé dans la configuration de développement (`pickaxe_poc = true`). **F6** fait un diagnostic sans déplacer d’objet. **Ctrl+F6** modifie le conteneur natif et la sauvegarde. Lis le protocole avant le premier essai. Retire la case avec **Ctrl+F5** avant de désactiver le PoC, de faire un Safe-Shrink ou de désinstaller le mod.
+Sur une **copie de sauvegarde**, hors menu et à pied, **F6** contrôle la grille. **Ctrl+F6** ajoute quatre cases vides après les six cases natives. Sauvegarde puis recharge le monde avant d’y placer des outils. Clique sur un rôle dans l’inventaire, puis sur l’exemplaire du sac ou de la grille. Le clic droit ou **Retirer** libère une case.
+
+| Alt gauche + chiffre | Outil | Ligne |
+| --- | --- | --- |
+| 1 | Grappin | Tête |
+| 2 | Pioche | Corps |
+| 3 | Hache | Bouclier |
+| 4 | Canne à pêche | Planeur |
+
+Répète pour ranger ou passe à un autre outil. Ne réorganise pas la grille pendant un emprunt. La pioche seule a été validée en jeu avec la grille pleine. Consulte le [guide des outils](TOOL_SLOTS.md) pour les conflits de touches, la reprise de l’ancien PoC et les essais restants.
 
 ## Installation
 
@@ -77,7 +86,7 @@ Dans [config.lua](Scripts/config.lua), décommente les réglages à modifier, pu
 
 Les Pals restent dans la sauvegarde native. Le fichier `UtilitySlots/state_store.json` mémorise uniquement les GUID d’assignation par monde et joueur. Il ne contient pas les données des Pals. Si le mod est toujours présent au prochain chargement, il tente de restaurer les Pals retrouvés dans la Palbox vers leurs slots vides et débloqués. Un miroir illisible ne sera pas écrasé.
 
-1. Pour chaque monde concerné, libère une place en Palbox par Pal utilitaire occupé.
+1. Pour chaque monde concerné, range les outils et libère assez de places dans le sac ou les armes. Si les cases d’outils sont actives, retire-les avec **Ctrl+F5**. Sauvegarde, recharge et confirme les six cases natives avec **F6**. Libère une place en Palbox par Pal utilitaire occupé.
 2. En monde ouvert, utilise **Ctrl + Alt + Num 0** ou le bouton d’évacuation du menu **Num 0**. Attends la confirmation, vérifie les Pals en Palbox. En cas d’échec, garde le mod installé et vérifie l’équipe avant de réessayer.
 3. Sauvegarde et quitte le jeu. Les slots restent désactivés pour la session après le Safe-Shrink. Pour plusieurs mondes, passe au suivant sans rouvrir ceux déjà évacués.
 4. Jeu fermé, retire `UtilitySlots` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles. Le compagnon peut rester installé pour conserver les objets achetés. Le retrait des objets personnalisés déjà possédés n’a pas été validé.

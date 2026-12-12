@@ -4,7 +4,6 @@ local config = require("UtilitySlots.defaults")
 -- config.language = "auto"       -- auto, fr, en
 -- config.progression = "auto"    -- auto, milestones, palschema, free
 config.debug_unlock_all = true   -- Ignore purchases and tower milestones. Saddle rules still apply.
-config.pickaxe_poc = true        -- Test copy only. F6 inspects, Ctrl+F6 prepares, Ctrl+F5 removes.
 -- config.base_party_size = 5
 -- config.allow_hybrid_mounts = true
 -- config.require_saddle = true
@@ -13,6 +12,14 @@ config.pickaxe_poc = true        -- Test copy only. F6 inspects, Ctrl+F6 prepare
 -- config.double_tap_ms = 300
 -- config.toast_duration_frames = 300
 -- config.debug = false
+
+-- Left Alt + Unreal FKey name (top row by default). Use false to disable.
+-- config.tool_keys.grapple = "One"
+-- config.tool_keys.pickaxe = "Two"
+-- config.tool_keys.axe = "Three"
+-- config.tool_keys.rod = "Four"
+-- For a standalone UE4SS hotkey, disable the chord above and add e.g.
+-- config.hotkeys.tool_pickaxe = { "NUM_EIGHT" }
 
 -- UE4SS Key followed by ModifierKey names. Use false to disable a binding.
 -- config.hotkeys.menu = { "NUM_ZERO" }

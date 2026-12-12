@@ -76,9 +76,9 @@ def test_summon_restores_combat_selection_even_when_activation_fails(lua):
 
 
 @pytest.mark.parametrize("old_config", [False, True])
-def test_startup_extends_before_world_load_and_respects_poc_setting(lua, old_config):
+def test_startup_preserves_party_size_and_retires_num8_with_old_configs(lua, old_config):
     if old_config:
-        lua.execute("package.loaded.config = {base_party_size=5, poc_extra_slots=2, shrink_hotkey='NUM_ZERO'}")
+        lua.execute("package.loaded.config = {base_party_size=5, poc_extra_slots=2, pickaxe_poc=true, shrink_hotkey='NUM_ZERO'}")
     lua.execute("""
         setting = {IsValid=function() return true end, OtomoSlotNum=5}
         function FindAllOf(name) if name=="PalGameSetting" then return {setting} end return {} end
@@ -97,8 +97,7 @@ def test_startup_extends_before_world_load_and_respects_poc_setting(lua, old_con
     lua.execute(f"dofile('{SCRIPTS_DIR.as_posix()}/main.lua')")
     assert lua.globals().setting.OtomoSlotNum == 9
     expected = {"96", "96:2+1", "97", "98", "99"}
-    if not old_config:
-        expected.update({"117", "117:2", "116:2", "104"})
+    expected.update({"117", "117:2", "116:2"})
     assert set(lua.globals().bindings.keys()) == expected
     assert lua.globals().read_alt is not None
     lua.globals().tick()

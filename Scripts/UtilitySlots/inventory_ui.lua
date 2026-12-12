@@ -1,0 +1,312 @@
+local adapter = require("UtilitySlots.ue4ss_adapter")
+local slots = require("UtilitySlots.tool_slots")
+local store = require("UtilitySlots.tool_store")
+local layout = require("UtilitySlots.inventory_layout")
+local widgets = require("UtilitySlots.widgets")
+local t = require("UtilitySlots.i18n").t
+local rgb = require("UtilitySlots.slot_manager").srgb_to_linear
+local valid, safe, address, add = widgets.valid, widgets.safe, widgets.address, widgets.add
+local inventory, active = {}, nil
+local white, cyan = rgb(219, 239, 242), rgb(0, 194, 248)
+local dark, edge = rgb(7, 17, 25, 0.94), rgb(158, 177, 180, 0.34)
+local rarity = { rgb(76, 158, 59), rgb(0, 169, 236), rgb(184, 70, 235), rgb(247, 158, 36) }
+local digits = { One = "1", Two = "2", Three = "3", Four = "4" }
+
+local function clear(ui)
+    widgets.release(ui)
+    for _, cell in ipairs(ui.cells) do
+        if valid(cell.panel) then pcall(function() cell.panel:RemoveFromParent() end) end
+    end
+    if ui.popup and valid(ui.popup.panel) then pcall(function() ui.popup.panel:RemoveFromParent() end) end
+    ui.cells, ui.signature, ui.popup, ui.options = {}, nil, nil, {}
+end
+
+function inventory.close()
+    if active then clear(active) end
+    active = nil
+end
+
+function inventory.current(ui)
+    return ui and active == ui and layout.visible(ui.page)
+end
+
+function inventory.active()
+    return active ~= nil
+end
+
+local function rect(ui, panel, color, x, y, w, h, z)
+    local border = widgets.border(ui.tree, color, true)
+    add(panel, border, x, y, w, h, z)
+    return border
+end
+
+local function text(ui, panel, value, x, y, w, h, size, color, align)
+    local label = widgets.text(ui.tree, value, size, color, true)
+    if not valid(label) then return end
+    pcall(function() label:SetJustification(align or 1) end)
+    pcall(function() label:SetClipping(1) end)
+    add(panel, label, x, y, w, h, 5)
+end
+
+local function button(ui, panel, title, hint, x, y, w, h, fn)
+    local btn = widgets.button(ui, title, function()
+        if inventory.current(ui) and not ui.busy then fn() end
+    end)
+    if not valid(btn) then return end
+    pcall(function() btn:SetRenderOpacity(0.001) end)
+    pcall(function() btn:SetToolTipText(FText(hint)) end)
+    local inner = safe(function() return btn.WBP_PalInvisibleButton end)
+    if valid(inner) then pcall(function() inner:SetToolTipText(FText(hint)) end) end
+    add(panel, btn, x, y, w, h, 10)
+    return btn
+end
+
+local function icon(ui, panel, role, item)
+    local image = widgets.construct(ui.tree, "/Script/UMG.Image")
+    if not valid(image) then return end
+    local suffix = role.icon
+    if item then
+        local n = item.name:match("^FishingRod_0?([1-6])")
+        if n then suffix = "FishingRod_" .. n end
+        if item.name:lower():find("stone") then suffix = suffix:gsub("_03$", "_00") end
+    end
+    local asset = "T_itemicon_Weapon_" .. suffix
+    local path = "/Game/Others/InventoryItemIcon/Texture/" .. asset .. "." .. asset
+    local texture = safe(function() return StaticFindObject(path) end)
+    if not valid(texture) then
+        pcall(function() LoadAsset(path) end)
+        texture = safe(function() return StaticFindObject(path) end)
+    end
+    if valid(texture) then pcall(function() image:SetBrushFromTexture(texture, false) end) end
+    if item then adapter.tool_texture(image, item.name)
+    else pcall(function() image:SetRenderOpacity(0.22) end) end
+    pcall(function() image:SetVisibility(3) end)
+    add(panel, image, 3, 3, 86, 86, 3)
+end
+
+local function choice(ui, role, source)
+    local state = ui.state
+    local payload = { home = role.home, source = source, id = source and state.items[source].id,
+        expected = state.items[role.home] and state.items[role.home].id, address = state.address,
+        container = state.id, bag = state.bag_id, bag_address = state.bag_address }
+    return function()
+        ui.pick, ui.busy, ui.focus = nil, true, role
+        ui.submit(ui, "tool_edit", payload)
+    end
+end
+
+local draw
+local function picker(ui, role, row)
+    local entries, state = {}, ui.state
+    local function candidate(i)
+        local item = state.items[i]
+        if i == state.index or not item.id or slots.role(item.name) ~= role.key then return end
+        local info = adapter.tool_details(ui.ctx, state, i)
+        local where = t(ui.lang, i < 0 and "tool_bag" or "tool_grid", i < 0 and -i or i + 1)
+        local title = (info.label or item.name) .. "  ·  " .. where
+        if info.durability then title = title .. ("  ·  %d"):format(math.floor(info.durability)) end
+        entries[#entries + 1] = { title, choice(ui, role, i) }
+    end
+    if state.items[role.home].id then
+        entries[1] = { t(ui.lang, "tool_return"), choice(ui, role) }
+    end
+    for i = 0, state.unlocked - 1 do candidate(i) end
+    for i = 1, state.bag_size or 0 do candidate(-i) end
+    if #entries == 0 then entries[1] = { t(ui.lang, "tool_none") } end
+    local pages = math.ceil(#entries / 4)
+    ui.offset = math.min(ui.offset, pages - 1)
+    local count = math.min(4, #entries - ui.offset * 4)
+    local panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
+    local slot = add(ui.canvas, panel, 0, 0, 302, (count + (pages > 1 and 1 or 0)) * 38, 51)
+    if not valid(slot) then return end
+    ui.popup = { row = row, slot = slot, panel = panel }
+    pcall(function() panel:SetRenderTransformPivot({ X = 0, Y = 0 }) end)
+    local function option(title, n, fn)
+        local y = (n - 1) * 38
+        rect(ui, panel, dark, 0, y, 302, 38, 1)
+        rect(ui, panel, edge, 0, y, 302, 1, 2)
+        text(ui, panel, title, 8, y + 7, 286, 26, 13, white)
+        if fn then
+            local btn = button(ui, panel, title, title, 0, y, 302, 38, fn)
+            ui.options[#ui.options + 1] = { btn = btn, edge = rect(ui, panel, edge, 0, y, 3, 38, 4) }
+        end
+    end
+    for n = 1, count do
+        local item = entries[ui.offset * 4 + n]
+        option(item[1], n, item[2])
+    end
+    if pages > 1 then
+        option(t(ui.lang, "tool_next", ui.offset + 1, pages), count + 1, function()
+            ui.offset = (ui.offset + 1) % pages
+            draw(ui)
+        end)
+    end
+end
+
+local function cell(ui, role, row)
+    local home, state = role.home, ui.state
+    local index = ui.swap and ui.swap.home == home and ui.swap.index or home
+    local item = state.items[index]
+    if item and not item.id then item = nil end
+    local title = t(ui.lang, role.key)
+    local panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
+    local slot = add(ui.canvas, panel, 0, 0, 92, 92, 50)
+    if not valid(slot) then return end
+    local c = { panel = panel, slot = slot, role = role, row = row }
+    ui.cells[#ui.cells + 1] = c
+    pcall(function() panel:SetRenderTransformPivot({ X = 0, Y = 0 }) end)
+    pcall(function() panel:SetVisibility(4) end)
+    pcall(function() panel:SetClipping(0) end)
+    c.edge = rect(ui, panel, edge, -2, -2, 96, 96, 0)
+    rect(ui, panel, dark, 0, 0, 92, 92, 1)
+    local shortcut = ui.keys[role.key]
+    local hint = title .. (shortcut and ("  ·  Alt+" .. (digits[shortcut] or shortcut)) or "")
+    if item then
+        local info = adapter.tool_details(ui.ctx, state, index)
+        hint = hint .. "\n" .. (info.label or item.name)
+        local color = rarity[info.rarity] or edge
+        rect(ui, panel, color, 0, 88, 92, 4, 4)
+        if info.weight then
+            local weight = ("%.1f"):format(info.weight)
+            if ui.lang == "fr" then weight = weight:gsub("%.", ",") end
+            text(ui, panel, weight, 3, 0, 50, 20, 11, white, 0)
+        end
+        if info.durability and info.max and info.max > 0 then
+            hint = hint .. ("\n%.0f / %.0f"):format(info.durability, info.max)
+            rect(ui, panel, white, 1, 83, 90 * math.min(1, math.max(0, info.durability / info.max)), 3, 4)
+        end
+    else
+        text(ui, panel, title, 0, 57, 92, 35, 11, white)
+        text(ui, panel, "+", 0, 23, 92, 32, 19, cyan)
+    end
+    icon(ui, panel, role, item)
+    local help = state.size == 6 and "tool_prepare_first" or ui.swap and "tool_stow_first"
+        or item and "tool_replace" or "tool_choose"
+    c.btn = button(ui, panel, title, hint .. "\n" .. t(ui.lang, help), 0, 0, 92, 92, function()
+        if state.size ~= 10 or ui.swap then return ui.submit(ui, "tool_edit", {}) end
+        ui.focus = role
+        if ui.pick == role then ui.pick = nil else ui.pick = role end
+        ui.offset = 0
+        draw(ui)
+    end)
+    if item and not ui.swap then c.remove = choice(ui, role) end
+    if ui.pick == role then picker(ui, role, row) end
+end
+
+local function highlight(c, selected)
+    local hover = valid(c.btn) and safe(function() return c.btn:IsHovered() end)
+    local focus = valid(c.btn) and safe(function() return c.btn:HasKeyboardFocus() or c.btn:HasFocusedDescendants() end)
+    if valid(c.edge) then pcall(function() c.edge:SetBrushColor((selected or focus or hover) and cyan or edge) end) end
+    return hover
+end
+
+local function place(ui)
+    local function align(c, offset)
+        if not valid(c.slot) or not valid(c.panel) then return end
+        local r = ui.rows[c.row]
+        local scale = r.w / 92
+        local x = r.x - 1.34 * r.w - offset * scale
+        pcall(function()
+            c.slot:SetPosition({ X = x, Y = r.y })
+            c.panel:SetRenderScale({ X = scale, Y = scale })
+        end)
+        local pos = safe(function() return c.slot:GetPosition() end)
+        if pos then pcall(function() c.panel:SetRenderTranslation({ X = x - pos.X, Y = r.y - pos.Y }) end) end
+    end
+    if ui.popup then align(ui.popup, 314) end
+    for _, c in ipairs(ui.cells) do
+        align(c, 0)
+        highlight(c, ui.pick == c.role)
+    end
+    for _, opt in ipairs(ui.options) do highlight(opt) end
+end
+
+draw = function(ui)
+    local signature = ui.signature
+    clear(ui)
+    ui.signature = signature
+    for i, role in ipairs(slots.list) do cell(ui, role, i) end
+    place(ui)
+    if ui.focus and valid(ui.pc) then
+        local target = ui.options[1] or ui.cells[ui.focus.home - 5]
+        if target and valid(target.btn) then
+            local inner = safe(function() return target.btn.WBP_PalInvisibleButton end)
+            local focus = valid(inner) and inner or target.btn
+            pcall(function() focus:SetUserFocus(ui.pc) end)
+        end
+        ui.focus = nil
+    end
+end
+
+function inventory.sample(pc)
+    local ui = active
+    if not ui then return end
+    local down = adapter.right_click(pc)
+    local clicked = down and not ui.right
+    ui.right = down
+    if not clicked or ui.busy or not inventory.current(ui) then return end
+    for _, c in ipairs(ui.cells) do
+        if c.remove and highlight(c, ui.pick == c.role) then return c.remove() end
+    end
+end
+
+function inventory.poll(ctx, root, lang, keys, submit, busy)
+    local page
+    for _, candidate in ipairs(safe(function() return FindAllOf("WBP_InventoryEquipment_C") end) or {}) do
+        if layout.visible(candidate) then
+            local name = safe(function() return candidate:GetFullName() end) or ""
+            local owner = safe(function() return candidate:GetOwningPlayer() end)
+            if not name:find("Default__", 1, true) and (not valid(owner) or address(owner) == address(ctx.pc)) then
+                page = candidate
+                break
+            end
+        end
+    end
+    if not page then return inventory.close() end
+    if active and active.owner ~= address(page) then inventory.close() end
+    if not active then active = { page = page, owner = address(page), actions = {}, cells = {} } end
+    local ui = active
+    local rows = layout.find(page, ui.rows)
+    local tree = safe(function() return page.WidgetTree end)
+    if not rows or not valid(tree) or not widgets.install() then
+        if not ui.warned then print("[UtilitySlots] Inventory equipment anchors unavailable.\n") ui.warned = true end
+        ui.rows, ui.pick = nil, nil
+        return clear(ui)
+    end
+    local state, why = adapter.tool_snapshot(ctx, true)
+    local rec, _, err = store.load(root, ctx)
+    if not state or err or (state.size ~= 6 and state.size ~= 10) or (rec and rec.legacy)
+        or (state.size == 10 and (not rec or rec.container ~= state.id)) then
+        if not ui.warned then
+            print("[UtilitySlots] Inventory tools hidden: " .. tostring(why or err or "unrecognized layout") .. "\n")
+            ui.warned = true
+        end
+        return clear(ui)
+    end
+    if not ui.attached then
+        local first = rows[1]
+        print(("[UtilitySlots] Inventory tools: head=%.1f,%.1f size=%.1f slots=%d\n")
+            :format(first.x, first.y, first.w, state.size))
+        ui.attached = true
+    end
+    local swap = rec and (rec.swap or rec.last_swap)
+    if swap and slots.pair(state, swap) ~= "out" then swap = nil end
+    ui.pc, ui.ctx, ui.lang, ui.keys, ui.tree = ctx.pc, ctx, lang, keys, tree
+    ui.rows, ui.canvas, ui.submit = rows, rows[1].canvas, submit
+    ui.state, ui.busy, ui.swap = state, busy, swap
+    local parts = { tostring(address(ui.canvas)), tostring(state.address), tostring(state.index),
+        tostring(state.unlocked), tostring(state.bag_address), tostring(swap and swap.tool), tostring(busy) }
+    for i = -(state.bag_size or 0), state.size - 1 do parts[#parts + 1] = state.items[i].id or "-" end
+    local signature = table.concat(parts, "|")
+    for _, c in ipairs(ui.cells) do
+        if not valid(c.panel) or address(safe(function() return c.panel:GetParent() end)) ~= address(ui.canvas) then
+            ui.signature = nil
+        end
+    end
+    if ui.signature ~= signature or #ui.cells ~= 4 then
+        ui.signature, ui.pick = signature, nil
+        draw(ui)
+    else place(ui) end
+end
+
+return inventory

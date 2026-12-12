@@ -9,6 +9,7 @@ return {
     block_in_arena = true,
     double_tap_ms = 300,
     toast_duration_frames = 300,
+    tool_keys = { grapple = "One", pickaxe = "Two", axe = "Three", rod = "Four" },
     hotkeys = {
         menu = { "NUM_ZERO" },
         smart = { "LEFT_ALT" },

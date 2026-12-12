@@ -350,6 +350,7 @@ end
 
 -- The 1.0 SDK assigns EPalPlayerInventoryType::WeaponLoadout the value 3.
 local weapon_kind = 3
+local tool_slots = require("UtilitySlots.tool_slots")
 
 local function item_identity(item)
     local world = assert(guid_to_string(item.DynamicId.CreatedWorldId), "Missing item world")
@@ -369,7 +370,46 @@ local function inspect_item(slot, index, container_id)
     return { name = to_text(item.StaticId), id = item_identity(item) }
 end
 
-function adapter.tool_snapshot(ctx)
+-- Negative keys encode Common inventory indices (-1 is bag slot zero).
+-- Normal stackables have no DynamicId. Only a verified empty is a destination.
+local function inspect_bag(inv, state, seen)
+    local out = {}
+    local result = inv:TryGetContainerFromInventoryType(0, out)
+    local bag = result == true and out.OutContainer or result
+    if not is_valid(bag) then return end
+    local id = assert(guid_to_string(bag:GetId()))
+    assert(id ~= state.id and id ~= "0-0-0-0")
+    local count = assert(math.tointeger(bag:Num()))
+    assert(count >= 0 and count <= 1024)
+    state.bag, state.bag_id, state.bag_size, state.bag_address = bag, id, count, assert(bag:GetAddress())
+    for i = 0, count - 1 do
+        local slot = bag:Get(i)
+        assert(is_valid(slot))
+        local entry = { name = "-" }
+        if slot:IsEmpty() == true then
+            entry = inspect_item(slot, i, id)
+            entry.empty = true
+        elseif slot:GetStackCount() == 1 and tool_slots.role(to_text(slot:GetItemId().StaticId)) then
+            entry = inspect_item(slot, i, id)
+            assert(entry.id and not seen[entry.id], "Duplicate tool identity")
+            seen[entry.id] = true
+        else
+            entry.occupied = true
+        end
+        state.items[-i - 1] = entry
+    end
+end
+
+local function fishing_active(ctx)
+    local fishing = safe(function() return ctx.pawn.FishingComponent end)
+    if not is_valid(fishing) then fishing = component(ctx.pawn, "PalFishingComponent") end
+    if not is_valid(fishing) then fishing = component(ctx.pc, "PalFishingComponent") end
+    if is_valid(fishing) then
+        return safe(function() return fishing:IsFishing() or fishing:IsAiming() or fishing:IsCatchBattle() end)
+    end
+end
+
+function adapter.tool_snapshot(ctx, with_bag)
     local ok, state = pcall(function()
         local inv, out = ctx.inv_data, {}
         assert(is_valid(inv) and is_valid(ctx.pc) and is_valid(ctx.pawn), "Missing player inventory")
@@ -397,10 +437,13 @@ function adapter.tool_snapshot(ctx)
             end
             state.items[i] = entry
         end
+        if with_bag then inspect_bag(inv, state, seen) end
         local selected = safe(function() return selector:GetNowSelectedItemSlot(weapon_kind) end)
         if is_valid(selected) and state.items[state.index] then
             state.selected = inspect_item(selected, state.index, id).id
         end
+        state.riding = adapter.movement(ctx).riding
+        state.fishing = fishing_active(ctx)
         state.grappling = safe(function()
             local movement = ctx.pawn.CharacterMovement
             if is_valid(movement) then return movement:IsGrappling() end
@@ -423,23 +466,45 @@ function adapter.tool_snapshot(ctx)
     return nil, state
 end
 
-function adapter.append_tool_slot(state)
+-- Keep all original references for rollback. UE4SS v4 has no TArray:Pop.
+function adapter.resize_tools(state, size)
     return pcall(function()
-        local container = state.container
-        assert(is_valid(container) and container:Num() == 6 and state.size == 6)
-        local first = container:Get(0)
-        assert(is_valid(first))
-        local class = first:GetClass()
-        assert(is_valid(class))
-        local slot = StaticConstructObject(class, container)
-        assert(is_valid(slot))
-        slot.SlotIndex = 6
-        local id = container:GetId()
-        for _, key in ipairs({ "A", "B", "C", "D" }) do slot.ContainerId.ID[key] = id.ID[key] end
-        assert(not inspect_item(slot, 6, state.id).id, "New slot is not empty")
-        container.ItemSlotArray[7] = slot
-        local added = container:Get(6)
-        assert(container:Num() == 7 and is_valid(added) and added:GetAddress() == slot:GetAddress())
+        local c, n = state.container, state.size
+        assert(is_valid(c) and c:Num() == n and state.index < 6)
+        assert((n == 6 and size == 10) or (n >= 7 and n <= 10 and size == 6))
+        local refs = {}
+        for i = 0, n - 1 do
+            local slot = c:Get(i)
+            local entry = inspect_item(slot, i, state.id)
+            assert(entry.id == state.items[i].id and (i < 6 or not entry.id), "Slot changed during resize")
+            refs[i + 1] = slot
+        end
+        if size > n then
+            local class, id = refs[1]:GetClass(), c:GetId()
+            assert(is_valid(class))
+            for i = n, size - 1 do
+                local slot = StaticConstructObject(class, c)
+                assert(is_valid(slot))
+                slot.SlotIndex = i
+                for _, key in ipairs({ "A", "B", "C", "D" }) do slot.ContainerId.ID[key] = id.ID[key] end
+                assert(not inspect_item(slot, i, state.id).id, "New slot is not empty")
+                refs[i + 1] = slot
+            end
+        end
+        local array = c.ItemSlotArray
+        local function apply(count)
+            if count <= n then array:Empty() end
+            for i = count > n and n + 1 or 1, count do array[i] = refs[i] end
+            assert(c:Num() == count)
+            for i = 1, count do
+                local slot = c:Get(i - 1)
+                assert(is_valid(slot) and slot:GetAddress() == refs[i]:GetAddress())
+            end
+        end
+        if not pcall(apply, size) then
+            apply(n)
+            error("Could not resize loadout; original layout restored")
+        end
     end)
 end
 
@@ -472,25 +537,36 @@ function adapter.move_tool(ctx, state, source, target, log)
         local net = tx:GetItem()
         assert(is_valid(net), "Missing item network component")
         local container = state.container
-        assert(is_valid(container) and container:Num() == 7)
-        local a, b = container:Get(source), container:Get(target)
+        assert(is_valid(container) and container:Num() == state.size)
+        local function endpoint(index)
+            if index < 0 then
+                assert(is_valid(state.bag) and state.bag:Num() == state.bag_size)
+                return state.bag:Get(-index - 1), -index - 1, state.bag_id
+            end
+            assert((index < state.unlocked or index >= 6) and index ~= state.index)
+            return container:Get(index), index, state.id
+        end
+        local a, ai, aid = endpoint(source)
+        local b, bi, bid = endpoint(target)
         local manager = safe(function()
             local utility = StaticFindObject("/Script/Pal.Default__PalUtility")
             if is_valid(utility) then return utility:GetItemContainerManager(ctx.pc) end
         end)
         local from, to = resolves_slot(manager, a), resolves_slot(manager, b)
-        log("Pickaxe TryGetSlot: source=%s target=%s", tostring(from), tostring(to))
+        log("Tools TryGetSlot: source=%s target=%s", tostring(from), tostring(to))
         assert(from ~= false and to ~= false, "Item manager could not resolve the same slots")
         local expected = assert(state.items[source].id)
-        assert(inspect_item(a, source, state.id).id == expected, "Source changed")
-        assert(inspect_item(b, target, state.id).id == displaced, "Target changed")
+        assert(inspect_item(a, ai, aid).id == expected, "Source changed")
+        assert(inspect_item(b, bi, bid).id == displaced, "Target changed")
+        assert(is_valid(state.selector) and state.selector:GetNowSelectedIndex(weapon_kind) == state.index)
+        assert(is_valid(ctx.inv_data) and ctx.inv_data:GetUnlockedWeaponSlotNum() == state.unlocked)
         local function part() return math.random(-2147483648, 2147483647) end
         local request = { A = part(), B = part(), C = part(), D = part() }
         if displaced then
-            log("Pickaxe RequestSwap_ToServer: from=%d to=%d displaced=%s", source, target, displaced)
+            log("Tools RequestSwap_ToServer: from=%d to=%d displaced=%s", source, target, displaced)
             net:RequestSwap_ToServer(request, a:GetSlotId(), b:GetSlotId())
         else
-            log("Pickaxe RequestMove_ToServer: from=%d to=%d count=1", source, target)
+            log("Tools RequestMove_ToServer: from=%d to=%d count=1", source, target)
             net:RequestMove_ToServer(request, b:GetSlotId(), { { SlotId = a:GetSlotId(), Num = 1 } })
         end
     end)
@@ -499,70 +575,53 @@ end
 function adapter.select_tool(state, index)
     return pcall(function()
         assert(is_valid(state.container) and is_valid(state.selector))
+        assert(index >= 0 and index < state.unlocked and index < 6)
         local slot = state.container:Get(index)
         assert(inspect_item(slot, index, state.id).id == assert(state.items[index].id))
         state.selector:SetWeaponLoadoutIndex(index)
     end)
 end
 
-function adapter.has_tool_actor(state, index, log)
-    local selector = state.selector
-    if not is_valid(selector) then return false end
-    local expected = state.items[index].id
-    local found, count = false, 0
-    local scanned = pcall(function()
-        selector:GetWeaponList():ForEach(function(_, value)
-            local actor = unwrap(value)
-            if not is_valid(actor) then return end
-            count = count + 1
-            if safe(function() return actor:GetLoadoutSelectorIndex() end) == index
-                and safe(function() return item_identity(actor:GetItemId()) end) == expected then
-                found = true
-            end
+function adapter.tool_details(ctx, state, index)
+    local container = index < 0 and state.bag or state.container
+    if not is_valid(container) or not is_valid(ctx.pc) then return {} end
+    local slot = safe(function() return container:Get(index < 0 and -index - 1 or index) end)
+    if not is_valid(slot) then return {} end
+    local item = safe(function() return slot:GetItemId() end)
+    if not item then return {} end
+    local info = {}
+    local ui = safe(function() return StaticFindObject("/Script/Pal.Default__PalUIUtility") end)
+    if is_valid(ui) then
+        info.label = safe(function()
+            local out = {}
+            ui:GetItemName(ctx.pc, item.StaticId, out)
+            if out.outName then return to_text(out.outName) end
         end)
-    end)
-    log("Pickaxe actor check: index=%d actors=%s match=%s", index,
-        scanned and tostring(count) or "unknown", tostring(found))
-    return scanned and found
+    end
+    local manager = safe(function() return FindFirstOf("PalItemIDManager") end)
+    if is_valid(manager) then
+        local data = safe(function() return manager:GetStaticItemData(item.StaticId) end)
+        if is_valid(data) then
+            info.weight = safe(function() return data:GetWorldScaledWeight(ctx.pc) end)
+                or safe(function() return data.Weight end)
+            info.rarity = safe(function() return data.Rarity end)
+            info.max = safe(function() return data.Durability end)
+        end
+        local dynamic = safe(function() return manager:GetDynamicItemData(item.DynamicId) end)
+        if is_valid(dynamic) then
+            info.durability = safe(function() return dynamic:GetDurability() end)
+            info.max = safe(function() return dynamic:GetMaxDurability() end) or info.max
+        end
+    end
+    return info
 end
 
-function adapter.retry_tool_equip(state, log)
-    local selector = state.selector
-    if not is_valid(selector) then return end
-    local primary = safe(function() return selector:GetPrimaryInventoryType() end)
-    log("Pickaxe retry: hand=%s primary=%s", state.hand_actor or "unknown", tostring(primary))
-    if primary ~= weapon_kind or not adapter.has_tool_actor(state, state.index, log) then return end
-    local result = safe(function() return selector:TryEquipNowSelectedWeapon() end)
-    log("Pickaxe TryEquipNowSelectedWeapon: %s", tostring(result))
-end
-
-function adapter.remove_tool_slot(state)
-    return pcall(function()
-        local container = state.container
-        assert(is_valid(container) and container:Num() == 7 and state.index ~= 6)
-        local original = {}
-        for i = 0, 6 do
-            local slot = container:Get(i)
-            local entry = inspect_item(slot, i, state.id)
-            assert(entry.id == state.items[i].id and (i < 6 or not entry.id), "Slot changed during removal")
-            original[i + 1] = slot
-        end
-        local array = container.ItemSlotArray
-        local function rebuild(count)
-            array:Empty()
-            for i = 1, count do array[i] = original[i] end
-            assert(container:Num() == count)
-            for i = 1, count do
-                local slot = container:Get(i - 1)
-                assert(is_valid(slot) and slot:GetAddress() == original[i]:GetAddress())
-            end
-        end
-        -- This UE4SS build has no TArray:Pop. Restore the original references on a partial write.
-        if not pcall(rebuild, 6) then
-            rebuild(7)
-            error("Could not remove slot; original layout restored")
-        end
-    end)
+function adapter.tool_texture(image, name)
+    if not is_valid(image) then return end
+    local manager = safe(function() return FindFirstOf("PalItemIDManager") end)
+    if not is_valid(manager) then return end
+    local data = safe(function() return manager:GetStaticItemData(FName(name)) end)
+    if is_valid(data) then return pcall(function() image:SetBrushFromSoftTexture(data.IconTexture, false) end) end
 end
 
 local function essential_items(inv)
@@ -775,17 +834,55 @@ local function key_down(pc, name)
     return pc:IsInputKeyDown(input_keys[name])
 end
 
-local alt_chords = { "LeftControl", "RightControl", "RightAlt", "Tab", "Escape", "F4", "NumPadZero",
-    "One", "Two", "Three", "Four" }
+local reserved = { "LeftControl", "RightControl", "RightAlt", "Tab", "Escape", "F4", "NumPadZero" }
 
-function adapter.left_alt(pc)
+local function pressed(pc, name)
+    if type(name) ~= "string" then return false end
+    return safe(function() return key_down(pc, name) end)
+        or safe(function() return pc:WasInputKeyJustPressed(input_keys[name]) end)
+end
+
+function adapter.left_alt(pc, keys, tracking)
     if not is_valid(pc) then return nil end
     local down = safe(function() return key_down(pc, "LeftAlt") end)
-    if down ~= true then return down end
-    for _, name in ipairs(alt_chords) do
-        if safe(function() return key_down(pc, name) end) then return true, name end
+    if down == nil or (not down and not tracking) then return down end
+    for _, name in ipairs(reserved) do
+        if pressed(pc, name) then return down, true end
     end
-    return true, false
+    for _, role in ipairs(tool_slots.list) do
+        if pressed(pc, keys[role.key]) then return down, role.key end
+    end
+    for _, name in ipairs({ "One", "Two", "Three", "Four" }) do
+        if pressed(pc, name) then return down, true end
+    end
+    return down, false
+end
+
+function adapter.key_conflicts(keys, log)
+    local options = safe(function() return FindFirstOf("PalOptionSubsystem") end)
+    if not is_valid(options) then return end
+    local watched = { LeftAlt = true }
+    for _, name in pairs(keys) do if name then watched[name] = true end end
+    local conflicts = {}
+    local ok = pcall(function()
+        local settings = options:GetKeyConfigSettings()
+        settings.MouseAndKeyboardActionMappings:ForEach(function(action, value)
+            local mapping = unwrap(value)
+            for _, field in ipairs({ "MainKey", "SecondaryKey" }) do
+                local name = to_text(mapping[field].KeyName)
+                if watched[name] then conflicts[#conflicts + 1] = name .. "=" .. to_text(unwrap(action)) end
+            end
+        end)
+    end)
+    if not ok then log("Unable to read native bindings") return end
+    if #conflicts > 0 then
+        log("Shared native bindings: %s", table.concat(conflicts, ", "))
+        return true
+    end
+end
+
+function adapter.right_click(pc)
+    return is_valid(pc) and pressed(pc, "RightMouseButton")
 end
 
 function adapter.in_transition(ctx)
@@ -794,6 +891,13 @@ function adapter.in_transition(ctx)
     return (is_valid(health) and safe(function() return health:IsDead() end))
         or (is_valid(teleport) and safe(function() return teleport:IsTeleporting() end))
         or safe(function() return ctx.pawn:IsDead() end)
+end
+
+function adapter.inventory_input(ctx)
+    if not is_valid(ctx.pc) then return false end
+    if safe(function() return ctx.pc.bShowMouseCursor end) then return true end
+    local service = safe(function() return FindFirstOf("PalHUDService") end)
+    return is_valid(service) and safe(function() return service:IsAnyOverlayUIActive() end) == true
 end
 
 local function native_menu_open(ctx)

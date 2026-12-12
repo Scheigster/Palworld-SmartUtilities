@@ -1,0 +1,355 @@
+import json
+
+import pytest
+
+from test_pickaxe import start, inventory, ready
+
+
+def test_new_layout_is_opt_in_empty_and_removable(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua, unlocked=5)
+    lua.execute("""
+        report()
+        local locked=loadout:Get(5)
+        assert(loadout:Num()==6)
+        prepare() prepare()
+        assert(loadout:Num()==10 and swaps==0 and loadout:Get(4).item==pick)
+        for i=6,9 do assert(loadout:Get(i):IsEmpty() and loadout:Get(i).SlotIndex==i) end
+        remove()
+        assert(loadout:Num()==6 and loadout:Get(5)==locked and swaps==0)
+    """)
+
+
+def test_switch_through_all_roles_and_restore_full_grid(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        local locked=loadout:Get(5)
+        for i,name in ipairs({"GrapplingGun4","Pickaxe_Steal","Axe_Steal","FishingRod_02_1"}) do
+            loadout:Get(4).item=item(name,110+i)
+            choose(5+i,4)
+            assert(loadout:Get(4):IsEmpty())
+        end
+        loadout:Get(4).item=item("Other",666)
+        local before={}
+        for i=0,9 do before[i]=loadout:Get(i).item end
+        for i,key in ipairs({"One","Two","Three","Four","Four"}) do
+            press(key,"LeftAlt") settle()
+            if i<5 then
+                assert(index==4 and loadout:Get(index).item==before[5+i])
+                assert(loadout:Get(5+i).item==before[4])
+            end
+        end
+        assert(index==1 and exchanges==8 and loadout:Get(5)==locked)
+        for i=0,9 do assert(loadout:Get(i).item==before[i]) end
+    """)
+
+
+def test_bag_replacement_and_evacuation_reserve_space(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        local a,b=item("Axe_Steal",701),item("Axe_Steal",702)
+        bag:Get(0).item=a
+        bag:Get(1).item=b
+        choose(8,-1)
+        choose(8,-2)
+        assert(loadout:Get(8).item==b and bag:Get(1).item==a)
+        choose(7,4)
+        loadout:Get(4).item=item("Other",703)
+        bag:Get(2).item=item("Wood",704)
+        bag:Get(3).item=item("Wood",705)
+        remove() settle()
+        assert(loadout:Num()==10 and loadout:Get(7).item==pick and loadout:Get(8).item==b)
+        bag:Get(3).item=nil
+        remove() settle()
+        assert(loadout:Num()==6 and bag:Get(0).item==pick and bag:Get(3).item==b and bag:Get(1).item==a)
+    """)
+    assert not list(tmp_path.glob("tools-*"))
+
+
+def test_custom_chord_short_press_and_no_smart_mount(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        require("config").tool_keys.pickaxe="P"
+        press("Two","LeftAlt") settle()
+        assert(index==1)
+        keys.LeftAlt=true sample()
+        keys.P=true sample() sample()
+        keys.P=false sample()
+        keys.LeftAlt=false sample()
+        settle()
+        assert(index==4 and not timers[300])
+        function pc:WasInputKeyJustPressed(key) return key.KeyName=="P" and quick end
+        keys.LeftAlt=true sample()
+        quick=true sample() sample()
+        quick=false keys={} sample()
+        settle()
+        assert(index==1 and not timers[300])
+    """)
+
+
+def test_quick_stow_after_reload_preserves_manual_choice(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        press("Two","LeftAlt") settle()
+        assert(index==4)
+        reload()
+        index=0
+        press("Two","LeftAlt") settle()
+        assert(index==0 and loadout:Get(7).item==pick and loadout:Get(4):IsEmpty())
+    """)
+
+
+def test_late_move_or_missing_actor_never_repeats_request(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        local move=net.RequestMove_ToServer
+        local requests=0
+        function net:RequestMove_ToServer(...)
+            requests=requests+1
+            local args={...}
+            finish=function() move(self,table.unpack(args)) end
+        end
+        elapsed=0
+        press("Two","LeftAlt")
+        step() step()
+        assert(elapsed==100 and selections==0 and requests==1)
+        finish()
+        net.RequestMove_ToServer=move
+        local shooter=pc.Pawn.ShooterComponent
+        local get=shooter.GetHasWeapon
+        function shooter:GetHasWeapon() if index~=4 then return get(self) end end
+        step()
+        assert(elapsed==250 and index==4)
+        settle()
+        assert(selections==2 and index==1 and loadout:Get(7).item==pick and swaps==3)
+    """)
+
+
+def test_full_grid_only_inactive_slot_and_reload(lua, tmp_path):
+    ready(lua, tmp_path, 6)
+    lua.execute("""
+        choose(7,4)
+        loadout:Get(4).item=item("Other",21)
+        index=5
+        local old=loadout:Get(4).item
+        press("Two","LeftAlt") settle()
+        assert(index==4 and exchanges==1)
+        reload()
+        press("Two","LeftAlt") settle()
+        assert(index==5 and loadout:Get(4).item==old and exchanges==2)
+    """)
+
+
+@pytest.mark.parametrize("change", [
+    "loadout:Get(7).item=item('Other',667)",
+    "loadout:Get(4).item=item('Pickaxe_Steal',668)",
+    "loadout:Get(7).item=nil",
+    "loadout:Get(7).IsEmpty=function() error('unreadable') end",
+    "loadout.ItemSlotArray[10]=nil",
+    "unlocked=4",
+    "loadout:Get(2).item=pick",
+])
+def test_changed_pair_blocks_selection_return_and_removal(lua, tmp_path, change):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        loadout:Get(4).item=item("Other",666)
+        press("Two","LeftAlt") settle()
+        assert(exchanges==1 and index==4)
+    """)
+    lua.execute(change)
+    lua.execute("""
+        press("Two","LeftAlt") settle()
+        remove() settle()
+        assert(exchanges==1 and index==4 and swaps==1 and loadout:Num()>6)
+    """)
+    assert json.loads(next(tmp_path.glob("tools-*.json")).read_text())["swap"]["home"] == 7
+
+
+@pytest.mark.parametrize("change", [
+    "riding=true", "grappling=true", "fishing=true", "aiming=true",
+    "pc.isOpenConstructionMenu=true", "pc.bShowMouseCursor=true", "pc.Pawn.IsDead=function() return true end",
+    "selector.GetNowSelectedItemSlot=function() return nil end",
+    "pc.Pawn.ShooterComponent.GetHasWeapon=function() return nil end",
+    "signature={'RequestID','Froms','To'}",
+    "os.rename=function() return nil end",
+    "loadout:Get(4).IsEmpty=function() return nil end",
+    "loadout:Get(7).item=item('Pickaxe_Steal',123)",
+    "local find=FindAllOf; function FindAllOf(n) if n=='EditableTextBox' then "
+    "return {obj({HasKeyboardFocus=function() return true end})} end return find(n) end",
+])
+def test_unsafe_start_never_moves(lua, tmp_path, change):
+    ready(lua, tmp_path)
+    lua.execute("choose(7,4)")
+    lua.execute(change)
+    lua.execute('press("Two","LeftAlt") settle() assert(swaps==1 and selections==0)')
+
+
+@pytest.mark.parametrize("change", ["index=0", "riding=true", "reload()", "pc.Pawn=obj({})", "unlocked=6"])
+def test_interrupted_borrow_never_overrides_selection(lua, tmp_path, change):
+    ready(lua, tmp_path)
+    lua.execute('choose(7,4) press("Two","LeftAlt")')
+    lua.execute(change)
+    lua.execute('settle() assert(swaps==2 and selections==0 and loadout:Get(4).item==pick)')
+
+
+def test_legacy_marker_can_only_restore_original_pair_then_remove(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua, unlocked=5)
+    marker = tmp_path / ("pickaxe-" + "a" * 32 + "-0-0-0-1.json")
+    data = {"container": "40-1-2-3", "origin": 4, "pick": "10-1-2-3/22-1-2-3"}
+    marker.write_text(json.dumps(data))
+    swap = marker.with_suffix(".json.swap")
+    swap.write_text(json.dumps(dict(data, previous="10-1-2-3/101-1-2-3", displaced="10-1-2-3/666-1-2-3")))
+    lua.execute("""
+        local extra=slot(6)
+        extra.ContainerId=loadout:GetId()
+        extra.item=item("Other",666)
+        loadout.ItemSlotArray[7]=extra
+        local lookup=StaticFindObject
+        function StaticFindObject(path)
+            if path:find("RequestSwap_ToServer") then
+                return obj({ForEachProperty=function(_,callback)
+                    for _,name in ipairs({"RequestID","SlotA","SlotB"}) do
+                        callback({GetFName=function() return name end})
+                    end
+                end})
+            end
+            return lookup(path)
+        end
+        function net:RequestSwap_ToServer(_,a,b)
+            local x,y=endpoint(a),endpoint(b)
+            x.item,y.item=y.item,x.item
+        end
+        local original=extra.item
+        index=4
+        prepare()
+        assert(loadout:Num()==7 and index==4)
+        remove() settle()
+        assert(loadout:Get(4).item==original and index==1 and extra.item==pick)
+        loadout:Get(3).item=nil
+        remove() settle()
+        assert(loadout:Num()==6 and loadout:Get(3).item==pick)
+    """)
+    assert not marker.exists() and not swap.exists()
+
+
+def test_repeat_digit_taps_while_holding_alt_never_mount(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        keys.LeftAlt=true sample()
+        press("Two") settle()
+        assert(index==4)
+        press("Two") settle()
+        keys={} sample()
+        assert(index==1 and not timers[300] and active==-1)
+    """)
+
+
+def test_pals_cannot_shrink_during_tool_session(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        bindings["96:2+1"]()
+        if timers[400] then timers[400]() end
+        assert(loadout:Num()==10 and party:Num()==9)
+    """)
+
+
+def test_corrupt_mirror_is_preserved(lua, tmp_path):
+    ready(lua, tmp_path)
+    path = next(tmp_path.glob("tools-*.json"))
+    path.write_text("invalid")
+    lua.execute("remove() prepare() assert(loadout:Num()==10 and swaps==0)")
+    assert path.read_text() == "invalid"
+
+
+@pytest.mark.parametrize("change", [
+    "swap_signature={'RequestID','SlotA','PermissionA','SlotB','PermissionB'}",
+    """local lookup=StaticFindObject
+       function StaticFindObject(path)
+           if path:find("RequestSwap_ToServer") then loadout:Get(4).item=item("Other",667) end
+           return lookup(path)
+       end""",
+    """local lookup=StaticFindObject
+       function StaticFindObject(path)
+           if path=="/Script/Pal.Default__PalUtility" then
+               return obj({GetItemContainerManager=function()
+                   return obj({TryGetSlot=function() return false end})
+               end})
+           end
+           return lookup(path)
+       end""",
+])
+def test_native_signature_and_endpoint_checks_precede_swap(lua, tmp_path, change):
+    ready(lua, tmp_path)
+    lua.execute('choose(7,4) loadout:Get(4).item=item("Other",666)')
+    lua.execute(change)
+    lua.execute('press("Two","LeftAlt") settle() assert(exchanges==0 and selections==0)')
+
+
+def test_failed_return_keeps_journal_for_manual_retry(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        local old=item("Other",666)
+        loadout:Get(4).item=old
+        press("Two","LeftAlt") settle()
+        local swap=net.RequestSwap_ToServer
+        local count=0
+        function net:RequestSwap_ToServer() count=count+1 end
+        press("Two","LeftAlt") settle()
+        assert(index==1 and count==1 and loadout:Get(7).item==old)
+        net.RequestSwap_ToServer=swap
+        press("Two","LeftAlt") settle()
+        assert(index==1 and exchanges==2 and loadout:Get(4).item==old and loadout:Get(7).item==pick)
+    """)
+
+
+def test_older_native_save_mid_swap_recovers_exact_displaced_item(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        local old=item("Other",666)
+        loadout:Get(4).item=old
+        press("Two","LeftAlt") settle()
+        local a,b=loadout:Get(4).item,loadout:Get(7).item
+        press("Two","LeftAlt") settle()
+        assert(index==1 and exchanges==2)
+        reload()
+        loadout:Get(4).item,loadout:Get(7).item=a,b
+        index=4
+        press("Two","LeftAlt") settle()
+        assert(index==1 and loadout:Get(4).item==old and loadout:Get(7).item==pick)
+    """)
+
+
+def test_f6_reports_both_native_bindings_without_changing_them(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        local find=FindFirstOf
+        local mapping={MainKey={KeyName="LeftAlt"},SecondaryKey={KeyName="Three"}}
+        local settings={MouseAndKeyboardActionMappings={ForEach=function(_,fn) fn("DirectAttackOrder",mapping) end}}
+        function FindFirstOf(name)
+            if name=="PalOptionSubsystem" then return obj({GetKeyConfigSettings=function() return settings end}) end
+            return find(name)
+        end
+        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        report()
+        assert(toast:find("Keys shared") and mapping.MainKey.KeyName=="LeftAlt" and mapping.SecondaryKey.KeyName=="Three")
+        assert(swaps==0 and selections==0)
+    """)
+
+
+@pytest.mark.parametrize(("home", "name"), [
+    (6, "GrapplingGun4_Blueprint"), (7, "Pickaxe_Test"), (8, "Pickaxe_Steal"),
+    (8, "Axe_Recipe"), (9, "FishingRod_02_1_Schematic"),
+])
+def test_role_rejects_wrong_family_or_nonplayable_item(lua, tmp_path, home, name):
+    ready(lua, tmp_path)
+    lua.globals().bad_name, lua.globals().home = name, home
+    lua.execute("loadout:Get(4).item=item(bad_name,228) choose(home,4) assert(swaps==0)")

@@ -13,7 +13,8 @@ local hud = require("UtilitySlots.hud_toast")
 local window = require("UtilitySlots.utility_ui")
 local palbox = require("UtilitySlots.palbox_ui")
 local t = require("UtilitySlots.i18n").t
-local pickaxe = cfg.pickaxe_poc and require("UtilitySlots.pickaxe_poc")
+local tools = require("UtilitySlots.tools")
+local inventory = require("UtilitySlots.inventory_ui")
 
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 local path = root .. "/state_store.json"
@@ -57,6 +58,7 @@ local function cancel()
     alt_pressed = nil
     window.close()
     palbox.close()
+    inventory.close()
 end
 
 local function current(ctx)
@@ -77,6 +79,7 @@ local function shortcut_block(ctx)
     if reason then return reason end
     if window.is_open() then return "utility menu" end
     if palbox.active() then return "Palbox" end
+    if inventory.active() then return "inventory" end
     if adapter.menu_open(ctx) then return "game menu or chat" end
 end
 
@@ -89,7 +92,7 @@ local function delayed(ms, fn, origin)
         local ctx = adapter.get_context()
         if blocked(ctx) then return notify("invalid") end
         if origin then
-            if not palbox.current(origin) then return end
+            if not palbox.current(origin) and not inventory.current(origin) then return end
         elseif palbox.active() or adapter.menu_open(ctx) then
             return notify("invalid")
         end
@@ -113,7 +116,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     local state = adapter.snapshot(ctx, true)
     if not state then return notify("invalid") end
     local shrink = action == "shrink"
-    if shrink and pickaxe and pickaxe.active(root, ctx) then return notify("tool_first") end
+    if shrink and tools.active(root, ctx, adapter) then return notify("tool_first") end
     local steps = {}
     if shrink then
         local plan, missing = manager.build_evacuation_plan(state.party, state.occupied, state.capacity, base)
@@ -223,8 +226,12 @@ local function handle(action)
     if session.conflict then return notify("conflict") end
     if action == "smart" then return smart(ctx) end
     pending = nil
-    if pickaxe and action:match("^tool_") then
-        pickaxe.run(action, ctx, root, adapter, notify, log, delayed)
+    if action:match("^tool_") then
+        local warning
+        if action == "tool_report" and adapter.key_conflicts(cfg.tool_keys, log) then
+            warning = { warning = "\n" .. t(lang, "tool_conflicts") }
+        end
+        tools.run(action, ctx, root, adapter, notify, log, delayed, warning)
     elseif action == "menu" then
         local state = adapter.snapshot(ctx, true)
         if not state then return notify("invalid") end
@@ -261,6 +268,7 @@ local function initialize(ctx)
     session = { token = ctx.token, pawn = ctx.pawn_id, world = ctx.world, player = ctx.player,
         saved = record and record.slots or {} }
     if paused == ctx.token then return end
+    adapter.key_conflicts(cfg.tool_keys, log)
     if size < base or manager.layout_conflict(base, combat, size, record) then
         session.conflict = true
         notify("conflict")
@@ -292,6 +300,13 @@ local function submit_palbox(...)
     mutate(adapter.get_context(), ...)
 end
 
+local function submit_tool(ui, action, choice)
+    local ctx = adapter.get_context()
+    if busy or blocked(ctx) or paused == ctx.token or not inventory.current(ui) or not adapter.inventory_input(ctx) then return end
+    pending = nil
+    tools.run(action, ctx, root, adapter, notify, log, function(ms, fn) delayed(ms, fn, ui) end, choice)
+end
+
 local function tick()
     local ctx = adapter.get_context()
     input_pc = ctx and ctx.pc
@@ -317,7 +332,14 @@ local function tick()
         return
     end
     session.inactive = false
-    if window.is_open() then
+    if window.is_open() or palbox.active() or adapter.menu_stashed(ctx) or not adapter.inventory_input(ctx) then
+        inventory.close()
+    else
+        inventory.poll(ctx, root, lang, cfg.tool_keys, submit_tool, busy)
+    end
+    if inventory.active() then
+        pending = nil
+    elseif window.is_open() then
         window.poll()
     elseif palbox.active() then
         pending = nil
@@ -334,7 +356,7 @@ local function start_polling()
     local function poll()
         if generation ~= poll_generation then return end
         guarded(tick)
-        later(window.is_open() and 150 or palbox.active() and 300 or 900, poll)
+        later((window.is_open() or inventory.active()) and 150 or palbox.active() and 300 or 900, poll)
     end
     later(900, poll)
 end
@@ -342,7 +364,8 @@ end
 -- UE4SS normally treats Alt as a modifier. Observe LeftAlt on the game thread
 -- and wait for release so a held key or another shortcut cannot repeat a summon.
 local function sample_alt()
-    local down, chord = adapter.left_alt(input_pc)
+    inventory.sample(input_pc)
+    local down, chord = adapter.left_alt(input_pc, cfg.tool_keys, alt_pressed ~= nil)
     if down == nil then
         if input_pc and not alt_unavailable then
             log("Left Alt input unavailable on the current controller. Retrying.")
@@ -352,21 +375,22 @@ local function sample_alt()
         return
     end
     alt_unavailable = false
-    if down then
-        if alt_pressed == nil then
-            local reason = shortcut_block(adapter.get_context())
-            alt_pressed = not reason
-            if reason and not chord then log("Left Alt ignored: %s", reason) end
-        end
-        if chord then
-            local toggle = pickaxe and alt_pressed and chord == "Two"
-            alt_pressed, pending = false, nil
-            if toggle then handle("tool_toggle") end
-        end
-    else
-        local tapped = alt_pressed
+    if down and not alt_pressed then
+        local reason = shortcut_block(adapter.get_context())
+        alt_pressed = { allowed = not reason }
+        if reason and not chord then log("Left Alt ignored: %s", reason) end
+    end
+    local press = alt_pressed
+    if not press then return end
+    if chord then
+        pending, press.used = nil, true
+        if chord == true then press.allowed = false end
+        if press.allowed and press.chord ~= chord then handle("tool_" .. chord) end
+    end
+    press.chord = chord
+    if not down then
         alt_pressed = nil
-        if tapped and smart_alt then handle("smart") end
+        if press.allowed and not press.used and smart_alt then handle("smart") end
     end
 end
 
@@ -405,13 +429,10 @@ adapter.install_party_menu_guard(cfg, debug_log, log)
 adapter.install_combat_cycle_guard(cfg, debug_log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
-if smart_alt or pickaxe then bind_alt() end
-if pickaxe then
-    bind("tool_report", { "F6" })
-    bind("tool_prepare", { "F6", "CONTROL" })
-    bind("tool_remove", { "F5", "CONTROL" })
-    bind("tool_toggle", { "NUM_EIGHT" })
-end
+bind_alt()
+bind("tool_report", { "F6" })
+bind("tool_prepare", { "F6", "CONTROL" })
+bind("tool_remove", { "F5", "CONTROL" })
 pcall(function()
     RegisterHook("/Script/Engine.PlayerController:ClientRestart", function()
         ExecuteInGameThread(function()
