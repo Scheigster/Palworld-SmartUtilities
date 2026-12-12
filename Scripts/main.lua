@@ -13,6 +13,7 @@ local hud = require("UtilitySlots.hud_toast")
 local window = require("UtilitySlots.utility_ui")
 local palbox = require("UtilitySlots.palbox_ui")
 local t = require("UtilitySlots.i18n").t
+local pickaxe = cfg.pickaxe_poc and require("UtilitySlots.pickaxe_poc")
 
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 local path = root .. "/state_store.json"
@@ -21,6 +22,7 @@ assert(base > 0, "Invalid base_party_size")
 local lang, session, busy, pending, paused = "en", nil, false, nil, nil
 local epoch = 0
 local input_pc, alt_pressed, alt_unavailable
+local smart_alt = cfg.hotkeys.smart and cfg.hotkeys.smart[1] == "LEFT_ALT" and #cfg.hotkeys.smart == 1
 
 local function log(fmt, ...)
     print("[UtilitySlots] " .. fmt:format(...) .. "\n")
@@ -111,6 +113,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     local state = adapter.snapshot(ctx, true)
     if not state then return notify("invalid") end
     local shrink = action == "shrink"
+    if shrink and pickaxe and pickaxe.active(root, ctx) then return notify("tool_first") end
     local steps = {}
     if shrink then
         local plan, missing = manager.build_evacuation_plan(state.party, state.occupied, state.capacity, base)
@@ -220,7 +223,9 @@ local function handle(action)
     if session.conflict then return notify("conflict") end
     if action == "smart" then return smart(ctx) end
     pending = nil
-    if action == "menu" then
+    if pickaxe and action:match("^tool_") then
+        pickaxe.run(action, ctx, root, adapter, notify, log, delayed)
+    elseif action == "menu" then
         local state = adapter.snapshot(ctx, true)
         if not state then return notify("invalid") end
         local opened = window.open(ctx, cfg, state, lang, session.recovery, function(...)
@@ -353,11 +358,15 @@ local function sample_alt()
             alt_pressed = not reason
             if reason and not chord then log("Left Alt ignored: %s", reason) end
         end
-        if chord then alt_pressed = false end
+        if chord then
+            local toggle = pickaxe and alt_pressed and chord == "Two"
+            alt_pressed, pending = false, nil
+            if toggle then handle("tool_toggle") end
+        end
     else
         local tapped = alt_pressed
         alt_pressed = nil
-        if tapped then handle("smart") end
+        if tapped and smart_alt then handle("smart") end
     end
 end
 
@@ -376,7 +385,7 @@ end
 
 local function bind(action, spec)
     if spec == false then return end
-    if action == "smart" and #spec == 1 and spec[1] == "LEFT_ALT" then return bind_alt() end
+    if action == "smart" and smart_alt then return end
     local key = Key[spec[1]]
     if not key then return log("Invalid key for %s", action) end
     local mods = {}
@@ -396,6 +405,13 @@ adapter.install_party_menu_guard(cfg, debug_log, log)
 adapter.install_combat_cycle_guard(cfg, debug_log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
+if smart_alt or pickaxe then bind_alt() end
+if pickaxe then
+    bind("tool_report", { "F6" })
+    bind("tool_prepare", { "F6", "CONTROL" })
+    bind("tool_remove", { "F5", "CONTROL" })
+    bind("tool_toggle", { "NUM_EIGHT" })
+end
 pcall(function()
     RegisterHook("/Script/Engine.PlayerController:ClientRestart", function()
         ExecuteInGameThread(function()

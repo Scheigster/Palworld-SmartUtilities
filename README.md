@@ -6,6 +6,10 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **État** — Les mécanismes natifs ont été validés en jeu sur le POC à deux slots. La version à quatre slots a été testée hors jeu. Utilise une copie de sauvegarde pour le premier essai. La [roadmap](ROADMAP.md) distingue les vérifications déjà faites des essais en jeu restants.
 
+## PoC pioche · essai sur copie uniquement
+
+Le [prototype de septième case](TOOL_SLOTS.md#tester-la-pioche) est activé dans la configuration de développement (`pickaxe_poc = true`). **F6** fait un diagnostic sans déplacer d’objet. **Ctrl+F6** modifie le conteneur natif et la sauvegarde. Lis le protocole avant le premier essai. Retire la case avec **Ctrl+F5** avant de désactiver le PoC, de faire un Safe-Shrink ou de désinstaller le mod.
+
 ## Installation
 
 1. Ferme Palworld et copie le dossier `%LOCALAPPDATA%\Pal\Saved\SaveGames`.

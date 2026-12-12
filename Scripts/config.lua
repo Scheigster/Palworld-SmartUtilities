@@ -4,6 +4,7 @@ local config = require("UtilitySlots.defaults")
 -- config.language = "auto"       -- auto, fr, en
 -- config.progression = "auto"    -- auto, milestones, palschema, free
 config.debug_unlock_all = true   -- Ignore purchases and tower milestones. Saddle rules still apply.
+config.pickaxe_poc = true        -- Test copy only. F6 inspects, Ctrl+F6 prepares, Ctrl+F5 removes.
 -- config.base_party_size = 5
 -- config.allow_hybrid_mounts = true
 -- config.require_saddle = true

@@ -76,14 +76,14 @@ def test_summon_restores_combat_selection_even_when_activation_fails(lua):
 
 
 @pytest.mark.parametrize("old_config", [False, True])
-def test_startup_extends_before_world_load_and_binds_only_production_keys(lua, old_config):
+def test_startup_extends_before_world_load_and_respects_poc_setting(lua, old_config):
     if old_config:
         lua.execute("package.loaded.config = {base_party_size=5, poc_extra_slots=2, shrink_hotkey='NUM_ZERO'}")
     lua.execute("""
         setting = {IsValid=function() return true end, OtomoSlotNum=5}
         function FindAllOf(name) if name=="PalGameSetting" then return {setting} end return {} end
         function RegisterHook() end
-        Key = {F7=7,F=70,NUM_ZERO=96,NUM_ONE=97,NUM_TWO=98,NUM_THREE=99}
+        Key = {F5=116,F6=117,F7=7,F=70,NUM_ZERO=96,NUM_ONE=97,NUM_TWO=98,NUM_THREE=99,NUM_EIGHT=104}
         ModifierKey = {CONTROL=2,ALT=1}
         bindings = {}
         function RegisterKeyBind(key,mods,fn)
@@ -96,7 +96,10 @@ def test_startup_extends_before_world_load_and_binds_only_production_keys(lua, o
     """)
     lua.execute(f"dofile('{SCRIPTS_DIR.as_posix()}/main.lua')")
     assert lua.globals().setting.OtomoSlotNum == 9
-    assert set(lua.globals().bindings.keys()) == {"96", "96:2+1", "97", "98", "99"}
+    expected = {"96", "96:2+1", "97", "98", "99"}
+    if not old_config:
+        expected.update({"117", "117:2", "116:2", "104"})
+    assert set(lua.globals().bindings.keys()) == expected
     assert lua.globals().read_alt is not None
     lua.globals().tick()
 

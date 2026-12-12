@@ -348,6 +348,156 @@ function adapter.apply(ctx, steps, base, shrink)
 end
 
 
+-- The 1.0 SDK assigns EPalPlayerInventoryType::WeaponLoadout the value 3.
+local weapon_kind = 3
+
+local function item_identity(item)
+    local world = assert(guid_to_string(item.DynamicId.CreatedWorldId), "Missing item world")
+    local id = assert(guid_to_string(item.DynamicId.LocalIdInCreatedWorld), "Missing item ID")
+    assert(id ~= "0-0-0-0", "Uninitialized item ID")
+    return world .. "/" .. id
+end
+
+local function inspect_item(slot, index, container_id)
+    assert(is_valid(slot), "Invalid loadout slot")
+    local id = slot:GetSlotId()
+    assert(id.SlotIndex == index and guid_to_string(id.ContainerId) == container_id, "Wrong loadout slot")
+    local empty, count = slot:IsEmpty(), slot:GetStackCount()
+    if empty == true and count == 0 then return { name = "-" } end
+    assert(empty == false and count == 1, "Unknown loadout contents")
+    local item = slot:GetItemId()
+    return { name = to_text(item.StaticId), id = item_identity(item) }
+end
+
+function adapter.tool_snapshot(ctx)
+    local ok, state = pcall(function()
+        local inv, out = ctx.inv_data, {}
+        assert(is_valid(inv) and is_valid(ctx.pc) and is_valid(ctx.pawn), "Missing player inventory")
+        local result = inv:TryGetContainerFromInventoryType(weapon_kind, out)
+        local container = result == true and out.OutContainer or result
+        assert(is_valid(container), "WeaponLoadout unavailable")
+        local selector = safe(function() return ctx.pc:GetLoadoutSelectorComponent() end)
+        if not is_valid(selector) then selector = ctx.pawn.LoadoutSelectorComponent end
+        assert(is_valid(selector), "Missing loadout selector")
+        local id = assert(guid_to_string(container:GetId()), "Missing container ID")
+        assert(id ~= "0-0-0-0", "Invalid container ID")
+        local size = assert(math.tointeger(container:Num()))
+        assert(size >= 1 and size <= 32, "Unexpected loadout size")
+        local state = {
+            id = id, address = container:GetAddress(), container = container, selector = selector,
+            size = size, unlocked = assert(math.tointeger(inv:GetUnlockedWeaponSlotNum())),
+            index = assert(math.tointeger(selector:GetNowSelectedIndex(weapon_kind))), items = {},
+        }
+        local seen = {}
+        for i = 0, size - 1 do
+            local entry = inspect_item(container:Get(i), i, id)
+            if entry.id then
+                assert(not seen[entry.id], "Duplicate item identity")
+                seen[entry.id] = true
+            end
+            state.items[i] = entry
+        end
+        local selected = safe(function() return selector:GetNowSelectedItemSlot(weapon_kind) end)
+        if is_valid(selected) and state.items[state.index] then
+            state.selected = inspect_item(selected, state.index, id).id
+        end
+        state.held = safe(function()
+            local shooter = ctx.pawn.ShooterComponent
+            if not is_valid(shooter) then return end
+            local held = shooter:GetHasWeapon()
+            if is_valid(held) then return item_identity(held:GetItemId()) end
+        end)
+        return state
+    end)
+    if ok then return state end
+    return nil, state
+end
+
+function adapter.append_tool_slot(state)
+    return pcall(function()
+        local container = state.container
+        assert(is_valid(container) and container:Num() == 6 and state.size == 6)
+        local first = container:Get(0)
+        assert(is_valid(first))
+        local class = first:GetClass()
+        assert(is_valid(class))
+        local slot = StaticConstructObject(class, container)
+        assert(is_valid(slot))
+        slot.SlotIndex = 6
+        local id = container:GetId()
+        for _, key in ipairs({ "A", "B", "C", "D" }) do slot.ContainerId.ID[key] = id.ID[key] end
+        assert(not inspect_item(slot, 6, state.id).id, "New slot is not empty")
+        container.ItemSlotArray[7] = slot
+        local added = container:Get(6)
+        assert(container:Num() == 7 and is_valid(added) and added:GetAddress() == slot:GetAddress())
+    end)
+end
+
+function adapter.swap_tool(ctx, state, source, target)
+    return pcall(function()
+        -- Earlier game builds also took permission structs. Never invoke that overload.
+        local fn = StaticFindObject("/Script/Pal.PalNetworkItemComponent:RequestSwap_ToServer")
+        assert(is_valid(fn), "Missing RequestSwap_ToServer")
+        local params = {}
+        fn:ForEachProperty(function(prop)
+            params[#params + 1] = to_text(prop:GetFName()):lower()
+        end)
+        local signature = table.concat(params, ",")
+        assert(signature == "requestid,slota,slotb", "Unexpected swap parameters: " .. signature)
+        local tx = safe(function() return ctx.pc:GetTransmitter() end) or ctx.pc.Transmitter
+        assert(is_valid(tx), "Missing transmitter")
+        local net = tx:GetItem()
+        assert(is_valid(net), "Missing item network component")
+        local container = state.container
+        assert(is_valid(container) and container:Num() == 7)
+        local a, b = container:Get(source), container:Get(target)
+        local expected = assert(state.items[source].id)
+        assert(inspect_item(a, source, state.id).id == expected, "Source changed")
+        assert(not inspect_item(b, target, state.id).id, "Target occupied")
+        local function part() return math.random(-2147483648, 2147483647) end
+        local request = { A = part(), B = part(), C = part(), D = part() }
+        net:RequestSwap_ToServer(request, a:GetSlotId(), b:GetSlotId())
+    end)
+end
+
+function adapter.select_tool(state, index)
+    return pcall(function()
+        assert(is_valid(state.container) and is_valid(state.selector))
+        local slot = state.container:Get(index)
+        assert(inspect_item(slot, index, state.id).id == assert(state.items[index].id))
+        state.selector:SetWeaponLoadoutIndex(index)
+    end)
+end
+
+function adapter.remove_tool_slot(state)
+    return pcall(function()
+        local container = state.container
+        assert(is_valid(container) and container:Num() == 7 and state.index ~= 6)
+        local original = {}
+        for i = 0, 6 do
+            local slot = container:Get(i)
+            local entry = inspect_item(slot, i, state.id)
+            assert(entry.id == state.items[i].id and (i < 6 or not entry.id), "Slot changed during removal")
+            original[i + 1] = slot
+        end
+        local array = container.ItemSlotArray
+        local function rebuild(count)
+            array:Empty()
+            for i = 1, count do array[i] = original[i] end
+            assert(container:Num() == count)
+            for i = 1, count do
+                local slot = container:Get(i - 1)
+                assert(is_valid(slot) and slot:GetAddress() == original[i]:GetAddress())
+            end
+        end
+        -- This UE4SS build has no TArray:Pop. Restore the original references on a partial write.
+        if not pcall(rebuild, 6) then
+            rebuild(7)
+            error("Could not remove slot; original layout restored")
+        end
+    end)
+end
+
 local function essential_items(inv)
     local owned, out = {}, {}
     if not is_valid(inv) then return owned end
@@ -558,14 +708,15 @@ local function key_down(pc, name)
     return pc:IsInputKeyDown(input_keys[name])
 end
 
-local alt_chords = { "LeftControl", "RightControl", "RightAlt", "Tab", "Escape", "F4", "NumPadZero" }
+local alt_chords = { "LeftControl", "RightControl", "RightAlt", "Tab", "Escape", "F4", "NumPadZero",
+    "One", "Two", "Three", "Four" }
 
 function adapter.left_alt(pc)
     if not is_valid(pc) then return nil end
     local down = safe(function() return key_down(pc, "LeftAlt") end)
     if down ~= true then return down end
     for _, name in ipairs(alt_chords) do
-        if safe(function() return key_down(pc, name) end) then return true, true end
+        if safe(function() return key_down(pc, name) end) then return true, name end
     end
     return true, false
 end

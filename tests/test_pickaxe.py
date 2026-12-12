@@ -1,0 +1,267 @@
+import pytest
+
+from test_session import setup_host
+
+
+def start(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    lua.execute("""
+        require("config").pickaxe_poc=true
+        Key.F5,Key.F6,Key.NUM_EIGHT=116,117,104
+        function LoopInGameThreadWithDelay(ms,fn) sample=fn end
+        keys={}
+        function pc:IsInputKeyDown(key) return keys[key.KeyName] or false end
+        function press(key,modifier)
+            if modifier then keys[modifier]=true sample() end
+            keys[key]=true sample() sample()
+            keys[key]=false sample()
+            if modifier then keys[modifier]=false sample() end
+        end
+    """)
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua'); timers[900]()")
+    lua.execute("""
+        party:Get(5).pal=wolf
+        party:Get(7).pal=pal(12,"JetDragon")
+        box:Get(0).pal=nil
+    """)
+
+
+@pytest.mark.parametrize("digit", ["One", "Two", "Three", "Four"])
+@pytest.mark.parametrize("alt_first", [False, True])
+def test_tool_chord_cancels_both_mounts(lua, tmp_path, digit, alt_first):
+    start(lua, tmp_path)
+    lua.globals().digit = digit
+    lua.globals().first = "LeftAlt" if alt_first else digit
+    lua.execute("""
+        press("LeftAlt")
+        assert(timers[300])
+        keys.LeftAlt=true sample()
+        keys[digit]=true sample()
+        keys[first]=false sample()
+        keys={} sample()
+        timers[300]()
+        assert(active==-1 and not riding)
+    """)
+
+
+def inventory(lua):
+    lua.execute("""
+        local function guid(n) return {A=n,B=1,C=2,D=3} end
+        function item(name,n)
+            return {StaticId=name, DynamicId={CreatedWorldId=guid(10),LocalIdInCreatedWorld=guid(n)}}
+        end
+        local cls=obj({})
+        local function slot(i)
+            return obj({SlotIndex=i,ContainerId={ID=guid(30)}, GetClass=function() return cls end,
+                GetSlotId=function(s) return {SlotIndex=s.SlotIndex, ContainerId=s.ContainerId} end,
+                GetItemId=function(s) return s.item end,
+                GetStackCount=function(s) return s.item and 1 or 0 end,
+                IsEmpty=function(s) return s.item==nil end})
+        end
+        loadout=container(6)
+        loadout.ItemSlotArray=loadout.SlotArray
+        function loadout:GetId() return {ID=guid(40)} end
+        for i=0,5 do
+            local s=slot(i)
+            s.ContainerId=loadout:GetId()
+            s.item=item("Other",100+i)
+            loadout.ItemSlotArray[i+1]=s
+        end
+        pick=item("Pickaxe_Steal",22)
+        loadout:Get(4).item=pick
+        local construct=StaticConstructObject
+        function StaticConstructObject(c,outer,...)
+            if c==cls and outer==loadout then return slot(-1) end
+            return construct(c,outer,...)
+        end
+        local inv=obj({GetUnlockedWeaponSlotNum=function() return 6 end})
+        function inv:TryGetContainerFromInventoryType(kind,out)
+            if kind~=3 then return false end
+            out.OutContainer=loadout
+            return true
+        end
+        function pc.PlayerState:GetInventoryData() return inv end
+        index,swaps,selections=1,0,0
+        selector=obj({GetNowSelectedIndex=function() return index end,
+            GetNowSelectedItemSlot=function() return loadout:Get(index) end,
+            SetWeaponLoadoutIndex=function(_,i) index=i selections=selections+1 end})
+        function pc:GetLoadoutSelectorComponent() return selector end
+        local weapon=obj({GetItemId=function() return loadout:Get(index).item end})
+        pc.Pawn.ShooterComponent=obj({GetHasWeapon=function() return weapon end})
+        net=obj({RequestSwap_ToServer=function(_,request,a,b)
+            assert(request.A and a.ContainerId.ID.A==40 and b.ContainerId.ID.A==40)
+            local x,y=loadout:Get(a.SlotIndex),loadout:Get(b.SlotIndex)
+            x.item,y.item=y.item,x.item
+            swaps=swaps+1
+        end})
+        function pc.Transmitter:GetItem() return net end
+        signature={"RequestID","SlotA","SlotB"}
+        local lookup=StaticFindObject
+        function StaticFindObject(path)
+            if path=="/Script/Pal.PalNetworkItemComponent:RequestSwap_ToServer" then
+                return obj({ForEachProperty=function(_,callback)
+                    for _,name in ipairs(signature) do callback({GetFName=function() return name end}) end
+                end})
+            end
+            return lookup(path)
+        end
+        function prepare() bindings["117:2"]() end
+        function remove() bindings["116:2"]() end
+        function report() bindings[117]() end
+        function reload()
+            before_load_map()
+            local copy=container(0)
+            copy.ItemSlotArray=loadout.ItemSlotArray
+            copy.Get,copy.Num,copy.GetId=loadout.Get,loadout.Num,loadout.GetId
+            loadout=copy
+            timers[900]()
+        end
+    """)
+
+
+def test_prepare_creates_only_one_empty_slot_until_reload(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua)
+    lua.execute("""
+        report()
+        assert(loadout:Num()==6)
+        prepare()
+        local extra=loadout:Get(6)
+        assert(loadout:Num()==7 and extra:IsEmpty() and extra.SlotIndex==6 and extra.ContainerId.ID.A==40)
+        prepare()
+        assert(loadout:Num()==7 and extra:IsEmpty() and swaps==0 and loadout:Get(4).item==pick)
+    """)
+
+
+def test_native_transfer_then_alt_two_equips_and_returns(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua)
+    lua.execute("""
+        prepare()
+        reload()
+        prepare()
+        assert(swaps==1 and loadout:Get(4):IsEmpty() and loadout:Get(6).item==pick)
+        timers[250]()
+        press("Two","LeftAlt")
+        assert(index==6 and selections==1)
+        timers[250]()
+        press("Two","LeftAlt")
+        timers[250]()
+        assert(index==1 and selections==2 and active==-1 and not timers[300])
+    """)
+
+
+def test_removal_waits_for_confirmed_return_and_respects_new_occupant(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua)
+    lua.execute("""
+        prepare() reload() prepare() timers[250]()
+        local other=item("Other",444)
+        loadout:Get(4).item=other
+        remove()
+        assert(swaps==1 and loadout:Get(6).item==pick)
+        loadout:Get(3).item=nil
+        remove()
+        assert(swaps==2 and loadout:Num()==7)
+        timers[250]()
+        assert(loadout:Num()==6 and loadout:Get(3).item==pick and loadout:Get(4).item==other)
+    """)
+    assert not list(tmp_path.glob("pickaxe-*.json"))
+
+
+def test_cancel_before_reload_preserves_six_original_slots(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua)
+    lua.execute("""
+        local original={table.unpack(loadout.ItemSlotArray)}
+        prepare()
+        remove()
+        assert(loadout:Num()==6 and swaps==0)
+        for i,s in ipairs(original) do assert(loadout:Get(i-1)==s) end
+    """)
+
+
+@pytest.mark.parametrize("change", [
+    'signature={"RequestID","SlotA","PermissionA","SlotB","PermissionB"}',
+    'loadout:Get(4).item=item("Pickaxe_Steal",333)',
+    'loadout:Get(6).IsEmpty=function() error("unreadable") end',
+    'loadout:Get(6).item=item("Other",444)',
+    'loadout:Get(2).item=pick',
+    'index=4',
+    'pc.bShowMouseCursor=true',
+    'riding=true',
+    'loadout:Get(1).item=item("FishingRod_02_1",999)',
+])
+def test_unsafe_transfer_keeps_original_loadout(lua, tmp_path, change):
+    start(lua, tmp_path)
+    inventory(lua)
+    lua.execute("prepare() reload()")
+    lua.execute(change)
+    lua.execute("""
+        local original=loadout:Get(4).item
+        prepare()
+        assert(swaps==0 and loadout:Num()==7 and loadout:Get(4).item==original)
+    """)
+
+
+@pytest.mark.parametrize("change", [
+    "reload()",
+    "pc.Pawn=obj({})",
+    "loadout:Get(6).IsEmpty=function() return nil end",
+    "loadout:Get(4).item=item('Pickaxe_Steal',555)",
+    "loadout:Get(6).item=item('Other',666)",
+    "index=6",
+])
+def test_unconfirmed_return_never_shrinks(lua, tmp_path, change):
+    start(lua, tmp_path)
+    inventory(lua)
+    lua.execute("prepare() reload() prepare() timers[250]() remove()")
+    lua.execute(change)
+    lua.execute("timers[250]() assert(loadout:Num()==7)")
+    assert list(tmp_path.glob("pickaxe-*.json"))
+
+
+def test_pal_evacuation_requires_tool_cleanup_first(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua)
+    lua.execute("""
+        prepare()
+        bindings["96:2+1"]()
+        if timers[400] then timers[400]() end
+        assert(party:Num()==9 and loadout:Num()==7)
+        remove()
+        assert(loadout:Num()==6)
+    """)
+
+
+def test_report_preserves_rejection_and_wrong_held_item_across_commands(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua)
+    lua.execute("""
+        prepare() reload()
+        local swap=net.RequestSwap_ToServer
+        net.RequestSwap_ToServer=function() end
+        prepare() timers[250]()
+        assert(loadout:Get(4).item==pick and loadout:Get(6):IsEmpty())
+        net.RequestSwap_ToServer=swap
+        prepare() timers[250]()
+        pc.Pawn.ShooterComponent.GetHasWeapon=function() return nil end
+        bindings[104]() timers[250]()
+        assert(index==6 and selections==1)
+        report()
+    """)
+    report = (tmp_path / "pickaxe_poc.log").read_text(encoding="utf-8")
+    assert "Transfer rejected" in report
+    assert "Selection or held item mismatch" in report
+    assert "size=7" in report
+
+
+def test_removal_rejects_empty_slot_when_pickaxe_disappeared(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua)
+    lua.execute("""
+        prepare() reload() prepare() timers[250]()
+        loadout:Get(6).item=nil
+        remove()
+        assert(loadout:Num()==7)
+    """)
