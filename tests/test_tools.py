@@ -420,6 +420,128 @@ def test_unreal_missing_digit_empty_tool_never_summons(lua, tmp_path, key):
     """)
 
 
+def interrupted_rod_return(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        index=0
+        loadout:Get(3).item=nil
+        loadout:Get(4).item=nil
+        for i,name in ipairs({"GrapplingGun4","Pickaxe_Steal","Axe_Steal","FishingRod_02_1"}) do
+            bag:Get(i-1).item=item(name,600+i)
+            choose(5+i,-i)
+        end
+        rod=loadout:Get(9).item
+        press("Four","LeftAlt") settle()
+        press("Four","LeftAlt")
+        assert(step() and index==0 and loadout:Get(9).item==rod and loadout:Get(3):IsEmpty())
+        pc.bShowMouseCursor=true
+        settle()
+        replacement=item("Other",701)
+        loadout:Get(3).item=replacement
+        moves,selects=swaps,selections
+    """)
+    journal = next(tmp_path.glob("tools-*.json"))
+    assert json.loads(journal.read_text())["swap"]["home"] == 9
+    return journal
+
+
+@pytest.mark.parametrize("home", [6, 7, 8, 9])
+def test_reused_slot_after_interrupted_return_allows_one_removal(lua, tmp_path, home):
+    journal = interrupted_rod_return(lua, tmp_path)
+    lua.globals().home = home
+    lua.execute("""
+        local tool=loadout:Get(home).item
+        choose(home,nil)
+        assert(loadout:Get(3).item==replacement)
+        assert(tool and bag:Get(0).item==tool and loadout:Get(home):IsEmpty(), "removal blocked")
+        assert(swaps==moves+1 and selections==selects and exchanges==0)
+    """)
+    record = json.loads(journal.read_text())
+    assert "swap" not in record and "edit" not in record
+    assert set(record["slots"]) == {"6", "7", "8", "9"} - {str(home)}
+
+
+def test_reused_slot_after_reload_report_then_borrow(lua, tmp_path):
+    journal = interrupted_rod_return(lua, tmp_path)
+    before = journal.read_bytes()
+    lua.execute("""
+        pc.bShowMouseCursor=false
+        reload()
+        report()
+        assert(swaps==moves and selections==selects)
+    """)
+    assert journal.read_bytes() == before
+    lua.execute("""
+        local grapple=loadout:Get(6).item
+        press("One","LeftAlt") settle()
+        assert(index==4 and loadout:Get(4).item==grapple and loadout:Get(6):IsEmpty())
+        assert(loadout:Get(3).item==replacement and loadout:Get(9).item==rod)
+        assert(swaps==moves+1 and selections==selects+1 and exchanges==0)
+    """)
+    record = json.loads(journal.read_text())
+    assert record["last_swap"] == json.loads(before)["swap"]
+    assert record["swap"]["home"] == 6
+
+
+@pytest.mark.parametrize("change", [
+    "loadout:Get(9).item=item('FishingRod_02_1',705)",
+    "rod.StaticId='Axe_Steal'",
+    "loadout:Get(8).item=item('Axe_Steal',706)",
+    "loadout:Get(8).item.StaticId='Pickaxe_Steal'",
+    "unlocked=3",
+    "os.rename=function() return nil end",
+    "pc.Pawn.ShooterComponent.GetHasWeapon=function() return obj({GetItemId=function() return rod end}) end",
+])
+def test_unverified_reused_slot_keeps_pending_return(lua, tmp_path, change):
+    journal = interrupted_rod_return(lua, tmp_path)
+    before = journal.read_bytes()
+    lua.execute(change)
+    lua.execute("""
+        choose(6,nil)
+        assert(swaps==moves and selections==selects and exchanges==0)
+        assert(loadout:Get(3).item==replacement and bag:Get(0):IsEmpty())
+    """)
+    assert journal.read_bytes() == before
+
+
+@pytest.mark.parametrize("change", [
+    "bag:Get(0).item=rod",
+    "loadout:Get(3).IsEmpty=function() error('unreadable') end",
+    "bag=nil",
+])
+def test_reused_slot_shortcut_requires_verified_inventory(lua, tmp_path, change):
+    journal = interrupted_rod_return(lua, tmp_path)
+    before = journal.read_bytes()
+    lua.execute(change)
+    lua.execute("""
+        pc.bShowMouseCursor=false
+        press("One","LeftAlt") settle()
+        assert(swaps==moves and selections==selects and exchanges==0)
+    """)
+    assert journal.read_bytes() == before
+
+
+def test_reused_slot_cannot_hide_missing_displaced_item(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        choose(7,4)
+        loadout:Get(4).item=item("Other",710)
+        press("Two","LeftAlt") settle()
+        press("Two","LeftAlt")
+        assert(step() and exchanges==2 and loadout:Get(7).item==pick)
+        pc.bShowMouseCursor=true
+        settle()
+        loadout:Get(4).item=item("Other",711)
+    """)
+    journal = next(tmp_path.glob("tools-*.json"))
+    before = journal.read_bytes()
+    assert json.loads(before)["swap"]["displaced"]
+    lua.execute("choose(7,nil) assert(swaps==1 and exchanges==2 and loadout:Get(7).item==pick)")
+    assert journal.read_bytes() == before
+
+
 def borrow_into_empty_third_slot(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""

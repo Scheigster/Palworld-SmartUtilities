@@ -786,6 +786,29 @@ def test_native_drag_and_removal_of_other_tool_during_borrow(lua, tmp_path):
     """)
 
 
+def test_menu_interrupts_switch_then_right_click_recovers_return(lua, tmp_path):
+    open_with_borrowed_pickaxe(lua, tmp_path)
+    lua.execute("""
+        release_on(buttons.Grapple,bag:Get(0))
+        timers[40]()
+        pc.bShowMouseCursor=false timers[150]()
+        press("One","LeftAlt")
+        assert(step() and loadout:Get(7).item==pick and loadout:Get(4):IsEmpty())
+        pc.bShowMouseCursor=true
+        local moves=swaps
+        timers[40]()
+        assert(swaps==moves and loadout:Get(6).item==tool and index==1)
+        local replacement=item("Other",712)
+        loadout:Get(4).item=replacement
+        buttons={} timers[900]()
+        buttons.Pickaxe.IsHovered=function() return true end
+        bindings[2]()
+        timers[40]()
+        assert(swaps==moves+1 and loadout:Get(7):IsEmpty() and bag:Get(0).item==pick)
+        assert(loadout:Get(4).item==replacement and exchanges==0)
+    """)
+
+
 def test_native_redrop_after_manual_unequip_with_inventory_open(lua, tmp_path):
     open_with_borrowed_pickaxe(lua, tmp_path)
     lua.execute("""

@@ -72,6 +72,7 @@ function slots.pair(s, swap)
     local a, b = s.items[i].id, s.items[home].id
     if a == swap.tool and b == swap.displaced then return "out" end
     if b == swap.tool and a == swap.displaced then return "home" end
+    if b == swap.tool and a and swap.displaced == nil then return "reused" end
     if not a and not b and swap.displaced == nil then return "vacant" end
 end
 

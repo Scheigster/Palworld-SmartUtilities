@@ -69,7 +69,10 @@ local function reconcile(rec, s, path)
             if not returned then return false, issue end
             assign(rec, rec.swap.home, nil)
             rec.swap, dirty = nil, true
-        elseif where == "home" then
+        elseif where == "home" or where == "reused" then
+            -- After a missed confirmation, check uniqueness across the bag and
+            -- loadout before accepting a new occupant in the former loan slot.
+            if where == "reused" and (rec.legacy or not s.bag_size or s.held == rec.swap.tool) then return false end
             rec.last_swap, rec.swap = rec.swap, nil
             if rec.legacy then
                 if not os.remove(path .. ".swap") then return false end
@@ -105,7 +108,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     if not s then return fail(why) end
     local pending = rec and rec.swap
     local pair = slots.pair(s, pending)
-    if not with_bag and pair == "vacant" then
+    if not with_bag and (pair == "vacant" or pair == "reused") then
         with_bag = true
         s, why = adapter.tool_snapshot(ctx, true)
         if not s then return fail(why) end
