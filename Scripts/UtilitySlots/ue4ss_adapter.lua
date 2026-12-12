@@ -1438,6 +1438,8 @@ local PARTY_MENU_CLASSES = {
     WBP_Menu_PalList_C = true,
 }
 
+local hooked_bp_widget_classes = {}
+
 function adapter.install_party_menu_guard(cfg, log_fn)
     local base = (cfg and cfg.base_party_size) or 5
 
@@ -1458,25 +1460,74 @@ function adapter.install_party_menu_guard(cfg, log_fn)
             return
         end
         local cname = class_name_of(w)
-        if stashed_utility_slots and cname == stashed_owner_class then
+        if stashed_utility_slots and (cname == stashed_owner_class or cname == "WBP_InGameMainMenu_C") then
             adapter.restore_utility_slots_after_ui(base, log_fn)
         end
     end
 
-    local ok_setup = safe_call(function()
-        RegisterHook("/Script/Pal.PalUserWidget:OnSetup", on_widget_open)
+    local function hook_bp_class_if_needed(w, cname)
+        if hooked_bp_widget_classes[cname] or not is_valid(w) then
+            return
+        end
+        local cls = safe(function() return w:GetClass() end)
+        local full = is_valid(cls) and safe(function() return cls:GetFullName() end) or nil
+        if not full then
+            return
+        end
+        -- "WidgetBlueprintGeneratedClass /Game/.../WBP_Foo.WBP_Foo_C" -> "/Game/.../WBP_Foo.WBP_Foo_C"
+        local cls_path = full:match("^%S+%s+(.+)$") or full
+        hooked_bp_widget_classes[cname] = true
+
+        local ok_s = safe_call(function() RegisterHook(cls_path .. ":OnSetup", on_widget_open) end)
+        local ok_c = safe_call(function() RegisterHook(cls_path .. ":Construct", on_widget_open) end)
+        local ok_cl = safe_call(function() RegisterHook(cls_path .. ":OnClosed", on_widget_close) end)
+        local ok_d = safe_call(function() RegisterHook(cls_path .. ":Destruct", on_widget_close) end)
+        if log_fn then
+            log_fn("Menu guard bound BP hooks for %s (OnSetup=%s Construct=%s OnClosed=%s Destruct=%s)",
+                cname, tostring(ok_s), tostring(ok_c), tostring(ok_cl), tostring(ok_d))
+        end
+    end
+
+    -- 1) Native C++ lifecycle hooks (not shadowed by Blueprint overrides)
+    local ok_act = safe_call(function()
+        RegisterHook("/Script/CommonUI.CommonActivatableWidget:ActivateWidget", on_widget_open)
     end)
-    local ok_closed = safe_call(function()
-        RegisterHook("/Script/Pal.PalUserWidget:OnClosed", on_widget_close)
+    local ok_deact = safe_call(function()
+        RegisterHook("/Script/CommonUI.CommonActivatableWidget:DeactivateWidget", on_widget_close)
     end)
-    local ok_construct = safe_call(function()
-        RegisterHook("/Script/UMG.UserWidget:Construct", on_widget_open)
-    end)
-    local ok_destruct = safe_call(function()
-        RegisterHook("/Script/UMG.UserWidget:Destruct", on_widget_close)
+    local ok_close = safe_call(function()
+        RegisterHook("/Script/Pal.PalUserWidgetStackableUI:Close", on_widget_close)
     end)
 
-    return (ok_setup or ok_construct) and (ok_closed or ok_destruct)
+    -- 2) Native NotifyOnNewObject fires BEFORE Blueprint Construct/OnSetup
+    local ok_notify = safe_call(function()
+        if type(NotifyOnNewObject) == "function" then
+            NotifyOnNewObject("/Script/Pal.PalUserWidget", function(obj)
+                if not is_valid(obj) then
+                    return
+                end
+                local cname = class_name_of(obj)
+                if PARTY_MENU_CLASSES[cname] then
+                    hook_bp_class_if_needed(obj, cname)
+                    adapter.stash_utility_slots_for_ui(base, cname, log_fn)
+                end
+            end)
+        end
+    end)
+
+    -- 3) Also bind immediately if any of the widgets are already loaded in memory
+    for cname in pairs(PARTY_MENU_CLASSES) do
+        local existing = safe(function() return FindFirstOf(cname) end)
+        if is_valid(existing) then
+            hook_bp_class_if_needed(existing, cname)
+        end
+    end
+
+    if log_fn then
+        log_fn("Menu guard native hooks: Activate=%s Deactivate=%s Close=%s NotifyNew=%s",
+            tostring(ok_act), tostring(ok_deact), tostring(ok_close), tostring(ok_notify))
+    end
+    return ok_act or ok_deact or ok_close or ok_notify
 end
 
 function adapter.install_combat_cycle_guard(cfg, log_fn)
