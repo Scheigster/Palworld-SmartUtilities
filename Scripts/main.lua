@@ -299,6 +299,11 @@ local function init()
         on_summon(1, false)
     end)
 
+    if config.poc_apply_otomo_size_on_startup then
+        local startup_hooked = adapter.install_startup_otomo_size_hook(config, debug_log)
+        debug_log("Startup OtomoSlotNum hook active=%s", tostring(startup_hooked))
+    end
+
     if config.lock_combat_cycle then
         local hooked = adapter.install_combat_cycle_guard(config, debug_log)
         debug_log("Combat cycle guard hooked=%s", tostring(hooked))

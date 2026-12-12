@@ -1216,6 +1216,9 @@ function adapter.run_safe_shrink(cfg)
     local enriched = {}
     for _, e in ipairs(otomo_entries) do
         local actor = is_valid(ctx.holder) and safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(e.slot_index) end) or nil
+        if not is_valid(actor) and is_valid(e.handle) then
+            actor = safe(function() return e.handle:TryGetIndividualActor() end)
+        end
         enriched[#enriched + 1] = {
             slot_index = e.slot_index,
             species_id = e.species_id,
@@ -1257,6 +1260,9 @@ function adapter.run_safe_shrink(cfg)
         local slot_obj = safe(function() return ctx.otomo_container:Get(slot_idx) end)
         local handle = is_valid(slot_obj) and safe(function() return slot_obj:GetHandle() end) or nil
         local actor = is_valid(ctx.holder) and safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(slot_idx) end) or nil
+        if not is_valid(actor) and is_valid(handle) then
+            actor = safe(function() return handle:TryGetIndividualActor() end)
+        end
 
         local ok_inact = false
         local err_inact = nil
@@ -1541,6 +1547,46 @@ function adapter.install_party_menu_guard(cfg, log_fn)
             tostring(ok_act), tostring(ok_deact), tostring(ok_close), tostring(ok_notify))
     end
     return ok_act or ok_deact or ok_close or ok_notify
+end
+
+function adapter.install_startup_otomo_size_hook(cfg, log_fn)
+    local base = (cfg and cfg.base_party_size) or 5
+    local extra = (cfg and cfg.poc_extra_slots) or 2
+    local target_size = base + extra
+
+    local function apply_to_setting(gs)
+        if not is_valid(gs) then
+            return false
+        end
+        local ok = safe_call(function() gs.OtomoSlotNum = target_size end)
+        return ok == true
+    end
+
+    local applied = 0
+    local all_gs = safe(function() return FindAllOf("PalGameSetting") end)
+    if all_gs then
+        for _, gs in ipairs(all_gs) do
+            if apply_to_setting(gs) then
+                applied = applied + 1
+            end
+        end
+    end
+
+    local ok_notify = safe_call(function()
+        if type(NotifyOnNewObject) == "function" then
+            NotifyOnNewObject("/Script/Pal.PalGameSetting", function(obj)
+                if apply_to_setting(obj) and log_fn then
+                    log_fn("Startup hook: set PalGameSetting.OtomoSlotNum=%d on new instance", target_size)
+                end
+            end)
+        end
+    end)
+
+    if log_fn then
+        log_fn("Startup OtomoSlotNum=%d hook: applied=%d NotifyNew=%s",
+            target_size, applied, tostring(ok_notify))
+    end
+    return applied > 0 or ok_notify
 end
 
 function adapter.install_combat_cycle_guard(cfg, log_fn)

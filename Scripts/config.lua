@@ -42,6 +42,11 @@ return {
     poc_try_auto_mount = true,
     lock_combat_cycle = true,
 
+    -- Apply base_party_size + poc_extra_slots to PalGameSetting.OtomoSlotNum at startup
+    -- (before world load) to test whether .sav reloads slots >= 5 intact.
+    -- Set false before testing Safe-Shrink -> reload without mod.
+    poc_apply_otomo_size_on_startup = true,
+
     -- HUD notification duration in frames (~240 frames = 4s at 60fps)
     toast_duration_frames = 300,
 
