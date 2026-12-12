@@ -186,3 +186,168 @@ def test_overlay_root_without_canvas_keeps_tools_inside_inventory(lua, tmp_path)
         hidden=true timers[150]()
         assert(not host.parent)
     """)
+
+
+def test_bag_assignment_frees_slot_while_menu_hides_held_actor(lua, tmp_path):
+    screen(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        local tool=item("GrapplingGun4",551)
+        bag:Get(1).item=tool
+        function pc.Pawn.ShooterComponent:GetHasWeapon() return nil end
+        buttons={}
+        for i=1,6 do timers[150]() end
+        click(buttons.Grapple)
+        click(assert(buttons["GrapplingGun4  ·  Bag 2"]))
+        assert(bag:Get(1):IsEmpty() and loadout:Get(6).item==tool and swaps==1)
+        timers[40]()
+        assert(selections==0 and index==1)
+    """)
+
+
+def lifted_tool(lua, tmp_path):
+    screen(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        tool=item("GrapplingGun4",551)
+        bag:Get(0).item=tool
+        function pc.Pawn.ShooterComponent:GetHasWeapon() return nil end
+        buttons={}
+        for i=1,6 do timers[150]() end
+        lift=obj({SourceItemSlotId=bag:Get(0):GetSlotId(),SourceLiftItemInfo={Num=1,ItemId=tool},
+            IsLift=function(s) return not s.reset end,
+            ResetLiftItem=function(s) assert(not s.reset) s.reset=true end})
+        local lookup=StaticFindObject
+        local service=obj({GetLiftSlotModel=function() return lift end})
+        local utility=obj({GetHUDService=function(_,owner) assert(owner==pc) return service end})
+        function StaticFindObject(path)
+            if path=="/Script/Pal.Default__PalUtility" then return utility end
+            return lookup(path)
+        end
+        function drag(btn)
+            keys.LeftMouseButton=true sample()
+            btn.IsHovered=function() return true end
+            keys.LeftMouseButton=false sample() sample()
+            btn.IsHovered=nil
+        end
+    """)
+
+
+def test_native_drop_moves_once_with_no_weapon_selected(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        index=-1
+        drag(buttons.Grapple)
+        click(buttons.Grapple)
+        assert(lift.reset and swaps==1 and bag:Get(0):IsEmpty() and loadout:Get(6).item==tool)
+        timers[40]()
+        assert(selections==0 and index==-1 and not buttons["GrapplingGun4  ·  Bag 1"])
+    """)
+
+
+def test_native_click_to_place_replaces_and_returns_old_tool(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        click(buttons.Grapple)
+        assert(lift.reset and swaps==1)
+        timers[40]()
+        local other=item("GrapplingGun4",552)
+        bag:Get(0).item=other
+        buttons={}
+        for i=1,6 do timers[150]() end
+        lift.reset=nil
+        lift.SourceLiftItemInfo.ItemId=other
+        drag(buttons.Grapple)
+        assert(lift.reset and exchanges==1 and bag:Get(0).item==tool and loadout:Get(6).item==other)
+        timers[40]()
+    """)
+
+
+def test_native_drop_refuses_foreign_wrong_or_stale_lift(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        drag(buttons.Axe)
+        assert(not lift.reset and swaps==0 and exchanges==0)
+        lift.SourceLiftItemInfo.Num=2
+        drag(buttons.Grapple)
+        lift.SourceLiftItemInfo.Num=1
+        lift.SourceItemSlotId=slot(0):GetSlotId()
+        drag(buttons.Grapple)
+        lift.SourceItemSlotId=bag:Get(0):GetSlotId()
+        lift.SourceLiftItemInfo.ItemId=item("GrapplingGun4",553)
+        drag(buttons.Grapple)
+        lift.SourceLiftItemInfo.ItemId=tool
+        bag:Get(0).item=item("GrapplingGun4",554)
+        drag(buttons.Grapple)
+        assert(not lift.reset and swaps==0 and exchanges==0 and loadout:Get(6):IsEmpty())
+    """)
+
+
+def test_native_drop_uses_only_inactive_native_source(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        lift.SourceLiftItemInfo.ItemId=pick
+        lift.SourceItemSlotId=loadout:Get(4):GetSlotId()
+        index=4
+        drag(buttons.Pickaxe)
+        assert(not lift.reset and swaps==0)
+        index=1
+        for i=1,6 do timers[150]() end
+        drag(buttons.Pickaxe)
+        assert(lift.reset and swaps==1 and loadout:Get(4):IsEmpty() and loadout:Get(7).item==pick)
+        timers[40]()
+    """)
+
+
+def test_slate_capture_finishes_over_geometry_without_controller_mouse_event(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        local lib=StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
+        function lib:IsDragDropping() return dragging end
+        local layout=StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
+        local slate=StaticFindObject("/Script/UMG.Default__SlateBlueprintLibrary")
+        function slate:IsUnderLocation(g,point) return g.target==point.X end
+        function layout:GetMousePositionOnPlatform() return {X=7,Y=1} end
+        local lookup=StaticFindObject
+        function StaticFindObject(path)
+            if path:find("WidgetLayoutLibrary") then return layout end
+            return lookup(path)
+        end
+        hidden=true timers[150]()
+        hidden=false buttons={} timers[900]()
+        function buttons.Grapple:GetCachedGeometry() return {target=7} end
+        dragging=true sample() sample()
+        assert(swaps==0 and not lift.reset)
+        dragging=false sample() sample()
+        assert(swaps==1 and lift.reset and loadout:Get(6).item==tool)
+    """)
+
+
+def test_native_drop_does_not_move_if_cursor_changes_during_request(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        local count=0
+        function lift:IsLift()
+            count=count+1
+            if count==2 then self.SourceLiftItemInfo.ItemId=item("GrapplingGun4",555) end
+            return true
+        end
+        drag(buttons.Grapple)
+        assert(count>=2 and not lift.reset and swaps==0 and bag:Get(0).item==tool)
+    """)
+
+
+def test_escape_cancels_drop_and_active_actor_cannot_be_stored(lua, tmp_path):
+    lifted_tool(lua, tmp_path)
+    lua.execute("""
+        keys.Escape=true
+        drag(buttons.Grapple)
+        keys.Escape=false
+        assert(not lift.reset and swaps==0)
+        local weapon=obj({GetItemId=function() return pick end})
+        function pc.Pawn.ShooterComponent:GetHasWeapon() return weapon end
+        lift.SourceLiftItemInfo.ItemId=pick
+        lift.SourceItemSlotId=loadout:Get(4):GetSlotId()
+        drag(buttons.Pickaxe)
+        assert(not lift.reset and swaps==0 and loadout:Get(4).item==pick)
+    """)

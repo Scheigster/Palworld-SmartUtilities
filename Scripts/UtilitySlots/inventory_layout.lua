@@ -116,6 +116,7 @@ function layout.open(ui)
     ui.canvas, ui.refs, overlay = discover(root)
     ui.slate = safe(function() return StaticFindObject("/Script/UMG.Default__SlateBlueprintLibrary") end)
     ui.lib = safe(function() return StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary") end)
+    ui.widget_lib = safe(function() return StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary") end)
     ui.root_class = adapter.class_name(root)
     if valid(overlay) and (not ui.canvas or ui.root_class == "Overlay") then mount_overlay(ui, overlay) end
     if not valid(ui.canvas) then
@@ -127,6 +128,18 @@ function layout.open(ui)
         end
     end
     if not valid(ui.canvas) then return "no canvas under " .. ui.root_class end
+end
+
+-- Slate mouse capture during a drag can suppress the usual hover event.
+function layout.under_cursor(ui, button)
+    if not valid(button) then return false end
+    if valid(ui.lib) and valid(ui.slate) then
+        local hit = safe(function()
+            return ui.slate:IsUnderLocation(button:GetCachedGeometry(), ui.lib:GetMousePositionOnPlatform())
+        end)
+        if hit ~= nil then return hit end
+    end
+    return safe(function() return button:IsHovered() end)
 end
 
 local function measured(ui)

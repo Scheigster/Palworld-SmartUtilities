@@ -8,7 +8,9 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 ## Outils dans l’inventaire
 
-Sur une **copie de sauvegarde**, hors menu et à pied, **F6** contrôle la grille. **Ctrl+F6** ajoute quatre cases vides après les six cases natives. Sauvegarde puis recharge le monde avant d’y placer des outils. Clique sur un rôle dans l’inventaire, puis sur l’exemplaire du sac ou de la grille. Le clic droit ou **Retirer** libère une case.
+Sur une **copie de sauvegarde**, hors menu et à pied, **F6** contrôle la grille. **Ctrl+F6** ajoute quatre cases vides après les six cases natives. Sauvegarde puis recharge le monde avant d’y placer des outils. Si **F6** indique déjà dix cases, passe directement à l’inventaire.
+
+Glisse un outil du sac ou d’une case d’arme inactive sur la case correspondante. Tu peux aussi cliquer sur la case pour choisir l’exemplaire. Le transfert libère la place d’origine. Un remplacement y renvoie l’ancien outil. Le clic droit ou **Retirer** le range en priorité dans le sac.
 
 | Alt gauche + chiffre | Outil | Ligne |
 | --- | --- | --- |
@@ -47,7 +49,7 @@ En copie, `-PreserveConfig` conserve le fichier local. Les anciennes options du 
 2. Dans la grille centrale, clique sur le **+ turquoise** du Pal à assigner. Seuls les Pals compatibles avec le rôle et la règle de selle ont ce bouton. Tu peux changer de page ou filtrer la grille pendant la sélection.
 3. Si le rôle est occupé, les deux Pals échangent leurs places. Pour libérer le rôle, sélectionne-le puis clique sur **Renvoyer**. Il faut alors une place libre dans la Palbox.
 
-Clique à nouveau sur le rôle pour annuler. La fermeture de la Palbox annule aussi un échange encore en attente du rappel. Les clics hors du **+** restent ceux du jeu. Le glisser-déposer vers les slots utilitaires n’est pas pris en charge.
+Clique à nouveau sur le rôle pour annuler. La fermeture de la Palbox annule aussi un échange encore en attente du rappel. Les clics hors du **+** restent ceux du jeu. Dans la Palbox, le glisser-déposer de Pals vers ces slots n’est pas pris en charge.
 
 ### Raccourcis hors de la Palbox
 

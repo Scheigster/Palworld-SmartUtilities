@@ -353,3 +353,68 @@ def test_role_rejects_wrong_family_or_nonplayable_item(lua, tmp_path, home, name
     ready(lua, tmp_path)
     lua.globals().bad_name, lua.globals().home = name, home
     lua.execute("loadout:Get(4).item=item(bad_name,228) choose(home,4) assert(swaps==0)")
+
+
+def test_physical_alt_digit_stops_smart_mount_when_unreal_misses_digit(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        keys.LeftAlt=true sample()
+        bindings["50:1"]()
+        keys={} sample()
+        settle()
+        if timers[300] then timers[300]() end
+        assert(active==-1 and index==4 and not riding, "mount="..active.." selected="..index)
+    """)
+
+
+def test_alt_bind_is_shared_with_poll_and_ignores_altgr_and_menus(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        local alt_two=assert(bindings["50:1"])
+        keys={RightAlt=true,LeftControl=true} alt_two() sample()
+        keys={LeftAlt=true,LeftControl=true} sample() alt_two()
+        keys={} sample()
+        pc.bShowMouseCursor=true
+        keys.LeftAlt=true sample() alt_two()
+        keys={} sample()
+        pc.bShowMouseCursor=false
+        assert(index==1 and swaps==1 and not timers[300])
+        keys={LeftAlt=true,Two=true} sample() settle()
+        alt_two() sample() settle()
+        assert(index==4 and swaps==2)
+        keys={} sample()
+        assert(not timers[300])
+    """)
+
+
+def test_deferred_physical_callback_cancels_pending_smart_release(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        keys.LeftAlt=true sample()
+        local function immediate(fn) fn() end
+        function ExecuteInGameThread(fn) queued=fn end
+        bindings["50:1"]()
+        ExecuteInGameThread=immediate
+        keys={} sample()
+        queued()
+        settle()
+        if timers[300] then timers[300]() end
+        assert(active==-1 and index==4)
+    """)
+
+
+@pytest.mark.parametrize("key", [49, 50, 51, 52])
+def test_unreal_missing_digit_empty_tool_never_summons(lua, tmp_path, key):
+    ready(lua, tmp_path)
+    lua.globals().physical = key
+    lua.execute("""
+        press("LeftAlt")
+        keys.LeftAlt=true sample()
+        bindings[physical..":1"]()
+        keys={} sample()
+        timers[300]()
+        assert(active==-1 and not riding and swaps==0)
+    """)

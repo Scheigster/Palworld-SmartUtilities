@@ -87,9 +87,9 @@ local function icon(ui, panel, role, item)
     add(panel, image, 3, 3, 86, 86, 3)
 end
 
-local function choice(ui, role, source)
+local function choice(ui, role, source, lifted)
     local state = ui.state
-    local payload = { home = role.home, source = source, id = source and state.items[source].id,
+    local payload = { home = role.home, source = source, lifted = lifted, id = source and state.items[source].id,
         expected = state.items[role.home] and state.items[role.home].id, address = state.address,
         container = state.id, bag = state.bag_id, bag_address = state.bag_address }
     return function()
@@ -98,12 +98,32 @@ local function choice(ui, role, source)
     end
 end
 
+local function drop(ui, role)
+    local state = ui.state
+    local source, model = adapter.tool_lift(ui.pc, state)
+    if source == nil then
+        if not valid(model) and not ui.warned_lift then
+            print("[UtilitySlots] Inventory lift model unavailable. Using tool picker.\n")
+            ui.warned_lift = true
+        end
+        return false
+    end
+    print(("[UtilitySlots] Inventory drop: role=%s source=%s\n"):format(role.key, tostring(source)))
+    if not source or slots.role(state.items[source].name) ~= role.key or ui.swap or state.size ~= 10 then
+        ui.submit(ui, "tool_edit", { invalid_drop = true })
+    else
+        choice(ui, role, source, true)()
+    end
+    return true
+end
+
 local draw
 local function picker(ui, role, row)
     local entries, state = {}, ui.state
     local function candidate(i)
         local item = state.items[i]
-        if i == state.index or not item.id or slots.role(item.name) ~= role.key then return end
+        if (i >= 0 and i == state.index) or not item.id or item.id == state.held
+            or slots.role(item.name) ~= role.key then return end
         local info = adapter.tool_details(ui.ctx, state, i)
         local where = t(ui.lang, i < 0 and "tool_bag" or "tool_grid", i < 0 and -i or i + 1)
         local title = (info.label or item.name) .. "  ·  " .. where
@@ -187,6 +207,7 @@ local function cell(ui, role, row)
         or item and "tool_replace" or "tool_choose"
     c.btn = button(ui, panel, title, hint .. "\n" .. t(ui.lang, help), 0, 0, 92, 92, function()
         if state.size ~= 10 or ui.swap then return ui.submit(ui, "tool_edit", {}) end
+        if drop(ui, role) then return end
         ui.focus = role
         if ui.pick == role then ui.pick = nil else ui.pick = role end
         ui.offset = 0
@@ -250,9 +271,23 @@ function inventory.sample(pc)
     local ui = active
     if not ui then return end
     local down = adapter.right_click(pc)
+    local left, released = adapter.left_mouse(pc)
+    local dragging = valid(ui.widget_lib) and safe(function() return ui.widget_lib:IsDragDropping() end)
+    local ended = ui.dragging and dragging == false
+    ui.dragging = dragging
+    local dropping = ended or (left == false and (ui.left or (released and not ui.released)))
+    ui.left, ui.released = left, released
     local clicked = down and not ui.right
     ui.right = down
-    if not clicked or ui.busy or not inventory.current(ui) then return end
+    if ui.busy or not (clicked or dropping) or not inventory.current(ui) then return end
+    if dropping then
+        if adapter.cancelled_drag(pc) then return end
+        for _, c in ipairs(ui.cells) do
+            if layout.under_cursor(ui, c.btn) then return drop(ui, c.role) end
+        end
+        return
+    end
+    if adapter.tool_lift(pc, ui.state) ~= nil then return end
     for _, c in ipairs(ui.cells) do
         if c.remove and highlight(c, ui.pick == c.role) then return c.remove() end
     end

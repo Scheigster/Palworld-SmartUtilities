@@ -85,11 +85,16 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     end
     if not s.address or s.unlocked < 1 or s.unlocked > 6 or s.size < 6 or s.size > 10
         or (rec and rec.container ~= s.id) or (not rec and s.size ~= 6) then return notify("tool_layout") end
-    local reason = slots.blocked(s)
-    if reason then return notify(reason) end
+    local editing = action == "tool_edit"
+    local reason = slots.blocked(s, editing)
+    if reason then
+        log("Tools %s blocked: %s index=%d selected=%s held=%s", action, reason, s.index,
+            tostring(s.selected), tostring(s.held or s.hand_actor))
+        return notify(reason)
+    end
     if not rec then
-        if not hand(s, s.index, s.selected) then return notify("tool_no_selection") end
         if action ~= "tool_prepare" then return notify("tool_prepare_first") end
+        if not hand(s, s.index, s.selected) then return notify("tool_no_selection") end
         if not store.save(path, { version = 1, container = s.id, slots = {} }) then return fail("Journal unavailable") end
         created[path] = s.address
         local ok, issue = adapter.resize_tools(s, 10)
@@ -103,7 +108,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     if rec.legacy and action ~= "tool_remove" then return notify("tool_legacy") end
     if action == "tool_prepare" then return notify("tool_ready") end
     local swap = rec.swap
-    if s.held ~= s.selected and not (swap and s.selected == swap.tool and not s.held) then
+    if not editing and s.held ~= s.selected and not (swap and s.selected == swap.tool and not s.held) then
         return notify("tool_no_selection")
     end
     local size, unlocked, address, bag = s.size, s.unlocked, s.address, s.bag_address
@@ -117,7 +122,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             if not test(after) and attempt < #delays then return confirm(test, done, timeout, attempt + 1) end
             log("Tools readback: index=%d selected=%s held=%s attempt=%d", after.index,
                 tostring(after.selected), tostring(after.held), attempt)
-            local block = slots.blocked(after)
+            local block = slots.blocked(after, editing)
             if block then return notify(block) end
             if test(after) then return done(after, owner) end
             if timeout then return timeout(after, owner) end
@@ -127,12 +132,22 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     local function transfer(state, owner, source, target, done)
         local a, b = state.items[source].id, state.items[target].id
         local selected, index = state.selected, state.index
-        if not a or source == index or target == index or a == selected or b == selected
-            or not hand(state, index, selected) then return fail("Unsafe transfer") end
-        local ok, issue = adapter.move_tool(owner, state, source, target, log)
+        local current_id = index >= 0 and state.items[index].id
+        -- The inventory preview can hide the held actor. Editing only touches
+        -- inactive endpoints and never selects a weapon.
+        local function unchanged(snapshot)
+            if not editing then return hand(snapshot, index, selected) end
+            return snapshot.index == index and (index < 0 or snapshot.items[index].id == current_id)
+        end
+        local function active(id)
+            return id and (id == state.held or id == selected)
+        end
+        if not a or (index >= 0 and (source == index or target == index)) or active(a) or active(b)
+            or not unchanged(state) then return fail("Unsafe transfer") end
+        local ok, issue = adapter.move_tool(owner, state, source, target, log, editing and choice.lifted)
         if not ok then return fail(issue) end
         return confirm(function(after)
-            return after.items[source].id == b and after.items[target].id == a and hand(after, index, selected)
+            return after.items[source].id == b and after.items[target].id == a and unchanged(after)
         end, done)
     end
     local function edit(state, owner, home, other, incoming, done)
@@ -170,6 +185,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     end
     if action == "tool_edit" then
         if swap then return notify("tool_stow_first") end
+        if choice and choice.invalid_drop then return notify("tool_invalid_drop") end
         if not choice or not choice.home then return notify("tool_recovery") end
         local home, source = choice.home, choice.source
         local role = slots.list[home - 5]
@@ -177,13 +193,14 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             or choice.expected ~= s.items[home].id then return notify("tool_recovery") end
         if source then
             local item = s.items[source]
-            if not item or not item.id or item.id ~= choice.id or source >= unlocked or source == s.index
+            if not item or not item.id or item.id ~= choice.id or source >= unlocked or (source >= 0 and source == s.index)
                 or slots.role(item.name) ~= role.key then return notify("tool_recovery") end
         else
             if not choice.expected then return notify("tool_empty") end
             source = slots.free(s)[1]
             if not source then return notify("tool_full", 1) end
         end
+        if s.held and (choice.id == s.held or choice.expected == s.held) then return notify("tool_no_selection") end
         return edit(s, ctx, home, source, choice.id, function() notify("updated") end)
     end
 

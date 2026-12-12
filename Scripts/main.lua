@@ -365,8 +365,7 @@ end
 
 -- UE4SS normally treats Alt as a modifier. Observe LeftAlt on the game thread
 -- and wait for release so a held key or another shortcut cannot repeat a summon.
-local function sample_alt()
-    inventory.sample(input_pc)
+local function sample_alt(physical)
     local down, chord = adapter.left_alt(input_pc, cfg.tool_keys, alt_pressed ~= nil)
     if down == nil then
         if input_pc and not alt_unavailable then
@@ -377,6 +376,12 @@ local function sample_alt()
         return
     end
     alt_unavailable = false
+    -- Windows reports the top row by virtual key even on layouts where
+    -- Unreal does not deliver One/Two/etc. Keep the same LeftAlt guard.
+    if alt_pressed and alt_pressed.physical then
+        physical, alt_pressed.physical = alt_pressed.physical, nil
+    end
+    if physical and chord ~= true and (down or alt_pressed) then chord = physical end
     if down and not alt_pressed then
         local reason = shortcut_block(adapter.get_context())
         alt_pressed = { allowed = not reason }
@@ -387,7 +392,10 @@ local function sample_alt()
     if chord then
         pending, press.used = nil, true
         if chord == true then press.allowed = false end
-        if press.allowed and press.chord ~= chord then handle("tool_" .. chord) end
+        if press.allowed and press.chord ~= chord then
+            log("Tool shortcut: %s (%s)", chord, physical and "UE4SS" or "Unreal")
+            handle("tool_" .. chord)
+        end
     end
     press.chord = chord
     if not down then
@@ -397,7 +405,34 @@ local function sample_alt()
 end
 
 local function bind_alt()
-    local function sample() guarded(sample_alt) end
+    local registered = {}
+    for _, role in ipairs(require("UtilitySlots.tool_slots").list) do
+        local name = cfg.tool_keys[role.key]
+        local key = type(name) == "string" and Key[name:upper()]
+        if key and not registered[key] then
+            local ok, err = pcall(RegisterKeyBind, key, { ModifierKey.ALT }, function()
+                -- A release sample can run before the queued game-thread callback.
+                -- Give that sample the same event, consumed exactly once.
+                local press, ticket = alt_pressed, epoch
+                if press then press.physical = role.key end
+                ExecuteInGameThread(function()
+                    if epoch ~= ticket or (press and press ~= alt_pressed) then return end
+                    guarded(function()
+                        if not press then sample_alt(role.key)
+                        elseif press.physical then sample_alt() end
+                    end)
+                end)
+            end)
+            if ok then registered[key] = true
+            else log("Cannot bind Alt+%s: %s", name, tostring(err)) end
+        end
+    end
+    local function sample()
+        guarded(function()
+            inventory.sample(input_pc)
+            sample_alt()
+        end)
+    end
     if type(LoopInGameThreadWithDelay) == "function" then
         LoopInGameThreadWithDelay(16, sample)
     else

@@ -439,7 +439,7 @@ function adapter.tool_snapshot(ctx, with_bag)
         end
         if with_bag then inspect_bag(inv, state, seen) end
         local selected = safe(function() return selector:GetNowSelectedItemSlot(weapon_kind) end)
-        if is_valid(selected) and state.items[state.index] then
+        if is_valid(selected) and state.index >= 0 and state.items[state.index] then
             state.selected = inspect_item(selected, state.index, id).id
         end
         state.riding = adapter.movement(ctx).riding
@@ -519,7 +519,34 @@ local function resolves_slot(manager, slot)
     end)
 end
 
-function adapter.move_tool(ctx, state, source, target, log)
+-- Palworld keeps both click-to-place and lifted items in the HUD model.
+-- nil means no lift, false means a lift we must leave alone.
+function adapter.tool_lift(pc, state)
+    local model = safe(function()
+        if not is_valid(pc) then return end
+        local utility = StaticFindObject("/Script/Pal.Default__PalUtility")
+        if not is_valid(utility) then return end
+        local hud = utility:GetHUDService(pc)
+        if is_valid(hud) then return hud:GetLiftSlotModel() end
+    end)
+    if not is_valid(model) then return end
+    if not safe(function() return model:IsLift() end) then return nil, model end
+    local source = safe(function()
+        local slot, info = model.SourceItemSlotId, model.SourceLiftItemInfo
+        local container, i = guid_to_string(slot.ContainerId), math.tointeger(slot.SlotIndex)
+        if not container or not i or i < 0 or info.Num ~= 1 then return end
+        if container == state.bag_id then
+            i = -1 - i
+        elseif container ~= state.id or i >= state.unlocked or i == state.index then
+            return
+        end
+        local entry = state.items[i]
+        if entry and entry.id and entry.id == item_identity(info.ItemId) then return i end
+    end)
+    return source or false, model
+end
+
+function adapter.move_tool(ctx, state, source, target, log, lifted)
     return pcall(function()
         local displaced = state.items[target].id
         local method = displaced and "RequestSwap_ToServer" or "RequestMove_ToServer"
@@ -555,6 +582,12 @@ function adapter.move_tool(ctx, state, source, target, log)
         local from, to = resolves_slot(manager, a), resolves_slot(manager, b)
         log("Tools TryGetSlot: source=%s target=%s", tostring(from), tostring(to))
         assert(from ~= false and to ~= false, "Item manager could not resolve the same slots")
+        if lifted then
+            local index, model = adapter.tool_lift(ctx.pc, state)
+            assert(index == source and is_valid(model), "Lifted item changed")
+            model:ResetLiftItem()
+            assert(is_valid(model) and model:IsLift() == false, "Cannot clear lifted item")
+        end
         local expected = assert(state.items[source].id)
         assert(inspect_item(a, ai, aid).id == expected, "Source changed")
         assert(inspect_item(b, bi, bid).id == displaced, "Target changed")
@@ -879,6 +912,19 @@ function adapter.key_conflicts(keys, log)
         log("Shared native bindings: %s", table.concat(conflicts, ", "))
         return true
     end
+end
+
+function adapter.left_mouse(pc)
+    if not is_valid(pc) then return end
+    local down = safe(function() return key_down(pc, "LeftMouseButton") end)
+    if down == false then
+        return false, safe(function() return pc:WasInputKeyJustReleased(input_keys.LeftMouseButton) end)
+    end
+    return down
+end
+
+function adapter.cancelled_drag(pc)
+    return not is_valid(pc) or pressed(pc, "Escape") or pressed(pc, "RightMouseButton")
 end
 
 function adapter.right_click(pc)

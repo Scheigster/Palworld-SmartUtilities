@@ -18,11 +18,13 @@ function slots.role(name)
     if id:match("^fishingrod_[%d_]+$") then return "rod" end
 end
 
-function slots.blocked(s)
+function slots.blocked(s, editing)
     if s.riding then return "tool_riding" end
     if s.grappling then return "tool_grappling" end
     if s.fishing then return "tool_fishing" end
-    if s.index < 0 or s.index >= s.unlocked or not s.selected or s.items[s.index].id ~= s.selected then
+    if editing and s.index == -1 and not s.selected then return end
+    if s.index < 0 or s.index >= s.unlocked or (not editing and not s.selected)
+        or (s.selected and s.items[s.index].id ~= s.selected) then
         return "tool_no_selection"
     end
     local current = slots.role(s.items[s.index].name)
