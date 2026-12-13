@@ -128,67 +128,74 @@ def setup_host(lua, tmp_path):
         function ExecuteInGameThreadWithDelay(ms,fn) timers[ms]=fn end
         local cfg=require("config")
         cfg.language,cfg.require_saddle=cfg.language or "en",false
-        assert(cfg.debug_unlock_all)
+        cfg.debug_unlock_all=true
+        cfg.hotkeys.tool_report={"F6"}
+        cfg.hotkeys.tool_prepare={"F6","CONTROL"}
+        cfg.hotkeys.tool_remove={"F5","CONTROL"}
+        Key.E, Key.G, ModifierKey.SHIFT=69,71,4
+        Key.F5, Key.F6, Key.H=116,117,72
+        cfg.hotkeys.ground_mount={"H"}
+        keys={}
+        function pc:IsInputKeyDown(key) return keys[key.KeyName] or false end
+        function evacuate()
+            local press=assert(bindings["69:2+4"])
+            for i=1,2 do
+                keys.E=true press()
+                keys.E=false
+                if sample then sample() else timers[16]() end
+            end
+        end
     """)
     return scripts
 
 
 @pytest.mark.parametrize("debug_unlock_all", [True, False])
-def test_host_assigns_rides_and_evacuates_then_restores_on_reload(lua, tmp_path, debug_unlock_all):
+def test_host_rides_and_evacuates_then_restores_on_reload(lua, tmp_path, debug_unlock_all):
     from test_pickaxe import inventory
 
     scripts = setup_host(lua, tmp_path)
     inventory(lua)
-    lua.execute('require("config").hotkeys.smart={"F","ALT"}')
+    lua.execute('require("config").hotkeys.smart={"G","ALT"}')
     if not debug_unlock_all:
         lua.execute('require("config").debug_unlock_all = false')
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
     lua.execute("""
         timers[900]()
-        bindings[96]()
-        assert(pc.bShowMouseCursor and not timers[400])
-        assert(require("config").progression=="auto")
+        assert(not bindings[96] and not bindings["96:2+1"])
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
     """)
     if not debug_unlock_all:
-        assert lua.globals().assign_count == 0
+        lua.execute("bindings[72]() assert(active==-1)")
         return
     lua.execute("""
-        assert(assign_count==4)
-        bindings[96]()
-        assert(not pc.bShowMouseCursor and party:Num()==9)
-        buttons={}
-        bindings[96]()
-        click(buttons.Assign)
-        click(buttons.Select)
-        assert(not pc.bShowMouseCursor and party:Get(5).pal==wolf and box:Get(0):IsEmpty())
         local open=hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"]
         local close=hooks["/Script/CommonUI.CommonActivatableWidget:DeactivateWidget"]
         open(widget("WBP_InGameMainMenu_C"))
         assert(party:Num()==9)
         open(widget("WBP_Menu_PalList_C"))
         assert(party:Num()==9 and party:Get(5).pal==wolf)
-        bindings[97]()
+        bindings[72]()
         assert(active==-1)
         close(widget("WBP_Menu_PalList_C"))
         assert(party:Num()==9 and party:Get(5).pal==wolf)
-        bindings[97]()
+        bindings[72]()
         arena=obj({GetLocalPlayerSequencer=function()
             return obj({CurrentSequence=obj({GetFullName=function() return "BP_ArenaSequence_InBattle_C" end})})
         end})
         timers[900]()
         timers[350]()
-        bindings[97]()
+        bindings[72]()
         assert(active==-1 and not riding)
         arena=nil
         timers[900]()
-        bindings[97]()
+        bindings[72]()
         timers[350]()
         assert(riding and active==5 and selected==2)
         box:Get(0).pal,box:Get(1).pal=pal(9,"Eagle"),pal(10,"Alpaca")
-        bindings["96:2+1"]()
+        evacuate()
         assert(riding and active==5 and party:Num()==9)
         box:Get(0).pal=nil
-        bindings["96:2+1"]()
+        evacuate()
         assert(not riding and active==-1)
         timers[400]()
         assert(party:Num()==5 and box:Get(0).pal==wolf and party:Get(0).pal==combat)
@@ -203,21 +210,21 @@ def test_host_assigns_rides_and_evacuates_then_restores_on_reload(lua, tmp_path,
         timers[900]()
         assert(party:Get(5).pal==wolf and box:Get(0):IsEmpty() and party:Get(0).pal==combat)
         party:Get(7).pal=pal(12,"JetDragon")
-        bindings["70:1"]()
+        bindings["71:1"]()
         assert(active==-1)
-        bindings["70:1"]()
+        bindings["71:1"]()
         timers[300]()
         timers[350]()
         assert(active==7 and riding and selected==2)
-        bindings[97]()
+        bindings[72]()
         timers[400]()
         timers[350]()
         assert(active==5 and riding and selected==2)
-        bindings["70:1"]()
+        bindings["71:1"]()
         assert(active==-1 and not riding)
         party:Get(5).pal=pal(44,"Garm")
         party:Get(5).pal.TryGetIndividualParameter=function() return obj({SaveParameter={CharacterID="Garm",HP={Value=0}}}) end
-        bindings[97]()
+        bindings[72]()
         assert(active==-1)
     """)
 
@@ -251,6 +258,8 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             w.Background={OutlineSettings={}}
             w.Brush={OutlineSettings={}}
             function w:SetText(value) self.text=value end
+            function w:SetHintText(value) self.hint=value end
+            function w:GetText() return {ToString=function() return self.text or "" end} end
             function w:SetColorAndOpacity(value) self.tint=value end
             function w:SetFont(value)
                 self.Font={FontObject=value.FontObject, Size=value.Size, TypefaceFontName=value.TypefaceFontName,
@@ -786,8 +795,7 @@ def test_palbox_picker_close_icon_only_dismisses_picker(lua, tmp_path, native_br
 def test_palbox_picker_lists_the_whole_box_and_selects_by_identity(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
-        bindings[96]()
-        assert(assign_count==0)
+        assert(not bindings[96])
         local choice=choose_ground()
         assert(buttons.Garm and buttons.Close and not buttons.Return)
         local popup=window:GetParent()
@@ -795,7 +803,7 @@ def test_palbox_picker_lists_the_whole_box_and_selects_by_identity(lua, tmp_path
         local labels,bars={},0
         for w in pairs(popup.children) do
             if w.text then labels[w.text]=w end
-            if w.percent then bars=bars+1 end
+            for child in pairs(w.children or {}) do if child.percent then bars=bars+1 end end
         end
         assert(labels.Speed and labels.Stamina and not labels.Attack and bars==4)
         assert(labels.Stamina.Font.TypefaceFontName=="Palbox")
@@ -805,6 +813,26 @@ def test_palbox_picker_lists_the_whole_box_and_selects_by_identity(lua, tmp_path
         assert(not next(grid.children) and pc.bShowMouseCursor)
         close_box()
         assert(pc.bShowMouseCursor)
+    """)
+
+
+def test_palbox_search_retires_stale_clicks_and_preserves_input(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local old=choose_ground()
+        local popup=window:GetParent()
+        local search
+        for w in pairs(popup.children) do if w.hint then search=w end end
+        assert(search and search.hint:find("Search"))
+        search:SetText("gAR")
+        buttons={}
+        timers[300]()
+        assert(buttons.Garm and not buttons.Alpaca and search:GetParent()==popup)
+        click(old)
+        assert(party:Get(5):IsEmpty())
+        click(buttons.Garm)
+        assert(party:Get(5).pal==wolf)
+        close_box()
     """)
 
 
@@ -1558,7 +1586,7 @@ def test_team_menu_never_truncates_if_the_last_slot_is_unreadable(lua, tmp_path)
 
 def test_smart_mount_recovers_after_restart_during_team_menu(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
-    lua.execute('require("config").hotkeys.smart={"F","ALT"}')
+    lua.execute('require("config").hotkeys.smart={"G","ALT"}')
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
     lua.execute("""
         timers[900]()
@@ -1567,12 +1595,12 @@ def test_smart_mount_recovers_after_restart_during_team_menu(lua, tmp_path):
         pc.bShowMouseCursor=true
         hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](widget("WBP_Menu_PalList_C"))
         assert(party:Num()==9 and party:Get(5).pal==wolf)
-        bindings["70:1"]()
+        bindings["71:1"]()
         assert(not timers[300])
         hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
         pc.bShowMouseCursor=false
         for i=1,10 do timers[900]() end
-        bindings["70:1"]()
+        bindings["71:1"]()
         assert(timers[300],"Smart Mount stopped accepting input after ClientRestart")
         timers[300]()
         assert(active==5 and party:Get(5).pal==wolf)
@@ -1591,7 +1619,7 @@ def test_guard_recovers_only_after_team_ui_and_cursor_are_gone(lua, tmp_path):
         box:Get(0).pal=nil
         hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](page)
         for i=1,3 do timers[900]() end
-        bindings[97]()
+        bindings[72]()
         assert(active==-1 and party:Num()==9 and party:Get(5).pal==wolf)
         activePage=false
         pc.bShowMouseCursor=true
@@ -1600,7 +1628,7 @@ def test_guard_recovers_only_after_team_ui_and_cursor_are_gone(lua, tmp_path):
         pc.bShowMouseCursor=false
         for i=1,3 do timers[900]() end
         assert(party:Num()==9 and party:Get(5).pal==wolf)
-        bindings[97]()
+        bindings[72]()
         assert(active==5)
     """)
 
@@ -1609,7 +1637,7 @@ def test_guard_recovers_only_after_team_ui_and_cursor_are_gone(lua, tmp_path):
 def test_team_menu_keeps_empty_slots_alive_through_unreal_gc(lua, tmp_path, leave_menu):
     scripts = setup_host(lua, tmp_path)
     lua.globals().leave_menu = leave_menu
-    lua.execute('require("config").hotkeys.smart={"F","ALT"}')
+    lua.execute('require("config").hotkeys.smart={"G","ALT"}')
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
     lua.execute("""
         timers[900]()
@@ -1635,7 +1663,7 @@ def test_team_menu_keeps_empty_slots_alive_through_unreal_gc(lua, tmp_path, leav
         end
         party:Get(5).pal=wolf
         box:Get(0).pal=nil
-        bindings["70:1"]()
+        bindings["71:1"]()
         assert(timers[300], "Smart Mount must accept input after restoration")
         timers[300]()
         assert(active==5 and party:Get(5).pal==wolf)
@@ -1684,7 +1712,7 @@ def test_team_menu_preserves_party_if_slots_cannot_be_hidden(lua, tmp_path, fail
         hooks["/Script/CommonUI.CommonActivatableWidget:DeactivateWidget"](page)
         ground.pal=wolf
         box:Get(0).pal=nil
-        bindings[97]()
+        bindings[72]()
         assert(active==5 and ground.pal==wolf)
     """)
 
@@ -1704,7 +1732,7 @@ def test_controller_restart_rearms_missing_poll_and_ignores_old_callback(lua, tm
         assert(timers[900]==live)
         live()
         party:Get(5).pal=wolf
-        bindings[97]()
+        bindings[72]()
         assert(active==5)
     """)
 
@@ -1782,6 +1810,6 @@ def test_smart_mount_after_palbox_closed_without_destruct(lua, tmp_path):
         pc.bShowMouseCursor=false
         timers[300]()
         timers[900]()
-        bindings[97]()
+        bindings[72]()
         assert(active==5,"stale Palbox prevented gameplay shortcuts")
     """)

@@ -6,9 +6,19 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **État** — Les mécanismes natifs ont été validés en jeu sur le POC à deux slots. La version à quatre slots a été testée hors jeu. Utilise une copie de sauvegarde pour le premier essai. La [roadmap](ROADMAP.md) distingue les vérifications déjà faites des essais en jeu restants.
 
+## Réglages en jeu
+
+Installe [DarnMenu](https://www.nexusmods.com/palworld/mods/4245) et [DarnToasts and Panels](https://www.nexusmods.com/palworld/mods/4255) à côté de Smart Utility dans les mods UE4SS. Ils sont recommandés. La page utilise les contrôles de DarnMenu 1.8.11. Ouvre **Échap → Darn Mod Options → Smart Utility** puis valide avec **Apply**. Redémarre le jeu pour les touches et la progression. Les autres réglages prennent effet en cours de partie, une fois le geste ou le transfert en cours terminé.
+
+**Avant d’utiliser les outils**, dans **Maintenance**, passe **Diagnostic**, **Ajouter les cases** et **Retirer les cases** de **Désactivé** à **Indépendant** et choisis leurs touches. Ces trois actions n’ont aucun raccourci actif par défaut. Redémarre avant le premier essai.
+
+- Sans DarnMenu, décommente et adapte les lignes `config.hotkeys.tool_report`, `tool_prepare` et `tool_remove` dans [config.lua](Scripts/config.lua).
+- Au premier démarrage avec DarnMenu, les réglages de jeu sont importés une fois dans `Mods/shared/SmartUtility_user.lua`. Ce fichier reste prioritaire si tu retires DarnMenu. Jeu fermé, tu peux y mettre par exemple `mode_tool_report = "custom"` et `key_tool_report = { key = "D", modifiers = { "CONTROL", "SHIFT" } }`. Les paramètres techniques, dont la taille d’équipe et les profils d’espèces, restent dans `config.lua`.
+- DarnToasts gère le style, la durée et le silence dans sa page **Toasts**. Sans lui, Smart Utility affiche les messages avec son propre HUD. Les indications contextuelles restent près de la ressource.
+
 ## Outils dans l’inventaire
 
-Sur une **copie de sauvegarde**, hors menu et à pied, **F6** contrôle la grille. **Ctrl+F6** ajoute quatre cases vides après les six cases natives. Sauvegarde puis recharge le monde avant d’y placer des outils. Si **F6** indique déjà dix cases, passe directement à l’inventaire.
+Sur une **copie de sauvegarde**, hors menu et à pied, **Diagnostic** contrôle la grille. **Ajouter les cases** ajoute quatre cases vides après les six cases natives. Sauvegarde puis recharge le monde avant d’y placer des outils. Si **Diagnostic** indique déjà dix cases, passe directement à l’inventaire.
 
 Dans le sac, fais un **clic droit** sur un outil pour le placer dans sa case dédiée. Si elle est occupée, l’ancien outil prend la place du nouveau dans le sac. Tu peux aussi glisser un outil du sac ou d’une case d’arme inactive vers la case correspondante, ou cliquer sur cette dernière pour choisir l’exemplaire.
 
@@ -23,7 +33,7 @@ Pour le retirer, glisse-le vers une case vide du sac ou une case d’arme vide, 
 
 Si **4** ouvre « Ordre au Pal », maintiens **Alt gauche** avant de presser **4** pour sortir ou ranger la canne. Le mod suspend la roue pendant l’appui sur Alt gauche. Dans l’inventaire, **R** masque les cases avec l’équipement tant que « Rangement Pratique Groupé » est ouvert.
 
-Répète le raccourci pour reprendre l’objet précédent. **Changer d’arme**, par exemple à la molette, range automatiquement l’outil et conserve ta nouvelle sélection. Si la grille était pleine, l’objet déplacé retrouve sa case d’origine. Attends la fin du rangement avant de réorganiser la grille. Si tu as déjà remis l’outil dans le sac depuis une case prêtée vide, **F6** permet de vérifier où il se trouve.
+Répète le raccourci pour reprendre l’objet précédent. **Changer d’arme**, par exemple à la molette, range automatiquement l’outil et conserve ta nouvelle sélection. Si la grille était pleine, l’objet déplacé retrouve sa case d’origine. Attends la fin du rangement avant de réorganiser la grille. Si tu as déjà remis l’outil dans le sac depuis une case prêtée vide, **Diagnostic** permet de vérifier où il se trouve.
 
 Si la confirmation du rangement a été interrompue mais que l’outil est revenu dans sa case dédiée, réessaie le retrait par clic droit. Tu peux laisser le nouvel occupant de la case d’arme en place si elle était vide avant l’emprunt. Consulte le [guide de reprise](TOOL_SLOTS.md#reprise-et-retrait) si le refus persiste.
 
@@ -35,17 +45,17 @@ Place le grappin dans sa case dédiée. À pied ou en chute, maintiens **Alt gau
 
 Relâche Alt sans cliquer pour annuler et ranger le grappin. **Alt gauche + 1** reste disponible pour le garder en main. Si tu le tenais déjà, le maintien contrôle uniquement la visée.
 
-Dans [config.lua](Scripts/config.lua), règle `config.grapple_hold_ms` en millisecondes ou mets `false` pour désactiver le maintien. Redémarre le jeu après une modification. Voir les [priorités et cas particuliers](TOOL_SLOTS.md#grappin-au-maintien).
+Règle **Maintien (ms)** ou désactive **Viser au maintien** dans DarnMenu. Voir les [priorités et cas particuliers](TOOL_SLOTS.md#grappin-au-maintien).
 
 ### Sortir la hache, la pioche ou la canne en visant
 
 À pied, approche-toi à moins de 5 m d’un arbre ou d’un gisement. Si l’outil est dans sa case dédiée, **[Alt] Sortir la hache** ou **[Alt] Sortir la pioche** apparaît près de la ressource. Tu peux bouger la caméra sans garder le réticule sur le tronc. Relâche **Alt gauche** pour équiper l’outil. Un nouvel appui sur la même ressource le garde en main.
 
-Pour changer de cible, rapproche-toi de l’autre ressource et tourne ton personnage vers elle. **Approche-toi** indique que tu viens de dépasser les 5 m. Pour appeler ta monture, éloigne-toi ou tourne le dos à la ressource. **F6** affiche la distance, le nombre de ressources proches et la durée du suivi.
+Pour changer de cible, rapproche-toi de l’autre ressource et tourne ton personnage vers elle. **Approche-toi** indique que tu viens de dépasser les 5 m. Pour appeler ta monture, éloigne-toi ou tourne le dos à la ressource. **Diagnostic** affiche la distance, le nombre de ressources proches et la durée du suivi.
 
 Depuis la rive, vise l’eau près d’une ombre de poisson visible. Le mod [détecte les ombres jusqu’à 25 m](CONTEXT_TOOLS.md#canne-à-pêche) du personnage. Quand **[Alt] Sortir la canne** apparaît, fais un appui bref sur **Alt gauche** pour équiper la canne assignée. Le lancer et le mini-jeu restent manuels. La portée du lancer reste celle du jeu.
 
-Pour désactiver à la fois la détection et l’affichage, décommente `config.context_tools = false` dans [config.lua](Scripts/config.lua), puis redémarre le jeu. Les raccourcis manuels restent disponibles.
+Pour désactiver à la fois la détection et l’affichage, désactive **Outils contextuels** dans DarnMenu. Les raccourcis manuels restent disponibles.
 
 ## Installation
 
@@ -80,7 +90,7 @@ Dans les deux menus, une icône rougeâtre en haut à droite du portrait indique
 Sous **Préréglage d’équipe**, survole un Pal utilitaire pour afficher sa fiche dans le panneau de droite. Les cases **Terre**, **Eau**, **Air** et **Planeur** acceptent les gestes suivants.
 
 - **Glisser-déposer** entre la Palbox et une case utilitaire dans les deux sens. Les coins passent au vert si le dépôt est autorisé, au rouge s’il est refusé. Dépose le Pal sur une case vide pour le déplacer ou sur un autre Pal pour échanger leurs places, même si la Palbox est pleine. Entre deux rôles, chaque Pal doit être compatible avec sa destination.
-- **Clic gauche** sur une case débloquée pour afficher les Pals compatibles de toutes les pages. Survole une ligne pour voir la fiche du Pal à droite, puis clique pour le choisir. La croix rouge ou un second clic sur la case ferme le sélecteur et laisse la Palbox ouverte.
+- **Clic gauche** sur une case débloquée pour afficher les Pals compatibles de toutes les pages. Survole une ligne pour voir la fiche du Pal à droite, puis clique pour le choisir. Recherche par nom, espèce ou identifiant interne sans perdre le classement. En cas d’alerte de récupération sous les portraits, vérifie les occupants et renvoie les Pals concernés avant de les réassigner. La croix rouge ou un second clic sur la case ferme le sélecteur et laisse la Palbox ouverte.
 - **Clic droit** sur un Pal utilitaire pour le renvoyer à la première place libre dans la Palbox. Le renvoi reste possible si le rôle a été reverrouillé. Si la Palbox est pleine, le Pal reste en place.
 
 Le sélecteur classe les montures par vitesse de sprint, ou de nage rapide pour **Eau**, puis par endurance. Pour **Planeur**, il utilise la vitesse de vol plané au rang actuel, puis le rang de la compétence. Les jauges comparent les valeurs de base de toute la liste, hors bonus passifs. Le rang est sur cinq et un tiret indique une valeur indisponible.
@@ -91,22 +101,21 @@ Si le tri change la case visée pendant un glissement, recommence le geste. Ferm
 
 | Touche par défaut | Action |
 | --- | --- |
-| Num 0 | Ouvrir ou fermer la gestion des slots |
 | Alt gauche bref | Au sol, la ressource sélectionnée a priorité. Sinon, Smart Mount sélectionne Terre ou Air si Terre est vide. Dans l’eau, Eau. En chute, Air. En selle, descendre et rappeler. |
 | Alt gauche maintenu | Viser avec le grappin assigné ou déjà en main. Clic gauche pour lancer, relâchement sans clic pour annuler. |
 | Alt gauche deux fois au sol | Air dans les 300 ms |
-| Num 1, Num 2, Num 3 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
-| Ctrl + Alt + Num 0 | Tout renvoyer en Palbox et réduire l’équipe (Safe-Shrink) |
+| Alt gauche + 5, 6, 7 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
+| Ctrl + Maj + E, deux fois | Tout renvoyer en Palbox et réduire l’équipe (Safe-Shrink) |
 
-**Smart Mount** se déclenche au relâchement d’**Alt gauche**. Maintenir la touche ne répète pas l’action. AltGr reste disponible. Pour rétablir Alt + F, décommente la ligne `config.hotkeys.smart` dans [config.lua](Scripts/config.lua) et utilise `config.hotkeys.smart = { "F", "ALT" }`.
+**Smart Mount** se déclenche au relâchement d’**Alt gauche**. Maintenir la touche ne répète pas l’action. AltGr reste disponible. Dans DarnMenu, choisis Alt, Ctrl ou Maj gauche, ou **Autre** pour capturer une lettre, un chiffre ou une touche de fonction. Avec **Principale + touche**, les outils et montures suivent ce choix. En mode **Indépendant**, active séparément Ctrl, Alt et Maj et choisis la touche. **Désactivé** supprime le raccourci direct. Le mod signale les conflits détectés avec le jeu sans modifier son profil. En cas de doublon interne, corrige les deux actions indiquées et réapplique. Les derniers réglages valides restent actifs.
 
-Appuie sur **0 du pavé numérique**, choisis **Assigner** ou **Remplacer**, puis recherche un Pal par nom, espèce ou identifiant interne. Seuls les Pals de la Palbox compatibles avec le rôle sont listés. Un remplacement échange les deux Pals sans place libre supplémentaire. **Renvoyer** libère un seul slot. En cas d’alerte de récupération (ancien POC, rôle incompatible ou changement de progression), vérifie les occupants et renvoie-les avant de les réassigner.
+La migration remplace les anciennes touches par défaut du pavé numérique et retire Alt + F. Les autres choix personnalisés ou désactivés sont conservés. Les affectations se font exclusivement dans la Palbox.
 
 La selle de la variante exacte est exigée par défaut pour les montures. Le planeur ne nécessite pas de gants. Un Pal K.O. ne peut pas être invoqué. Si la monte automatique échoue, utilise F près du Pal. Les raccourcis sont bloqués dans les menus, le chat et la Palbox. En Arène, les utilitaires sont rappelés et les raccourcis bloqués par défaut.
 
 ## Progression et configuration
 
-**Mode de test actif** — `config.debug_unlock_all = true` dans [config.lua](Scripts/config.lua) ouvre les quatre slots sans achat ni victoire de tour. Ce réglage conserve les exigences de selle et ne donne aucun objet. Les assignations restent réelles et sont sauvegardées. Avant de revenir à la progression normale, renvoie en Palbox les Pals des slots que tu n’as pas encore débloqués. Passe ensuite cette option à `false` et redémarre le jeu. `config.debug` contrôle uniquement les logs.
+Une nouvelle installation utilise **Auto**. Si ton ancienne configuration forçait le déblocage, elle est importée en **Libre**. Avant de revenir à une progression qui reverrouille des cases, renvoie leurs Pals en Palbox. Le mode Libre conserve les règles de selle.
 
 Le mode `auto` utilise le [compagnon PalSchema](PalSchema/SmartUtility/) si ses quatre objets existent dans le jeu. Le [Marchand de médailles](https://paldb.cc/en/Medal_Merchant) les vend uniquement en Dog Coins. Le pack [ajoute les offres au stock](https://okaetsu.github.io/PalSchema/docs/dev/types/arrayproperty) sans modifier les autres articles ni la monnaie. Sans compagnon, le nombre de boss de tour distincts vaincus débloque les slots dans cet ordre, quelles que soient les tours choisies.
 
@@ -117,7 +126,7 @@ Le mode `auto` utilise le [compagnon PalSchema](PalSchema/SmartUtility/) si ses 
 | Eau | Harnais aquatique | 100 | 3 |
 | Air | Harnais aérien | 150 | 4 |
 
-Dans [config.lua](Scripts/config.lua), décommente les réglages à modifier, puis redémarre le jeu. `progression` accepte `auto`, `milestones`, `palschema` et `free`. Le mode `free` ouvre tous les slots et conserve la règle des selles. `language` accepte `auto`, `fr` ou `en`. Les noms de touches sont ceux d’UE4SS. Chaque raccourci peut être désactivé avec `false`.
+Sans fichier utilisateur DarnMenu, modifie [config.lua](Scripts/config.lua) puis redémarre le jeu. `progression` accepte `auto`, `milestones`, `palschema` et `free`. Le mode `free` ouvre tous les slots et conserve la règle des selles. `language` accepte `auto`, `fr` ou `en`. Les noms de touches sont ceux d’UE4SS. Chaque raccourci peut être désactivé avec `false`.
 
 `allow_hybrid_mounts` autorise les rôles secondaires. À `false`, seul le rôle principal est autorisé. Les [profils de montures](https://paldb.cc/en/Mounts) peuvent être complétés avec `config.species`. Utilise le CharacterID interne du Pal, par exemple `config.species.MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }`. Le mod ne crée ni selle ni aptitude native.
 
@@ -125,10 +134,10 @@ Dans [config.lua](Scripts/config.lua), décommente les réglages à modifier, pu
 
 Les Pals restent dans la sauvegarde native. Le fichier `SmartUtility/state_store.json` mémorise uniquement les GUID d’assignation par monde et joueur. Il ne contient pas les données des Pals. Si le mod est toujours présent au prochain chargement, il tente de restaurer les Pals retrouvés dans la Palbox vers leurs slots vides et débloqués. Un miroir illisible ne sera pas écrasé.
 
-Le menu d’équipe conserve les neuf cases dès qu’une case utilitaire est occupée ou illisible. Le mod vérifie que la liste correspond à l’équipe locale avant de séparer les Pals de combat et les Pals utilitaires à l’écran. Les cases sauvegardées restent intactes. Utilise la Palbox ou **Num 0** pour gérer tes Pals utilitaires.
+Le menu d’équipe conserve les neuf cases dès qu’une case utilitaire est occupée ou illisible. Le mod vérifie que la liste correspond à l’équipe locale avant de séparer les Pals de combat et les Pals utilitaires à l’écran. Les cases sauvegardées restent intactes. Utilise la Palbox pour gérer tes Pals utilitaires.
 
-1. Pour chaque monde concerné, range les outils et libère assez de places dans le sac ou les armes. Si les cases d’outils sont actives, retire-les avec **Ctrl+F5**. Sauvegarde, recharge et confirme les six cases natives avec **F6**. Libère une place en Palbox par Pal utilitaire occupé.
-2. En monde ouvert, utilise **Ctrl + Alt + Num 0** ou le bouton d’évacuation du menu **Num 0**. Le mod revérifie les six cases natives, l’absence de journal d’outils, la Palbox et le rappel de la monture avant le premier échange. Attends la confirmation. En cas d’échec, garde le mod installé et contrôle l’équipe et la Palbox. Des Pals peuvent déjà avoir été rendus avant une erreur de réduction.
+1. Pour chaque monde concerné, range les outils et libère assez de places dans le sac ou les armes. Si les cases d’outils sont actives, retire-les avec **Retirer les cases**. Sauvegarde, recharge et confirme les six cases natives avec **Diagnostic**. Libère une place en Palbox par Pal utilitaire occupé.
+2. En monde ouvert, appuie sur **Ctrl + Maj + E**, relâche puis répète dans les **5 secondes**. Un menu ou un changement de session annule la demande. Même si DarnToasts est muet, la demande et le résultat restent visibles. Le mod revérifie les six cases natives, l’absence de journal d’outils, la Palbox et le rappel de la monture avant le premier échange. Attends la confirmation. En cas d’échec, garde le mod installé et contrôle l’équipe et la Palbox. Des Pals peuvent déjà avoir été rendus avant une erreur de réduction.
 3. Vérifie chaque Pal rendu et les cinq Pals de combat, puis sauvegarde et quitte le jeu. Redémarre complètement Palworld entre deux mondes tant que le [passage par le titre](ROADMAP.md#essais-de-stabilisation-sur-copies) reste à valider. Ne rouvre pas un monde déjà évacué avec le mod actif.
 4. Jeu fermé, retire `SmartUtility` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles. Le compagnon peut rester installé pour conserver les objets achetés. Le retrait des objets personnalisés déjà possédés n’a pas été validé.
 

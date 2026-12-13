@@ -40,13 +40,13 @@ function view.rows(cfg, state, lang)
     return rows
 end
 
-function view.search(cfg, state, key, query)
-    local found = {}
-    for _, pal in ipairs(state.box) do
+function view.search(choices, query)
+    if query == "" then return choices end
+    local found, term = {}, query:lower()
+    for _, row in ipairs(choices) do
+        local pal = row.pal
         local text = table.concat({ pal.display_name, pal.species_id, pal.species_name or "" }, " "):lower()
-        if text:find(query:lower(), 1, true) and classifier.accepts(pal, key, cfg) then
-            found[#found + 1] = pal
-        end
+        if text:find(term, 1, true) then found[#found + 1] = row end
     end
     return found
 end

@@ -571,13 +571,13 @@ def test_direct_tree_and_ore_on_release_and_manual_stow(lua, tmp_path):
 
 
 def test_remapped_smart_mount_keeps_manual_tools_only(lua, tmp_path):
-    lua.execute('require("config").hotkeys.smart={"F","ALT"}')
+    lua.execute('require("config").hotkeys.smart={"G","ALT"}')
     setup_aim(lua, tmp_path)
     lua.execute("""
         target=tree
         press("LeftAlt") settle()
         assert(traces==0 and index==1 and not timers[300])
-        bindings["70:1"]() timers[300]() timers[350]()
+        bindings["71:1"]() timers[300]() timers[350]()
         assert(riding and active==5 and traces==0)
     """)
 

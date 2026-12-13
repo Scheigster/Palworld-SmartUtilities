@@ -19,7 +19,7 @@ local label, portrait, rect = style.label, style.portrait, style.rect
 local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64) }
 
 local function remove_panel(ui)
-    picker.clear(ui)
+    picker.release(ui)
     widgets.release(ui)
     ui.cells, ui.pressed, ui.drag, ui.options = {}, nil, nil, nil
     if valid(ui.panel) then pcall(function() ui.panel:RemoveFromParent() end) end
@@ -422,11 +422,16 @@ local function draw_panel(ui, hint)
         rect(ui, rgb(7, 17, 25, 0.85), -8, -5, width + 16, height + 10, -1)
     end
     style.party_header(ui, t(ui.lang, hint))
+    if ui.recovery then
+        rect(ui, rgb(55, 33, 18, 0.96), -8, height + 5, width + 16, 46, 1)
+        local warning = widgets.text(ui.tree, t(ui.lang, "recovery"), 12, rgb(255, 195, 110), true, true)
+        add(ui.panel, warning, 2, height + 9, width - 4, 40, 2)
+    end
 end
 
 refresh = function(ui)
     local rows = view.rows(ui.cfg, ui.state, ui.lang)
-    local parts = { tostring(ui.busy), tostring(ui.native) }
+    local parts = { tostring(ui.busy), tostring(ui.native), ui.lang, tostring(ui.recovery) }
     for _, row in ipairs(rows) do
         local id = row.pal and row.pal.stable_id
         if ui.pick and ui.pick.role.key == row.role.key then
@@ -437,9 +442,12 @@ refresh = function(ui)
         parts[#parts + 1] = tostring(id) .. row.name .. row.detail .. tostring(row.unlocked)
     end
     local hint = ui.busy and "box_wait" or "box_title"
-    if ui.pick then parts[#parts + 1] = ui.pick.role.key .. ui.pick.page end
+    if ui.pick then parts[#parts + 1] = ui.pick.role.key end
     local signature = table.concat(parts, "|") .. hint
-    if ui.signature == signature and valid(ui.panel) then return place(ui) end
+    if ui.signature == signature and valid(ui.panel) then
+        picker.update(ui)
+        return place(ui)
+    end
     remove_panel(ui)
     place(ui)
     if not valid(ui.layout) then return end
@@ -450,7 +458,7 @@ refresh = function(ui)
     ui.signature = signature
 end
 
-function palbox.poll(ctx, cfg, lang, submit_action, busy)
+function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
     local ui = active
     if not ui then return end
     if not valid(ui.menu) or (ui.team and ui.was_open and not adapter.menu_open(ctx)) then
@@ -508,7 +516,7 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy)
     if not ui.team and not ui.native then
         ui.native = input.install(function() return active and not active.team and active end)
     end
-    ui.state, ui.busy = state, busy
+    ui.state, ui.busy, ui.recovery = state, busy, recovery
     refresh(ui)
 end
 

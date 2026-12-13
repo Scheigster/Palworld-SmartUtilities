@@ -13,9 +13,11 @@ def test_all_lua_scripts_parse_cleanly(lua):
 
 def test_default_controls_and_role_offsets(lua):
     cfg = require_mod(lua, "config")
-    assert tuple(cfg.hotkeys.menu.values()) == ("NUM_ZERO",)
-    assert tuple(cfg.hotkeys.smart.values()) == ("LEFT_ALT",)
-    assert tuple(cfg.hotkeys.shrink.values()) == ("NUM_ZERO", "CONTROL", "ALT")
+    assert not cfg.debug_unlock_all
+    settings = require_mod(lua, "SmartUtility.settings")
+    cfg = settings.resolve(getattr(settings, "import")(cfg))
+    assert cfg.hotkeys.menu is None and cfg.master == "LeftAlt"
+    assert tuple(cfg.hotkeys.shrink.values()) == ("E", "CONTROL", "SHIFT")
     roles = require_mod(lua, "SmartUtility.slot_definitions")
     assert [roles.index(k, 7) for k in ("ground_mount", "water_mount", "flying_mount", "glider")] == [7, 8, 9, 10]
-    assert [cfg.hotkeys[r.key][1] for r in roles.list.values() if r.mount] == ["NUM_ONE", "NUM_TWO", "NUM_THREE"]
+    assert [cfg.linked[r.key] for r in roles.list.values() if r.mount] == ["Five", "Six", "Seven"]

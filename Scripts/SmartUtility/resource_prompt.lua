@@ -9,7 +9,7 @@ local ui, retry, warned
 local width, height = 238, 40
 local collapsed, passive = 1, 3
 
-local function build(pc)
+local function build(pc, caption)
     local lib = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
     local class = StaticFindObject("/Script/UMG.UserWidget")
     local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
@@ -41,7 +41,7 @@ local function build(pc)
         rect(white, 54, y, 2, 3, 3)
     end
     rect(srgb(217, 247, 255), 10, 9, 36, 22, 2)
-    local key = widgets.text(tree, "Alt", 12, srgb(57, 65, 66), true)
+    local key = widgets.text(tree, caption, 12, srgb(57, 65, 66), true)
     local label = widgets.text(tree, "", 14, srgb(248, 251, 255), true)
     if not key or not label then return end
     pcall(function() key:SetJustification(1) end)
@@ -65,14 +65,14 @@ function prompt.reset()
     ui, retry, warned = nil, nil, nil
 end
 
-function prompt.show(pc, target, lang, log)
+function prompt.show(pc, target, lang, log, caption)
     if retry and retry > 0 then
         retry = retry - 1
         return
     end
     local ok, shown = pcall(function()
         if not valid(pc) then return end
-        if not ui or not valid(ui.root) then ui = build(pc) end
+        if not ui or not valid(ui.root) then ui = build(pc, caption) end
         if not ui or not valid(ui.layout) or not valid(ui.slot) or not valid(ui.label) then
             error("UMG widget unavailable")
         end
@@ -94,7 +94,7 @@ function prompt.show(pc, target, lang, log)
         local label = far and "aim_closer" or "draw_" .. target.role
         if ui.caption ~= label then
             ui.label:SetText(FText(t(lang, label)))
-            if valid(ui.key) then ui.key:SetText(FText(far and "…" or "Alt")) end
+            if valid(ui.key) then ui.key:SetText(FText(far and "…" or caption)) end
             ui.caption = label
         end
         if not ui.visible then ui.root:SetVisibility(passive) end

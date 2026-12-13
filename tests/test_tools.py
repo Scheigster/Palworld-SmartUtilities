@@ -68,10 +68,10 @@ def test_bag_replacement_and_evacuation_reserve_space(lua, tmp_path):
 
 
 def test_custom_chord_short_press_and_no_smart_mount(lua, tmp_path):
+    lua.execute('require("config").tool_keys.pickaxe="P"')
     ready(lua, tmp_path)
     lua.execute("""
         choose(7,4)
-        require("config").tool_keys.pickaxe="P"
         press("Two","LeftAlt") settle()
         assert(index==1)
         keys.LeftAlt=true sample()
@@ -405,7 +405,7 @@ def test_repeat_digit_taps_while_holding_alt_never_mount(lua, tmp_path):
 def test_pals_cannot_shrink_during_tool_session(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""
-        bindings["96:2+1"]()
+        evacuate()
         if timers[400] then timers[400]() end
         assert(loadout:Num()==10 and party:Num()==9)
     """)
@@ -1003,8 +1003,8 @@ def test_azerty_order_wheel_does_not_consume_physical_alt_four(lua, tmp_path):
         press("Apostrophe")
         assert(order.MainKey.KeyName=="Apostrophe" and not guarded)
         assert(index==1 and loadout:Get(9).item==rod and swaps==3 and selections==2 and not timers[300])
-        require("config").tool_keys.rod="P"
+        order.MainKey.KeyName="P"
         report()
         keys.LeftAlt=true sample()
-        assert(not guarded, "Apostrophe still reserved after remapping Four")
+        assert(not guarded, "Pal orders still reserved after remapping the wheel")
     """)

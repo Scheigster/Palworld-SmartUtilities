@@ -11,7 +11,7 @@ local white, cyan = rgb(219, 239, 242), rgb(0, 194, 248)
 local heading = rgb(160, 237, 250)
 local dark, edge = rgb(7, 17, 25, 0.94), rgb(158, 177, 180, 0.34)
 local rarity = { rgb(76, 158, 59), rgb(0, 169, 236), rgb(184, 70, 235), rgb(247, 158, 36) }
-local digits = { One = "1", Two = "2", Three = "3", Four = "4" }
+local message = require("SmartUtility.i18n").message
 
 local function restore_equip(ui)
     local press = ui.quick
@@ -275,9 +275,9 @@ local function fallback_button(ui, c, title, item, index)
             rect(ui, panel, white, 1, 83, 90 * math.min(1, math.max(0, info.durability / info.max)), 3, 4)
         end
     else
-        local shortcut = ui.keys[role.key]
-        hint = title .. (shortcut and ("  ·  Alt+" .. (digits[shortcut] or shortcut)) or "")
-            .. "\n" .. t(ui.lang, ui.state.size == 6 and "tool_prepare_first" or "tool_choose")
+        local shortcut = ui.keys["tool_" .. role.key]
+        hint = title .. (shortcut and ("  ·  " .. shortcut) or "")
+            .. "\n" .. message(ui.lang, ui.keys, ui.state.size == 6 and "tool_prepare_first" or "tool_choose")
     end
     return button(ui, c.panel, title, hint, 0, 0, 92, 92, c.click)
 end
@@ -677,7 +677,7 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
     ui.ctx, ui.lang, ui.keys = ctx, lang, keys
     ui.rows, ui.submit = rows, submit
     ui.state, ui.busy, ui.swap = state, busy, swap
-    local parts = { tostring(address(ui.canvas)), tostring(state.address), tostring(state.index),
+    local parts = { lang, tostring(address(ui.canvas)), tostring(state.address), tostring(state.index),
         tostring(state.unlocked), tostring(state.bag_address), tostring(swap and swap.tool), tostring(busy) }
     for i = -(state.bag_size or 0), state.size - 1 do parts[#parts + 1] = state.items[i].id or "-" end
     local signature = table.concat(parts, "|")

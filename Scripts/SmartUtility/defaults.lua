@@ -12,14 +12,8 @@ return {
     grapple_hold_ms = 350,
     toast_duration_frames = 300,
     tool_keys = { grapple = "One", pickaxe = "Two", axe = "Three", rod = "Four" },
-    hotkeys = {
-        menu = { "NUM_ZERO" },
-        smart = { "LEFT_ALT" },
-        ground_mount = { "NUM_ONE" },
-        water_mount = { "NUM_TWO" },
-        flying_mount = { "NUM_THREE" },
-        shrink = { "NUM_ZERO", "CONTROL", "ALT" },
-    },
+    master_key = "LEFT_ALT",
+    hotkeys = {},
     -- Exact CharacterID takes precedence over the base species.
     -- Example: MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }
     species = {},

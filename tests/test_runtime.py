@@ -109,7 +109,8 @@ def test_startup_preserves_party_size_and_retires_num8_with_old_configs(lua, old
         function FindAllOf(name) if name=="PalGameSetting" then return {setting} end return {} end
         function RegisterHook() end
         Key = {F5=116,F6=117,F7=7,F=70,NUM_ZERO=96,NUM_ONE=97,NUM_TWO=98,NUM_THREE=99,NUM_EIGHT=104}
-        ModifierKey = {CONTROL=2,ALT=1}
+        Key.E,Key.FIVE=69,53
+        ModifierKey = {CONTROL=2,ALT=1,SHIFT=4}
         bindings = {}
         function RegisterKeyBind(key,mods,fn)
             local chord = fn and (key .. ":" .. table.concat(mods, "+")) or tostring(key)
@@ -121,8 +122,7 @@ def test_startup_preserves_party_size_and_retires_num8_with_old_configs(lua, old
     """)
     lua.execute(f"dofile('{SCRIPTS_DIR.as_posix()}/main.lua')")
     assert lua.globals().setting.OtomoSlotNum == 9
-    expected = {"96", "96:2+1", "97", "98", "99"}
-    expected.update({"117", "117:2", "116:2"})
+    expected = {"69:2+4", "53:1"}
     assert set(lua.globals().bindings.keys()) == expected
     assert lua.globals().read_alt is not None
     lua.globals().tick()

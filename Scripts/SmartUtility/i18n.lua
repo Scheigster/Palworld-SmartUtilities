@@ -35,7 +35,11 @@ local strings = {
     tool_no_stored = { "Aucun outil rangé", "No tools stored" },
     tool_failed = { "Opération non confirmée. Consulte UE4SS.log.", "Operation unconfirmed. Check UE4SS.log." },
     tool_reload = { "Recharge le monde avant d’affecter des outils.", "Reload the world before assigning tools." },
-    tool_layout = { "Grille incompatible. Vérifie avec F6.", "Unsupported loadout. Check with F6." },
+    tool_prepare = { "Ajouter les cases", "Add tool slots" },
+    tool_report = { "Diagnostic", "Diagnostic" },
+    tool_remove = { "Retirer les cases", "Remove tool slots" },
+    unbound = { "Attribue une touche dans Darn Mod Options → Smart Utility → Maintenance ou dans %s.", "Bind the action in Darn Mod Options → Smart Utility → Maintenance or in %s." },
+    tool_layout = { "Grille incompatible. Vérifie avec {tool_report}.", "Unsupported loadout. Check with {tool_report}." },
     tool_ready = { "Outils disponibles dans l’inventaire.", "Tool slots available in inventory." },
     tool_selected = { "En main · %s (case %d)", "In hand · %s (slot %d)" },
     tool_reverted = { "Outil indisponible. Sélection rétablie.", "Tool unavailable. Selection restored." },
@@ -48,15 +52,15 @@ local strings = {
     tool_grapple_unknown = { "État du grappin inconnu. Change d’arme.", "Grapple state unknown. Switch weapons." },
     tool_fishing = { "Termine la pêche avant de changer d’outil.", "Finish fishing before switching tools." },
     tool_rod = { "État de pêche inconnu. Change d’arme.", "Fishing state unknown. Switch weapons." },
-    tool_prepare_first = { "Hors menu, Ctrl+F6 sur une copie de sauvegarde, puis recharge le monde.", "Outside menus, press Ctrl+F6 on a test save, then reload the world." },
+    tool_prepare_first = { "Hors menu, {tool_prepare} sur une copie de sauvegarde, puis recharge le monde.", "Outside menus, press {tool_prepare} on a test save, then reload the world." },
     tool_no_previous = { "Arme précédente introuvable. Change d’arme à la molette.", "Previous weapon missing. Select another with the scroll wheel." },
     tool_full = { "Places à libérer dans le sac ou les armes · %d", "Free slots needed in bag or loadout · %d" },
     tool_removed = { "Six cases rétablies. Sauvegarde et recharge.", "Six slots restored. Save and reload." },
-    tool_first = { "Vérifie la grille avec F6. Retire les cases d’outils avec Ctrl+F5 avant d’évacuer les Pals.", "Check the loadout with F6. Remove tool slots with Ctrl+F5 before evacuating Pals." },
-    tool_recovery = { "Objets modifiés. Vérifie les cases avec F6 avant de continuer.", "Items changed. Check slots with F6 before continuing." },
+    tool_first = { "Vérifie la grille avec {tool_report}. Retire les cases d’outils avec {tool_remove} avant d’évacuer les Pals.", "Check the loadout with {tool_report}. Remove tool slots with {tool_remove} before evacuating Pals." },
+    tool_recovery = { "Objets modifiés. Vérifie les cases avec {tool_report} avant de continuer.", "Items changed. Check slots with {tool_report} before continuing." },
     tool_bag_return = { "Outil retrouvé dans le sac, case %d. Tu peux modifier les cases.%s", "Tool found in bag slot %d. You can edit slots again.%s" },
     tool_missing = { "Si tu reconnais l’outil d’origine, remets-le en case d’arme %d puis utilise son raccourci.%s", "If you recognize the original tool, put it back in loadout slot %d and use its shortcut.%s" },
-    tool_legacy = { "Ancien essai détecté. Retire la pioche avec Ctrl+F5.", "Legacy slot detected. Recover the pickaxe with Ctrl+F5." },
+    tool_legacy = { "Ancien essai détecté. Retire la pioche avec {tool_remove}.", "Legacy slot detected. Recover the pickaxe with {tool_remove}." },
     tool_invalid_drop = { "Dépose un outil compatible hors main.", "Drop a compatible unequipped tool." },
     tool_choose = { "Dépose un outil ou clique pour choisir.", "Drop a tool or click to choose." },
     tool_return = { "Retirer", "Unequip" },
@@ -89,6 +93,8 @@ local strings = {
     mirror = { "Miroir JSON indisponible. Restauration automatique suspendue.", "JSON mirror unavailable. Auto-restore suspended." },
     restored = { "Assignations restaurées depuis la Palbox.", "Assignments restored from the Palbox." },
     updated = { "Assignation mise à jour.", "Assignment updated." },
+    confirm_shrink = { "Relâche puis répète %s sous 5 s pour évacuer tous les Pals utilitaires.", "Release and repeat %s within 5s to evacuate all utility Pals." },
+    settings_error = { "Réglages refusés (%s). Corrige les options dans DarnMenu.", "Settings rejected (%s). Check DarnMenu." },
     shrink = { "Évacuer tous les slots utilitaires vers la Palbox", "Move all utility Pals to the Palbox" },
     safe = { "Évacuation terminée. Sauvegarde et quitte avant de désinstaller.", "Evacuation complete. Save and quit before uninstalling." },
     safe_no_mirror = { "Évacuation terminée sans miroir JSON. Sauvegarde et quitte.", "Evacuated without a JSON mirror. Save and quit." },
@@ -120,6 +126,17 @@ function i18n.t(lang, key, ...)
     local row = strings[key]
     if not row then return key end
     return string.format(row[lang == "fr" and 1 or 2], ...)
+end
+
+function i18n.message(lang, hints, key, ...)
+    local missing = false
+    local text = i18n.t(lang, key, ...):gsub("{(tool_%w+)}", function(action)
+        if hints[action] then return hints[action] end
+        missing = true
+        return "« " .. i18n.t(lang, action) .. " »"
+    end)
+    if missing then text = text .. "\n" .. i18n.t(lang, "unbound", hints.file or "Scripts/config.lua") end
+    return text
 end
 
 return i18n

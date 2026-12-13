@@ -5,6 +5,7 @@ local t = require("SmartUtility.i18n").t
 local rgb = require("SmartUtility.slot_manager").srgb_to_linear
 local valid, safe, add = widgets.valid, widgets.safe, widgets.add
 local rect, label = style.rect, style.label
+local view = require("SmartUtility.view_model")
 local picker = {}
 local WINDOW = "/Game/Pal/Blueprint/UI/UserInterface/Common/WBP_PalCommonWindow"
 local WIDTH, HEIGHT, PAGE = 520, 540, 6
@@ -114,34 +115,26 @@ local function close_button(ui, panel, refresh)
     end)
 end
 
-function picker.draw(ui, refresh)
+function picker.release(ui)
+    picker.clear(ui)
+    if ui.results then widgets.release(ui.results) end
+    ui.results, ui.search, ui.popup = nil, nil, nil
+end
+
+local function results(ui)
     local pick, lang = ui.pick, ui.lang
-    local key = pick.role.key
+    local choices = view.search(pick.choices, pick.query or "")
     local panel = { panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel"), tree = ui.tree,
-        pc = ui.pc, font_source = ui.font_source, actions = ui.actions, options = {} }
-    if not valid(add(ui.panel, panel.panel, 440, -526, WIDTH, HEIGHT, 60)) then return end
-    -- Keep gaps between choices from passing clicks to the Palbox grid underneath.
-    pcall(function() panel.panel:SetVisibility(0) end)
-    ui.options = panel.options
-    local window = widgets.blueprint(ui.pc, WINDOW)
-    if valid(window) then
-        pcall(function() window:SetVisibility(3) end)
-        add(panel.panel, window, -8, -6, WIDTH + 16, HEIGHT + 14, -2)
-    else
-        rect(panel, rgb(7, 17, 25, 0.96), -8, -6, WIDTH + 16, HEIGHT + 14, -2)
-    end
-    style.header(panel, t(lang, "box_pick", t(lang, key)), WIDTH, HEIGHT, WIDTH - 130)
-    close_button(ui, panel, refresh)
-    local speed_key = key == "water_mount" and "box_swim" or key == "glider" and "box_glide" or "box_speed"
-    label(panel, t(lang, "box_base"), 20, 36, 200, 22, 12, muted, true)
-    label(panel, t(lang, speed_key), 264, 36, 108, 22, 12, muted)
-    label(panel, t(lang, key == "glider" and "box_rank" or "box_stamina"), 388, 36, 108, 22, 12, muted)
+        pc = ui.pc, font_source = ui.font_source, actions = {}, options = {} }
+    if not valid(add(ui.popup, panel.panel, 0, 0, WIDTH, HEIGHT, 5)) then return end
+    pcall(function() panel.panel:SetVisibility(4) end)
+    ui.results, ui.options = panel, panel.options
     local first = (pick.page - 1) * PAGE
     local background = valid(ui.last) and safe(function() return ui.last.PalSelect_base end)
     local hp = valid(ui.last) and safe(function() return ui.last.Gauge_HP end)
     local hunger = valid(ui.last) and safe(function() return ui.last.Gauge_Hunger end)
     for i = 1, PAGE do
-        local row = pick.choices[first + i]
+        local row = choices[first + i]
         if not row then break end
         local pal, y = row.pal, 64 + (i - 1) * 70
         option(panel, pal.display_name, nil, 12, y, WIDTH - 24, 64, function()
@@ -154,7 +147,7 @@ function picker.draw(ui, refresh)
         gauge(panel, hp, 264, y + 11, row.speed, row.speed_fraction, speed)
         gauge(panel, hunger, 388, y + 11, row.reserve, row.reserve_fraction, reserve)
     end
-    local pages = math.ceil(#pick.choices / PAGE)
+    local pages = math.ceil(#choices / PAGE)
     if pages == 0 then
         label(panel, t(lang, "none"), 12, 244, WIDTH - 24, 32, 16, muted)
         return
@@ -163,12 +156,55 @@ function picker.draw(ui, refresh)
     local function page(title, x, step)
         option(panel, title, title, x, 492, 62, 32, function()
             pick.page = pick.page + step
-            refresh(ui)
+            picker.update(ui, true)
         end)
         label(panel, title, x, 492, 62, 32, 16, white)
     end
     if pick.page > 1 then page("<", 118, -1) end
     if pick.page < pages then page(">", 340, 1) end
+end
+
+function picker.update(ui, page_changed)
+    if not ui.pick or not valid(ui.popup) then return end
+    local query = valid(ui.search) and safe(function() return ui.search:GetText():ToString() end) or ""
+    if not page_changed and query == (ui.pick.query or "") then return end
+    if not page_changed then ui.pick.query, ui.pick.page = query, 1 end
+    picker.clear(ui)
+    if ui.results then
+        widgets.release(ui.results)
+        pcall(function() ui.results.panel:RemoveFromParent() end)
+    end
+    results(ui)
+end
+
+function picker.draw(ui, refresh)
+    local pick, lang = ui.pick, ui.lang
+    local key = pick.role.key
+    local panel = { panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel"), tree = ui.tree,
+        pc = ui.pc, font_source = ui.font_source, actions = ui.actions, options = {} }
+    if not valid(add(ui.panel, panel.panel, 440, -526, WIDTH, HEIGHT, 60)) then return end
+    -- Keep gaps between choices from passing clicks to the Palbox grid underneath.
+    pcall(function() panel.panel:SetVisibility(0) end)
+    ui.popup = panel.panel
+    local window = widgets.blueprint(ui.pc, WINDOW)
+    if valid(window) then
+        pcall(function() window:SetVisibility(3) end)
+        add(panel.panel, window, -8, -6, WIDTH + 16, HEIGHT + 14, -2)
+    else
+        rect(panel, rgb(7, 17, 25, 0.96), -8, -6, WIDTH + 16, HEIGHT + 14, -2)
+    end
+    style.header(panel, t(lang, "box_pick", t(lang, key)), WIDTH, HEIGHT, WIDTH - 130)
+    close_button(ui, panel, refresh)
+    local speed_key = key == "water_mount" and "box_swim" or key == "glider" and "box_glide" or "box_speed"
+    local search = widgets.construct(ui.tree, "/Script/UMG.EditableTextBox")
+    if valid(add(panel.panel, search, 12, 32, 235, 29, 8)) then
+        ui.search = search
+        pcall(function() search:SetHintText(FText(t(lang, "search"))) end)
+        if pick.query then pcall(function() search:SetText(FText(pick.query)) end) end
+    end
+    label(panel, t(lang, speed_key), 264, 36, 108, 22, 12, muted)
+    label(panel, t(lang, key == "glider" and "box_rank" or "box_stamina"), 388, 36, 108, 22, 12, muted)
+    results(ui)
 end
 
 return picker

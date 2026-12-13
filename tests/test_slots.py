@@ -116,9 +116,10 @@ def test_ui_displays_unlock_cost_and_filters_by_localized_name(lua):
     assert "75" in ui.rows(cfg, state, "fr")[4].detail
     state.pack = False
     assert "2" in ui.rows(cfg, state, "fr")[4].detail
-    assert len(ui.search(cfg, state, "glider", "CLOUD")) == 1
-    assert ui.search(cfg, state, "glider", "gale")[1].stable_id == "a"
-    assert len(ui.search(cfg, state, "glider", "%")) == 0
+    choices = lua.table_from([lua.table(pal=state.box[1])])
+    assert len(ui.search(choices, "CLOUD")) == 1
+    assert ui.search(choices, "gale")[1].pal.stable_id == "a"
+    assert len(ui.search(choices, "%")) == 0
 
 
 def test_base_change_requires_recovery_only_while_old_slots_are_in_use(lua):

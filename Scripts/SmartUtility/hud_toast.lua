@@ -135,4 +135,28 @@ function hud_toast.register_hook()
     return ok
 end
 
+function hud_toast.connect(root, log)
+    local chunk = loadfile(root .. "/../DarnToasts/Scripts/ToastLib.lua")
+    local channel
+    if chunk then
+        local ok, result = pcall(function() return chunk().new("SmartUtility") end)
+        if ok then channel = result else log("DarnToasts unavailable: %s", tostring(result)) end
+    end
+    return function(message, duration, critical)
+        if channel then
+            local ok, delivered = pcall(function()
+                if channel.muted() then return not critical end
+                channel.notify((message:gsub("[\r\n]+", " · ")))
+                return true
+            end)
+            if ok and delivered then return end
+            if not ok then
+                log("DarnToasts failed: %s", tostring(delivered))
+                channel = nil
+            end
+        end
+        hud_toast.show("Smart Utility\n" .. message, duration)
+    end
+end
+
 return hud_toast

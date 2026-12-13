@@ -142,7 +142,7 @@ local function decimal(lang, value)
     return number
 end
 
-local function aim_summary(lang, s, aim, target)
+local function aim_summary(lang, s, aim, target, caption)
     if not target and not aim.kind then return t(lang, aim.reason or "aim_none") end
     local role = target and target.role
     local meters = decimal(lang, ((target and target.distance) or aim.distance) / 100)
@@ -159,7 +159,7 @@ local function aim_summary(lang, s, aim, target)
     end
     local ready, reason = resource.can_draw(s, role)
     if not ready then return label .. t(lang, reason, t(lang, role)) end
-    return label .. "Alt · " .. t(lang, "draw_" .. role)
+    return label .. caption .. " · " .. t(lang, "draw_" .. role)
 end
 
 function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
@@ -229,7 +229,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             if returned then return notify("tool_bag_return", -returned, warning) end
             if issue then return notify(issue, pending.index + 1, warning) end
         end
-        local summary = aim_summary(lang, s, choice.aim, choice.target)
+        local summary = aim_summary(lang, s, choice.aim, choice.target, choice.caption)
         local stored = #names > 0 and table.concat(names, " · ") or t(lang, "tool_no_stored")
         return notify("tool_status", summary, s.size, s.unlocked, s.index + 1, stored, warning)
     end

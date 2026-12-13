@@ -1542,7 +1542,8 @@ function adapter.same_grapple(aim, pc)
     end) == true
 end
 
-local reserved = { "LeftControl", "RightControl", "RightAlt", "Tab", "Escape", "F4", "NumPadZero" }
+local reserved = { "LeftControl", "RightControl", "LeftAlt", "RightAlt", "LeftShift", "RightShift",
+    "Tab", "Escape", "F4", "NumPadZero" }
 
 local function pressed(pc, name)
     if type(name) ~= "string" then return false end
@@ -1565,24 +1566,26 @@ function adapter.grapple_activity(aim, pc)
     return left, pulling
 end
 
-function adapter.left_alt(pc, keys, tracking)
-    if not is_valid(pc) then return nil end
-    local down = safe(function() return key_down(pc, "LeftAlt") end)
+function adapter.held(pc, name)
+    if is_valid(pc) then return safe(function() return key_down(pc, name) end) end
+end
+
+function adapter.master_input(pc, master, keys, tracking)
+    local down = adapter.held(pc, master)
     if down == nil or (not down and not tracking) then return down end
     for _, name in ipairs(reserved) do
-        if pressed(pc, name) then return down, true end
+        if name ~= master and pressed(pc, name) then return down, true end
     end
-    for _, role in ipairs(tool_slots.list) do
-        if pressed(pc, keys[role.key]) then return down, role.key end
+    for action, name in pairs(keys) do
+        if pressed(pc, name) then return down, action end
     end
-    for _, name in ipairs({ "One", "Two", "Three", "Four" }) do
-        if pressed(pc, name) then return down, true end
+    for _, name in ipairs({ "One", "Two", "Three", "Four", "Five", "Six", "Seven" }) do
+        if name ~= master and pressed(pc, name) then return down, true end
     end
     return down, false
 end
 
--- The native action fires on key-down, before UE4SS delivers Alt+digit.
--- Use our own named flag so releasing Alt preserves other input owners.
+-- Reserve Pal Orders before the digit reaches the native wheel.
 local orders_owner, orders_warning, reserve_orders
 function adapter.guard_orders(pc, log)
     local enable = pc ~= nil
@@ -1592,7 +1595,7 @@ function adapter.guard_orders(pc, log)
     if not is_valid(owner) then orders_owner = nil return end
     local ok, err = pcall(function() owner:SetDisablePartnerInstructionsFlag(FName("SmartUtility"), enable) end)
     if ok then
-        if orders_warning == nil then log("Pal orders reserved on LeftAlt") end
+        if orders_warning == nil then log("Pal orders reserved on the master key") end
         orders_owner, orders_warning = pc, false
     elseif not orders_warning then
         log("Cannot set Pal orders flag to %s: %s", tostring(enable), tostring(err))
@@ -1600,14 +1603,14 @@ function adapter.guard_orders(pc, log)
     end
 end
 
-function adapter.key_conflicts(keys, log)
-    local watched, conflicts = { LeftAlt = true }, {}
+function adapter.key_conflicts(keys, log, master)
+    local watched, conflicts = { [master] = true }, {}
     for _, name in pairs(keys) do if name then watched[name] = true end end
     -- If the profile isn't exposed, protect the default Four chord.
     reserve_orders = watched.Four == true
     local options = safe(function() return FindFirstOf("PalOptionSubsystem") end)
     if not is_valid(options) then return end
-    local orders
+    local orders, master_conflict
     local function inspect(action, value)
         local label, mapping = to_text(unwrap(action)), unwrap(value)
         for _, field in ipairs({ "MainKey", "SecondaryKey" }) do
@@ -1615,6 +1618,7 @@ function adapter.key_conflicts(keys, log)
             local name = to_text(key and unwrap(key.KeyName))
             if name ~= "" and name ~= "None" then
                 local shared = watched[name] == true
+                if name == master then master_conflict = true end
                 if label == "PartnerPalInstructions" then
                     -- On French AZERTY the game saves Apostrophe for the same
                     -- top-row key that UE4SS reports as Four. Only guard the
@@ -1639,7 +1643,7 @@ function adapter.key_conflicts(keys, log)
     if orders ~= nil then reserve_orders = orders end
     if #conflicts > 0 then
         log("Shared native bindings: %s", table.concat(conflicts, ", "))
-        return true
+        return true, master_conflict
     end
 end
 

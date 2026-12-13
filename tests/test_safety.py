@@ -10,7 +10,7 @@ def host(lua, tmp_path):
     lua.execute("""
         require("SmartUtility.hud_toast").show=function(s) message=s end
         function shrink()
-            bindings["96:2+1"]()
+            evacuate()
             if timers[400] then timers[400]() end
         end
     """)
@@ -88,7 +88,7 @@ def test_tool_resize_rollback_preserves_native_slots_and_journal(host):
 @pytest.mark.parametrize("fault", ["unreadable_item", "missing_inventory", "short_grid", "journal"])
 def test_safe_shrink_requires_verified_native_tools(host, tmp_path, when, fault):
     if when == "after":
-        host.execute('bindings["96:2+1"]() assert(timers[400])')
+        host.execute('evacuate() assert(timers[400])')
     if fault == "journal":
         (tmp_path / f"tools-{'a' * 32}-0-0-0-1.json").write_text("invalid")
     elif fault == "missing_inventory":
@@ -122,7 +122,7 @@ def test_safe_shrink_requires_verified_native_tools(host, tmp_path, when, fault)
     "local rider=pc.Pawn:GetComponentByClass() function rider:IsRiding() error('unknown') end",
 ])
 def test_safe_shrink_rechecks_palbox_and_recall_before_any_swap(host, change):
-    host.execute('original_box=box bindings["96:2+1"]() assert(timers[400])')
+    host.execute('original_box=box evacuate() assert(timers[400])')
     host.execute(change)
     host.execute("""
         timers[400]()
@@ -177,7 +177,7 @@ def test_new_world_can_reuse_evacuated_party_address(host):
         party:Get(5).pal=wolf
         box=container(2)
         timers[900]()
-        bindings[97]()
+        bindings[72]()
         assert(active==5)
     """)
 
@@ -211,7 +211,7 @@ def test_input_error_and_stale_callback_keep_pending_transfer_locked(lua, tmp_pa
 
 def test_failed_confirmation_releases_only_its_own_lock(host):
     host.execute("""
-        bindings["96:2+1"]()
+        evacuate()
         local first=timers[400]
         local adapter=require("SmartUtility.ue4ss_adapter")
         local get_context=adapter.get_context
@@ -219,7 +219,7 @@ def test_failed_confirmation_releases_only_its_own_lock(host):
         first()
         adapter.get_context=get_context
         assert(party:Num()==9 and party:Get(5).pal==wolf)
-        bindings["96:2+1"]()
+        evacuate()
         local retry=timers[400]
         assert(retry~=first)
         first()

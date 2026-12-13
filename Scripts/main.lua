@@ -1,18 +1,13 @@
--- Preserved PoC configurations have no production bindings or progression settings.
-local cfg = {}
-for key, value in pairs(require("SmartUtility.defaults")) do cfg[key] = value end
-for key, value in pairs(require("config")) do cfg[key] = value end
-if cfg.debug_unlock_all then cfg.progression = "free" end
-
 local slots = require("SmartUtility.slot_definitions")
 local manager = require("SmartUtility.slot_manager")
 local policy = require("SmartUtility.unlock_policy")
 local store = require("SmartUtility.state_store")
 local adapter = require("SmartUtility.ue4ss_adapter")
 local hud = require("SmartUtility.hud_toast")
-local window = require("SmartUtility.utility_ui")
+local menu = require("SmartUtility.darn_menu")
 local palbox = require("SmartUtility.palbox_ui")
-local t = require("SmartUtility.i18n").t
+local i18n = require("SmartUtility.i18n")
+local t = i18n.t
 local tools = require("SmartUtility.tools")
 local hold = require("SmartUtility.grapple_hold")
 local inventory = require("SmartUtility.inventory_ui")
@@ -22,27 +17,30 @@ local prompt = require("SmartUtility.resource_prompt")
 
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 local path = root .. "/state_store.json"
-local base = assert(math.tointeger(cfg.base_party_size))
-assert(base > 0, "Invalid base_party_size")
-local lang = "en"
-local session, operation, pending, paused
-local epoch = 0
-local input_pc, alt_pressed, alt_unavailable
-local grapple
-local smart_alt = cfg.hotkeys.smart and cfg.hotkeys.smart[1] == "LEFT_ALT" and #cfg.hotkeys.smart == 1
-local hold_ms = smart_alt and math.tointeger(cfg.grapple_hold_ms)
-local context_tools = smart_alt and cfg.context_tools
-local aim_ctx, anchor, aim_skip = nil, nil, 0
-
 local function log(fmt, ...)
     print("[SmartUtility] " .. fmt:format(...) .. "\n")
 end
 
-local function notify(key, ...)
-    local message = t(lang, key, ...)
-    log("%s", message)
-    hud.show(t(lang, "title") .. "\n" .. message, cfg.toast_duration_frames)
+local cfg, poll_config, config_issue, language = menu.open(root, require("config"), log, adapter.culture)
+local display = hud.connect(root, log)
+local base = assert(math.tointeger(cfg.base_party_size))
+assert(base > 0, "Invalid base_party_size")
+local lang = cfg.language == "fr" and "fr" or "en"
+local session, operation, pending, paused, confirmation
+local epoch = 0
+local input_pc, master_press, master_unavailable
+local grapple
+local aim_ctx, anchor, aim_skip = nil, nil, 0
+local context_tools = cfg.gestures and cfg.context_tools
+
+local function message(critical, key, ...)
+    local text = i18n.message(lang, cfg.hints, key, ...)
+    log("%s", text)
+    display(text, cfg.toast_duration_frames, critical)
 end
+
+local function notify(key, ...) message(false, key, ...) end
+local function evacuation_notice(key, ...) message(true, key, ...) end
 
 local function guarded(fn)
     local ok, err = pcall(fn)
@@ -72,8 +70,8 @@ local function cancel()
     prompt.reset()
     tools.stop_watching()
     adapter.guard_orders(nil, log)
-    alt_pressed = nil
-    window.close()
+    master_press = nil
+    confirmation = nil
     palbox.close()
     inventory.close()
 end
@@ -93,7 +91,6 @@ end
 local function shortcut_context_block(ctx)
     local reason = blocked(ctx)
     if reason then return reason end
-    if window.is_open() then return "utility menu" end
     if palbox.active() then return "Palbox" end
     if inventory.active() then return "inventory" end
     if adapter.menu_open(ctx) then return "game menu or chat" end
@@ -104,15 +101,16 @@ local function shortcut_block(ctx)
     return shortcut_context_block(ctx)
 end
 
-local function delayed(ms, fn, origin)
+local function delayed(ms, fn, origin, report)
+    report = report or notify
     local ticket = {}
     local function resume()
         local ctx = adapter.get_context()
-        if blocked(ctx) then return notify("invalid") end
+        if blocked(ctx) then return report("invalid") end
         if origin then
             if not palbox.current(origin) and not inventory.current(origin) then return end
         elseif palbox.active() or adapter.menu_open(ctx) then
-            return notify("invalid")
+            return report("invalid")
         end
         fn(ctx)
     end
@@ -139,17 +137,18 @@ end
 local function mutate(ctx, action, key, chosen, previous, origin)
     if operation or blocked(ctx) or session.paused then return end
     if origin and (not palbox.current(origin) or ctx.box_id ~= origin.ctx.box_id) then return end
-    local state = adapter.snapshot(ctx, action ~= "reorder")
-    if not state then return notify("invalid") end
     local shrink = action == "shrink"
-    if shrink and not tools.ready_for_shrink(root, ctx, adapter) then return notify("tool_first") end
+    local report = shrink and evacuation_notice or notify
+    local state = adapter.snapshot(ctx, action ~= "reorder")
+    if not state then return report("invalid") end
+    if shrink and not tools.ready_for_shrink(root, ctx, adapter) then return report("tool_first") end
     local box_id = ctx.box_id
     local motion = adapter.movement(ctx)
-    if not box_id or motion.spawned == nil or motion.riding == nil then return notify("failed") end
+    if not box_id or motion.spawned == nil or motion.riding == nil then return report("failed") end
     local steps = {}
     if shrink then
         local plan, missing = manager.build_evacuation_plan(state.party, state.occupied, state.capacity, base)
-        if missing > 0 then return notify("full", missing) end
+        if missing > 0 then return report("full", missing) end
         for _, move in ipairs(plan) do
             steps[#steps + 1] = { party = move.from_otomo_slot, box = move.to_palbox_slot, outgoing = move.stable_id }
         end
@@ -160,44 +159,44 @@ local function mutate(ctx, action, key, chosen, previous, origin)
         if not steps[1] then return end
     elseif action == "assign" then
         local step, reason = manager.assignment(cfg, state, key, chosen, previous and previous.stable_id)
-        if not step then return notify(reason) end
+        if not step then return report(reason) end
         steps[1] = step
     else
         local index = slots.index(key, base)
         local old = manager.find(state.party, index)
-        if (old and old.stable_id) ~= (previous and previous.stable_id) then return notify("failed") end
+        if (old and old.stable_id) ~= (previous and previous.stable_id) then return report("failed") end
         local step = { party = index, outgoing = old and old.stable_id }
-        if not old then return notify("empty") end
+        if not old then return report("empty") end
         for i = 0, state.capacity - 1 do
             if not state.occupied[i] then step.box = i break end
         end
-        if not step.box then return notify("full", 1) end
+        if not step.box then return report("full", 1) end
         steps[1] = step
     end
 
     local function finish(fresh)
-        if fresh.box_id ~= box_id then return notify("failed") end
-        if shrink and not tools.ready_for_shrink(root, fresh, adapter) then return notify("tool_first") end
+        if fresh.box_id ~= box_id then return report("failed") end
+        if shrink and not tools.ready_for_shrink(root, fresh, adapter) then return report("tool_first") end
         local movement = adapter.movement(fresh)
         if movement.spawned == nil or movement.spawned >= base or movement.riding == nil
-            or (shrink and movement.riding) then return notify("failed") end
-        if not adapter.apply(fresh, steps, base, shrink) then return notify("failed") end
+            or (shrink and movement.riding) then return report("failed") end
+        if not adapter.apply(fresh, steps, base, shrink) then return report("failed") end
         if shrink then
             paused = { token = fresh.token, world = fresh.world, player = fresh.player }
             session.paused = true
-            if not mirror(fresh, state.party, true) then return notify("safe_no_mirror") end
-            return notify("safe")
+            if not mirror(fresh, state.party, true) then return report("safe_no_mirror") end
+            return report("safe")
         end
         local after = adapter.snapshot(fresh, false)
-        if not after then return notify("failed") end
+        if not after then return report("failed") end
         if mirror(fresh, after.party) then
             session.recovery = manager.recovery_needed(cfg, after, session.saved)
-            notify("updated")
+            report("updated")
         end
     end
     if shrink or steps[1].outgoing or steps[1].other_party or motion.spawned >= base then
         adapter.recall(ctx, base, shrink, motion.spawned)
-        delayed(400, finish, origin)
+        delayed(400, finish, origin, report)
     else
         finish(ctx)
     end
@@ -262,13 +261,10 @@ local function select_resource(ctx, report, pressed, aim)
 end
 
 local function handle(action, press)
-    if window.is_open() then
-        if action == "menu" then window.close() end
-        return
-    end
+    if action ~= "shrink" then confirmation = nil end
     local ctx = adapter.get_context()
     local reason = shortcut_block(ctx)
-    if reason then return log("Shortcut %s ignored: %s", action, reason) end
+    if reason then confirmation = nil return log("Shortcut %s ignored: %s", action, reason) end
     if session.paused then return notify("paused") end
     if session.conflict then return notify("conflict") end
     if action == "smart" and press and context_tools then
@@ -285,26 +281,24 @@ local function handle(action, press)
     if action:match("^tool_") then
         local report
         if action == "tool_report" then
-            report = { lang = lang, aim = {} }
+            report = { lang = lang, aim = {}, caption = cfg.caption }
             if context_tools then
                 report.target = select_resource(ctx, log, nil, report.aim)
             else
                 report.aim.reason = "aim_disabled"
             end
-            if adapter.key_conflicts(cfg.tool_keys, log) then
+            if adapter.key_conflicts(cfg.linked, log, cfg.master) then
                 report.warning = "\n" .. t(lang, "tool_conflicts")
             end
         end
         tools.run(action, ctx, root, adapter, notify, log, delayed, report)
-    elseif action == "menu" then
-        local state = adapter.snapshot(ctx, true)
-        if not state then return notify("invalid") end
-        local opened = window.open(ctx, cfg, state, lang, session.recovery, function(...)
-            local fresh = adapter.get_context()
-            if not blocked(fresh) then mutate(fresh, ...) end
-        end)
-        if not opened then notify("invalid") end
     elseif action == "shrink" then
+        if not confirmation or confirmation.box ~= ctx.box_id then
+            confirmation = { box = ctx.box_id }
+            return evacuation_notice("confirm_shrink", cfg.hints.shrink)
+        end
+        if not confirmation.ready then return end
+        confirmation = nil
         mutate(ctx, action)
     elseif slots.by_key[action] and slots.by_key[action].mount then
         mount(ctx, action)
@@ -324,8 +318,7 @@ local function unlocks(state)
 end
 
 local function initialize(ctx)
-    local lang_code = cfg.language == "auto" and adapter.culture() or cfg.language
-    lang = lang_code:lower():sub(1, 2) == "fr" and "fr" or "en"
+    lang = language()
     local record = store.load(path, ctx.world, ctx.player)
     local size, combat = adapter.party_size(ctx), adapter.combat_size(ctx)
     if size == 0 or not ctx.token or not ctx.pawn_id then return end
@@ -337,7 +330,9 @@ local function initialize(ctx)
         return
     end
     paused = nil
-    adapter.key_conflicts(cfg.tool_keys, log)
+    local _, conflict = adapter.key_conflicts(cfg.linked, log, cfg.master)
+    if conflict then notify("tool_conflicts") end
+    if config_issue then notify("settings_error", config_issue) end
     if size < base or manager.layout_conflict(base, combat, size, record) then
         session.conflict = true
         notify("conflict")
@@ -415,19 +410,25 @@ local function tick()
         session.retry_tools = not tools.resume(root, ctx, adapter)
     end
     session.inactive = false
+    if session.check_recovery then
+        local state = adapter.snapshot(ctx, false)
+        if state then
+            session.recovery = manager.recovery_needed(cfg, state, session.saved)
+            session.check_recovery = nil
+            if session.recovery then notify("recovery") end
+        end
+    end
     if context_tools then aim_ctx = ctx end
-    if window.is_open() or palbox.active() or adapter.menu_stashed(ctx) or not adapter.inventory_input(ctx) then
+    if palbox.active() or adapter.menu_stashed(ctx) or not adapter.inventory_input(ctx) then
         inventory.close()
     else
-        inventory.poll(ctx, root, lang, cfg.tool_keys, submit_tool, operation ~= nil, function() guarded(tick) end)
+        inventory.poll(ctx, root, lang, cfg.hints, submit_tool, operation ~= nil, function() guarded(tick) end)
     end
     if inventory.active() then
         pending = nil
-    elseif window.is_open() then
-        window.poll()
     elseif palbox.active() then
         pending = nil
-        palbox.poll(ctx, cfg, lang, submit_palbox, operation ~= nil)
+        palbox.poll(ctx, cfg, lang, submit_palbox, operation ~= nil, session.recovery)
     elseif not operation then
         unlocks(adapter.progression(ctx))
     end
@@ -440,16 +441,28 @@ local function start_polling()
     local function poll()
         if generation ~= poll_generation then return end
         guarded(function()
+            if not operation and not master_press and not grapple then
+                local changed, issue = poll_config()
+                if issue then notify("settings_error", issue) end
+                if changed then
+                    config_issue = nil
+                    lang, context_tools = language(), cfg.gestures and cfg.context_tools
+                    if session then session.check_recovery = true end
+                    pending, anchor, aim_ctx, aim_skip = nil, nil, nil, 0
+                    tracker:reset()
+                    prompt.reset()
+                end
+            end
             if operation or not inventory.idle() then tick() end
         end)
-        later((window.is_open() or inventory.active()) and 150 or palbox.active() and 300 or 900, poll)
+        later(inventory.active() and 150 or palbox.active() and 300 or 900, poll)
     end
     later(900, poll)
 end
 
 local function sample_prompt()
     local ctx = aim_ctx
-    if not ctx or not session or session.paused or operation or grapple or window.is_open() or inventory.active() or palbox.active() then
+    if not ctx or not session or session.paused or operation or grapple or inventory.active() or palbox.active() then
         anchor, aim_skip = nil, 0
         tracker:reset()
         return prompt.hide()
@@ -467,12 +480,12 @@ local function sample_prompt()
     else
         aim_skip = aim_skip - 1
     end
-    if anchor and anchor.ready then prompt.show(ctx.pc, anchor, lang, log) else prompt.hide() end
+    if anchor and anchor.ready then prompt.show(ctx.pc, anchor, lang, log, cfg.caption) else prompt.hide() end
 end
 
 local function begin_grapple(press)
-    if alt_pressed ~= press or not press.allowed or press.used or press.physical or grapple then return end
-    local down, chord = adapter.left_alt(input_pc, cfg.tool_keys, true)
+    if master_press ~= press or not press.allowed or press.used or press.physical or grapple then return end
+    local down, chord = adapter.master_input(input_pc, cfg.master, cfg.linked, true)
     if not down or chord then return end
     local ctx = adapter.get_context()
     if shortcut_block(ctx) or session.paused or session.conflict then
@@ -496,7 +509,7 @@ local function sample_grapple()
         state.skip = (state.skip + 1) % 8
         if state.skip ~= 0 then return end
     end
-    local released = state.press ~= alt_pressed or not state.press.allowed or state.override
+    local released = state.press ~= master_press or not state.press.allowed or state.override
     if state.aim then
         local left, active = adapter.grapple_activity(state.aim, input_pc)
         if hold.update(state, left, active, later) then return end
@@ -538,89 +551,106 @@ local function sample_grapple()
     end
 end
 
--- UE4SS normally treats Alt as a modifier. Observe LeftAlt on the game thread
+-- Observe the master key on the game thread
 -- and wait for release so a held key or another shortcut cannot repeat a summon.
-local function sample_alt(physical)
-    local down, chord = adapter.left_alt(input_pc, cfg.tool_keys, alt_pressed ~= nil)
+local function sample_master(physical)
+    local down, chord = adapter.master_input(input_pc, cfg.master, cfg.linked, master_press ~= nil)
     if not down or chord == true then adapter.guard_orders(nil, log) end
     if down == nil then
-        if input_pc and not alt_unavailable then
-            log("Left Alt input unavailable on the current controller. Retrying.")
-            alt_unavailable = true
+        if input_pc and not master_unavailable then
+            log("Master key input unavailable on the current controller. Retrying.")
+            master_unavailable = true
         end
-        alt_pressed = nil
+        master_press = nil
         return
     end
-    alt_unavailable = false
+    master_unavailable = false
     -- Windows reports the top row by virtual key even on layouts where
-    -- Unreal does not deliver One/Two/etc. Keep the same LeftAlt guard.
-    if alt_pressed and alt_pressed.physical then
-        physical, alt_pressed.physical = alt_pressed.physical, nil
+    -- Unreal does not deliver One/Two/etc. Keep the same master-key guard.
+    if master_press and master_press.physical then
+        physical, master_press.physical = master_press.physical, nil
     end
-    if physical and chord ~= true and (down or alt_pressed) then chord = physical end
-    if down and not alt_pressed then
+    if physical and chord ~= true and (down or master_press) then chord = physical end
+    if down and not master_press then
         local ctx = adapter.get_context()
         local reason = shortcut_context_block(ctx)
-        alt_pressed = { allowed = not reason and not operation and not grapple }
-        if context_tools and alt_pressed.allowed and not chord then
-            alt_pressed.target = select_resource(ctx)
-            if alt_pressed.target then pending = nil end
+        master_press = { allowed = not reason and not operation and not grapple }
+        if context_tools and master_press.allowed and not chord then
+            master_press.target = select_resource(ctx)
+            if master_press.target then pending = nil end
         end
-        if hold_ms and hold_ms > 0 and alt_pressed.allowed and not chord then
-            local press = alt_pressed
+        if cfg.gestures and cfg.grapple_hold_ms and master_press.allowed and not chord then
+            local press = master_press
             press.double, pending = pending ~= nil, nil
-            later(hold_ms, function() begin_grapple(press) end)
+            later(cfg.grapple_hold_ms, function() begin_grapple(press) end)
         end
         -- Even a repeated chord during a transfer must not open the wheel.
         if not reason and chord ~= true then adapter.guard_orders(input_pc, log) end
-        if reason and not chord then log("Left Alt ignored: %s", reason) end
+        if reason and not chord then log("Master key ignored: %s", reason) end
     end
-    local press = alt_pressed
+    local press = master_press
     if not press then return end
     if chord then
         pending, press.used = nil, true
         if chord == true then press.allowed = false end
         if press.allowed and press.chord ~= chord then
-            log("Tool shortcut: %s (%s)", chord, physical and "UE4SS" or "Unreal")
-            if grapple and grapple.press == press then grapple.override = chord
+            log("Master shortcut: %s (%s)", chord, physical and "UE4SS" or "Unreal")
+            if slots.by_key[chord] then
+                if not grapple then handle(chord) end
+            elseif grapple and grapple.press == press then grapple.override = chord
             else handle("tool_" .. chord) end
         end
     end
     press.chord = chord
     if not down then
-        alt_pressed = nil
-        if press.allowed and not press.used and smart_alt then handle("smart", press) end
+        master_press = nil
+        if press.allowed and not press.used and cfg.gestures then handle("smart", press) end
     end
 end
 
-local function bind_alt()
+local function bind_master()
     local registered = {}
-    for _, role in ipairs(require("SmartUtility.tool_slots").list) do
-        local name = cfg.tool_keys[role.key]
-        local key = type(name) == "string" and Key[name:upper()]
+    for action, name in pairs(cfg.linked) do
+        local key = Key[cfg.physical[action]]
         if key and not registered[key] then
-            local ok, err = pcall(RegisterKeyBind, key, { ModifierKey.ALT }, function()
+            local function on_key()
                 -- A release sample can run before the queued game-thread callback.
                 -- Give that sample the same event, consumed exactly once.
-                local press, ticket = alt_pressed, epoch
-                if press then press.physical = role.key end
+                local press, ticket = master_press, epoch
+                if press then press.physical = action end
                 ExecuteInGameThread(function()
-                    if epoch ~= ticket or (press and press ~= alt_pressed) then return end
+                    if epoch ~= ticket or (press and press ~= master_press) then return end
                     guarded(function()
-                        if not press then sample_alt(role.key)
-                        elseif press.physical then sample_alt() end
+                        if not press then sample_master(action)
+                        elseif press.physical then sample_master() end
                     end)
                 end)
-            end)
+            end
+            local ok, err
+            if cfg.modifier then
+                ok, err = pcall(RegisterKeyBind, key, { ModifierKey[cfg.modifier] }, on_key)
+            else
+                ok, err = pcall(RegisterKeyBind, key, on_key)
+            end
             if ok then registered[key] = true
-            else log("Cannot bind Alt+%s: %s", name, tostring(err)) end
+            else log("Cannot bind %s+%s: %s", cfg.caption, name, tostring(err)) end
         end
     end
     local function sample()
         guarded(function()
+            if confirmation then
+                local ctx = adapter.get_context()
+                local ticket = confirmation
+                if shortcut_block(ctx) or ctx.box_id ~= ticket.box then
+                    confirmation = nil
+                elseif not ticket.ready and adapter.held(ctx.pc, cfg.confirm_key) == false then
+                    ticket.ready = true
+                    later(5000, function() if confirmation == ticket then confirmation = nil end end)
+                end
+            end
             inventory.sample(input_pc)
             palbox.sample()
-            sample_alt()
+            sample_master()
             sample_grapple()
             if context_tools then sample_prompt() end
             if not grapple and not operation and not inventory.active() and tools.selection_changed(input_pc, adapter) then
@@ -644,7 +674,6 @@ end
 
 local function bind(action, spec)
     if spec == false then return end
-    if action == "smart" and smart_alt then return end
     local key = Key[spec[1]]
     if not key then return log("Invalid key for %s", action) end
     local mods = {}
@@ -653,7 +682,16 @@ local function bind(action, spec)
         mods[#mods + 1] = ModifierKey[spec[i]]
     end
     local callback = function()
-        ExecuteInGameThread(function() guarded(function() handle(action) end) end)
+        local ticket = epoch
+        if master_press then master_press.used = true end
+        ExecuteInGameThread(function()
+            if ticket ~= epoch then return end
+            guarded(function()
+                if not master_press and adapter.held(input_pc, cfg.master) then sample_master() end
+                if master_press then master_press.used = true end
+                handle(action)
+            end)
+        end)
     end
     if #mods > 0 then RegisterKeyBind(key, mods, callback) else RegisterKeyBind(key, callback) end
 end
@@ -668,10 +706,11 @@ end, palbox.close_team)
 adapter.install_combat_cycle_guard(cfg, debug_log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
-bind_alt()
+bind_master()
 if Key.ESCAPE then
     -- Clear only the Lua gesture. The menu may consume Escape before the controller sees it.
     local ok, err = pcall(RegisterKeyBind, Key.ESCAPE, function()
+        confirmation = nil
         inventory.cancel_drag()
         palbox.cancel_drag()
     end)
@@ -685,16 +724,12 @@ if Key.RIGHT_MOUSE_BUTTON then
     end)
     if not ok then log("Inventory right click unavailable: %s", tostring(err)) end
 end
-bind("tool_report", { "F6" })
-bind("tool_prepare", { "F6", "CONTROL" })
-bind("tool_remove", { "F5", "CONTROL" })
 pcall(function()
     RegisterHook("/Script/Engine.PlayerController:ClientRestart", function()
         ExecuteInGameThread(function()
             cancel()
             session, input_pc = nil, nil
             start_polling()
-            hud.register_hook()
         end)
     end)
 end)
