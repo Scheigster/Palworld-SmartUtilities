@@ -368,6 +368,8 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         return evacuate(s, ctx)
     end
     if not role then return end
+    if choice and choice.draw_only and (s.held ~= s.selected or slots.role(s.items[s.index].name) == role.key
+        or (swap and role.home == swap.home)) then return end
     if swap and role.home == swap.home then return stow(s, ctx, function() notify("tool_stowed") end) end
     if not s.items[role.home].id then return notify("tool_empty") end
     if swap then return stow(s, ctx, borrow) end

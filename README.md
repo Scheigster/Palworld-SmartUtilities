@@ -29,6 +29,12 @@ Si la confirmation du rangement a été interrompue mais que l’outil est reven
 
 Le glisser-déposer depuis le sac et le retrait par clic droit ont été validés en jeu pour la pioche et la hache, ainsi qu’Alt gauche + 2 pour la pioche. Consulte le [guide des outils](TOOL_SLOTS.md) pour les conflits de touches, la reprise de l’ancien PoC et les essais restants.
 
+### Sortir la hache ou la pioche en visant
+
+À pied, vise un arbre ou un gisement à moins de 5 m. Si l’outil est dans sa case dédiée, **[Alt] Sortir la hache** ou **[Alt] Sortir la pioche** apparaît près de la ressource. Relâche **Alt gauche** pour l’équiper. Un nouvel appui sur la même ressource garde l’outil en main. Pour monter, détourne d’abord la visée.
+
+Pour désactiver à la fois la détection et l’affichage, décommente `config.context_tools = false` dans [config.lua](Scripts/config.lua), puis redémarre le jeu. Les raccourcis manuels restent disponibles. La [validation en jeu](CONTEXT_TOOLS.md#validation) reste à faire.
+
 ## Installation
 
 1. Ferme Palworld et copie le dossier `%LOCALAPPDATA%\Pal\Saved\SaveGames`.
@@ -64,7 +70,7 @@ Clique à nouveau sur le rôle pour annuler. La fermeture de la Palbox annule au
 | Touche par défaut | Action |
 | --- | --- |
 | Num 0 | Ouvrir ou fermer la gestion des slots |
-| Alt gauche | Smart Mount. Dans l’eau, Eau. En chute, Air. Au sol, Terre ou Air si Terre est vide. En selle, descendre et rappeler. |
+| Alt gauche | Au sol, la ressource visée a priorité. Sinon, Smart Mount sélectionne Terre ou Air si Terre est vide. Dans l’eau, Eau. En chute, Air. En selle, descendre et rappeler. |
 | Alt gauche deux fois au sol | Air dans les 300 ms |
 | Num 1, Num 2, Num 3 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
 | Ctrl + Alt + Num 0 | Tout renvoyer en Palbox et réduire l’équipe (Safe-Shrink) |

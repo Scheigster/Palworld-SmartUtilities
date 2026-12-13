@@ -15,6 +15,8 @@ local palbox = require("UtilitySlots.palbox_ui")
 local t = require("UtilitySlots.i18n").t
 local tools = require("UtilitySlots.tools")
 local inventory = require("UtilitySlots.inventory_ui")
+local resource = require("UtilitySlots.resource_target")
+local prompt = require("UtilitySlots.resource_prompt")
 
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 local path = root .. "/state_store.json"
@@ -24,6 +26,8 @@ local lang, session, busy, pending, paused = "en", nil, false, nil, nil
 local epoch = 0
 local input_pc, alt_pressed, alt_unavailable
 local smart_alt = cfg.hotkeys.smart and cfg.hotkeys.smart[1] == "LEFT_ALT" and #cfg.hotkeys.smart == 1
+local context_tools = smart_alt and cfg.context_tools
+local aim_ctx, anchor, aim_skip = nil, nil, 0
 
 local function log(fmt, ...)
     print("[UtilitySlots] " .. fmt:format(...) .. "\n")
@@ -56,6 +60,8 @@ end
 
 local function cancel()
     epoch, pending, busy = epoch + 1, nil, false
+    aim_ctx, anchor, aim_skip = nil, nil, 0
+    prompt.reset()
     tools.stop_watching()
     adapter.guard_orders(nil, log)
     alt_pressed = nil
@@ -221,7 +227,7 @@ local function smart(ctx)
     end)
 end
 
-local function handle(action)
+local function handle(action, press)
     if window.is_open() then
         if action == "menu" then window.close() end
         return
@@ -231,10 +237,19 @@ local function handle(action)
     if reason then return log("Shortcut %s ignored: %s", action, reason) end
     if paused == ctx.token then return notify("paused") end
     if session.conflict then return notify("conflict") end
+    if action == "smart" and press and context_tools then
+        local target = adapter.resource_target(ctx)
+        if press.target and (not target or press.target.id ~= target.id or press.target.role ~= target.role) then return end
+        if target then
+            pending = nil
+            return tools.run("tool_" .. target.role, ctx, root, adapter, notify, log, delayed, { draw_only = true })
+        end
+    end
     if action == "smart" then return smart(ctx) end
     pending = nil
     if action:match("^tool_") then
         local warning
+        if action == "tool_report" and context_tools then adapter.resource_target(ctx, log) end
         if action == "tool_report" and adapter.key_conflicts(cfg.tool_keys, log) then
             warning = { warning = "\n" .. t(lang, "tool_conflicts") }
         end
@@ -316,6 +331,7 @@ end
 
 local function tick()
     local ctx = adapter.get_context()
+    aim_ctx = nil
     input_pc = ctx and ctx.pc
     if not ctx then
         if session then cancel() session = nil end
@@ -340,6 +356,7 @@ local function tick()
     end
     if session.inactive ~= false then tools.resume(root, ctx, adapter) end
     session.inactive = false
+    if context_tools then aim_ctx = ctx end
     if window.is_open() or palbox.active() or adapter.menu_stashed(ctx) or not adapter.inventory_input(ctx) then
         inventory.close()
     else
@@ -371,6 +388,33 @@ local function start_polling()
     later(900, poll)
 end
 
+local function sample_prompt()
+    local ctx = aim_ctx
+    if not ctx or busy or window.is_open() or inventory.active() or palbox.active() or paused == ctx.token then
+        anchor, aim_skip = nil, 0
+        return prompt.hide()
+    end
+    -- Trace at ~12 Hz, but reproject the original world anchor on every input sample.
+    if aim_skip == 0 then
+        aim_skip = 4
+        local hit = adapter.resource_target(ctx)
+        if not hit then
+            anchor = nil
+        elseif not anchor or anchor.id ~= hit.id or anchor.role ~= hit.role then
+            anchor = hit
+        end
+        if anchor and (anchor.refresh or 0) == 0 then
+            anchor.ready = not shortcut_block(ctx) and resource.can_draw(adapter.tool_snapshot(ctx), anchor.role)
+            anchor.refresh = 2
+        elseif anchor then
+            anchor.refresh = anchor.refresh - 1
+        end
+    else
+        aim_skip = aim_skip - 1
+    end
+    if anchor and anchor.ready then prompt.show(ctx.pc, anchor, lang, log) else prompt.hide() end
+end
+
 -- UE4SS normally treats Alt as a modifier. Observe LeftAlt on the game thread
 -- and wait for release so a held key or another shortcut cannot repeat a summon.
 local function sample_alt(physical)
@@ -392,8 +436,13 @@ local function sample_alt(physical)
     end
     if physical and chord ~= true and (down or alt_pressed) then chord = physical end
     if down and not alt_pressed then
-        local reason = shortcut_context_block(adapter.get_context())
+        local ctx = adapter.get_context()
+        local reason = shortcut_context_block(ctx)
         alt_pressed = { allowed = not reason and not busy }
+        if context_tools and alt_pressed.allowed and not chord then
+            alt_pressed.target = adapter.resource_target(ctx)
+            if alt_pressed.target then pending = nil end
+        end
         -- Even a repeated chord during a transfer must not open the wheel.
         if not reason and chord ~= true then adapter.guard_orders(input_pc, log) end
         if reason and not chord then log("Left Alt ignored: %s", reason) end
@@ -411,7 +460,7 @@ local function sample_alt(physical)
     press.chord = chord
     if not down then
         alt_pressed = nil
-        if press.allowed and not press.used and smart_alt then handle("smart") end
+        if press.allowed and not press.used and smart_alt then handle("smart", press) end
     end
 end
 
@@ -442,6 +491,7 @@ local function bind_alt()
         guarded(function()
             inventory.sample(input_pc)
             sample_alt()
+            if context_tools then sample_prompt() end
             if not busy and not inventory.active() and tools.selection_changed(input_pc, adapter) then
                 local ctx = adapter.get_context()
                 if not shortcut_block(ctx) and paused ~= ctx.token and not session.conflict then

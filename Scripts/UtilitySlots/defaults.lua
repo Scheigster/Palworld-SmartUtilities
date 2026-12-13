@@ -6,6 +6,7 @@ return {
     allow_hybrid_mounts = true,
     require_saddle = true,
     auto_mount = true,
+    context_tools = true,
     block_in_arena = true,
     double_tap_ms = 300,
     toast_duration_frames = 300,

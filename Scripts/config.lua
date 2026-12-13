@@ -8,6 +8,7 @@ config.debug_unlock_all = true   -- Ignore purchases and tower milestones. Saddl
 -- config.allow_hybrid_mounts = true
 -- config.require_saddle = true
 -- config.auto_mount = true
+-- config.context_tools = false   -- Disable the world prompt and Left Alt tool selection.
 -- config.block_in_arena = true
 -- config.double_tap_ms = 300
 -- config.toast_duration_frames = 300

@@ -1,0 +1,261 @@
+from test_pickaxe import ready
+
+
+def setup_aim(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        axe=item("Axe_Steal",345)
+        loadout:Get(4).item=axe
+        choose(8,4)
+        loadout:Get(4).item=item("Other",666)
+        function pc.Pawn:K2_GetActorLocation() return {X=0,Y=0,Z=80} end
+        pc.PlayerCameraManager=obj({
+            GetCameraLocation=function() return {X=-350,Y=0,Z=130} end,
+            GetCameraRotation=function() return {Yaw=0,Pitch=0} end,
+        })
+        tree=widget("InstancedFoliageActor")
+        trunk=widget("PalFoliageISMComponent")
+        trunk.StaticMesh=obj({GetFName=function() return "SM_Plant_Tree_Pine_Mature_01" end})
+        rock=widget("BP_MapObject_DamagableRock0012_C")
+        traces=0
+        local system=obj({})
+        function system:LineTraceSingle(owner,start,finish,channel,complex,ignore,draw,hit,selfIgnore)
+            traces=traces+1
+            if owner~=pc.Pawn or not selfIgnore or start.X~=-350 or finish.X<300 then return false end
+            if not target then return false end
+            hit.ImpactPoint={X=distance or 210,Y=0,Z=130}
+            hit.HitObjectHandle={Actor={Get=function() return target end}}
+            hit.Component={Get=function() return target==tree and trunk or nil end}
+            hit.Item=instance or 0
+            return true
+        end
+        local find=StaticFindObject
+        function StaticFindObject(path)
+            if path=="/Script/Engine.Default__KismetSystemLibrary" then return system end
+            return find(path)
+        end
+    """)
+
+
+def test_alt_draws_once_and_switches_from_tree_to_ore_without_mounting(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        press("LeftAlt")
+        local mount=assert(timers[300])
+        target=tree
+        keys.LeftAlt=true sample()
+        mount()
+        assert(active==-1 and not riding)
+        keys.LeftAlt=false sample() settle()
+        assert(loadout:Get(index).item==axe and exchanges==1)
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==axe and exchanges==1)
+        target=rock
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==pick and loadout:Get(8).item==axe and exchanges==3)
+        press("Three","LeftAlt") settle()
+        assert(loadout:Get(index).item==axe and active==-1)
+    """)
+
+
+def test_prompt_projects_fixed_anchor_reuses_widget_and_hides_on_loss(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        local find,construct=StaticFindObject,StaticConstructObject
+        local layout=obj({})
+        function layout:GetViewportSize() return {X=1920,Y=1080} end
+        function layout:GetViewportScale() return 1.5 end
+        function layout:ProjectWorldLocationToWidgetPosition(owner,point,out,relative)
+            assert(owner==pc and relative==true)
+            projected=point.X
+            if nested then out.ScreenPosition={X=screenX,Y=360}
+            else out.X,out.Y=screenX or 640,360 end
+            return not behind
+        end
+        local lib=find("/Script/UMG.Default__WidgetBlueprintLibrary")
+        local create=lib.Create
+        local labels,roots={},0
+        function lib:Create(...)
+            local root=create(self,...)
+            function root:AddToViewport() roots=roots+1 overlay=self end
+            function root:SetVisibility(value) self.visibility=value end
+            function root:RemoveFromParent() self.removed=true end
+            return root
+        end
+        function StaticFindObject(path)
+            if path:find("WidgetLayoutLibrary") then return layout end
+            return find(path)
+        end
+        function StaticConstructObject(...)
+            local w=construct(...)
+            function w:SetText(value) labels[value]=self self.value=value end
+            function w:AddChildToCanvas(child)
+                local slot=obj({})
+                function slot:SetPosition(pos) child.position=pos end
+                function slot:SetAnchors() end
+                function slot:SetAlignment() end
+                function slot:SetSize() end
+                function slot:SetZOrder() end
+                child.slot=slot
+                self.first=self.first or child
+                return slot
+            end
+            function w:SetVisibility(value) self.visibility=value end
+            return w
+        end
+        function frames() for i=1,20 do sample() end end
+        target=tree frames()
+        assert(roots==1 and overlay.visibility==3 and labels.Alt and labels["Equip axe"])
+        assert(projected==210)
+        local row=overlay.WidgetTree.RootWidget.first
+        local x=row.position.X
+        distance=220 screenX=540 frames()
+        assert(projected==210 and row.position.X==x-100)
+        nested=true screenX=1200 frames()
+        assert(overlay.visibility==3 and row.position.X+238<=1280)
+        screenX=1300 frames()
+        assert(overlay.visibility==1)
+        screenX=640
+        instance=7 frames()
+        assert(projected==220)
+        target=rock frames()
+        assert(roots==1 and labels["Equip pickaxe"].value=="Equip pickaxe")
+        behind=true frames()
+        assert(overlay.visibility==1)
+        behind=false frames()
+        assert(overlay.visibility==3)
+        pc.bShowMouseCursor=true frames()
+        assert(overlay.visibility==1)
+        pc.bShowMouseCursor=false frames()
+        press("LeftAlt") settle() frames()
+        assert(loadout:Get(index).item==pick and overlay.visibility==1)
+        target=tree frames()
+        assert(overlay.visibility==3)
+        target=nil frames()
+        assert(overlay.visibility==1)
+        hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
+        assert(overlay.removed and roots==1)
+    """)
+
+
+def test_disabled_setting_skips_traces_and_preserves_mount_and_chords(lua, tmp_path):
+    lua.execute('require("config").context_tools=false')
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        target=tree
+        for i=1,20 do sample() end
+        press("LeftAlt") timers[300]() timers[350]()
+        assert(riding and active==5 and traces==0)
+        press("LeftAlt")
+        press("Two","LeftAlt") settle()
+        assert(loadout:Get(index).item==pick and traces==0)
+    """)
+
+
+def test_lost_target_changed_instance_empty_slot_and_menu_consume_alt(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        target=tree
+        keys.LeftAlt=true sample()
+        instance=2
+        keys.LeftAlt=false sample() settle()
+        assert(not timers[300] and exchanges==0)
+        keys.LeftAlt=true sample()
+        target=nil
+        keys.LeftAlt=false sample() settle()
+        assert(not timers[300] and exchanges==0)
+        target=tree pc.bShowMouseCursor=true
+        press("LeftAlt") settle()
+        pc.bShowMouseCursor=false
+        assert(not timers[300] and exchanges==0)
+        loadout:Get(4).item=nil
+        choose(8,nil)
+        press("LeftAlt") settle()
+        assert(not timers[300] and exchanges==0 and index==1 and loadout:Get(4).item==axe)
+    """)
+
+
+def test_pickups_walls_fish_distant_rocks_and_decor_preserve_smart_mount(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        function check_mount(actor)
+            target=actor
+            timers[300]=nil
+            press("LeftAlt") assert(timers[300]) timers[300]() timers[350]()
+            assert(active==5 and riding)
+            target=tree
+            press("LeftAlt")
+            assert(not riding and active==-1 and exchanges==0)
+        end
+        check_mount(widget("BP_MapObject_PickupItem_SmallStone_C"))
+        check_mount(widget("BP_MapObject_DestroyableWall_Rock01_C"))
+        check_mount(widget("PalFishShadow"))
+        distance=600 check_mount(rock)
+        distance=200
+        trunk.StaticMesh.GetFName=function() return "SM_pal_b00_tree_ConiferForestPack_CutStump_1" end
+        check_mount(tree)
+        trunk.StaticMesh.GetFName=function() return "SM_pal_b00_tree_ConiferForestPack_FallenTree" end
+        check_mount(tree)
+        trunk.StaticMesh.GetFName=function() return "SM_b07_pine_mature_01" end
+        timers[300]=nil
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==axe and not timers[300])
+    """)
+
+
+def test_report_identifies_hit_even_when_unclassified_without_equipping(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        local lines={}
+        function print(line) lines[#lines+1]=line end
+        target=tree report()
+        target=widget("BP_MapObject_DestroyableWall_Rock01_C") report()
+        local log=table.concat(lines)
+        assert(log:find("PalFoliageISMComponent") and log:find("SM_Plant_Tree_Pine_Mature_01"))
+        assert(log:find("role=axe") and log:find("BP_MapObject_DestroyableWall_Rock01_C"))
+        assert(exchanges==0 and active==-1)
+    """)
+
+
+def test_midair_or_swimming_never_selects_a_tool(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        target=tree
+        function pc.Pawn.CharacterMovement:IsFalling() return airborne end
+        function pc.Pawn:IsSwimming() return swimming end
+        airborne=true
+        press("LeftAlt") timers[350]()
+        assert(active==7 and riding)
+        press("LeftAlt")
+        airborne=false swimming=true
+        press("LeftAlt") settle()
+        assert(index==1 and exchanges==0 and not timers[300])
+    """)
+
+
+def test_direct_tree_and_ore_on_release_and_manual_stow(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        keys.LeftAlt=true sample()
+        target=widget("BP_MapObject_DamagableTree_Yakushima002_C")
+        keys.LeftAlt=false sample() settle()
+        assert(loadout:Get(index).item==axe)
+        press("Three","LeftAlt") settle()
+        assert(index==1 and loadout:Get(8).item==axe)
+        target=widget("PalMapObjectWeakPointOre")
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==pick and not timers[300])
+    """)
+
+
+def test_remapped_smart_mount_keeps_manual_tools_only(lua, tmp_path):
+    lua.execute('require("config").hotkeys.smart={"F","ALT"}')
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        target=tree
+        press("LeftAlt") settle()
+        assert(traces==0 and index==1 and not timers[300])
+        bindings["70:1"]() timers[300]() timers[350]()
+        assert(riding and active==5 and traces==0)
+    """)

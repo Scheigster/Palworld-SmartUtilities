@@ -1,5 +1,6 @@
 local logic = require("UtilitySlots.slot_manager")
 local slots = require("UtilitySlots.slot_definitions")
+local resource = require("UtilitySlots.resource_target")
 local adapter = {}
 
 local menu_stash, stash_referencer
@@ -948,6 +949,64 @@ function adapter.movement(ctx)
         falling = is_valid(movement) and safe(function() return movement:IsFalling() or movement:IsFlying() end),
         spawned = safe(function() return ctx.holder:GetSpawnedOtomoID() end) or -1,
     }
+end
+
+local function hit_object(ref)
+    if not ref then return end
+    local obj = safe(function() return ref:Get() end) or ref
+    if is_valid(obj) then return obj end
+end
+
+local trace_color = { R = 0, G = 0, B = 0, A = 0 }
+
+function adapter.resource_target(ctx, report)
+    if not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return end
+    local ok, target = pcall(function()
+        local pawn = ctx.pc.Pawn
+        if not is_valid(pawn) or pawn:GetAddress() ~= ctx.pawn_id then return end
+        local camera = ctx.pc.PlayerCameraManager
+        if not is_valid(camera) then return end
+        local motion = adapter.movement(ctx)
+        if motion.riding or motion.swimming or motion.falling then return end
+        local lib = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+        if not is_valid(lib) then return end
+        local origin, rotation = camera:GetCameraLocation(), camera:GetCameraRotation()
+        local pitch, yaw = math.rad(rotation.Pitch), math.rad(rotation.Yaw)
+        local horizontal = math.cos(pitch) * 5000
+        local finish = { X = origin.X + horizontal * math.cos(yaw), Y = origin.Y + horizontal * math.sin(yaw),
+            Z = origin.Z + 5000 * math.sin(pitch) }
+        local hit = {}
+        if not lib:LineTraceSingle(ctx.pawn, origin, finish, 0, false, {}, 0, hit, true,
+            trace_color, trace_color, 0) then
+            if report then report("Tool aim: no blocking hit") end
+            return
+        end
+        local point = hit.ImpactPoint
+        local in_range = resource.in_range(ctx.pawn:K2_GetActorLocation(), point)
+        if not in_range and not report then return end
+        local comp = hit_object(hit.Component)
+        local actor = hit_object(safe(function() return hit.HitObjectHandle.Actor end))
+            or hit_object(safe(function() return hit.HitObjectHandle.ReferenceObject end))
+            or (comp and safe(function() return comp:GetOwner() end))
+        local actor_class, kind = class_name_of(actor), class_name_of(comp)
+        local mesh = comp and safe(function() return comp.StaticMesh end)
+        if comp and kind == "PalFoliageISMComponent" and not is_valid(mesh) then
+            mesh = safe(function() return comp:GetStaticMesh() end)
+        end
+        local name = is_valid(mesh) and to_text(mesh:GetFName()) or ""
+        local role = resource.role(actor_class, kind, name, hit.Item)
+        if report then
+            report("Tool aim: actor=%s component=%s mesh=%s item=%s in_range=%s role=%s",
+                actor_class, kind, name, tostring(hit.Item), tostring(in_range), role or "none")
+        end
+        if not role or not in_range then return end
+        local id = kind == "PalFoliageISMComponent" and (comp:GetAddress() .. "/" .. hit.Item)
+            or actor:GetAddress()
+        -- HitResult belongs to the call. Keep only the identity and a copy of the world position.
+        return { role = role, id = id, point = { X = point.X, Y = point.Y, Z = point.Z } }
+    end)
+    if ok then return target end
+    if report then report("Tool aim failed: %s", tostring(target)) end
 end
 
 function adapter.recall(ctx, base, dismount)
