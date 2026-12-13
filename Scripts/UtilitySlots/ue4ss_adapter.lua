@@ -1251,6 +1251,74 @@ local function key_down(pc, name)
     return pc:IsInputKeyDown(input_keys[name])
 end
 
+function adapter.grapple_probe_down(pc)
+    return is_valid(pc) and safe(function() return key_down(pc, "NumPadFour") end) == true
+end
+
+-- EPalShooterFlagContainerPriority::Weapon. Never reset other layers (e.g. Ball).
+local weapon_priority = 0
+
+function adapter.read_grapple_aim(probe, phase, log)
+    local shooter = probe.shooter
+    if not is_valid(shooter) then return end
+    local requested = safe(function() return shooter:IsRequestAiming() end)
+    local aiming = safe(function() return shooter:IsAiming() end)
+    log("Grapple aim %s requested=%s aiming=%s", phase, tostring(requested), tostring(aiming))
+    return requested, aiming
+end
+
+function adapter.begin_grapple_probe(ctx, log)
+    local state, err = adapter.tool_snapshot(ctx)
+    if not state then return nil, err end
+    local reason = tool_slots.blocked(state)
+    if reason then return nil, reason end
+    if state.riding ~= false or state.held ~= state.selected or tool_slots.role(state.items[state.index].name) ~= "grapple" then
+        return nil, "hold a grappling gun on foot"
+    end
+    local shooter = safe(function() return ctx.pawn.ShooterComponent end)
+    if not is_valid(shooter) then return nil, "missing shooter" end
+    local probe = { shooter = shooter, item = state.held }
+    local requested, aiming = adapter.read_grapple_aim(probe, "before", log)
+    if requested ~= false or aiming ~= false then return nil, "aim already active or unknown" end
+    local ok, issue = pcall(function() shooter:SetRequestAiming(weapon_priority, true) end)
+    if not ok then return nil, issue end
+    return probe
+end
+
+function adapter.same_grapple(probe, pc)
+    return safe(function()
+        local owner = ue.address(probe.shooter)
+        if not owner or not is_valid(pc) or not is_valid(pc.Pawn) then return false end
+        if ue.address(pc.Pawn.ShooterComponent) ~= owner then return false end
+        local held = probe.shooter:GetHasWeapon()
+        return is_valid(held) and item_identity(held:GetItemId()) == probe.item
+    end) == true
+end
+
+function adapter.check_grapple_probe(probe, log)
+    if probe.checked then return end
+    local _, aiming = adapter.read_grapple_aim(probe, probe.direct and "direct" or "held", log)
+    if aiming == false and not probe.direct then
+        local ok, issue = pcall(function() probe.shooter:SetAiming(weapon_priority, true) end)
+        if ok then
+            probe.direct = true
+            return
+        end
+        log("Grapple aim direct failed: %s", tostring(issue))
+    end
+    probe.checked = true
+end
+
+function adapter.end_grapple_probe(probe, log)
+    if not is_valid(probe.shooter) then return end
+    local ok, issue = pcall(function() probe.shooter:SetRequestAiming(weapon_priority, false) end)
+    if not ok then log("Grapple aim release failed: %s", tostring(issue)) end
+    if probe.direct then
+        ok, issue = pcall(function() probe.shooter:SetAiming(weapon_priority, false) end)
+        if not ok then log("Grapple aim direct release failed: %s", tostring(issue)) end
+    end
+end
+
 local reserved = { "LeftControl", "RightControl", "RightAlt", "Tab", "Escape", "F4", "NumPadZero" }
 
 local function pressed(pc, name)

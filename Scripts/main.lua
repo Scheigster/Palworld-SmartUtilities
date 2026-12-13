@@ -26,6 +26,7 @@ local lang = "en"
 local session, operation, pending, paused
 local epoch = 0
 local input_pc, alt_pressed, alt_unavailable
+local grapple_probe, probe_down
 local smart_alt = cfg.hotkeys.smart and cfg.hotkeys.smart[1] == "LEFT_ALT" and #cfg.hotkeys.smart == 1
 local context_tools = smart_alt and cfg.context_tools
 local aim_ctx, anchor, aim_skip = nil, nil, 0
@@ -60,6 +61,8 @@ local function later(ms, fn)
 end
 
 local function cancel()
+    if grapple_probe then adapter.end_grapple_probe(grapple_probe, log) end
+    grapple_probe = nil
     epoch, pending, operation = epoch + 1, nil, nil
     aim_ctx, anchor, aim_skip = nil, nil, 0
     prompt.reset()
@@ -487,6 +490,50 @@ local function sample_alt(physical)
     end
 end
 
+local function stop_probe(reason)
+    local probe = grapple_probe
+    grapple_probe = nil
+    if not reason then adapter.read_grapple_aim(probe, "end of hold", log) end
+    adapter.end_grapple_probe(probe, log)
+    if reason then return log("Grapple aim cancelled: %s", reason) end
+    later(200, function()
+        if probe.epoch ~= epoch or grapple_probe then return end
+        local fresh = adapter.get_context()
+        if current(fresh) and adapter.same_grapple(probe, fresh.pc) then
+            adapter.read_grapple_aim(probe, "released", log)
+        end
+    end)
+end
+
+local function sample_grapple_probe()
+    local down = adapter.grapple_probe_down(input_pc)
+    local started = down and not probe_down
+    probe_down = down
+    if grapple_probe then
+        if not adapter.same_grapple(grapple_probe, input_pc) then return stop_probe("equipment changed") end
+        if not down then return stop_probe() end
+    end
+    if not started then return end
+    local ctx = adapter.get_context()
+    local reason = shortcut_block(ctx)
+    if reason or session.paused or session.conflict then return log("Grapple aim ignored: %s", reason or "inactive") end
+    local probe, err = adapter.begin_grapple_probe(ctx, log)
+    if not probe then return log("Grapple aim ignored: %s", tostring(err)) end
+    grapple_probe, probe.epoch = probe, epoch
+    local function check()
+        if grapple_probe ~= probe then return end
+        local fresh = adapter.get_context()
+        local block = shortcut_block(fresh)
+        if block then return stop_probe(block) end
+        if adapter.movement(fresh).riding ~= false then return stop_probe("not on foot") end
+        if not adapter.same_grapple(probe, fresh.pc) then return stop_probe("equipment changed") end
+        if not adapter.grapple_probe_down(fresh.pc) then return stop_probe() end
+        adapter.check_grapple_probe(probe, log)
+        later(200, check)
+    end
+    later(200, check)
+end
+
 local function bind_alt()
     local registered = {}
     for _, role in ipairs(require("UtilitySlots.tool_slots").list) do
@@ -512,6 +559,7 @@ local function bind_alt()
     end
     local function sample()
         guarded(function()
+            sample_grapple_probe()
             inventory.sample(input_pc)
             sample_alt()
             if context_tools then sample_prompt() end
