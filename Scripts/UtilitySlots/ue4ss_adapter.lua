@@ -1041,10 +1041,14 @@ local function report_fishing(ctx, count, report)
         tostring(is_valid(rod)), tostring(is_valid(native) and native:GetAddress() or "none"))
 end
 
-local function fishing_target(ctx, player, origin, lib, report)
+local function fishing_target(ctx, player, origin, lib, ray, report)
     local shadows = fish_shadows(ctx, report)
     if report then report_fishing(ctx, #shadows, report) end
     if #shadows == 0 then return end
+    local surface = hit_actor(ray, hit_object(ray.Component))
+    local over_water = class_name_of(surface) == "BP_SimpleWater_C"
+    -- The shadow can lie below the water mesh. Keep banks and other scenery in the sight trace.
+    local ignore = over_water and { surface } or {}
     local world = ctx.pawn:GetWorld()
     if not is_valid(world) then return end
     local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
@@ -1052,6 +1056,8 @@ local function fishing_target(ctx, player, origin, lib, report)
     local size, dpi = layout:GetViewportSize(ctx.pc), layout:GetViewportScale(ctx.pc)
     if not dpi or dpi <= 0 then return end
     local world_id, width, height = world:GetAddress(), size.X / dpi, size.Y / dpi
+    local radius = resource.fishing_radius(width, height, over_water)
+    if radius <= 0 then return end
     local best, nearest, failure
     local function consider(actor)
         local loc = actor:K2_GetActorLocation()
@@ -1069,15 +1075,15 @@ local function fishing_target(ctx, player, origin, lib, report)
             return distance, "projection failed"
         end
         local offset = resource.reticle_distance(pos.ScreenPosition or pos, width, height)
-        if not offset then return distance, "off reticle" end
+        if offset > radius then return distance, "off reticle", offset end
         if best and offset >= best.offset then return end
         local sight = {}
-        local blocked = lib:LineTraceSingle(ctx.pawn, origin, point, 0, false, {}, 0, sight, true,
+        local blocked = lib:LineTraceSingle(ctx.pawn, origin, point, 0, false, ignore, 0, sight, true,
             trace_color, trace_color, 0)
         if blocked ~= false then
             local obstacle = hit_actor(sight, hit_object(sight.Component))
             if not is_valid(obstacle) or obstacle:GetAddress() ~= actor:GetAddress() then
-                if report then return distance, "blocked=" .. class_name_of(obstacle) end
+                if report then return distance, "blocked=" .. class_name_of(obstacle), offset end
                 return
             end
         end
@@ -1085,18 +1091,26 @@ local function fishing_target(ctx, player, origin, lib, report)
     end
     for _, actor in ipairs(shadows) do
         if is_valid(actor) then
-            local ok, distance, reason = pcall(consider, actor)
+            local ok, distance, reason, offset = pcall(consider, actor)
             if not ok then
                 failure = distance
-            elseif report and distance and (not nearest or distance < nearest.distance) then
-                nearest = { distance = distance, reason = reason }
+            elseif report and distance then
+                -- Prefer the closest projected shadow. Fall back to player distance if none projects.
+                if not nearest or (offset and (not nearest.offset or offset < nearest.offset))
+                    or (not offset and not nearest.offset and distance < nearest.distance) then
+                    nearest = { distance = distance, reason = reason, offset = offset }
+                end
             end
         end
     end
     if report then
         if failure then report("Fishing aim failed: %s", tostring(failure)) end
         if best then
-            report("Fishing aim: role=rod id=%s distance=%.0f cm offset=%.1f", tostring(best.id), best.distance, best.offset)
+            report("Fishing aim: role=rod id=%s distance=%.0f cm offset=%.1f radius=%.1f",
+                tostring(best.id), best.distance, best.offset, radius)
+        elseif nearest and nearest.offset then
+            report("Fishing aim: closest to reticle distance=%.0f cm %s offset=%.1f radius=%.1f",
+                nearest.distance, nearest.reason, nearest.offset, radius)
         elseif nearest then
             report("Fishing aim: nearest=%.0f cm %s", nearest.distance, nearest.reason)
         end
@@ -1128,7 +1142,7 @@ function adapter.resource_target(ctx, report, pressed)
             trace_color, trace_color, 0) then
             local direct, allow_sweep = classify_hit(hit, player, report, "ray")
             if direct then return direct end
-            if not allow_sweep then return fishing_target(ctx, player, origin, lib, report) end
+            if not allow_sweep then return fishing_target(ctx, player, origin, lib, hit, report) end
             finish = hit.ImpactPoint
         elseif report then
             report("Tool aim: source=ray no blocking hit")
@@ -1141,7 +1155,7 @@ function adapter.resource_target(ctx, report, pressed)
             trace_color, trace_color, 0) then
             if sweep.bStartPenetrating == true then
                 if report then report("Tool aim: source=sphere initial overlap ignored") end
-                return fishing_target(ctx, player, origin, lib, report)
+                return fishing_target(ctx, player, origin, lib, hit, report)
             end
             local near = classify_hit(sweep, player, report, "sphere")
             if near and near.role == "axe" then return near end
@@ -1149,7 +1163,7 @@ function adapter.resource_target(ctx, report, pressed)
             report("Tool aim: source=sphere no blocking hit")
         end
         return shoulder_target(lib, pawn, player, origin, finish, rotation.Yaw, report)
-            or fishing_target(ctx, player, origin, lib, report)
+            or fishing_target(ctx, player, origin, lib, hit, report)
     end)
     if ok then return target end
     if report then report("Tool aim failed: %s", tostring(target)) end

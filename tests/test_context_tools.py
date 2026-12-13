@@ -171,6 +171,62 @@ def test_fishing_prompt_before_draw_and_alt_release_equip_once(lua, tmp_path):
     """)
 
 
+def test_fishing_from_shore_tracks_offset_shadow_only_when_aiming_at_water(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        -- F6 reported water within 5 m and a shadow at 7.30 m. The screen offset is simulated.
+        fish.point.X=math.sqrt(730^2-80^2)
+        local water=widget("BP_SimpleWater_C")
+        local system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+        local ray=system.LineTraceSingle
+        function system:LineTraceSingle(owner,start,finish,...)
+            if finish.X<2000 then return false end
+            return ray(self,owner,start,finish,...)
+        end
+        local layout=StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
+        local y=274
+        function layout:ProjectWorldLocationToWidgetPosition(owner,point,out,relative)
+            out.X,out.Y=640,y
+            return true
+        end
+        distance=410 target=widget("StaticMeshActor") frames()
+        assert(not overlay)
+        target=water frames()
+        assert(overlay and overlay.visibility==3 and labels["Equip fishing rod"], "missing shore prompt")
+        assert(overlay.WidgetTree.RootWidget.first.position.Y==254)
+        y=100 frames()
+        assert(overlay.visibility==1, "peripheral shadow should not capture Alt")
+        y=274 frames()
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==rod and not timers[300])
+    """)
+
+
+def test_fishing_sight_ignores_only_the_aimed_water_surface(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        local water=widget("BP_SimpleWater_C")
+        local bank=widget("LandscapeStreamingProxy")
+        local system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+        local ray=system.LineTraceSingle
+        local obstacle
+        function system:LineTraceSingle(owner,start,finish,channel,complex,ignore,...)
+            target=water
+            if finish.X<2000 and ignore[1]==water and #ignore==1 then target=obstacle end
+            return ray(self,owner,start,finish,channel,complex,ignore,...)
+        end
+        distance=410 frames()
+        assert(overlay and overlay.visibility==3, "the water itself blocked the shadow")
+        keys.LeftAlt=true sample()
+        obstacle=bank frames()
+        keys.LeftAlt=false sample() settle()
+        assert(overlay.visibility==1 and not timers[300] and exchanges==0)
+        obstacle=nil shadows={} now=2 frames()
+        press("LeftAlt")
+        assert(overlay.visibility==1 and timers[300], "empty water captured Alt")
+    """)
+
+
 def test_fishing_preserves_manual_chords_and_blocks_switch_during_cast(lua, tmp_path):
     setup_fishing(lua, tmp_path)
     lua.execute("""
@@ -279,6 +335,13 @@ def test_fishing_report_compares_shadow_with_native_rod_without_equipping(lua, t
         log=table.concat(lines)
         assert(log:find("module=true") and log:find("native="..fish:GetAddress()))
         assert(log:find("blocked=LandscapeStreamingProxy"))
+        target=widget("BP_SimpleWater_C") distance=410 screenX=820 lines={}
+        local closer=shadow(600,0)
+        closer.bHidden=true
+        shadows={closer,fish}
+        report()
+        log=table.concat(lines)
+        assert(log:find("off reticle") and log:find("offset=180.0 radius=144.0"), log)
         shadows={} lines={}
         report()
         assert(table.concat(lines):find("Fishing aim: shadows=0"))

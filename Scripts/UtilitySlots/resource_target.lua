@@ -47,10 +47,12 @@ function resource.fishing_range(player, point)
     return distance <= fishing_reach_cm, distance
 end
 
+function resource.fishing_radius(width, height, over_water)
+    return math.min(width, height) * (over_water and 0.20 or 0.05)
+end
+
 function resource.reticle_distance(pos, width, height)
-    if width <= 0 or height <= 0 then return end
-    local offset = math.sqrt((pos.X - width / 2)^2 + (pos.Y - height / 2)^2)
-    if offset <= math.min(width, height) * 0.05 then return offset end
+    return math.sqrt((pos.X - width / 2)^2 + (pos.Y - height / 2)^2)
 end
 
 function resource.sweep_end(player, origin, limit)
