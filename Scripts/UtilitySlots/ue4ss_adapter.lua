@@ -409,6 +409,22 @@ local function fishing_active(ctx)
     end
 end
 
+local function loadout_selector(pc, pawn)
+    local selector = safe(function() return pc:GetLoadoutSelectorComponent() end)
+    if not is_valid(selector) and is_valid(pawn) then
+        selector = safe(function() return pawn.LoadoutSelectorComponent end)
+    end
+    if is_valid(selector) then return selector end
+end
+
+function adapter.selected_weapon_index(pc)
+    if not is_valid(pc) then return end
+    return safe(function()
+        local selector = loadout_selector(pc, pc.Pawn)
+        if selector then return selector:GetNowSelectedIndex(weapon_kind) end
+    end)
+end
+
 function adapter.tool_snapshot(ctx, with_bag)
     local ok, state = pcall(function()
         local inv, out = ctx.inv_data, {}
@@ -416,9 +432,7 @@ function adapter.tool_snapshot(ctx, with_bag)
         local result = inv:TryGetContainerFromInventoryType(weapon_kind, out)
         local container = result == true and out.OutContainer or result
         assert(is_valid(container), "WeaponLoadout unavailable")
-        local selector = safe(function() return ctx.pc:GetLoadoutSelectorComponent() end)
-        if not is_valid(selector) then selector = ctx.pawn.LoadoutSelectorComponent end
-        assert(is_valid(selector), "Missing loadout selector")
+        local selector = assert(loadout_selector(ctx.pc, ctx.pawn), "Missing loadout selector")
         local id = assert(guid_to_string(container:GetId()), "Missing container ID")
         assert(id ~= "0-0-0-0", "Invalid container ID")
         local size = assert(math.tointeger(container:Num()))
@@ -519,21 +533,26 @@ local function resolves_slot(manager, slot)
     end)
 end
 
-local function tool_source(state, slot, item, count)
+local function tool_index(state, slot)
     local container, i = guid_to_string(slot.ContainerId), math.tointeger(slot.SlotIndex)
-    if not container or not i or i < 0 or count ~= 1 then return end
+    if not container or not i or i < 0 then return end
     if container == state.bag_id then
-        i = -1 - i
-    elseif container ~= state.id or i >= state.unlocked or i == state.index then
-        return
+        if i < state.bag_size then return -1 - i end
+    elseif container == state.id and i < state.unlocked and i ~= state.index then
+        return i
     end
+end
+
+local function tool_source(state, slot, item, count)
+    if count ~= 1 then return end
+    local i = tool_index(state, slot)
     local entry = state.items[i]
     if entry and entry.id and entry.id == item_identity(item) then return i end
 end
 
 -- The native widget can finish the lift before the next game-thread poll.
 -- Resolve its actual slot while the drag operation still owns the payload.
-function adapter.drag_source(widget, state)
+local function widget_slot(widget)
     if not is_valid(widget) then return end
     local slot = safe(function()
         local inner = widget.MyItemSlotWidget
@@ -543,35 +562,80 @@ function adapter.drag_source(widget, state)
         slot = safe(function()
             local out = {}
             local result = widget:GetTargetSlot(out)
-            return out.targetSlot or result
+            return out.targetSlot or out.TargetSlot or result
         end)
     end
-    if not is_valid(slot) then slot = widget end
+    if is_valid(slot) then return slot end
+    return widget
+end
+
+function adapter.drag_source(widget, state)
+    local slot = widget_slot(widget)
     return safe(function()
         if not is_valid(slot) or slot:IsEmpty() ~= false then return end
         return tool_source(state, slot:GetSlotId(), slot:GetItemId(), slot:GetStackCount())
     end)
 end
 
-local slot_button = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
+function adapter.drop_destination(widget, state)
+    local slot = widget_slot(widget)
+    return safe(function()
+        if not is_valid(slot) then return end
+        local id = slot:GetSlotId()
+        local index = tool_index(state, id)
+        local before = state.items[index]
+        if not before or (not before.id and not tool_slots.is_free(state, index)) then return end
+        local actual = inspect_item(slot, id.SlotIndex, index < 0 and state.bag_id or state.id)
+        if actual.id == before.id then return index end
+    end)
+end
+
+local item_widgets = "/Game/Pal/Blueprint/UI/Thumbnails/Item/"
+local slot_class = item_widgets .. "WBP_PalInGameMenuItemSlotButton.WBP_PalInGameMenuItemSlotButton_C"
+local slot_button = item_widgets .. "Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
+
+-- Setup binds the icon, weight, durability events and common HUD info window
+-- to the very same UPalItemSlot, including a tool on loan to the loadout.
+function adapter.tool_button(ui, index)
+    if not is_valid(ui.widget_lib) or not is_valid(ui.pc) or not is_valid(ui.state.container) then return end
+    return safe(function()
+        local cls = StaticFindObject(slot_class)
+        if not is_valid(cls) then return end
+        local btn = ui.widget_lib:Create(ui.pc, cls, ui.pc)
+        if not is_valid(btn) or not is_valid(btn.MyItemSlotWidget) then return end
+        local slot = ui.state.container:Get(index)
+        if inspect_item(slot, index, ui.state.id).id ~= ui.state.items[index].id then return end
+        btn.IsEnableQuickEquip, btn.IsUsableSlot, btn.IsEnableDragDrop = false, false, false
+        btn.bShouldDisplayItemInfo = true
+        btn:Setup(slot)
+        local bound = btn.MyItemSlotWidget.targetSlot
+        if is_valid(bound) and bound:GetAddress() == slot:GetAddress() then return btn end
+    end)
+end
+
 local input_installed = false
-function adapter.install_tool_input(start, finish, preview, panel_changed)
+function adapter.install_tool_input(handlers)
     if input_installed then return end
     input_installed = true
     local function install(path, callback)
-        local ok, err = pcall(RegisterHook, path, function(self, _, event)
-            local success, issue = pcall(callback, unwrap(self), event)
+        local ok, err = pcall(RegisterHook, path, function(self, _, event, operation)
+            local success, issue = pcall(callback, unwrap(self), event, unwrap(operation))
             if not success then print("[UtilitySlots] Inventory input: " .. tostring(issue) .. "\n") end
         end)
         if not ok then print("[UtilitySlots] Inventory hook " .. path .. ": " .. tostring(err) .. "\n") end
     end
     -- OnDragCancelled is a delegate of UDragDropOperation. The source binds
     -- its exported Blueprint function to that delegate in OnDragDetected.
-    install(slot_button .. "OnDragDetected", start)
-    install(slot_button .. "OnDropCanceled_Internal", finish)
-    install("/Script/UMG.UserWidget:OnPreviewMouseButtonDown", preview)
+    install(slot_button .. "OnDragDetected", handlers.start)
+    install(slot_button .. "OnDrop", handlers.drop)
+    install(slot_button .. "OnDropCanceled_Internal", handlers.finish)
+    install(slot_button .. "OnClicked_Internal", handlers.click)
+    install(slot_button .. "OnPreviewMouseButtonDown", handlers.preview)
+    install(slot_button .. "OnMouseButtonUp", handlers.release)
+    install(slot_button .. "OnUnhovered_Internal", handlers.leave)
+    install("/Script/UMG.UserWidget:OnPreviewMouseButtonDown", handlers.preview)
     install("/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment."
-        .. "WBP_InventoryEquipment_C:ToggleQuickStackPanel", panel_changed)
+        .. "WBP_InventoryEquipment_C:ToggleQuickStackPanel", handlers.panel_changed)
 end
 
 function adapter.right_button_event(event)
@@ -703,11 +767,20 @@ function adapter.tool_details(ctx, state, index)
             info.rarity = safe(function() return data.Rarity end)
             info.max = safe(function() return data.Durability end)
         end
-        local dynamic = safe(function() return manager:GetDynamicItemData(item.DynamicId) end)
-        if is_valid(dynamic) then
-            info.durability = safe(function() return dynamic:GetDurability() end)
-            info.max = safe(function() return dynamic:GetMaxDurability() end) or info.max
-        end
+    end
+    local dynamic = safe(function()
+        local out = {}
+        local found = slot:TryGetDynamicItemData(out)
+        if found == true then return out.OutDynamicItemData end
+        return found
+    end)
+    if not is_valid(dynamic) then dynamic = safe(function() return slot.DynamicItemData end) end
+    if is_valid(dynamic) then
+        info.durability = safe(function() return dynamic:GetDurability() end)
+            or safe(function() return dynamic.Durability end)
+        local max = safe(function() return dynamic:GetMaxDurability() end)
+            or safe(function() return dynamic.MaxDurability end)
+        if max and max > 0 then info.max = max end
     end
     return info
 end

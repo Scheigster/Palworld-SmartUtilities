@@ -48,13 +48,20 @@ function slots.borrow(s)
     end
 end
 
+function slots.is_free(s, index)
+    local item = s.items[index]
+    if not item then return false end
+    if index < 0 then return item.empty == true end
+    return index < s.unlocked and index ~= s.index and not item.id
+end
+
 function slots.free(s)
     local free = {}
     for i = 1, s.bag_size or 0 do
-        if s.items[-i].empty then free[#free + 1] = -i end
+        if slots.is_free(s, -i) then free[#free + 1] = -i end
     end
     for i = 0, s.unlocked - 1 do
-        if i ~= s.index and not s.items[i].id then free[#free + 1] = i end
+        if slots.is_free(s, i) then free[#free + 1] = i end
     end
     return free
 end

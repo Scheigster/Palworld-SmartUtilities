@@ -89,6 +89,102 @@ def test_custom_chord_short_press_and_no_smart_mount(lua, tmp_path):
     """)
 
 
+@pytest.mark.parametrize("full", [False, True])
+def test_switching_weapon_stows_tool_and_restores_the_original_slot(lua, tmp_path, full):
+    ready(lua, tmp_path)
+    lua.globals().full = full
+    lua.execute("""
+        choose(7,4)
+        local displaced=full and item("Other",666) or nil
+        loadout:Get(4).item=displaced
+        press("Two","LeftAlt") settle()
+        assert(index==4 and loadout:Get(4).item==pick)
+        local manual=loadout:Get(0).item
+        index=0
+        for i=1,20 do sample() end
+        settle()
+        assert(index==0 and selections==1 and loadout:Get(0).item==manual)
+        assert(loadout:Get(7).item==pick and loadout:Get(4).item==displaced)
+        assert(exchanges==(full and 2 or 0) and swaps==(full and 1 or 3))
+    """)
+    assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+
+
+def test_auto_stow_resumes_a_confirmed_loan_after_client_restart(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        press("Two","LeftAlt") settle()
+        reload()
+        hooks["/Script/Engine.PlayerController:ClientRestart"]()
+        timers[900]()
+        assert(index==4 and loadout:Get(4).item==pick)
+        index=3
+        for i=1,20 do sample() end
+        settle()
+        assert(index==3 and selections==1 and loadout:Get(4):IsEmpty() and loadout:Get(7).item==pick)
+    """)
+
+
+def test_auto_stow_waits_for_a_safe_hand_and_allows_scrolling_during_readback(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        press("Two","LeftAlt") settle()
+        local shooter=pc.Pawn.ShooterComponent
+        local get=shooter.GetHasWeapon
+        local held=obj({GetItemId=function() return pick end})
+        function shooter:GetHasWeapon() return held end
+        index=2
+        for i=1,20 do sample() end
+        assert(swaps==2 and loadout:Get(4).item==pick)
+        shooter.GetHasWeapon=get
+        grappling=true
+        for i=1,20 do sample() end
+        grappling=false pc.bShowMouseCursor=true
+        for i=1,20 do sample() end
+        assert(swaps==2)
+        pc.bShowMouseCursor=false
+        for i=1,20 do sample() end
+        assert(swaps==3)
+        index=0
+        settle()
+        for i=1,20 do sample() end
+        assert(index==0 and selections==1 and swaps==3)
+    """)
+    assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+
+
+def test_auto_stow_does_not_repeat_an_unconfirmed_swap(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        loadout:Get(4).item=item("Other",666)
+        press("Two","LeftAlt") settle()
+        local requests=0
+        function net:RequestSwap_ToServer() requests=requests+1 end
+        index=2
+        for i=1,40 do sample() settle() end
+        assert(requests==1 and index==2 and selections==1)
+        assert(loadout:Get(4).item==pick)
+    """)
+    assert json.loads(next(tmp_path.glob("tools-*.json")).read_text())["swap"]["index"] == 4
+
+
+def test_auto_stow_catches_an_immediate_switch_after_selection(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        press("Two","LeftAlt")
+        assert(step() and index==4)
+        index=3
+        settle()
+        for i=1,20 do sample() end
+        settle()
+        assert(index==3 and selections==1 and loadout:Get(7).item==pick and loadout:Get(4):IsEmpty())
+    """)
+
+
 def test_quick_stow_after_reload_preserves_manual_choice(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""

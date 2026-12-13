@@ -32,7 +32,6 @@ local strings = {
     tool_legacy = { "Ancien essai détecté. Retire la pioche avec Ctrl+F5.", "Legacy slot detected. Recover the pickaxe with Ctrl+F5." },
     tool_invalid_drop = { "Dépose un outil compatible hors main.", "Drop a compatible unequipped tool." },
     tool_choose = { "Dépose un outil ou clique pour choisir.", "Drop a tool or click to choose." },
-    tool_replace = { "Dépose ou clique pour remplacer · clic droit pour retirer", "Drop or click to replace · right-click to remove" },
     tool_return = { "Retirer", "Unequip" },
     tool_grid = { "Armes %d", "Loadout %d" },
     tool_bag = { "Sac %d", "Bag %d" },

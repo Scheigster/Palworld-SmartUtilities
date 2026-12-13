@@ -84,12 +84,308 @@ def screen(lua, tmp_path, *, missing=False):
     """)
 
 
+def native_buttons(lua, tmp_path):
+    screen(lua, tmp_path)
+    lua.execute("""
+        hidden=true timers[150]()
+        base="/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
+        local name="WBP_PalInGameMenuItemSlotButton"
+        local path="/Game/Pal/Blueprint/UI/Thumbnails/Item/"..name.."."..name.."_C"
+        local class,lookup=obj({}),StaticFindObject
+        local lib=lookup("/Script/UMG.Default__WidgetBlueprintLibrary")
+        local create=lib.Create
+        function StaticFindObject(p)
+            if p==path then return class end
+            if p:find("KismetInputLibrary") then
+                return obj({PointerEvent_GetEffectingButton=function(_,event) return {KeyName=event.key} end})
+            end
+            return lookup(p)
+        end
+        native={}
+        function lib:Create(owner,cls,player)
+            if cls~=class then return create(self,owner,cls,player) end
+            assert(owner==pc and player==pc)
+            local w=widget(name.."_C")
+            w.MyItemSlotWidget=obj({})
+            w.WBP_PalInvisibleButton=obj({})
+            function w:Setup(slot)
+                self.MyItemSlotWidget.targetSlot=slot
+                native[slot.SlotIndex]=self
+            end
+            function w:SetToolTipText(value) self.tooltip=value end
+            return w
+        end
+        backpack()
+        bag:Get(0).item=item("Axe_Steal",701)
+        hidden=false buttons={} timers[900]()
+        function native_slot(slot)
+            return obj({MyItemSlotWidget=obj({targetSlot=slot}),IsEnableQuickEquip=true})
+        end
+        right={key="RightMouseButton"}
+        function bag_press(w)
+            page.CurrentSlot=w
+            hooks[base.."OnPreviewMouseButtonDown"](w,{},right)
+        end
+        function bag_release(w)
+            -- The vanilla button tries to equip during mouse-up, before its post hook.
+            if w.IsEnableQuickEquip then vanilla_equips=(vanilla_equips or 0)+1 end
+            hooks[base.."OnMouseButtonUp"](w,{},right)
+            assert(w.IsEnableQuickEquip, "button no longer handles vanilla equipment")
+        end
+    """)
+
+
+def test_native_cell_binds_the_actual_slot_for_durability_tooltip_and_picker(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        local empty=assert(native[8], "missing vanilla item button")
+        assert(empty.MyItemSlotWidget.targetSlot:IsEmpty() and icons==0)
+        hooks[base.."OnClicked_Internal"](empty)
+        click(assert(buttons["Axe_Steal  ·  Bag 1"]))
+        timers[40]() timers[150]()
+        local axe=assert(native[8])
+        assert(axe.MyItemSlotWidget.targetSlot==loadout:Get(8) and not loadout:Get(8):IsEmpty())
+        assert(axe.bShouldDisplayItemInfo and not axe.tooltip and not axe.IsEnableQuickEquip)
+        assert(axe.parent.layout.w==92 and axe.layout.w==92)
+        hooks[base.."OnClicked_Internal"](empty)
+        assert(not buttons.Unequip, "retired button still handles clicks")
+    """)
+
+
+def stored_axe(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        axe=bag:Get(0).item
+        hooks[base.."OnClicked_Internal"](native[8])
+        click(buttons["Axe_Steal  ·  Bag 1"])
+        timers[40]() timers[150]()
+        function pull()
+            local w=native[8]
+            assert(w.IsEnableDragDrop, "stored tool cannot start a Slate drag")
+            local op=obj({Payload=w})
+            hooks[base.."OnDragDetected"](w,{}, {}, {get=function() return op end})
+            assert(op.Payload~=w, "vanilla drop would also click the target")
+            return op
+        end
+        function release(op,slot)
+            if slot then hooks[base.."OnDrop"](native_slot(slot),{}, {},op) end
+            hooks[base.."OnDropCanceled_Internal"](native[8],op)
+            sample()
+        end
+    """)
+
+
+def test_bag_right_click_preempts_equip_and_swaps_the_exact_instances(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        local first=bag:Get(0).item
+        local second=item("Axe_Steal",702)
+        local w=native_slot(bag:Get(0))
+        bag_press(w)
+        bindings[2]()
+        assert(not w.IsEnableQuickEquip and swaps==0)
+        bag_release(w)
+        assert(loadout:Get(8).item==first and bag:Get(0):IsEmpty() and swaps==1)
+        timers[40]()
+        bag:Get(2).item=second
+        for i=1,6 do timers[150]() end
+        w=native_slot(bag:Get(2))
+        bag_press(w)
+        bag_release(w)
+        assert(not vanilla_equips and swaps==1 and exchanges==1)
+        assert(bag:Get(2).item==first and loadout:Get(8).item==second)
+        timers[40]()
+        assert(selections==0 and index==1)
+    """)
+
+
+def test_right_click_resolves_the_live_item_after_sort_before_ui_refresh(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        local axe=bag:Get(0).item
+        bag:Get(3).item,bag:Get(0).item=axe,nil
+        local w=native_slot(bag:Get(3))
+        bag_press(w)
+        bag_release(w)
+        assert(not vanilla_equips and swaps==1 and loadout:Get(8).item==axe)
+    """)
+
+
+def test_bag_right_click_leaves_other_items_and_quick_stack_alone(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        bag:Get(1).item=item("Wood",718)
+        bag:Get(2).item=item("Axe_Schematic",719)
+        for i=1,6 do timers[150]() end
+        for _,slot in ipairs({bag:Get(1),bag:Get(2),bag:Get(3),loadout:Get(4)}) do
+            local w=native_slot(slot)
+            bag_press(w)
+            bag_release(w)
+        end
+        local axe=native_slot(bag:Get(0))
+        page.Canvas_QuickStack=obj({IsVisible=function() return true end})
+        bag_press(axe)
+        bag_release(axe)
+        assert(vanilla_equips==5 and swaps==0 and exchanges==0)
+    """)
+
+
+def test_bag_right_click_cancels_on_leave_and_never_equips_a_sorted_replacement(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        local w=native_slot(bag:Get(0))
+        bag_press(w)
+        hooks[base.."OnUnhovered_Internal"](w)
+        assert(w.IsEnableQuickEquip and not vanilla_equips and swaps==0)
+        bag_press(w)
+        bag:Get(0).item=item("Axe_Steal",711)
+        for i=1,6 do timers[150]() end
+        bag_release(w)
+        assert(not vanilla_equips and swaps==0 and exchanges==0 and loadout:Get(8):IsEmpty())
+    """)
+
+
+def test_reverse_drag_returns_to_the_exact_bag_slot_once(lua, tmp_path):
+    stored_axe(lua, tmp_path)
+    lua.execute("""
+        release(pull(),bag:Get(3))
+        assert(swaps==2 and bag:Get(3).item==axe and loadout:Get(8):IsEmpty())
+        assert(bag:Get(0):IsEmpty() and exchanges==0)
+        timers[40]() timers[150]()
+        assert(not native[8].IsEnableDragDrop)
+    """)
+
+
+def test_reverse_drag_rejects_bad_destinations_and_cancelled_gestures(lua, tmp_path):
+    stored_axe(lua, tmp_path)
+    lua.execute("""
+        bag:Get(1).item=item("Wood",723)
+        bag:Get(2).item=item("Pickaxe_Steal",724)
+        for i=1,6 do timers[150]() end
+        release(pull(),nil)
+        for _,target in ipairs({slot(0),bag:Get(1),bag:Get(2),loadout:Get(1),loadout:Get(5),loadout:Get(7)}) do
+            release(pull(),target)
+        end
+        local cancelled=pull()
+        bindings[27]()
+        release(cancelled,bag:Get(3))
+        local changed=pull()
+        local other=item("Axe_Steal",725)
+        bag:Get(3).item=other
+        release(changed,bag:Get(3))
+        assert(swaps==1 and exchanges==0 and loadout:Get(8).item==axe and bag:Get(3).item==other)
+    """)
+
+
+def test_quick_stack_interrupts_reverse_drag_and_restores_input(lua, tmp_path):
+    stored_axe(lua, tmp_path)
+    lua.execute("""
+        local toggle=hooks["/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment."
+            .."WBP_InventoryEquipment_C:ToggleQuickStackPanel"]
+        local stacking=false
+        page.Canvas_QuickStack=obj({IsVisible=function() return stacking end})
+        local op=pull()
+        stacking=true toggle(page)
+        stacking=false toggle(page)
+        assert(native[8].IsEnableDragDrop)
+        release(op,bag:Get(3))
+        assert(swaps==1 and loadout:Get(8).item==axe)
+        release(pull(),bag:Get(2))
+        assert(swaps==2 and bag:Get(2).item==axe)
+    """)
+
+
+def test_reverse_drag_rechecks_empty_target_after_dispatch(lua, tmp_path):
+    stored_axe(lua, tmp_path)
+    lua.execute("""
+        local run=ExecuteInGameThread
+        function ExecuteInGameThread(fn) queued=fn end
+        release(pull(),bag:Get(3))
+        ExecuteInGameThread=run
+        bag:Get(3).item=item("Wood",722)
+        queued()
+        assert(swaps==1 and exchanges==0 and loadout:Get(8).item==axe)
+        assert(bag:Get(0):IsEmpty(), "must not redirect to another empty slot")
+    """)
+
+
+def test_reverse_drag_can_swap_matching_tools_or_use_an_empty_inactive_slot(lua, tmp_path):
+    stored_axe(lua, tmp_path)
+    lua.execute("""
+        local second=item("Axe_Stone",723)
+        bag:Get(3).item=second
+        loadout:Get(0).item=nil
+        for i=1,6 do timers[150]() end
+        release(pull(),bag:Get(3))
+        assert(exchanges==1 and loadout:Get(8).item==second and bag:Get(3).item==axe)
+        timers[40]() timers[150]()
+        release(pull(),loadout:Get(0))
+        assert(swaps==2 and loadout:Get(8):IsEmpty() and loadout:Get(0).item==second)
+        timers[40]()
+        assert(selections==0 and index==1)
+    """)
+
+
+def test_native_incoming_drop_uses_event_target_without_slate_coordinates(lua, tmp_path):
+    stored_axe(lua, tmp_path)
+    lua.execute("""
+        local second=item("Axe_Stone",723)
+        bag:Get(3).item=second
+        for i=1,6 do timers[150]() end
+        local lookup=StaticFindObject
+        local model=obj({IsLift=function() return false end})
+        local service=obj({GetLiftSlotModel=function() return model end})
+        function StaticFindObject(path)
+            if path=="/Script/Pal.Default__PalUtility" then
+                return obj({GetHUDService=function() return service end})
+            end
+            return lookup(path)
+        end
+        local w=native_slot(bag:Get(3))
+        local op=obj({Payload=w})
+        hooks[base.."OnDragDetected"](w,{}, {},op)
+        assert(not native[8].IsEnableDragDrop and op.Payload==w)
+        hooks[base.."OnDrop"](native[8],{}, {},op)
+        hooks[base.."OnDropCanceled_Internal"](w,op)
+        assert(exchanges==1 and bag:Get(3).item==axe and loadout:Get(8).item==second)
+        timers[40]() timers[150]()
+        assert(native[8].IsEnableDragDrop)
+    """)
+
+
+def test_fallback_durability_uses_the_instance_even_at_zero(lua, tmp_path):
+    screen(lua, tmp_path)
+    lua.execute("""
+        local dynamic=obj({Durability=30,MaxDurability=120})
+        loadout:Get(7).TryGetDynamicItemData=function(_,out)
+            out.OutDynamicItemData=dynamic
+            return true
+        end
+        click(buttons.Pickaxe)
+        click(buttons["Pickaxe_Steal  ·  Loadout 5"])
+        timers[40]()
+        local function check(expected)
+            for i=1,6 do timers[150]() end
+            for _,bar in ipairs(bars) do
+                if bar.parent==labels.Pickaxe.parent and bar.layout.y==83 then
+                    assert(bar.layout.w==expected, "wrong durability")
+                    return
+                end
+            end
+            error("missing durability bar")
+        end
+        check(22.5)
+        dynamic.Durability=0
+        check(0)
+    """)
+
+
 def test_four_native_rows_resize_assign_detach_and_retire_clicks(lua, tmp_path):
     screen(lua, tmp_path)
     lua.execute("""
         local btn=assert(buttons.Pickaxe)
         local panel=btn.parent
-        assert(icons==4 and buttons.Grapple and buttons.Axe and buttons["Fishing rod"])
+        assert(icons==0 and buttons.Grapple and buttons.Axe and buttons["Fishing rod"])
         assert(math.abs(panel.layout.x-1268)<5 and math.abs(panel.layout.y-315)<2)
         scale=0.8
         timers[150]()
@@ -99,6 +395,8 @@ def test_four_native_rows_resize_assign_detach_and_retire_clicks(lua, tmp_path):
         click(option)
         assert(loadout:Get(7).item==pick)
         timers[40]()
+        buttons={} timers[150]()
+        assert(icons==1, "only the occupied tool slot should have an icon")
         hidden=true
         timers[150]()
         assert(not panel.parent)
@@ -156,7 +454,7 @@ def test_missing_equipment_anchors_still_draw_once_without_repeated_scans(lua, t
     screen(lua, tmp_path, missing=True)
     lua.execute("""
         for i=1,10 do timers[150]() end
-        assert(icons==4 and scans==0 and pages==1 and walks==1 and reads<=25,
+        assert(icons==0 and scans==0 and pages==1 and walks==1 and reads<=25,
             ("icons=%d, slot scans=%d, page scans=%d, tree walks=%d, reads=%d"):format(icons,scans,pages,walks,reads))
         local head=buttons.Grapple.parent.layout
         local rod=buttons["Fishing rod"].parent.layout
@@ -176,7 +474,7 @@ def test_inner_inventory_canvas_rescales_without_recreating_buttons(lua, tmp_pat
         scale=0.7
         timers[150]()
         assert(math.abs(panel.layout.x-758)<2 and math.abs(panel.layout.y-67)<2)
-        assert(buttons.Grapple.parent==panel and icons==4 and walks==1)
+        assert(buttons.Grapple.parent==panel and icons==0 and walks==1)
     """)
 
 
@@ -711,6 +1009,19 @@ def test_pickaxe_drop_in_viewport_ignores_nan_slate_transform(lua, tmp_path):
         buttons.Pickaxe.IsHovered=function() return true end
         bindings[2]()
         assert(swaps==2 and bag:Get(14).item==pick and loadout:Get(7):IsEmpty())
+    """)
+
+
+def test_drop_accepts_near_misses_without_extending_right_click(lua, tmp_path):
+    viewport_pickaxe(lua, tmp_path)
+    lua.execute("""
+        -- Native tool bounds start at (1188,354), with a 76.8-unit side.
+        function layout_lib:GetMousePositionOnViewport() return {X=1173,Y=338} end
+        release_pickaxe()
+        assert(swaps==1 and loadout:Get(7).item==pick)
+        timers[40]() timers[150]()
+        bindings[2]()
+        assert(swaps==1 and loadout:Get(7).item==pick)
     """)
 
 

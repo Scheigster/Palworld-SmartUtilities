@@ -3,6 +3,7 @@ local slots = require("UtilitySlots.tool_slots")
 local tools = {}
 local created = {}
 local delays = { 40, 60, 150 }
+local equipped
 
 function tools.active(root, ctx, adapter)
     local record, _, err = store.load(root, ctx)
@@ -13,6 +14,38 @@ end
 
 local function hand(s, index, id)
     return s.index == index and s.selected == id and s.held == id and s.items[index].id == id
+end
+
+local function watch(s, swap)
+    equipped = { swap = swap, address = s.address, unlocked = s.unlocked, skip = 0 }
+end
+
+function tools.stop_watching()
+    equipped = nil
+end
+
+function tools.resume(root, ctx, adapter)
+    local rec = store.load(root, ctx)
+    if not rec or rec.legacy or rec.edit then return end
+    local loan = rec.swap or rec.last_swap
+    if not loan then return end
+    local s = adapter.tool_snapshot(ctx)
+    if s and s.size == 10 and s.id == rec.container and slots.pair(s, loan) == "out"
+        and hand(s, loan.index, loan.tool) then watch(s, loan) end
+end
+
+function tools.selection_changed(pc, adapter)
+    if not equipped then return false end
+    if equipped.skip > 0 then
+        equipped.skip = equipped.skip - 1
+        return false
+    end
+    local index = adapter.selected_weapon_index(pc)
+    local changed = index and index >= 0 and index ~= equipped.swap.index
+    -- Sample only the selector during a loan. Allow the held actor to catch
+    -- up before another full read if the switch is still in progress.
+    equipped.skip = changed and 7 or 2
+    return changed
 end
 
 local function matches(rec, s, vacant)
@@ -101,10 +134,25 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         log("Tools: %s", tostring(reason))
         notify("tool_failed")
     end
+    local automatic = action == "tool_auto_stow"
     local rec, path, err = store.load(root, ctx)
+    if automatic and (not equipped or not rec or rec.legacy or rec.edit) then
+        equipped = nil
+        return
+    end
     if err and action ~= "tool_report" then return fail(err) end
     local with_bag = action == "tool_edit" or action == "tool_remove" or (action ~= "tool_report" and rec and rec.edit ~= nil)
     local s, why = adapter.tool_snapshot(ctx, with_bag)
+    if automatic then
+        if not s or slots.blocked(s) or s.held ~= s.selected then return end
+        local observed, loan = equipped, equipped.swap
+        if s.index == loan.index then return end
+        equipped = nil
+        local saved = rec.swap or rec.last_swap
+        if s.address ~= observed.address or s.unlocked ~= observed.unlocked or s.size ~= 10
+            or rec.container ~= s.id or slots.pair(s, saved) ~= "out" or saved.tool ~= loan.tool
+            or saved.home ~= loan.home or saved.index ~= loan.index or saved.displaced ~= loan.displaced then return end
+    end
     if not s then return fail(why) end
     local pending = rec and rec.swap
     local pair = slots.pair(s, pending)
@@ -169,6 +217,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     if rec.legacy and action ~= "tool_remove" then return notify("tool_legacy") end
     if action == "tool_prepare" then return notify("tool_ready") end
     local swap = rec.swap
+    if not swap then equipped = nil end
     if not editing and s.held ~= s.selected and not (swap and s.selected == swap.tool and not s.held) then
         return notify("tool_no_selection")
     end
@@ -208,7 +257,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         local ok, issue = adapter.move_tool(owner, state, source, target, log, editing and choice.lifted)
         if not ok then return fail(issue) end
         return confirm(function(after)
-            return after.items[source].id == b and after.items[target].id == a and unchanged(after)
+            return after.items[source].id == b and after.items[target].id == a and (automatic or unchanged(after))
         end, done)
     end
     local function edit(state, owner, home, other, incoming, done)
@@ -248,7 +297,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         if choice and choice.invalid_drop then return notify("tool_invalid_drop") end
         if not choice or not choice.home then return notify("tool_recovery") end
         local home, source = choice.home, choice.source
-        if slots.reserved(swap, home, source, choice.id) then return notify("tool_stow_first") end
+        if slots.reserved(swap, home, source or choice.target, choice.id) then return notify("tool_stow_first") end
         local role = slots.list[home - 5]
         if not role or choice.container ~= s.id or choice.address ~= address or choice.bag ~= s.bag_id or choice.bag_address ~= bag
             or choice.expected ~= s.items[home].id then return notify("tool_recovery") end
@@ -258,7 +307,8 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
                 or slots.role(item.name) ~= role.key then return notify("tool_recovery") end
         else
             if not choice.expected then return notify("tool_empty") end
-            source = slots.free(s)[1]
+            if choice.target and not slots.is_free(s, choice.target) then return notify("tool_invalid_drop") end
+            source = choice.target or slots.free(s)[1]
             if not source then return notify("tool_full", 1) end
         end
         if s.held and (choice.id == s.held or choice.expected == s.held) then return notify("tool_no_selection") end
@@ -269,11 +319,15 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     local function select_item(state, target, expected, done, timeout)
         local ok, issue = adapter.select_tool(state, target)
         if not ok then return fail(issue) end
+        -- The transfer is confirmed. A scroll can supersede selection
+        -- before the first readback or interrupt it by opening a menu.
+        if expected == swap.tool then watch(state, swap) end
         return confirm(function(after) return hand(after, target, expected) and slots.pair(after, swap) == "out" end,
             done, timeout)
     end
     local function stow(state, owner, done)
         if slots.pair(state, swap) ~= "out" then return notify("tool_recovery") end
+        equipped = nil
         if state.selected == swap.tool then
             local previous = slots.native(state, swap.previous)
             if not previous then return notify("tool_no_previous") end
@@ -294,15 +348,20 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         rec.swap = swap
         if not store.save(path, rec) then return fail("Cannot journal borrow") end
         transfer(state, owner, home, target, function(after)
-            select_item(after, target, swap.tool, function(equipped)
-                notify("tool_selected", equipped.items[target].name, target + 1)
+            select_item(after, target, swap.tool, function(selected)
+                notify("tool_selected", selected.items[target].name, target + 1)
             end, function(failed, fresh)
+                if failed.index ~= target and slots.pair(failed, swap) == "out" then return end
                 if failed.index == target and failed.selected == swap.tool and not failed.held then
                     return stow(failed, fresh, function() notify("tool_reverted") end)
                 end
                 notify("tool_recovery")
             end)
         end)
+    end
+    if automatic then
+        if swap then return stow(s, ctx, function() log("Tools auto-stowed after weapon switch") end) end
+        return
     end
     if action == "tool_remove" then
         if swap then return stow(s, ctx, function() notify("tool_stowed") end) end

@@ -56,6 +56,7 @@ end
 
 local function cancel()
     epoch, pending, busy = epoch + 1, nil, false
+    tools.stop_watching()
     adapter.guard_orders(nil, log)
     alt_pressed = nil
     window.close()
@@ -337,6 +338,7 @@ local function tick()
         session.inactive = true
         return
     end
+    if session.inactive ~= false then tools.resume(root, ctx, adapter) end
     session.inactive = false
     if window.is_open() or palbox.active() or adapter.menu_stashed(ctx) or not adapter.inventory_input(ctx) then
         inventory.close()
@@ -440,6 +442,12 @@ local function bind_alt()
         guarded(function()
             inventory.sample(input_pc)
             sample_alt()
+            if not busy and not inventory.active() and tools.selection_changed(input_pc, adapter) then
+                local ctx = adapter.get_context()
+                if not shortcut_block(ctx) and paused ~= ctx.token and not session.conflict then
+                    tools.run("tool_auto_stow", ctx, root, adapter, notify, log, delayed)
+                end
+            end
         end)
     end
     if type(LoopInGameThreadWithDelay) == "function" then

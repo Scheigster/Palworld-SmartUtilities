@@ -13,6 +13,21 @@ local dark, edge = rgb(7, 17, 25, 0.94), rgb(158, 177, 180, 0.34)
 local rarity = { rgb(76, 158, 59), rgb(0, 169, 236), rgb(184, 70, 235), rgb(247, 158, 36) }
 local digits = { One = "1", Two = "2", Three = "3", Four = "4" }
 
+local function restore_equip(ui)
+    local press = ui.quick
+    ui.quick = nil
+    if press and valid(press.button) and layout.equipment_visible(ui.page) then
+        pcall(function() press.button.IsEnableQuickEquip = true end)
+    end
+    return press
+end
+
+local function reset_input(ui)
+    restore_equip(ui)
+    ui.drag, ui.dragging, ui.receiving, ui.cancel_drag = nil, false, false, true
+    ui.pick, ui.focus = nil, nil
+end
+
 local function clear(ui)
     widgets.release(ui)
     for _, cell in ipairs(ui.cells) do
@@ -24,6 +39,7 @@ end
 
 function inventory.close()
     if active then
+        reset_input(active)
         clear(active)
         if valid(active.host) then pcall(function() active.host:RemoveFromParent() end) end
     end
@@ -37,7 +53,8 @@ end
 local function suspend_if_hidden(ui)
     if layout.equipment_visible(ui.page) then return false end
     if not ui.suspended then
-        ui.suspended, ui.pick, ui.drag, ui.focus, ui.cancel_drag = true, nil, nil, nil, true
+        ui.suspended = true
+        reset_input(ui)
         clear(ui)
         print("[UtilitySlots] Inventory tools hidden: equipment panel inactive\n")
     end
@@ -73,9 +90,11 @@ local function button(ui, panel, title, hint, x, y, w, h, fn)
     end)
     if not valid(btn) then return end
     pcall(function() btn:SetRenderOpacity(0.001) end)
-    pcall(function() btn:SetToolTipText(FText(hint)) end)
-    local inner = safe(function() return btn.WBP_PalInvisibleButton end)
-    if valid(inner) then pcall(function() inner:SetToolTipText(FText(hint)) end) end
+    if hint then
+        pcall(function() btn:SetToolTipText(FText(hint)) end)
+        local inner = safe(function() return btn.WBP_PalInvisibleButton end)
+        if valid(inner) then pcall(function() inner:SetToolTipText(FText(hint)) end) end
+    end
     return btn, add(panel, btn, x, y, w, h, 10)
 end
 
@@ -83,11 +102,9 @@ local function icon(ui, panel, role, item)
     local image = widgets.construct(ui.tree, "/Script/UMG.Image")
     if not valid(image) then return end
     local suffix = role.icon
-    if item then
-        local n = item.name:match("^FishingRod_0?([1-6])")
-        if n then suffix = "FishingRod_" .. n end
-        if item.name:lower():find("stone") then suffix = suffix:gsub("_03$", "_00") end
-    end
+    local n = item.name:match("^FishingRod_0?([1-6])")
+    if n then suffix = "FishingRod_" .. n end
+    if item.name:lower():find("stone") then suffix = suffix:gsub("_03$", "_00") end
     local asset = "T_itemicon_Weapon_" .. suffix
     local path = "/Game/Others/InventoryItemIcon/Texture/" .. asset .. "." .. asset
     local texture = safe(function() return StaticFindObject(path) end)
@@ -96,25 +113,52 @@ local function icon(ui, panel, role, item)
         texture = safe(function() return StaticFindObject(path) end)
     end
     if valid(texture) then pcall(function() image:SetBrushFromTexture(texture, false) end) end
-    if item then adapter.tool_texture(image, item.name)
-    else pcall(function() image:SetRenderOpacity(0.22) end) end
+    adapter.tool_texture(image, item.name)
     pcall(function() image:SetVisibility(3) end)
     add(panel, image, 3, 3, 86, 86, 3)
 end
 
-local function choice(ui, role, source, lifted)
-    local state = ui.state
-    local payload = { home = role.home, source = source, lifted = lifted, id = source and state.items[source].id,
+local function choice(ui, role, other, lifted, snapshot)
+    local state = snapshot or ui.state
+    local id = other and state.items[other].id
+    local payload = { home = role.home, lifted = lifted, id = id,
         expected = state.items[role.home] and state.items[role.home].id, address = state.address,
         container = state.id, bag = state.bag_id, bag_address = state.bag_address }
+    if id then payload.source = other else payload.target = other end
     return function()
         ui.drag, ui.pick, ui.busy, ui.focus = nil, nil, true, role
         ui.submit(ui, "tool_edit", payload)
     end
 end
 
-local function begin_drag(ui, widget)
+local function native_cell(ui, widget)
+    local id = address(widget)
+    if not id then return end
+    for _, c in ipairs(ui.cells) do
+        if c.native and c.button_id == id then return c end
+    end
+end
+
+-- The native OnDrop clicks both endpoints if Payload is a slot button.
+-- Keep Slate's drag visual but leave the transfer to the journalled edit.
+local function capture_outgoing(c, operation)
+    if not valid(operation) or not valid(c.panel) then return end
+    return safe(function()
+        if address(operation.Payload) ~= c.button_id then return end
+        operation.Payload = c.panel
+        if address(operation.Payload) == address(c.panel) then return address(operation) end
+    end)
+end
+
+local function begin_drag(ui, widget, operation)
     if not ui or not ui.state or ui.busy or ui.state.size ~= 10 then return end
+    local c = native_cell(ui, widget)
+    if c then
+        local op = capture_outgoing(c, operation)
+        if not op or not c.can_drag or adapter.tool_lift(ui.pc, ui.state) ~= nil then return end
+        ui.drag = { outgoing = c, sender = c.button_id, operation = op, role = c.role, snapshot = ui.state }
+        return
+    end
     local source = adapter.drag_source(widget, ui.state) or adapter.tool_lift(ui.pc, ui.state)
     if not source then
         if valid(widget) then
@@ -212,6 +256,32 @@ local function picker(ui, role, row)
     end
 end
 
+local function fallback_button(ui, c, title, item, index)
+    local panel, role = c.art, c.role
+    c.edge = rect(ui, panel, edge, 0, 0, 92, 92, 0)
+    rect(ui, panel, dark, 1, 1, 90, 90, 1)
+    local hint
+    if item then
+        local info = adapter.tool_details(ui.ctx, ui.state, index)
+        icon(ui, panel, role, item)
+        rect(ui, panel, rarity[info.rarity] or edge, 0, 88, 92, 4, 4)
+        if info.weight then
+            local weight = ("%.1f"):format(info.weight)
+            if ui.lang == "fr" then weight = weight:gsub("%.", ",") end
+            text(ui, panel, weight, 3, 0, 50, 20, 11, white, 0)
+        end
+        c.detail_index, c.durability, c.max = index, info.durability, info.max
+        if info.durability and info.max and info.max > 0 then
+            rect(ui, panel, white, 1, 83, 90 * math.min(1, math.max(0, info.durability / info.max)), 3, 4)
+        end
+    else
+        local shortcut = ui.keys[role.key]
+        hint = title .. (shortcut and ("  ·  Alt+" .. (digits[shortcut] or shortcut)) or "")
+            .. "\n" .. t(ui.lang, ui.state.size == 6 and "tool_prepare_first" or "tool_choose")
+    end
+    return button(ui, c.panel, title, hint, 0, 0, 92, 92, c.click)
+end
+
 local function cell(ui, role, row)
     local home, state = role.home, ui.state
     local borrowed = ui.swap and ui.swap.home == home
@@ -232,8 +302,6 @@ local function cell(ui, role, row)
     pcall(function() panel:SetRenderTransformPivot({ X = 0, Y = 0 }) end)
     pcall(function() panel:SetVisibility(4) end)
     pcall(function() panel:SetClipping(0) end)
-    c.edge = rect(ui, panel, edge, 0, 0, 92, 92, 0)
-    rect(ui, panel, dark, 1, 1, 90, 90, 1)
     local wide = role.key == "rod" and ui.lang == "fr"
     rect(ui, panel, heading, -15, -33, 3, 23, 2)
     local label = text(ui, panel, title, 1, wide and -29 or -30, 100, 25, wide and 11 or 13, heading, 0)
@@ -244,27 +312,7 @@ local function cell(ui, role, row)
             label:SetFont(font)
         end)
     end
-    local shortcut = ui.keys[role.key]
-    local hint = title .. (shortcut and ("  ·  Alt+" .. (digits[shortcut] or shortcut)) or "")
-    if item then
-        local info = adapter.tool_details(ui.ctx, state, index)
-        hint = hint .. "\n" .. (info.label or item.name)
-        local color = rarity[info.rarity] or edge
-        rect(ui, panel, color, 0, 88, 92, 4, 4)
-        if info.weight then
-            local weight = ("%.1f"):format(info.weight)
-            if ui.lang == "fr" then weight = weight:gsub("%.", ",") end
-            text(ui, panel, weight, 3, 0, 50, 20, 11, white, 0)
-        end
-        if info.durability and info.max and info.max > 0 then
-            hint = hint .. ("\n%.0f / %.0f"):format(info.durability, info.max)
-            rect(ui, panel, white, 1, 83, 90 * math.min(1, math.max(0, info.durability / info.max)), 3, 4)
-        end
-    end
-    icon(ui, panel, role, item)
-    local help = state.size == 6 and "tool_prepare_first" or borrowed and "tool_stow_first"
-        or item and "tool_replace" or "tool_choose"
-    c.btn, c.hit = button(ui, outer, title, hint .. "\n" .. t(ui.lang, help), 0, 0, 92, 92, function()
+    c.click = function()
         if state.size ~= 10 or borrowed then return ui.submit(ui, "tool_edit", { home = home }) end
         if drop(ui, role) then return end
         ui.drag = nil
@@ -272,7 +320,15 @@ local function cell(ui, role, row)
         if ui.pick == role then ui.pick = nil else ui.pick = role end
         ui.offset = 0
         draw(ui)
-    end)
+    end
+    if state.size == 10 then c.native = adapter.tool_button(ui, index) end
+    if c.native then
+        c.can_drag = item ~= nil and not borrowed and not ui.busy
+        pcall(function() c.native.IsEnableDragDrop = c.can_drag and not ui.receiving end)
+        c.btn, c.hit = c.native, add(outer, c.native, 0, 0, 92, 92, 10)
+    else
+        c.btn, c.hit = fallback_button(ui, c, title, item, index)
+    end
     c.button_id = address(c.btn)
     if valid(c.btn) then c.inner_id = address(safe(function() return c.btn.WBP_PalInvisibleButton end)) end
     if item then c.remove = choice(ui, role) end
@@ -313,7 +369,7 @@ local function place(ui)
     if ui.popup then align(ui.popup, 314) end
     for _, c in ipairs(ui.cells) do
         align(c, 0)
-        highlight(c, ui.pick == c.role)
+        if not c.native then highlight(c, ui.pick == c.role) end
     end
     for _, opt in ipairs(ui.options) do highlight(opt) end
 end
@@ -335,36 +391,79 @@ draw = function(ui)
     end
 end
 
-local function start_native(widget)
+local function receiving(ui, enabled)
+    if ui.receiving == enabled then return end
+    ui.receiving = enabled
+    for _, c in ipairs(ui.cells) do
+        if c.can_drag and valid(c.native) then
+            pcall(function() c.native.IsEnableDragDrop = not enabled end)
+        end
+    end
+end
+
+local function start_native(widget, _, operation)
     local ui = active
     if not ui or not inventory.current(ui) then return end
     ui.drag, ui.cancel_drag = nil, false
-    begin_drag(ui, widget)
+    receiving(ui, true)
+    begin_drag(ui, widget, operation)
 end
 
--- A utility cell is outside Palworld's item-slot class. The source receives
--- an unhandled drop, which is actionable only inside a matching cell.
-local function finish_native(widget)
-    local ui = active
-    if not ui or not ui.drag or ui.drag.sender ~= address(widget) then return end
-    local drag = ui.drag
-    local c, hit = layout.target(ui)
-    print(("[UtilitySlots] Inventory handoff: source=%d target=%s (%s)\n")
-        :format(drag.source, c and c.role.key or "-", hit))
+-- Slate can cancel an unhandled operation and report the mouse release
+-- before the queued game-thread edit runs. Freeze the first target only.
+local function defer_drop(ui, drag, c, submit)
     if not c or ui.busy or ui.cancel_drag or adapter.cancelled_drag(ui.pc) or not inventory.current(ui) then
         ui.drag = nil
         return
     end
-    -- Keep the release target until the deferred callback runs, even if a
-    -- Slate poll observes the end of the drag after the pointer has moved.
-    drag.released = c.role
+    drag.released = true
     ExecuteInGameThread(function()
         if ui.drag ~= drag then return end
         ui.drag = nil
-        if inventory.current(ui) and not ui.busy and not ui.cancel_drag and not adapter.cancelled_drag(ui.pc) then
-            drop(ui, drag.released, drag)
+        if not inventory.current(ui) or ui.cells[c.row] ~= c or ui.busy or ui.cancel_drag
+            or adapter.cancelled_drag(ui.pc) then return end
+        if submit then
+            if adapter.tool_lift(ui.pc, ui.state) == nil then submit() end
+        else
+            drop(ui, c.role, drag)
         end
     end)
+end
+
+local function native_drop(widget, _, operation)
+    local ui = active
+    if not ui then return end
+    receiving(ui, false)
+    local drag = ui.drag
+    if not drag or drag.released or not valid(operation) then return end
+    local payload = safe(function() return address(operation.Payload) end)
+    if not drag.outgoing then
+        local target = native_cell(ui, widget)
+        if target and payload and payload == drag.sender then defer_drop(ui, drag, target) end
+        return
+    end
+    local c, state = drag.outgoing, drag.snapshot
+    if drag.operation ~= address(operation) or not payload or payload ~= address(c.panel) then return end
+    local other = adapter.drop_destination(widget, state)
+    if not other then return end
+    local item = state.items[other]
+    if item.id and slots.role(item.name) ~= c.role.key then return end
+    defer_drop(ui, drag, c, choice(ui, c.role, other, nil, state))
+end
+
+-- Utility cells decline vanilla drops so the source receives cancellation
+-- even when Slate consumes the controller's mouse release.
+local function finish_native(widget)
+    local ui = active
+    if not ui then return end
+    receiving(ui, false)
+    if not ui.drag or ui.drag.sender ~= address(widget) or ui.drag.released then return end
+    local drag = ui.drag
+    if drag.outgoing then ui.drag = nil return end
+    local c, hit = layout.target(ui, drag.role)
+    print(("[UtilitySlots] Inventory handoff: source=%d target=%s (%s)\n")
+        :format(drag.source, c and c.role.key or "-", hit))
+    defer_drop(ui, drag, c)
 end
 
 function inventory.cancel_drag()
@@ -372,7 +471,7 @@ function inventory.cancel_drag()
 end
 
 function inventory.right_click(ui, origin, cell)
-    if not inventory.current(ui) or ui.busy or not ui.state or not valid(ui.pc) then return end
+    if not inventory.current(ui) or ui.busy or ui.quick or not ui.state or not valid(ui.pc) then return end
     if cell and ui.cells[cell.row] ~= cell then return end
     if ui.drag or ui.dragging then
         print("[UtilitySlots] Inventory right click: drag cancelled\n")
@@ -385,6 +484,61 @@ function inventory.right_click(ui, origin, cell)
     print(("[UtilitySlots] Inventory right click: %s target=%s (%s)\n")
         :format(origin or "controller", c and c.role.key or "-", hit))
     if c and c.remove and adapter.tool_lift(ui.pc, ui.state) == nil then c.remove() end
+end
+
+local function native_click(widget)
+    local ui = active
+    if not ui or ui.busy or ui.drag or ui.dragging then return end
+    local c = native_cell(ui, widget)
+    if c then
+        ExecuteInGameThread(function()
+            if inventory.current(ui) and ui.cells[c.row] == c and not ui.busy then c.click() end
+        end)
+    end
+end
+
+-- The vanilla button reads IsEnableQuickEquip in OnMouseButtonUp. Reserve
+-- just this right press, before the game can send a competing equip request.
+local function reserve_equip(ui, widget, id)
+    if ui.drag or ui.dragging or not ui.signature or not ui.state or ui.state.size ~= 10 then return end
+    if not inventory.current(ui) or address(safe(function() return ui.page.CurrentSlot end)) ~= id then return end
+    if ui.quick and ui.quick.id == id then return end
+    restore_equip(ui)
+    if safe(function() return widget.IsEnableQuickEquip end) ~= true then return end
+    -- Sorting can rebind a bag button between two display polls.
+    local state = ui.state
+    local source = adapter.drag_source(widget, state)
+    if not source then
+        state = adapter.tool_snapshot(ui.ctx, true)
+        if not state or state.address ~= ui.state.address or state.bag_address ~= ui.state.bag_address
+            or state.size ~= 10 then return end
+        source = adapter.drag_source(widget, state)
+    end
+    if not source or source >= 0 or adapter.tool_lift(ui.pc, state) ~= nil then return end
+    local role = slots.by_key[slots.role(state.items[source].name)]
+    if not role then return end
+    local assign = choice(ui, role, source, nil, state)
+    if pcall(function() widget.IsEnableQuickEquip = false end) then
+        ui.quick = { id = id, button = widget, source = source, state = state, assign = assign }
+    end
+end
+
+local function release_mouse(widget, event)
+    local ui = active
+    if not ui or not ui.quick or not adapter.right_button_event(event) then return end
+    local press = restore_equip(ui)
+    if press.id ~= address(widget) or not inventory.current(ui) or ui.busy
+        or adapter.drag_source(widget, press.state) ~= press.source then return end
+    ExecuteInGameThread(function()
+        if inventory.current(ui) and not ui.busy and not ui.drag and not ui.dragging
+            and adapter.tool_lift(ui.pc, ui.state) == nil then
+            press.assign()
+        end
+    end)
+end
+
+local function leave_button(widget)
+    if active and active.quick and active.quick.id == address(widget) then restore_equip(active) end
 end
 
 local function preview_mouse(widget, event)
@@ -400,6 +554,7 @@ local function preview_mouse(widget, event)
             return
         end
     end
+    if adapter.right_button_event(event) then reserve_equip(ui, widget, id) end
 end
 
 function inventory.sample(pc)
@@ -409,14 +564,13 @@ function inventory.sample(pc)
     local left, released = adapter.left_mouse(pc)
     local dragging = valid(ui.widget_lib) and safe(function() return ui.widget_lib:IsDragDropping() end)
     local ended = ui.dragging and dragging == false
+    if ended then receiving(ui, false) end
     if (dragging and not ui.dragging) or (left and not ui.left) then
         ui.cancel_drag = false
         if not ui.drag then
-            local payload = dragging and safe(function()
-                local op = ui.widget_lib:GetDragDroppingContent()
-                if valid(op) then return op.Payload end
-            end)
-            begin_drag(ui, payload)
+            local op = dragging and safe(function() return ui.widget_lib:GetDragDroppingContent() end)
+            local payload = valid(op) and safe(function() return op.Payload end)
+            begin_drag(ui, payload, op)
         end
     end
     if ui.drag and adapter.cancelled_drag(pc) then inventory.cancel_drag() end
@@ -431,8 +585,9 @@ function inventory.sample(pc)
     if dropping then ui.drag = nil end
     if ui.busy or not inventory.current(ui) then return end
     if dropping then
+        if drag and drag.outgoing then return end
         if ui.cancel_drag or adapter.cancelled_drag(pc) then return end
-        local c = layout.target(ui)
+        local c = layout.target(ui, drag and drag.role)
         if c then return drop(ui, c.role, drag) end
         return
     end
@@ -475,7 +630,7 @@ local function hide(ui, reason)
         print("[UtilitySlots] Inventory tools hidden: " .. reason .. "\n")
         ui.warning = reason
     end
-    ui.pick, ui.drag = nil, nil
+    reset_input(ui)
     clear(ui)
 end
 
@@ -485,13 +640,16 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
         local page = find_page(ctx.pc)
         if not page then return end
         active = { page = page, pc = ctx.pc, actions = {}, cells = {} }
-        adapter.install_tool_input(start_native, finish_native, preview_mouse, function(sender)
+        local function panel_changed(sender)
             local ui = active
             if not ui or not valid(sender) or address(sender) ~= address(ui.page) then return end
             ExecuteInGameThread(function()
                 if active == ui then refresh() end
             end)
-        end)
+        end
+        adapter.install_tool_input({ start = start_native, drop = native_drop, finish = finish_native,
+            preview = preview_mouse, click = native_click, release = release_mouse, leave = leave_button,
+            panel_changed = panel_changed })
     end
     local ui = active
     ui.ticks, ui.busy = 0, busy
@@ -526,17 +684,24 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
     for _, c in ipairs(ui.cells) do
         if not valid(c.panel) or address(safe(function() return c.panel:GetParent() end)) ~= address(ui.canvas) then
             ui.signature = nil
+        elseif c.detail_index and ui.signature == signature then
+            local info = adapter.tool_details(ctx, state, c.detail_index)
+            if info.durability ~= c.durability or info.max ~= c.max then ui.signature = nil end
         end
     end
     if ui.signature ~= signature or #ui.cells ~= 4 then
         ui.signature, ui.pick = signature, nil
         draw(ui)
     else place(ui) end
-    if ui.attached ~= source then
+    local native = 0
+    for _, c in ipairs(ui.cells) do
+        if c.native then native = native + 1 end
+    end
+    if ui.attached ~= source or ui.native_count ~= native then
         local first = rows[1]
-        print(("[UtilitySlots] Inventory tools: source=%s root=%s cells=%d head=%.1f,%.1f size=%.1f slots=%d\n")
-            :format(source, ui.root_class, #ui.cells, first.x, first.y, first.w, state.size))
-        ui.attached = source
+        print(("[UtilitySlots] Inventory tools: source=%s root=%s cells=%d native=%d head=%.1f,%.1f size=%.1f slots=%d\n")
+            :format(source, ui.root_class, #ui.cells, native, first.x, first.y, first.w, state.size))
+        ui.attached, ui.native_count = source, native
     end
 end
 

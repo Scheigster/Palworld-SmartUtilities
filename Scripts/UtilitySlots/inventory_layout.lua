@@ -199,7 +199,7 @@ local function canvas_position(ui)
     return pos, "canvas"
 end
 
-function layout.target(ui)
+function layout.target(ui, dragged_role)
     for _, c in ipairs(ui.cells) do
         if valid(c.btn) and safe(function() return c.btn:IsHovered() end) then return c, "hover" end
         local inner = valid(c.btn) and safe(function() return c.btn.WBP_PalInvisibleButton end)
@@ -209,7 +209,11 @@ function layout.target(ui)
     if pos then
         for _, c in ipairs(ui.cells) do
             local w = ui.rows[c.row].w
-            if c.x and pos.X >= c.x and pos.X < c.x + w and pos.Y >= c.y and pos.Y < c.y + w then
+            -- Only a compatible drop gets extra room. The equipment column
+            -- starts 0.34 cell widths away and keeps its own mouse events.
+            local pad = dragged_role == c.role and w * 0.25 or 0
+            if c.x and pos.X >= c.x - pad and pos.X < c.x + w + pad
+                and pos.Y >= c.y - pad and pos.Y < c.y + w + pad then
                 return c, ("%s x=%.1f y=%.1f"):format(origin, pos.X, pos.Y)
             end
         end

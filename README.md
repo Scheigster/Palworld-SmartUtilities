@@ -10,7 +10,9 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 Sur une **copie de sauvegarde**, hors menu et à pied, **F6** contrôle la grille. **Ctrl+F6** ajoute quatre cases vides après les six cases natives. Sauvegarde puis recharge le monde avant d’y placer des outils. Si **F6** indique déjà dix cases, passe directement à l’inventaire.
 
-Glisse un outil du sac ou d’une case d’arme inactive sur la case correspondante. Tu peux aussi cliquer sur la case pour choisir l’exemplaire. Le transfert libère la place d’origine. Un remplacement y renvoie l’ancien outil. Le clic droit ou **Retirer** le range en priorité dans le sac.
+Dans le sac, fais un **clic droit** sur un outil pour le placer dans sa case dédiée. Si elle est occupée, l’ancien outil prend la place du nouveau dans le sac. Tu peux aussi glisser un outil du sac ou d’une case d’arme inactive vers la case correspondante, ou cliquer sur cette dernière pour choisir l’exemplaire.
+
+Pour le retirer, glisse-le vers une case vide du sac ou une case d’arme vide, débloquée et inactive. Le clic droit sur la case dédiée ou **Retirer** choisit automatiquement une place, en priorité dans le sac.
 
 | Alt gauche + chiffre | Outil | Ligne |
 | --- | --- | --- |
@@ -21,7 +23,7 @@ Glisse un outil du sac ou d’une case d’arme inactive sur la case corresponda
 
 Si **4** ouvre « Ordre au Pal », maintiens **Alt gauche** avant de presser **4** pour sortir ou ranger la canne. Le mod suspend la roue pendant l’appui sur Alt gauche. Dans l’inventaire, **R** masque les cases avec l’équipement tant que « Rangement Pratique Groupé » est ouvert.
 
-Répète le raccourci pour ranger ou passe à un autre outil. Pendant l’emprunt, les trois autres cases utilitaires restent modifiables. Range l’outil avant de réorganiser la grille d’armes. Si tu l’as déjà remis dans le sac depuis une case prêtée vide, **F6** permet de vérifier où il se trouve.
+Répète le raccourci pour reprendre l’objet précédent. **Changer d’arme**, par exemple à la molette, range automatiquement l’outil et conserve ta nouvelle sélection. Si la grille était pleine, l’objet déplacé retrouve sa case d’origine. Attends la fin du rangement avant de réorganiser la grille. Si tu as déjà remis l’outil dans le sac depuis une case prêtée vide, **F6** permet de vérifier où il se trouve.
 
 Si la confirmation du rangement a été interrompue mais que l’outil est revenu dans sa case dédiée, réessaie le retrait par clic droit. Tu peux laisser le nouvel occupant de la case d’arme en place si elle était vide avant l’emprunt. Consulte le [guide de reprise](TOOL_SLOTS.md#reprise-et-retrait) si le refus persiste.
 
