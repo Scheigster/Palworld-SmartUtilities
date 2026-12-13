@@ -1552,7 +1552,7 @@ def test_team_empty_slots_are_inert_and_closed_status_cannot_reopen(lua, tmp_pat
         assert(title.Font.Size==14 and title.Font.LetterSpacing==120 and title.Font.TypefaceFontName=="Medium")
         local cyan=title.tint.SpecifiedColor
         assert(cyan.R<0.4 and cyan.G>0.85 and cyan.B==1)
-        assert(roles.Ground and roles.Water and roles.Air and roles.Glider and not roles["+"])
+        assert(roles.Ground and roles.Water and roles.Air and roles.Glider and not roles["+"] and not roles["No Pal assigned"])
         assert(not next(buttons))
         pc.bShowMouseCursor=false
         timers[300]()

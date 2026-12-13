@@ -394,12 +394,12 @@ local function role(ui, row, x, y)
         if not portrait(ui, row.pal, cx - 33, cy - 33, 66) then
             label(ui, row.pal.display_name, x + 4, y + 29, 80, 23, 11, white)
         end
-    elseif row.unlocked and not ui.team then
+    elseif not row.unlocked then
+        label(ui, t(ui.lang, "locked"), x, y + 30, 88, 23, 10, muted)
+    elseif not ui.team then
         local gray = rgb(84, 99, 104)
         rect(ui, gray, cx - 8, cy - 1.5, 16, 3, 3)
         rect(ui, gray, cx - 1.5, cy - 8, 3, 16, 3)
-    else
-        label(ui, t(ui.lang, row.unlocked and "empty" or "locked"), x, y + 30, 88, 23, 10, muted)
     end
     label(ui, title, cx, y + 89, 0, 0, 13, selected and accent or row.unlocked and white or muted)
     if ui.busy or (ui.team and not row.pal) then return end
