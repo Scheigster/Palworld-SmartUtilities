@@ -71,6 +71,14 @@ def test_menu_explains_secondary_roles_and_custom_keys_in_both_languages(lua):
             assert(fields.custom_master.dependsOn=="master_key" and fields.custom_master.dependsValue=="custom")
             assert(fields.custom_master.help:find(lang=="fr" and "lettre" or "letter"))
             assert(fields.mode_shrink.help:find("5"))
+            local report=fields.mode_tool_report
+            assert(report.help:find(lang=="fr" and "ressource visée" or "targeted resource"))
+            assert(report.values[1].value=="custom" and report.values[1].label==(lang=="fr" and "Activé" or "On"))
+            assert(fields.key_tool_report.help:find("Ctrl"))
+            local rod=fields.mode_tool_rod
+            assert(rod.values[1].value=="master" and rod.values[2].value=="custom")
+            assert(rod.values[2].label==(lang=="fr" and "Personnalisé" or "Custom"))
+            assert(rod.help:find(lang=="fr" and "touche principale" or "master key"))
             assert(fields.context_tools.help and fields.gestures.help and fields.mode_smart.help)
         end
     """)

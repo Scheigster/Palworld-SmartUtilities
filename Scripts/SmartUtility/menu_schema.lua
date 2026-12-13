@@ -95,8 +95,8 @@ local function schema(lang, warnings)
             "Call the appropriate mount without selecting a tool."),
         shrink = tr("Renvoie les Pals en Palbox. Relâche puis répète le raccourci sous 5 s.",
             "Return Pals to the Palbox. Release and repeat within 5 seconds to confirm."),
-        tool_report = tr("Vérifie les cases d’outils et la sélection actuelle.",
-            "Check tool slots and the current selection."),
+        tool_report = tr("Affiche la ressource visée, sa distance et l’état des cases d’outils.",
+            "Show the targeted resource, its distance and the status of tool slots."),
         tool_prepare = tr("Ajoute quatre cases vides. Sauvegarde puis recharge le monde.",
             "Add four empty slots. Save and reload the world."),
         tool_remove = tr("Vide les quatre cases d’outils avant de les retirer.",
@@ -107,14 +107,20 @@ local function schema(lang, warnings)
         elseif i == 5 then section(tr("Montures", "Mounts"))
         elseif i == 9 then section(tr("Maintenance", "Maintenance")) end
         local name = titles[a.id] or t(lang, a.role or a.id)
-        local modes = { { "custom", tr("Indépendant", "Independent") }, { "off", tr("Désactivé", "Off") } }
-        if a.role or a.old then
+        local follows_master = a.role or a.old
+        local custom_label = follows_master and tr("Personnalisé", "Custom") or tr("Activé", "On")
+        local modes = { { "custom", custom_label }, { "off", tr("Désactivé", "Off") } }
+        if follows_master then
             table.insert(modes, 1, { "master", tr("Principale + touche", "Master + key") })
         end
-        add("mode_" .. a.id, name, "enum", modes, help[a.id])
+        add("mode_" .. a.id, name, "enum", modes, help[a.id] or
+            tr("En mode personnalisé, la touche principale n’est pas ajoutée automatiquement.",
+                "Custom shortcuts do not automatically include the master key."))
         add("key_" .. a.id, tr("Touche · ", "Key · ") .. name, "keychord", nil,
-            (a.role or a.old) and tr("Indépendant remplace la touche principale par les modificateurs choisis.",
-                "Independent mode replaces the master key with the selected modifiers."))
+            follows_master and tr("Ctrl, Alt et Maj s’ajoutent uniquement en mode personnalisé.",
+                "Ctrl, Alt and Shift apply only in Custom mode.") or
+            tr("Choisis une touche seule ou ajoute Ctrl, Alt ou Maj.",
+                "Choose a single key or add Ctrl, Alt or Shift."))
     end
     local native_names = {
         DirectAttackOrder = tr("Ordre d’attaque directe", "Direct attack order"),
