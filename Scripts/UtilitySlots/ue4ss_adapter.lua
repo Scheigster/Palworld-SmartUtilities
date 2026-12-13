@@ -1267,9 +1267,6 @@ function adapter.holds_grapple(pc)
     end) == true
 end
 
--- EPalShooterFlagContainerPriority::Weapon. Never reset other layers (e.g. Ball).
-local weapon_priority = 0
-
 -- Native input may dispatch before the next key sample. Retain only scalar
 -- values for that interval, never the hook's borrowed Unreal parameters.
 local aim_events = {}
@@ -1288,6 +1285,8 @@ function adapter.install_grapple_hooks(log)
                 event.shooter = id
                 if method == "SetAiming" or method == "SetRequestAiming" then
                     event.detail = (" priority=%s value=%s"):format(tostring(unwrap(first)), tostring(unwrap(second)))
+                elseif method == "EndAim" then
+                    event.detail = " all=" .. tostring(unwrap(first))
                 end
             end
             aim_events[#aim_events + 1] = event
@@ -1397,8 +1396,8 @@ function adapter.begin_grapple_probe(ctx, source, log)
     end
     local requested, aiming = adapter.read_grapple_aim(probe, "before", log)
     if requested ~= false or aiming ~= false then return nil, "aim already active or unknown" end
-    local ok, issue = pcall(function() shooter:SetRequestAiming(weapon_priority, true) end)
-    if not ok then return nil, issue end
+    local ok, issue = pcall(function() shooter:StartAim() end)
+    if not ok then return nil, "StartAim failed: " .. tostring(issue) end
     return probe
 end
 
@@ -1412,28 +1411,10 @@ function adapter.same_grapple(probe, pc)
     end) == true
 end
 
-function adapter.check_grapple_probe(probe, log)
-    if probe.checked then return end
-    local _, aiming = adapter.read_grapple_aim(probe, probe.direct and "direct" or "held", log)
-    if probe.source == "Num4" and aiming == false and not probe.direct then
-        local ok, issue = pcall(function() probe.shooter:SetAiming(weapon_priority, true) end)
-        if ok then
-            probe.direct = true
-            return
-        end
-        log("Grapple aim direct failed: %s", tostring(issue))
-    end
-    probe.checked = true
-end
-
 function adapter.end_grapple_probe(probe, log)
     if probe.source ~= "Num4" or not is_valid(probe.shooter) then return end
-    local ok, issue = pcall(function() probe.shooter:SetRequestAiming(weapon_priority, false) end)
-    if not ok then log("Grapple aim release failed: %s", tostring(issue)) end
-    if probe.direct then
-        ok, issue = pcall(function() probe.shooter:SetAiming(weapon_priority, false) end)
-        if not ok then log("Grapple aim direct release failed: %s", tostring(issue)) end
-    end
+    local ok, issue = pcall(function() probe.shooter:EndAim(false) end)
+    if not ok then log("Grapple aim EndAim failed: %s", tostring(issue)) end
 end
 
 local reserved = { "LeftControl", "RightControl", "RightAlt", "Tab", "Escape", "F4", "NumPadZero" }

@@ -10,20 +10,21 @@ def setup_grapple(lua, tmp_path):
         loadout:Get(index).item=item("GrapplingGun4",441)
         pc.Pawn.CharacterMovement=obj({IsGrappling=function() return false end})
         shooter=pc.Pawn.ShooterComponent
-        requested,aimed,calls=false,false,0
+        requested,aimed=false,false
+        starts,ends,setters=0,0,0
         function shooter:IsRequestAiming() return requested end
         function shooter:IsAiming() return aimed end
-        function shooter:SetRequestAiming(priority,value)
-            assert(priority==0 and type(value)=="boolean")
-            calls=calls+1
-            requested=value
-            if not ignore_request then aimed=value end
+        function shooter:SetRequestAiming() setters=setters+1 end
+        function shooter:SetAiming() setters=setters+1 end
+        function shooter:StartAim(...)
+            assert(select("#",...)==0)
+            starts=starts+1
+            aimed=not ignore_start
         end
-        direct=0
-        function shooter:SetAiming(priority,value)
-            assert(priority==0 and type(value)=="boolean")
-            direct=direct+1
-            aimed=value
+        function shooter:EndAim(all)
+            assert(all==false)
+            ends=ends+1
+            aimed=false
         end
         output=""
         function print(line) output=output..line end
@@ -42,14 +43,14 @@ def test_hold_and_release_verify_native_aim_without_moving_items(lua, tmp_path):
     setup_grapple(lua, tmp_path)
     lua.execute("""
         hold()
-        assert(requested and aimed and calls==1,output)
+        assert(not requested and aimed and starts==1,output)
         assert(step())
-        assert(output:find("held requested=true aiming=true",1,true),output)
+        assert(output:find("held requested=false aiming=true",1,true),output)
         release()
-        assert(not requested and not aimed and calls==2,output)
+        assert(not requested and not aimed and ends==1,output)
         settle()
         assert(output:find("released requested=false aiming=false",1,true),output)
-        assert(swaps==0 and selections==0 and active==-1 and direct==0)
+        assert(swaps==0 and selections==0 and active==-1 and setters==0)
     """)
 
 
@@ -66,9 +67,9 @@ def test_native_right_click_is_observed_even_when_aim_started_before_polling(lua
         requested,aimed=false,false
         settle()
         assert(output:find("RMB released requested=false aiming=false",1,true),output)
-        assert(calls==0 and direct==0 and swaps==0 and selections==0)
+        assert(starts==0 and ends==0 and setters==0 and swaps==0 and selections==0)
         hold() step() release() settle()
-        assert(output:find("Num4 held requested=true aiming=true",1,true),output)
+        assert(output:find("Num4 held requested=false aiming=true",1,true),output)
     """)
 
 
@@ -95,7 +96,7 @@ def test_reticle_visibility_and_camera_are_compared_on_both_paths(lua, tmp_path)
         assert(output:find("RMB held requested=false aiming=false fov=65",1,true),output)
         assert(output:find("RMB held WBP_PalAim_C visible=true opacity=1",1,true),output)
         assert(not output:find("WBP_Reticle_Pal_C",1,true))
-        assert(calls==0 and direct==0)
+        assert(starts==0 and ends==0 and setters==0)
         shown=false
         keys.RightMouseButton=false
         sample() settle()
@@ -128,9 +129,12 @@ def test_events_before_first_sample_and_after_release_have_the_right_source(lua,
         sample() settle()
         assert(output:find("RMB event DeactivateReticle",1,true),output)
         hold()
-        hooks[path.."SetRequestAiming"](param(shooter),param(0),param(false))
+        hooks[path.."StartAim"](param(shooter))
+        sample()
+        hooks[path.."EndAim"](param(shooter),param(false))
         release() settle()
-        assert(output:find("Num4 event SetRequestAiming priority=0 value=false",1,true),output)
+        assert(output:find("Num4 event StartAim",1,true),output)
+        assert(output:find("Num4 event EndAim all=false",1,true),output)
     """)
 
 
@@ -169,33 +173,64 @@ def test_native_observation_stops_on_restart_without_clearing_player_aim(lua, tm
         hooks["/Script/Engine.PlayerController:ClientRestart"]()
         keys.RightMouseButton=false
         sample() settle()
-        assert(aimed and requested and direct==0 and calls==0)
+        assert(aimed and requested and starts==0 and ends==0 and setters==0)
         assert(not output:find("Grapple aim",1,true),output)
     """)
 
 
-def test_request_alone_does_not_count_as_aiming(lua, tmp_path):
+def test_ignored_start_is_measured_without_forcing_aim(lua, tmp_path):
     setup_grapple(lua, tmp_path)
     lua.execute("""
-        ignore_request=true
+        ignore_start=true
         hold()
-        assert(requested and not aimed)
-        assert(step() and aimed and direct==1,output)
-        assert(step() and output:find("direct requested=true aiming=true",1,true),output)
+        assert(step() and output:find("held requested=false aiming=false",1,true),output)
+        assert(step() and not aimed and starts==1,output)
         release()
         settle()
-        assert(not requested and not aimed and direct==2 and calls==2)
+        assert(not requested and not aimed and ends==1 and setters==0)
+    """)
+
+
+def test_missing_start_never_ends_or_forces_aim(lua, tmp_path):
+    setup_grapple(lua, tmp_path)
+    lua.execute("""
+        shooter.StartAim=nil
+        hold() release() settle()
+        assert(output:find("StartAim failed",1,true),output)
+        assert(ends==0 and setters==0)
+    """)
+
+
+@pytest.mark.parametrize(("key", "source"), [("NumPadFour", "Num4"), ("RightMouseButton", "RMB")])
+def test_zoom_is_sampled_again_after_the_camera_transition(lua, tmp_path, key, source):
+    setup_grapple(lua, tmp_path)
+    lua.globals().probe_key = key
+    lua.globals().source = source
+    lua.execute("""
+        pc.PlayerCameraManager=obj({GetFOVAngle=function() return fov end})
+        fov=85
+        keys[probe_key]=true sample()
+        fov=80
+        assert(step() and elapsed==200)
+        assert(step() and elapsed==400)
+        fov=70
+        assert(step() and elapsed==600)
+        assert(output:match(source.." settled requested=false aiming=%a+ fov=70"),output)
+        assert(step() and elapsed==800)
+        local _,count=output:gsub("settled requested","")
+        assert(count==1)
+        keys[probe_key]=false sample() settle()
+        assert(setters==0 and starts==ends)
     """)
 
 
 def test_release_before_readback_does_not_reactivate_aim(lua, tmp_path):
     setup_grapple(lua, tmp_path)
     lua.execute("""
-        ignore_request=true
         hold()
         release()
         settle()
-        assert(direct==0 and calls==2 and not requested and not aimed)
+        assert(starts==1 and ends==1 and setters==0 and not requested and not aimed)
     """)
 
 
@@ -205,8 +240,8 @@ def test_log_reveals_aim_that_dropped_before_release(lua, tmp_path):
         hold() step()
         aimed=false
         release() settle()
-        assert(output:find("end of hold requested=true aiming=false",1,true),output)
-        assert(direct==0)
+        assert(output:find("end of hold requested=false aiming=false",1,true),output)
+        assert(starts==1 and ends==1 and setters==0)
     """)
 
 
@@ -220,7 +255,7 @@ def test_probe_leaves_busy_or_unknown_states_untouched(lua, tmp_path, condition)
     lua.execute(condition)
     lua.execute("""
         hold() release() settle()
-        assert(calls==0 and direct==0 and selections==0 and swaps==0,output)
+        assert(starts==0 and ends==0 and setters==0 and selections==0 and swaps==0,output)
     """)
 
 
@@ -228,13 +263,13 @@ def test_probe_leaves_busy_or_unknown_states_untouched(lua, tmp_path, condition)
     "index=4", "pc.bShowMouseCursor=true", "riding=true",
     "hooks['/Script/Engine.PlayerController:ClientRestart']()",
 ])
-def test_interrupted_probe_clears_its_request_before_fallback(lua, tmp_path, interrupt):
+def test_interrupted_probe_ends_native_aim_once(lua, tmp_path, interrupt):
     setup_grapple(lua, tmp_path)
-    lua.execute("ignore_request=true hold() assert(requested)")
+    lua.execute("hold() assert(aimed)")
     lua.execute(interrupt)
     lua.execute("""
         sample() step() sample()
-        assert(not requested and not aimed and calls==2 and direct==0,output)
+        assert(not requested and not aimed and starts==1 and ends==1 and setters==0,output)
         release()
-        assert(calls==2)
+        assert(ends==1)
     """)

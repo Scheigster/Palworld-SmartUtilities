@@ -526,6 +526,7 @@ local function sample_grapple_probe()
     local probe, err = adapter.begin_grapple_probe(ctx, down, log)
     if not probe then return log("Grapple aim ignored: %s", tostring(err)) end
     grapple_probe = probe
+    local samples = 0
     local function check()
         if grapple_probe ~= probe then return end
         local fresh = adapter.get_context()
@@ -534,7 +535,9 @@ local function sample_grapple_probe()
         if adapter.movement(fresh).riding ~= false then return stop_probe("not on foot") end
         if not adapter.same_grapple(probe, fresh.pc) then return stop_probe("equipment changed") end
         if adapter.grapple_probe_input(fresh.pc) ~= probe.source then return stop_probe() end
-        adapter.check_grapple_probe(probe, log)
+        samples = samples + 1
+        if samples == 1 then adapter.read_grapple_aim(probe, "held", log) end
+        if samples == 3 then adapter.read_grapple_aim(probe, "settled", log) end
         later(200, check)
     end
     later(200, check)
