@@ -992,8 +992,6 @@ local function hit_object(ref)
 end
 
 local trace_color = { R = 0, G = 0, B = 0, A = 0 }
-local trunk_margin_cm = 20
-local camera_margin_cm = 30
 
 local function hit_actor(hit, comp)
     return hit_object(safe(function() return hit.HitObjectHandle.Actor end))
@@ -1001,10 +999,11 @@ local function hit_actor(hit, comp)
         or (comp and safe(function() return comp:GetOwner() end))
 end
 
-local function classify_hit(hit, player, report, source, aim)
+local function classify_hit(hit, player, report, aim)
     local point = hit.ImpactPoint
-    local in_range = resource.in_range(player, point)
-    if not in_range and not report then return nil, true end
+    local distance = resource.distance(player, point)
+    local in_range = distance <= resource.reach_cm
+    if not in_range and not report then return end
     local comp = hit_object(hit.Component)
     local actor = hit_actor(hit, comp)
     local actor_class, kind = class_name_of(actor), class_name_of(comp)
@@ -1014,12 +1013,12 @@ local function classify_hit(hit, player, report, source, aim)
         mesh = safe(function() return comp:GetStaticMesh() end)
     end
     local name = is_valid(mesh) and to_text(mesh:GetFName()) or ""
-    local role = resource.role(actor_class, kind, name, hit.Item)
-    local ground = kind == "LandscapeHeightfieldCollisionComponent" or actor_class == "LandscapeStreamingProxy"
-    if aim and (source == "ray" or (role and in_range and (source == "shoulder" or role == "axe"))) then
-        aim.distance = resource.distance(player, point)
-        aim.kind = name:lower() == "brokentree01" and "stump" or role
+    local role, detail = resource.role(actor_class, kind, name, hit.Item)
+    if aim then
+        aim.distance = distance
+        aim.kind = detail or role
         if not role then
+            local ground = kind == "LandscapeHeightfieldCollisionComponent" or actor_class == "LandscapeStreamingProxy"
             aim.kind = ground and "ground" or actor_class == "BP_SimpleWater_C" and "water" or "obstacle"
             aim.reason = "aim_" .. aim.kind .. "_hint"
         elseif not in_range then
@@ -1027,68 +1026,13 @@ local function classify_hit(hit, player, report, source, aim)
         end
     end
     if report then
-        report("Tool aim: source=%s actor=%s component=%s mesh=%s item=%s in_range=%s role=%s",
-            source, actor_class, kind, name, tostring(hit.Item), tostring(in_range), role or "none")
+        report("Tool aim: source=ray actor=%s component=%s mesh=%s item=%s in_range=%s role=%s",
+            actor_class, kind, name, tostring(hit.Item), tostring(in_range), role or "none")
     end
-    if not in_range then return nil, true end
-    if not role then
-        return nil, ground
-    end
+    if not in_range or not role then return end
     local id = foliage and (comp:GetAddress() .. "/" .. hit.Item) or actor:GetAddress()
     -- HitResult belongs to the call. Keep only the identity and a copy of the world position.
-    return { role = role, id = id, point = { X = point.X, Y = point.Y, Z = point.Z } }
-end
-
-local function shoulder_target(lib, pawn, player, origin, limit, yaw, report, aim)
-    local angle = math.rad(yaw)
-    local orientation = { Pitch = 0, Yaw = yaw, Roll = 0 }
-    local overlap = false
-    local function trace(lane)
-        local box = resource.shoulder_sweep(player, origin, limit, angle, trunk_margin_cm, camera_margin_cm, lane)
-        if not box then return end
-        local hit = {}
-        local source = lane or "shoulder"
-        if report and not lane then report("Tool aim: shoulder offset=%.1f cm", box.offset) end
-        if not lib:BoxTraceSingle(pawn, box.start, box.finish, box.half, orientation, 0, false, {}, 0, hit,
-            true, trace_color, trace_color, 0) then
-            if report then report("Tool aim: source=%s no blocking hit", source) end
-            return nil, true
-        end
-        if hit.bStartPenetrating == true then
-            overlap = true
-            if report then
-                local comp = hit_object(hit.Component)
-                local mesh = comp and safe(function() return comp.StaticMesh end)
-                report("Tool aim: source=%s initial overlap actor=%s mesh=%s item=%s", source,
-                    class_name_of(hit_actor(hit, comp)), is_valid(mesh) and to_text(mesh:GetFName()) or "", tostring(hit.Item))
-            end
-            return nil, true
-        end
-        if lane == "close" and not resource.beside_or_ahead(player, hit.ImpactPoint, angle) then
-            if report then report("Tool aim: source=close behind player") end
-            return
-        end
-        local found = classify_hit(hit, player, report, source, aim)
-        if lane and (not found or found.role ~= "axe") then return nil, true end
-        return found
-    end
-
-    local candidate, retry = trace()
-    if retry then candidate = trace("player") or trace("camera") end
-    if not candidate and overlap then candidate = trace("close") end
-    if not candidate then return end
-
-    -- The sweep starts ahead of the camera. Reject a trunk hidden behind foreground scenery.
-    local sight = {}
-    if lib:LineTraceSingle(pawn, origin, candidate.point, 0, false, {}, 0, sight, true,
-        trace_color, trace_color, 0) then
-        local visible = classify_hit(sight, player, report, "sight")
-        if not visible or visible.id ~= candidate.id then
-            if aim then aim.reason = "aim_blocked" end
-            return
-        end
-    end
-    return candidate
+    return { role = role, kind = detail or role, id = id, point = { X = point.X, Y = point.Y, Z = point.Z } }
 end
 
 local fish_cache
@@ -1123,9 +1067,9 @@ local function fishing_target(ctx, player, origin, lib, ray, report)
     if not is_valid(world) then return end
     local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
     if not is_valid(layout) then return end
-    local size, dpi = layout:GetViewportSize(ctx.pc), layout:GetViewportScale(ctx.pc)
-    if not dpi or dpi <= 0 then return end
-    local world_id, width, height = world:GetAddress(), size.X / dpi, size.Y / dpi
+    local width, height = ue.viewport(layout, ctx.pc)
+    if not width then return end
+    local world_id = world:GetAddress()
     local radius = resource.fishing_radius(width, height, over_water)
     if radius <= 0 then return end
     local best, nearest, failure
@@ -1218,10 +1162,9 @@ local function pawn_sweeps(lib, pawn, player, yaw, items, invalid)
         local hit = {}
         if lib:SphereTraceSingle(pawn, start, finish, 32, 0, false, {}, 0, hit, true,
             trace_color, trace_color, 0) and not hit.bStartPenetrating then
-            local item = classify_hit(hit, player, nil, "pawn")
+            local item = classify_hit(hit, player)
             if item and not seen[item.id] and not invalid[item.id] then
                 seen[item.id] = true
-                item.kind = item.role
                 items[#items + 1] = item
             end
         end
@@ -1295,10 +1238,6 @@ function adapter.resource_target(ctx, report, pressed, aim, tracker)
         local lib = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
         if not is_valid(lib) then return end
         local origin, rotation = camera:GetCameraLocation(), camera:GetCameraRotation()
-        local pitch, yaw = math.rad(rotation.Pitch), math.rad(rotation.Yaw)
-        local horizontal = math.cos(pitch) * 5000
-        local finish = { X = origin.X + horizontal * math.cos(yaw), Y = origin.Y + horizontal * math.sin(yaw),
-            Z = origin.Z + 5000 * math.sin(pitch) }
         local player = pawn:K2_GetActorLocation()
         local scanned = false
         if tracker then
@@ -1310,41 +1249,22 @@ function adapter.resource_target(ctx, report, pressed, aim, tracker)
                 report("Nearby scan unavailable: %s", tostring(nearby))
             end
         end
+        -- Only fishing, diagnostics and the direct fallback still need the camera ray.
+        local pitch, yaw = math.rad(rotation.Pitch), math.rad(rotation.Yaw)
+        local horizontal = math.cos(pitch) * 5000
+        local finish = { X = origin.X + horizontal * math.cos(yaw), Y = origin.Y + horizontal * math.sin(yaw),
+            Z = origin.Z + 5000 * math.sin(pitch) }
         local hit = {}
         local contact = lib:LineTraceSingle(pawn, origin, finish, 0, false, {}, 0, hit, true,
             trace_color, trace_color, 0)
-        if scanned then
-            if contact and report and aim and not aim.reason then
-                classify_hit(hit, player, report, "ray", aim)
-                if not aim.reason then aim.reason = "aim_none" end
-            end
-            return fishing_target(ctx, player, origin, lib, hit, report)
-        end
-        if contact then
-            local direct, allow_sweep = classify_hit(hit, player, report, "ray", aim)
-            if direct then return direct end
-            if not allow_sweep then return fishing_target(ctx, player, origin, lib, hit, report) end
-            finish = hit.ImpactPoint
-        elseif report then
+        if contact and (not scanned or (report and aim and not aim.reason)) then
+            local direct = classify_hit(hit, player, report, aim)
+            if not scanned and direct then return direct end
+            if direct and aim then aim.reason = "aim_none" end
+        elseif not contact and report then
             report("Tool aim: source=ray no blocking hit")
         end
-
-        -- Only forgive near misses on thin trunks, never a direct hit on another nearby object.
-        finish = resource.sweep_end(player, origin, finish)
-        local sweep = {}
-        if lib:SphereTraceSingle(pawn, origin, finish, trunk_margin_cm, 0, false, {}, 0, sweep, true,
-            trace_color, trace_color, 0) then
-            if sweep.bStartPenetrating == true then
-                if report then report("Tool aim: source=sphere initial overlap ignored") end
-            else
-                local near = classify_hit(sweep, player, report, "sphere", aim)
-                if near and near.role == "axe" then return near end
-            end
-        elseif report then
-            report("Tool aim: source=sphere no blocking hit")
-        end
-        return shoulder_target(lib, pawn, player, origin, finish, rotation.Yaw, report, aim)
-            or fishing_target(ctx, player, origin, lib, hit, report)
+        return fishing_target(ctx, player, origin, lib, hit, report)
     end)
     if ok then return target end
     if aim then aim.kind, aim.reason = nil, "aim_failed" end

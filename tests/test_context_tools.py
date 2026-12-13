@@ -12,6 +12,7 @@ def setup_aim(lua, tmp_path):
         choose(8,4)
         loadout:Get(4).item=item("Other",666)
         function pc.Pawn:K2_GetActorLocation() return {X=0,Y=0,Z=80} end
+        function pc.Pawn:K2_GetActorRotation() return {Yaw=0} end
         pc.PlayerCameraManager=obj({
             GetCameraLocation=function() return {X=-350,Y=0,Z=130} end,
             GetCameraRotation=function() return {Yaw=0,Pitch=0} end,
@@ -22,17 +23,11 @@ def setup_aim(lua, tmp_path):
         rock=widget("BP_MapObject_DamagableRock0012_C")
         traces=0
         local system=obj({})
-        sweeps=0
-        function system:SphereTraceSingle(owner,start,finish,radius,channel,complex,ignore,draw,hit,selfIgnore)
-            sweeps=sweeps+1
-            sweep_end=finish.X
-            if owner~=pc.Pawn or not selfIgnore or not edge or edge.gap>radius or edge.depth>finish.X then return false end
-            hit.ImpactPoint={X=edge.depth,Y=edge.gap,Z=130}
-            hit.HitObjectHandle={Actor={Get=function() return edge.actor end}}
-            hit.Component={Get=function() return edge.actor==tree and trunk or nil end}
-            hit.Item=instance or 0
-            hit.bStartPenetrating=edge.overlap
-            return true
+        -- Exercise direct aim when the overlap API is unavailable and the pawn scan misses.
+        function system:SphereOverlapComponents() error("unsupported output array") end
+        function system:SphereTraceSingle()
+            traces=traces+1
+            return false
         end
         function system:LineTraceSingle(owner,start,finish,channel,complex,ignore,draw,hit,selfIgnore)
             traces=traces+1
@@ -430,253 +425,6 @@ def test_prompt_reanchors_when_first_impact_moves_behind_camera(lua, tmp_path):
     """)
 
 
-def test_tree_prompt_survives_grazing_angles_and_alt_release(lua, tmp_path):
-    setup_prompt(lua, tmp_path)
-    lua.execute("""
-        trunk.StaticMesh.GetFName=function() return "S_Dead_Tree_qlEtl_lod3" end
-        instance=0
-        edge={actor=tree,depth=210,gap=15}
-        target=tree frames()
-        assert(overlay.visibility==3 and labels["Equip axe"])
-        local ground=widget("LandscapeStreamingProxy")
-        target=ground distance=900 frames()
-        assert(overlay.visibility==3, "lost the trunk when the center ray hit distant terrain")
-        target=nil frames()
-        assert(overlay.visibility==3, "lost the trunk against the sky")
-        keys.LeftAlt=true sample()
-        target=ground distance=350 frames()
-        assert(overlay.visibility==3, "lost the trunk against nearby terrain")
-        keys.LeftAlt=false sample() settle()
-        assert(loadout:Get(index).item==axe and not timers[300])
-    """)
-
-
-def test_trunk_margin_respects_range_obstacles_and_direct_targets(lua, tmp_path):
-    setup_aim(lua, tmp_path)
-    lua.execute("""
-        local adapter=require("SmartUtility.ue4ss_adapter")
-        local ctx=adapter.get_context()
-        edge={actor=tree,depth=210,gap=15}
-        target=rock
-        assert(adapter.resource_target(ctx).role=="pickaxe")
-        target=widget("BP_MapObject_DestroyableWall_Rock01_C")
-        assert(not adapter.resource_target(ctx) and sweeps==0)
-        target=widget("LandscapeStreamingProxy") distance=100
-        assert(not adapter.resource_target(ctx) and sweep_end==100)
-        target=nil
-        edge.depth=600
-        assert(not adapter.resource_target(ctx) and sweep_end<=510)
-        edge.depth=210 edge.gap=30
-        assert(not adapter.resource_target(ctx))
-        edge.gap=15 edge.actor=rock
-        assert(not adapter.resource_target(ctx))
-        edge.actor=tree edge.overlap=true
-        assert(not adapter.resource_target(ctx))
-        edge.overlap=false
-        assert(adapter.resource_target(ctx).role=="axe")
-        edge=nil
-        press("LeftAlt")
-        assert(timers[300] and exchanges==0)
-    """)
-
-
-def setup_shoulder(lua, tmp_path):
-    setup_prompt(lua, tmp_path)
-    lua.execute("""
-        local system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
-        local cliff=widget("StaticMeshActor")
-        local camera=pc.PlayerCameraManager
-        boxes=0
-        shoulder_actor=tree
-        function camera:GetCameraLocation() return {X=-350,Y=camera_y or 80,Z=130} end
-        function system:LineTraceSingle(owner,start,finish,channel,complex,ignore,draw,hit)
-            local actor=target or cliff
-            if finish.X<1000 then
-                if not obstruction then return false end
-                actor=obstruction
-            end
-            hit.ImpactPoint={X=actor==cliff and 1250 or distance or 150,Y=camera_y or 80,Z=130}
-            hit.HitObjectHandle={Actor={Get=function() return actor end}}
-            hit.Item=-1
-            return true
-        end
-        function system:BoxTraceSingle(owner,start,finish,half,rotation,channel,complex,ignore,draw,hit,selfIgnore)
-            boxes=boxes+1
-            if not selfIgnore or owner~=pc.Pawn then return false end
-            if overlap_until and start.X<overlap_until then
-                hit.bStartPenetrating=true
-                hit.ImpactPoint=start
-                return true
-            end
-            local depth=trunk_depth or 210
-            if start.X>depth or finish.X<depth then return false end
-            local y=start.Y+(finish.Y-start.Y)*(depth-start.X)/(finish.X-start.X)
-            if math.abs(y-(trunk_y or 0))>half.Y then return false end
-            hit.ImpactPoint={X=depth,Y=trunk_y or 0,Z=130}
-            hit.HitObjectHandle={Actor={Get=function() return shoulder_actor end}}
-            hit.Component={Get=function() return shoulder_actor==tree and trunk or nil end}
-            hit.Item=instance
-            return true
-        end
-    """)
-
-
-@pytest.mark.parametrize("near_y,front,sphere_overlap,ground", [
-    (-10, -5, False, 830), (80, -5, False, 910), (25, -5, True, 480), (-40, 15, False, 620),
-])
-def test_close_trunk_at_sweep_start(lua, tmp_path, near_y, front, sphere_overlap, ground):
-    setup_shoulder(lua, tmp_path)
-    lua.globals().near_y = near_y
-    lua.globals().front = front
-    lua.globals().sphere_overlap = sphere_overlap
-    lua.globals().distance = ground
-    lua.execute("""
-        camera_y=60
-        target=widget("LandscapeStreamingProxy")
-        if sphere_overlap then edge={actor=rock,depth=-350,gap=10,overlap=true} end
-        local system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
-        function system:BoxTraceSingle(owner,start,finish,half,rotation,channel,complex,ignore,draw,hit)
-            if math.abs(start.Y-near_y)>half.Y or start.X>front+60 or finish.X<front then return false end
-            hit.bStartPenetrating=start.X>=front
-            hit.ImpactPoint=hit.bStartPenetrating and start or {X=front,Y=near_y,Z=130}
-            hit.HitObjectHandle={Actor={Get=function() return tree end}}
-            hit.Component={Get=function() return trunk end}
-            hit.Item=instance
-            return true
-        end
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
-        local lines={}
-        function print(line) lines[#lines+1]=line end
-        report()
-        local log=table.concat(lines)
-        assert(log:find("initial overlap actor=InstancedFoliageActor") and log:find("source=close actor="), log)
-        frames()
-        assert(overlay and overlay.visibility==3 and labels["Equip axe"] and projected==front, toast)
-        assert(toast:find("Wood") and toast:find("Equip axe"))
-        obstruction=widget("StaticMeshActor") frames()
-        assert(overlay.visibility==1)
-        obstruction=nil
-        local saved=front
-        front=-50 frames()
-        assert(overlay.visibility==1)
-        front=saved
-        press("LeftAlt") settle()
-        assert(loadout:Get(index).item==axe)
-    """)
-
-
-def test_shoulder_camera_finds_visible_trunk_in_front_of_player(lua, tmp_path):
-    setup_shoulder(lua, tmp_path)
-    lua.execute("""
-        frames()
-        assert(overlay and overlay.visibility==3 and labels["Equip axe"], "trunk in front of pawn missed")
-        assert(projected==210)
-        press("LeftAlt") settle()
-        assert(loadout:Get(index).item==axe and active==-1 and not timers[300])
-    """)
-
-
-def test_camera_overlap_still_finds_visible_trunk_but_not_through_wall(lua, tmp_path):
-    setup_shoulder(lua, tmp_path)
-    lua.execute("""
-        edge={actor=rock,depth=-350,gap=10,overlap=true}
-        frames()
-        assert(overlay and overlay.visibility==3 and labels["Equip axe"] and projected==210)
-        obstruction=widget("StaticMeshActor")
-        frames()
-        assert(overlay.visibility==1)
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
-        report()
-        assert(toast:find("blocked") and not toast:find("Equip axe"), toast)
-        obstruction=nil
-        press("LeftAlt") settle()
-        assert(loadout:Get(index).item==axe)
-    """)
-
-
-def test_spruce_after_initial_overlap_needs_a_clear_in_range_hit(lua, tmp_path):
-    setup_shoulder(lua, tmp_path)
-    lua.execute("""
-        camera_y,overlap_until,trunk_depth=60,25,185
-        trunk.StaticMesh.GetFName=function() return "Spruce_Norway_Desktop_3_Forest_001" end
-        edge={actor=rock,depth=-350,gap=10,overlap=true}
-        frames()
-        assert(overlay and overlay.visibility==3 and projected==185 and labels["Equip axe"])
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
-        report()
-        assert(toast:find("Wood") and toast:find("1.9 m") and toast:find("Equip axe"), toast)
-        obstruction=widget("StaticMeshActor") frames()
-        assert(overlay.visibility==1)
-        obstruction=nil trunk_depth=499 frames()
-        assert(overlay.visibility==1)
-        trunk_depth=185 overlap_until=200 frames()
-        assert(overlay.visibility==1)
-        overlap_until=25
-        press("LeftAlt") settle()
-        assert(loadout:Get(index).item==axe)
-    """)
-
-
-def test_shoulder_target_respects_obstacles_direct_aim_and_release(lua, tmp_path):
-    setup_shoulder(lua, tmp_path)
-    lua.execute("""
-        target=rock frames()
-        assert(boxes==0 and labels["Equip pickaxe"])
-        target=widget("StaticMeshActor") frames()
-        assert(boxes==0 and overlay.visibility==1)
-        obstruction=target target=nil frames()
-        assert(boxes>0 and overlay.visibility==1)
-        obstruction=nil frames()
-        assert(overlay.visibility==3 and labels["Equip axe"])
-        keys.LeftAlt=true sample()
-        instance=2
-        keys.LeftAlt=false sample() settle()
-        assert(not timers[300] and exchanges==0)
-        shoulder_actor=rock frames()
-        press("LeftAlt") settle()
-        assert(loadout:Get(index).item==pick and not timers[300])
-    """)
-
-
-@pytest.mark.parametrize("side", [-1, 1])
-def test_extra_margin_on_both_sides_is_limited_to_trees(lua, tmp_path, side):
-    setup_shoulder(lua, tmp_path)
-    lua.globals().side = side
-    lua.execute("""
-        camera_y=60*side
-        trunk_y=105*side
-        frames()
-        assert(overlay and overlay.visibility==3 and labels["Equip axe"])
-        trunk_y=115*side
-        frames()
-        assert(overlay.visibility==1)
-        trunk_y=-45*side
-        frames()
-        assert(overlay.visibility==3)
-        shoulder_actor=rock
-        frames()
-        assert(overlay.visibility==1)
-    """)
-
-
-def test_shoulder_sweep_tracks_yaw_pitch_and_camera_side(lua):
-    lua.execute("""
-        local resource=require("SmartUtility.resource_target")
-        local player={X=100,Y=200,Z=80}
-        for _,side in ipairs({-1,1}) do
-            local camera={X=100+side*60,Y=-100,Z=200}
-            local limit={X=camera.X,Y=500,Z=100}
-            local box=resource.shoulder_sweep(player,camera,limit,math.pi/2,20,30)
-            assert(math.abs(box.start.Y-200)<0.001 and math.abs(box.start.Z-150)<0.001)
-            assert(math.abs(box.finish.Y-500)<0.001 and box.finish.Z==100)
-            assert(math.abs(box.start.X-(100+side*35))<0.001)
-            assert(math.abs(box.half.Y-55)<0.001)
-            limit.Y=175
-            assert(not resource.shoulder_sweep(player,camera,limit,math.pi/2,20,30))
-        end
-    """)
-
-
 def test_disabled_setting_skips_traces_and_preserves_mount_and_chords(lua, tmp_path):
     lua.execute('require("config").context_tools=false')
     setup_aim(lua, tmp_path)
@@ -684,7 +432,7 @@ def test_disabled_setting_skips_traces_and_preserves_mount_and_chords(lua, tmp_p
         target=tree
         for i=1,20 do sample() end
         press("LeftAlt") timers[300]() timers[350]()
-        assert(riding and active==5 and traces==0 and sweeps==0)
+        assert(riding and active==5 and traces==0)
         press("LeftAlt")
         press("Two","LeftAlt") settle()
         assert(loadout:Get(index).item==pick and traces==0)
@@ -801,6 +549,7 @@ def test_remapped_smart_mount_keeps_manual_tools_only(lua, tmp_path):
 
 @pytest.mark.parametrize("mesh", [
     "Oak_White_Desktop_Field_3_001", "SM_Plant_Tree_Pine_Mature_01", "Spruce_Norway_Desktop_1_Forest",
+    "S_Dead_Tree_qlEtl_lod3", "Spruce_Norway_Desktop_3_Forest_001",
 ])
 def test_foliage_base_component_equips_axe_and_distinguishes_trunks(lua, tmp_path, mesh):
     setup_aim(lua, tmp_path)

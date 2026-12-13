@@ -8,7 +8,6 @@ def nearby(lua, tmp_path):
         os.clock=function() return now end
         player={X=0,Y=0,Z=80}
         function pc.Pawn:K2_GetActorLocation() return player end
-        function pc.Pawn:K2_GetActorRotation() return {Yaw=0} end
         function pc.PlayerCameraManager:GetCameraRotation() return {Yaw=mouse,Pitch=-mouse} end
         system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
         function trunk:GetOwner() return tree end
@@ -84,6 +83,7 @@ def test_f6_overlay_and_alt_use_the_same_nearby_instance(lua, tmp_path):
 def test_player_scan_falls_back_to_pawn_sweeps_if_overlap_api_fails(lua, tmp_path):
     nearby(lua, tmp_path)
     lua.execute("""
+        trunk.StaticMesh.GetFName=function() return "BrokenTree01" end
         function system:SphereOverlapComponents() error("unsupported output array") end
         function system:SphereTraceSingle(owner,start,finish,radius,channel,complex,ignore,draw,hit)
             if start.X~=player.X or finish.X<400 or math.abs(finish.Y)>20 then return false end
@@ -97,6 +97,8 @@ def test_player_scan_falls_back_to_pawn_sweeps_if_overlap_api_fails(lua, tmp_pat
         assert(overlay and overlay.visibility==3 and projected==160)
         mouse=35 now=0.3 frames()
         assert(overlay.visibility==3 and projected==160)
+        report()
+        assert(toast:find("Stump") and toast:find("Equip axe"),toast)
         press("LeftAlt") settle()
         assert(loadout:Get(index).item==axe)
     """)

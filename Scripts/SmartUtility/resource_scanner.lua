@@ -61,13 +61,12 @@ function scanner.collect(lib, pawn, player, class_name, text, report)
             if not ue.valid(mesh) then mesh = component:GetStaticMesh() end
             if not ue.valid(mesh) then return end
             local name = text(mesh:GetFName())
-            local role = resource.role("", class, name, 0)
+            local role, kind = resource.role("", class, name, 0)
             if not role then return end
-            local kind = name:lower() == "brokentree01" and "stump" or role
             local prefix = component:GetAddress() .. "/"
             each(component:GetInstancesOverlappingSphere(player, radius, true), function(index)
                 if type(index) ~= "number" or index < 0 then return end
-                add(prefix .. index, role, kind, instance_point(component, index, kind), true)
+                add(prefix .. index, role, kind or role, instance_point(component, index, kind), true)
             end)
         else
             local actor = component:GetOwner()

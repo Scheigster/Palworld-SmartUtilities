@@ -1,9 +1,5 @@
 local slots = require("SmartUtility.tool_slots")
-local resource = {}
-local reach_cm = 500
-resource.reach_cm = reach_cm
-resource.scan_cm = 600
-resource.retain_cm = 550
+local resource = { reach_cm = 500, scan_cm = 600, retain_cm = 550 }
 -- Provisional shore range until the rod's native cast limit is confirmed in game.
 local fishing_reach_cm = 1500
 
@@ -40,7 +36,7 @@ function resource.role(actor, component, mesh, index)
     end
     if resource.is_foliage(component) and index and index >= 0 then
         local name = mesh:lower()
-        if name == "brokentree01" then return "axe" end
+        if name == "brokentree01" then return "axe", "stump" end
         if name:find("unbreak") or name:find("stump") or name:find("fallen")
             or name:find("branch") or name:find("brokentree")
             or name:find("grass") or name:find("ground_root") then return end
@@ -52,16 +48,8 @@ function resource.role(actor, component, mesh, index)
     end
 end
 
-local function distance_squared(a, b)
-    return (a.X - b.X)^2 + (a.Y - b.Y)^2 + (a.Z - b.Z)^2
-end
-
-function resource.in_range(player, hit)
-    return distance_squared(player, hit) <= reach_cm^2
-end
-
-function resource.distance(player, point)
-    return math.sqrt(distance_squared(player, point))
+function resource.distance(a, b)
+    return math.sqrt((a.X - b.X)^2 + (a.Y - b.Y)^2 + (a.Z - b.Z)^2)
 end
 
 function resource.fishing_range(player, point)
@@ -75,59 +63,6 @@ end
 
 function resource.reticle_distance(pos, width, height)
     return math.sqrt((pos.X - width / 2)^2 + (pos.Y - height / 2)^2)
-end
-
-function resource.sweep_end(player, origin, limit)
-    -- Never sweep beyond the first obstacle or farther than the camera offset plus tool reach.
-    local length = math.sqrt(distance_squared(origin, limit))
-    local max_length = math.sqrt(distance_squared(origin, player)) + reach_cm
-    local scale = length > max_length and max_length / length or 1
-    return {
-        X = origin.X + (limit.X - origin.X) * scale,
-        Y = origin.Y + (limit.Y - origin.Y) * scale,
-        Z = origin.Z + (limit.Z - origin.Z) * scale,
-    }
-end
-
-function resource.shoulder_sweep(player, origin, limit, yaw, margin, camera_margin, lane)
-    local fx, fy = math.cos(yaw), math.sin(yaw)
-    local dx, dy = player.X - origin.X, player.Y - origin.Y
-    local depth = dx * fx + dy * fy
-    local offset = -dx * fy + dy * fx
-    local length = (limit.X - origin.X) * fx + (limit.Y - origin.Y) * fy
-    if depth < 0 or length <= depth or math.abs(offset) < 1 then return end
-
-    -- Span both aim lines, with extra room beyond the reticle for thin trunks.
-    local direction = offset < 0 and -1 or 1
-    local shift = (offset + direction * (margin - camera_margin)) / 2
-    local width = (math.abs(offset) + margin + camera_margin) / 2
-    local finish_depth = length
-    if lane == "close" then
-        -- Recover a surface before the normal sweeps start inside a nearby trunk.
-        finish_depth = math.min(length, depth + 35)
-        depth = math.max(0, depth - 85)
-        shift = offset / 2
-        width = math.abs(shift) + 50
-    elseif lane then
-        -- Leave the pawn's immediate surroundings and probe each sightline separately.
-        depth = depth + 35
-        if length <= depth then return end
-        shift = lane == "player" and offset or 0
-        width = 50
-    end
-    local x, y = origin.X - fy * shift, origin.Y + fx * shift
-    return {
-        start = { X = x + fx * depth, Y = y + fy * depth, Z = origin.Z + (limit.Z - origin.Z) * depth / length },
-        finish = { X = x + fx * finish_depth, Y = y + fy * finish_depth,
-            Z = origin.Z + (limit.Z - origin.Z) * finish_depth / length },
-        half = { X = 1, Y = width, Z = margin },
-        offset = offset,
-    }
-end
-
-function resource.beside_or_ahead(player, point, yaw)
-    -- A trunk beside the pawn can have its camera-facing bark slightly behind the pawn's center.
-    return (point.X - player.X) * math.cos(yaw) + (point.Y - player.Y) * math.sin(yaw) >= -25
 end
 
 function resource.can_draw(state, role)
