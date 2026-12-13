@@ -21,7 +21,7 @@ local function log(fmt, ...)
     print("[SmartUtility] " .. fmt:format(...) .. "\n")
 end
 
-local cfg, poll_config, config_issue, language = menu.open(root, require("config"), log, adapter.culture)
+local cfg, poll_config, config_issue, refresh_menu = menu.open(root, require("config"), log, adapter.culture)
 local display = hud.connect(root, log)
 local base = assert(math.tointeger(cfg.base_party_size))
 assert(base > 0, "Invalid base_party_size")
@@ -32,6 +32,10 @@ local input_pc, master_press, master_unavailable
 local grapple
 local aim_ctx, anchor, aim_skip = nil, nil, 0
 local context_tools = cfg.gestures and cfg.context_tools
+
+local function refresh_bindings()
+    lang = refresh_menu(adapter.native_bindings(cfg.linked, log, cfg.master))
+end
 
 local function message(critical, key, ...)
     local text = i18n.message(lang, cfg.hints, key, ...)
@@ -287,9 +291,7 @@ local function handle(action, press)
             else
                 report.aim.reason = "aim_disabled"
             end
-            if adapter.key_conflicts(cfg.linked, log, cfg.master) then
-                report.warning = "\n" .. t(lang, "tool_conflicts")
-            end
+            refresh_bindings()
         end
         tools.run(action, ctx, root, adapter, notify, log, delayed, report)
     elseif action == "shrink" then
@@ -318,7 +320,7 @@ local function unlocks(state)
 end
 
 local function initialize(ctx)
-    lang = language()
+    refresh_bindings()
     local record = store.load(path, ctx.world, ctx.player)
     local size, combat = adapter.party_size(ctx), adapter.combat_size(ctx)
     if size == 0 or not ctx.token or not ctx.pawn_id then return end
@@ -330,8 +332,6 @@ local function initialize(ctx)
         return
     end
     paused = nil
-    local _, conflict = adapter.key_conflicts(cfg.linked, log, cfg.master)
-    if conflict then notify("tool_conflicts") end
     if config_issue then notify("settings_error", config_issue) end
     if size < base or manager.layout_conflict(base, combat, size, record) then
         session.conflict = true
@@ -419,7 +419,11 @@ local function tick()
         end
     end
     if context_tools then aim_ctx = ctx end
-    if palbox.active() or adapter.menu_stashed(ctx) or not adapter.inventory_input(ctx) then
+    local other_menu = palbox.active() or adapter.menu_stashed(ctx)
+    local menu_open = other_menu or adapter.inventory_input(ctx)
+    if session.menu_open and not menu_open then refresh_bindings() end
+    session.menu_open = menu_open
+    if other_menu or not menu_open then
         inventory.close()
     else
         inventory.poll(ctx, root, lang, cfg.hints, submit_tool, operation ~= nil, function() guarded(tick) end)
@@ -442,11 +446,11 @@ local function start_polling()
         if generation ~= poll_generation then return end
         guarded(function()
             if not operation and not master_press and not grapple then
-                local changed, issue = poll_config()
+                local changed, issue, locale = poll_config()
                 if issue then notify("settings_error", issue) end
                 if changed then
                     config_issue = nil
-                    lang, context_tools = language(), cfg.gestures and cfg.context_tools
+                    lang, context_tools = locale, cfg.gestures and cfg.context_tools
                     if session then session.check_recovery = true end
                     pending, anchor, aim_ctx, aim_skip = nil, nil, nil, 0
                     tracker:reset()

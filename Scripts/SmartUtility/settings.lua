@@ -109,8 +109,9 @@ function settings.resolve(user)
     if not valid_key(cfg.custom_master) then return nil, "custom_master" end
     if not cfg.grapple_enabled then cfg.grapple_hold_ms = false end
     local master = cfg.master_key == "custom" and cfg.custom_master or cfg.master_key
-    local used = {}
+    local used, issue = {}, nil
     cfg.master, cfg.modifier, cfg.caption = names[master] or master, modifiers[master], labels[master] or master
+    cfg.bindings, cfg.duplicates = { master_key = cfg.master }, {}
     for _, a in ipairs(settings.actions) do
         local mode, value = cfg["mode_" .. a.id], cfg["key_" .. a.id]
         local key = type(value) == "table" and value.key or value
@@ -135,15 +136,24 @@ function settings.resolve(user)
             cfg.hints[a.id] = table.concat(parts, "+")
         elseif mode ~= "off" then return nil, a.id end
         if mode ~= "off" then
-            if key == master then return nil, "master_key / " .. a.id end
+            local path = "key_" .. a.id
+            cfg.bindings[path] = names[key] or key
             table.sort(prefix)
             prefix[#prefix + 1] = key
             local signature = table.concat(prefix, "+")
             if not cfg.modifier and (#prefix == 1 or mode == "master") then signature = key end
-            if used[signature] then return nil, used[signature] .. " / " .. a.id end
-            used[signature] = a.id
+            local other = key == master and "master_key" or used[signature]
+            if other then
+                local peer = other == "master_key" and other or "key_" .. other
+                cfg.duplicates[path], cfg.duplicates[peer] = peer, cfg.duplicates[peer] or path
+                issue = issue or other .. " / " .. a.id
+            else
+                used[signature] = a.id
+            end
         end
     end
+    -- A conflicting draft is for display only. Never activate or back it up.
+    if issue then return nil, issue, cfg end
     return cfg
 end
 

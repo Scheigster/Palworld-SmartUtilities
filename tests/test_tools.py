@@ -479,7 +479,7 @@ def test_older_native_save_mid_swap_recovers_exact_displaced_item(lua, tmp_path)
     """)
 
 
-def test_f6_reports_both_native_bindings_without_changing_them(lua, tmp_path):
+def test_diagnostic_omits_binding_warnings_and_preserves_native_bindings(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""
         local find=FindFirstOf
@@ -491,7 +491,8 @@ def test_f6_reports_both_native_bindings_without_changing_them(lua, tmp_path):
         end
         require("SmartUtility.hud_toast").show=function(message) toast=message end
         report()
-        assert(toast:find("Keys shared") and mapping.MainKey.KeyName=="LeftAlt" and mapping.SecondaryKey.KeyName=="Three")
+        assert(toast:find("Loadout") and not toast:find("Keys shared") and not toast:find("DirectAttackOrder"))
+        assert(mapping.MainKey.KeyName=="LeftAlt" and mapping.SecondaryKey.KeyName=="Three")
         assert(swaps==0 and selections==0)
     """)
 
@@ -868,14 +869,14 @@ def test_f6_only_guides_manual_recovery_when_original_is_missing(lua, tmp_path):
         index=0 reload()
         bag:Get(1).item=item("Pickaxe_Steal",1021)
         report()
-        assert(toast:find("loadout slot 3") and t("fr","tool_missing",3,""):find("case d’arme 3"))
+        assert(toast:find("loadout slot 3") and t("fr","tool_missing",3):find("case d’arme 3"))
         bag:Get(1).item=pick
         loadout:Get(6).item=item("GrapplingGun4",1022)
         report()
         assert(not toast:find("put it back") and not toast:find("Tool found"), "unrelated mismatch")
         loadout:Get(6).item=grapple
         report()
-        assert(toast:find("bag slot 2") and t("fr","tool_bag_return",2,""):find("sac, case 2"))
+        assert(toast:find("bag slot 2") and t("fr","tool_bag_return",2):find("sac, case 2"))
         assert(swaps==moves and selections==selects)
     """)
     assert journal.read_bytes() == before
@@ -930,7 +931,7 @@ def test_live_key_table_refresh_and_reserved_modifiers_do_not_block_plain_orders
         order.SecondaryKey.KeyName="Four"
         require("SmartUtility.hud_toast").show=function(message) toast=message end
         report()
-        assert(toast:find("Keys shared"))
+        assert(toast:find("Loadout") and not toast:find("Keys shared"))
         keys={LeftControl=true,RightAlt=true,LeftAlt=true} sample()
         keys={} sample()
         pc.bShowMouseCursor=true keys.LeftAlt=true sample()

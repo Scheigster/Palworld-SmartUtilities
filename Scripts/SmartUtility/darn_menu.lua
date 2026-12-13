@@ -19,8 +19,8 @@ local function decode(text)
     if ok and type(value) == "table" then return value end
 end
 
-local function register(writers, dir, lang)
-    assert(writers.write(dir .. "DarnMenu_schema_SmartUtility.lua", schema.build(lang)))
+local function register(writers, dir, lang, conflicts)
+    assert(writers.write(dir .. "DarnMenu_schema_SmartUtility.lua", schema.build(lang, conflicts)))
     local path = dir .. "DarnMenu_schema_index.lua"
     local state = writers.readState(path)
     local names = state.value or {}
@@ -39,10 +39,10 @@ function menu.open(root, config, log, culture)
     local user = decode(text)
     local backup = not user and decode(read(path .. ".bak"))
     local imported = not user and not text and not backup and settings.import(config)
-    local cfg, issue = settings.resolve(user or imported or {})
+    local cfg, issue, draft = settings.resolve(user or imported or {})
     if not user and (text or backup) then issue = "SmartUtility_user.lua" end
     if issue then
-        log("Invalid settings: %s", issue)
+        if not draft or not writers then log("Invalid settings: %s", issue) end
         cfg = settings.resolve(decode(read(last)) or backup or {}) or settings.resolve({})
     end
     for _, k in ipairs({ "species", "base_party_size", "debug", "toast_duration_frames" }) do
@@ -50,13 +50,16 @@ function menu.open(root, config, log, culture)
         if cfg[k] == nil then cfg[k] = require("SmartUtility.defaults")[k] end
     end
     cfg.hints.file = (user or text or backup) and "shared/SmartUtility_user.lua" or "Scripts/config.lua"
-    local published
-    local function language()
+    local selected, native, published = draft or cfg, {}, nil
+    local function refresh(bindings)
+        native = bindings or native
         local locale = cfg.language == "auto" and culture and culture() or cfg.language
         local lang = locale:lower():sub(1, 2) == "fr" and "fr" or "en"
-        if writers and published ~= lang then
-            local success, err = pcall(register, writers, dir, lang)
-            if success then published = lang else log("DarnMenu registration failed: %s", tostring(err)) end
+        if not writers then return lang end
+        local conflicts, signature = schema.conflicts(lang, selected, native)
+        if published ~= signature then
+            local success, err = pcall(register, writers, dir, lang, conflicts)
+            if success then published = signature else log("DarnMenu registration failed: %s", tostring(err)) end
         end
         return lang
     end
@@ -75,7 +78,7 @@ function menu.open(root, config, log, culture)
             end
         end
         if user and not issue then remember(user) end
-        if cfg.language ~= "auto" or not culture then language() end
+        if cfg.language ~= "auto" or not culture then refresh() end
     end
     local function poll()
         if not writers and not text then return end
@@ -84,13 +87,21 @@ function menu.open(root, config, log, culture)
         text = next_text
         local values = decode(text)
         if not values then return nil, "SmartUtility_user.lua" end
-        local next_cfg, err = settings.resolve(values)
+        local next_cfg, err, pending = settings.resolve(values)
+        if pending then
+            selected = pending
+            if not writers then log("Invalid settings: %s", err) end
+            refresh()
+            return
+        end
         if not next_cfg then return nil, err end
+        selected = next_cfg
         for k in pairs(schema.live) do cfg[k] = next_cfg[k] end
         remember(values)
-        return true
+        return true, nil, refresh()
     end
-    return cfg, poll, issue, language
+    if draft then issue = nil end
+    return cfg, poll, issue, refresh
 end
 
 return menu

@@ -219,19 +219,18 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
 
         log("Tools: selected=%s held=%s pending=%s", tostring(s.selected), tostring(s.held),
             tostring(rec and (rec.swap or rec.edit) ~= nil))
-        local warning = choice and choice.warning or ""
         if type(pending) == "table" then
             local returned, issue
             if pair == "vacant" then returned, issue = bag_return(rec, s) end
             log("Tools borrow: home=%s index=%s tool=%s displaced=%s pair=%s bag=%s",
                 tostring(pending.home), tostring(pending.index), tostring(pending.tool), tostring(pending.displaced),
                 tostring(pair), tostring(returned))
-            if returned then return notify("tool_bag_return", -returned, warning) end
-            if issue then return notify(issue, pending.index + 1, warning) end
+            if returned then return notify("tool_bag_return", -returned) end
+            if issue then return notify(issue, pending.index + 1) end
         end
         local summary = aim_summary(lang, s, choice.aim, choice.target, choice.caption)
         local stored = #names > 0 and table.concat(names, " · ") or t(lang, "tool_no_stored")
-        return notify("tool_status", summary, s.size, s.unlocked, s.index + 1, stored, warning)
+        return notify("tool_status", summary, s.size, s.unlocked, s.index + 1, stored)
     end
     if not s.address or s.unlocked < 1 or s.unlocked > 6 or s.size < 6 or s.size > 10
         or (rec and rec.container ~= s.id) or (not rec and s.size ~= 6) then return notify("tool_layout") end
@@ -256,7 +255,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     if action ~= "tool_remove" and created[path] == s.address then return notify("tool_reload") end
     local ok, result = reconcile(rec, s, path)
     if not ok then
-        if result == "tool_missing" then return notify(result, pending.index + 1, "") end
+        if result == "tool_missing" then return notify(result, pending.index + 1) end
         if result == "tool_failed" then return fail("Cannot update tool journal") end
         return notify("tool_recovery")
     end

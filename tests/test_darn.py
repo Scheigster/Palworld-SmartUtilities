@@ -35,6 +35,47 @@ def test_invalid_or_duplicate_bindings_fail_as_a_group(lua):
     """)
 
 
+def test_conflicts_ignore_disabled_keys_and_prioritize_internal_duplicates(lua):
+    lua.execute("""
+        local settings=require("SmartUtility.settings")
+        local schema=require("SmartUtility.menu_schema")
+        local _,_,draft=settings.resolve({master_key="custom",custom_master="ONE",
+            key_tool_rod="TWO",mode_tool_axe="off"})
+        local warnings,signature=schema.conflicts("en",draft,{One={Jump=true},Three={Attack=true},
+            Five={Zoom=true,Interact=true}})
+        local _,reordered=schema.conflicts("en",draft,{Five={Interact=true,Zoom=true},One={Jump=true}})
+        assert(signature==reordered)
+        assert(not warnings.key_tool_axe and not warnings.key_smart)
+        assert(warnings.master_key.peer=="key_tool_grapple" and warnings.key_tool_grapple.peer=="master_key")
+        assert(warnings.key_tool_rod.peer=="key_tool_pickaxe" and warnings.key_tool_pickaxe.peer=="key_tool_rod")
+        assert(table.concat(warnings.key_ground_mount.actions,",")=="Interact,Zoom")
+        local count=0
+        for _,section in ipairs(schema.build("en",warnings).sections) do
+            for _,opt in ipairs(section.options) do
+                if opt.note=="Conflict" then count=count+1 end
+            end
+        end
+        assert(count==5)
+    """)
+
+
+def test_menu_explains_secondary_roles_and_custom_keys_in_both_languages(lua):
+    lua.execute("""
+        local schema=require("SmartUtility.menu_schema")
+        for _,lang in ipairs({"fr","en"}) do
+            local fields={}
+            for _,section in ipairs(schema.build(lang).sections) do
+                for _,opt in ipairs(section.options) do fields[opt.path]=opt end
+            end
+            assert(fields.allow_hybrid_mounts.help:find(lang=="fr" and "Terre" or "Ground"))
+            assert(fields.custom_master.dependsOn=="master_key" and fields.custom_master.dependsValue=="custom")
+            assert(fields.custom_master.help:find(lang=="fr" and "lettre" or "letter"))
+            assert(fields.mode_shrink.help:find("5"))
+            assert(fields.context_tools.help and fields.gestures.help and fields.mode_smart.help)
+        end
+    """)
+
+
 def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
     import os
     from pathlib import Path
@@ -60,7 +101,7 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
         local schemas=require("schemas")
         local dir=root.."/../shared/"
         local path=dir.."SmartUtility_user.lua"
-        local cfg, poll=menu.open(root, {debug_unlock_all=true,language="fr"},print)
+        local cfg, poll, _, refresh=menu.open(root, {debug_unlock_all=true,language="fr"},print)
         assert(cfg.progression=="free")
         assert(writers.read(path).progression=="free")
         local list=schemas.loadAll(dir,print)
@@ -74,15 +115,43 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
             end
         end
         assert(n>=11)
+        local function controls()
+            local page=schemas.loadAll(dir,print)[1]
+            local indexed={}
+            for _,section in ipairs(page.sections) do
+                for _,opt in ipairs(section.options) do indexed[opt.path]=opt end
+            end
+            return indexed
+        end
+        refresh({LeftAlt={DirectAttackOrder=true}, Four={PartnerPalInstructions=true}})
+        local fields=controls()
+        assert(fields.master_key.note=="Conflit" and fields.master_key.help:find("attaque"))
+        assert(fields.key_tool_rod.note=="Conflit" and fields.key_tool_rod.help:find("Ordre au Pal"))
+        assert(not fields.key_tool_axe.note)
+        refresh({})
+        assert(not controls().master_key.note)
+        refresh({Five={Jump=true}})
+        assert(controls().key_ground_mount.note=="Conflit")
         assert(writers.apply(path,{auto_mount=false, progression="milestones", key_ground_mount="H"}))
         poll()
         assert(not cfg.auto_mount and cfg.progression=="free" and cfg.linked.ground_mount=="Five")
+        assert(not controls().key_ground_mount.note)
         assert(writers.apply(path,{key_water_mount="H"}))
         local _, conflict=poll()
-        assert(conflict and cfg.linked.water_mount=="Six")
-        local nextcfg=menu.open(root, {auto_mount=true},print)
+        assert(not conflict and cfg.linked.water_mount=="Six")
+        fields=controls()
+        assert(fields.key_water_mount.note=="Conflit" and fields.key_ground_mount.note=="Conflit")
+        assert(fields.key_water_mount.help:find(fields.mode_ground_mount.label,1,true))
+        local nextcfg, nextpoll, issue=menu.open(root, {auto_mount=true},print)
+        assert(not issue and controls().key_ground_mount.note=="Conflit")
         assert(nextcfg.progression=="milestones" and nextcfg.linked.ground_mount=="H")
         assert(nextcfg.linked.water_mount=="Six" and not nextcfg.auto_mount)
+        assert(writers.apply(path,{key_water_mount="SIX"}))
+        assert(nextpoll())
+        assert(not controls().key_ground_mount.note)
+        assert(writers.apply(path,{double_tap_ms=-1}))
+        local _,invalid=nextpoll()
+        assert(invalid=="double_tap_ms")
     """)
     (scripts / "writers.lua").unlink()
     lua.execute("""
@@ -271,6 +340,59 @@ def test_unbound_and_remapped_tool_keys_do_not_reserve_the_orders_wheel(lua, tmp
         function pc:SetDisablePartnerInstructionsFlag(name,value) guarded=value end
         keys.LeftAlt=true sample()
         assert(not guarded)
+    """)
+
+
+def test_repeated_controller_restarts_keep_native_conflicts_out_of_toasts(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path / "SmartUtility")
+    writers = tmp_path / "DarnMenu/Scripts/writers.lua"
+    writers.parent.mkdir(parents=True)
+    writers.write_text("""
+        return {
+            readState=function() return {value={"SmartUtility"}} end,
+            write=function(path,page)
+                if page.sections then
+                    pages=(pages or 0)+1
+                    fields={}
+                    for _,section in ipairs(page.sections) do
+                        for _,opt in ipairs(section.options) do fields[opt.path]=opt end
+                    end
+                end
+                return true
+            end
+        }
+    """)
+    lua.execute("""
+        local find=FindFirstOf
+        mappings={
+            DirectAttackOrder={MainKey={KeyName="LeftAlt"}, SecondaryKey={KeyName="LeftAlt"}},
+            PartnerPalInstructions={MainKey={KeyName="Apostrophe"}}
+        }
+        function FindFirstOf(name)
+            if name=="PalOptionSubsystem" then
+                return obj({GetKeyConfigSettings=function() return {MouseAndKeyboardActionMappings=mappings} end})
+            end
+            return find(name)
+        end
+        messages={}
+        require("SmartUtility.hud_toast").show=function(s) table.insert(messages,s) end
+    """)
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("""
+        for i=1,3 do
+            timers[900]()
+            hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
+        end
+        timers[900]()
+        assert(#messages==0,table.concat(messages," / "))
+        assert(pages==1 and fields.master_key.note=="Conflict")
+        assert(fields.master_key.help=="Palworld · Direct attack order")
+        assert(fields.key_tool_rod.help=="Palworld · Pal commands")
+        pc.bShowMouseCursor=true timers[900]()
+        mappings.DirectAttackOrder=nil
+        pc.bShowMouseCursor=false timers[900]()
+        assert(pages==2 and not fields.master_key.note and fields.key_tool_rod.note)
+        assert(#messages==0)
     """)
 
 

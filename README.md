@@ -107,7 +107,9 @@ Si le tri change la case visée pendant un glissement, recommence le geste. Ferm
 | Alt gauche + 5, 6, 7 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
 | Ctrl + Maj + E, deux fois | Tout renvoyer en Palbox et réduire l’équipe (Safe-Shrink) |
 
-**Smart Mount** se déclenche au relâchement d’**Alt gauche**. Maintenir la touche ne répète pas l’action. AltGr reste disponible. Dans DarnMenu, choisis Alt, Ctrl ou Maj gauche, ou **Autre** pour capturer une lettre, un chiffre ou une touche de fonction. Avec **Principale + touche**, les outils et montures suivent ce choix. En mode **Indépendant**, active séparément Ctrl, Alt et Maj et choisis la touche. **Désactivé** supprime le raccourci direct. Le mod signale les conflits détectés avec le jeu sans modifier son profil. En cas de doublon interne, corrige les deux actions indiquées et réapplique. Les derniers réglages valides restent actifs.
+**Smart Mount** se déclenche au relâchement d’**Alt gauche**. Maintenir la touche ne répète pas l’action. AltGr reste disponible. Dans DarnMenu, choisis Alt, Ctrl ou Maj gauche, ou **Autre** pour capturer une lettre, un chiffre ou une touche de fonction. Avec **Principale + touche**, les outils et montures suivent ce choix. En mode **Indépendant**, active séparément Ctrl, Alt et Maj et choisis la touche. **Désactivé** supprime le raccourci direct.
+
+Après avoir appliqué tes réglages, ferme puis rouvre **Darn Mod Options**. La mention **Conflit** apparaît uniquement dans le menu, une fois par raccourci concerné. Si la touche est utilisée par Palworld, le menu indique l’action correspondante et te laisse le choix. Si deux actions Smart Utility ont le même raccourci, change l’une des deux puis applique à nouveau. Les derniers réglages valides restent actifs jusqu’à la correction.
 
 La migration remplace les anciennes touches par défaut du pavé numérique et retire Alt + F. Les autres choix personnalisés ou désactivés sont conservés. Les affectations se font exclusivement dans la Palbox.
 
@@ -128,7 +130,7 @@ Le mode `auto` utilise le [compagnon PalSchema](PalSchema/SmartUtility/) si ses 
 
 Sans fichier utilisateur DarnMenu, modifie [config.lua](Scripts/config.lua) puis redémarre le jeu. `progression` accepte `auto`, `milestones`, `palschema` et `free`. Le mode `free` ouvre tous les slots et conserve la règle des selles. `language` accepte `auto`, `fr` ou `en`. Les noms de touches sont ceux d’UE4SS. Chaque raccourci peut être désactivé avec `false`.
 
-`allow_hybrid_mounts` autorise les rôles secondaires. À `false`, seul le rôle principal est autorisé. Les [profils de montures](https://paldb.cc/en/Mounts) peuvent être complétés avec `config.species`. Utilise le CharacterID interne du Pal, par exemple `config.species.MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }`. Le mod ne crée ni selle ni aptitude native.
+`allow_hybrid_mounts` autorise les rôles secondaires. Par exemple, une monture volante capable de marcher peut aussi occuper la case Terre. À `false`, seul le rôle principal est autorisé. Les [profils de montures](https://paldb.cc/en/Mounts) peuvent être complétés avec `config.species`. Utilise le CharacterID interne du Pal, par exemple `config.species.MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }`. Le mod ne crée ni selle ni aptitude native.
 
 ## Sauvegarde et désinstallation
 

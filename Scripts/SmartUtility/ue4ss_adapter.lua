@@ -1603,30 +1603,28 @@ function adapter.guard_orders(pc, log)
     end
 end
 
-function adapter.key_conflicts(keys, log, master)
-    local watched, conflicts = { [master] = true }, {}
+function adapter.native_bindings(keys, log, master)
+    local watched, bindings = { [master] = true }, {}
     for _, name in pairs(keys) do if name then watched[name] = true end end
     -- If the profile isn't exposed, protect the default Four chord.
     reserve_orders = watched.Four == true
     local options = safe(function() return FindFirstOf("PalOptionSubsystem") end)
     if not is_valid(options) then return end
-    local orders, master_conflict
+    local orders
+    local function record(name, label)
+        bindings[name] = bindings[name] or {}
+        bindings[name][label] = true
+        if label == "PartnerPalInstructions" then orders = orders or watched[name] == true end
+    end
     local function inspect(action, value)
         local label, mapping = to_text(unwrap(action)), unwrap(value)
         for _, field in ipairs({ "MainKey", "SecondaryKey" }) do
             local key = unwrap(mapping[field])
             local name = to_text(key and unwrap(key.KeyName))
             if name ~= "" and name ~= "None" then
-                local shared = watched[name] == true
-                if name == master then master_conflict = true end
-                if label == "PartnerPalInstructions" then
-                    -- On French AZERTY the game saves Apostrophe for the same
-                    -- top-row key that UE4SS reports as Four. Only guard the
-                    -- wheel here, never register a second tool shortcut.
-                    if name == "Apostrophe" and watched.Four then shared = true end
-                    orders = orders or shared
-                end
-                if shared then conflicts[#conflicts + 1] = name .. "=" .. label end
+                record(name, label)
+                -- French AZERTY maps the physical Four key to Apostrophe.
+                if label == "PartnerPalInstructions" and name == "Apostrophe" then record("Four", label) end
             end
         end
     end
@@ -1641,10 +1639,7 @@ function adapter.key_conflicts(keys, log, master)
     end)
     if not ok then log("Unable to read native bindings: %s", tostring(err)) return end
     if orders ~= nil then reserve_orders = orders end
-    if #conflicts > 0 then
-        log("Shared native bindings: %s", table.concat(conflicts, ", "))
-        return true, master_conflict
-    end
+    return bindings
 end
 
 function adapter.left_mouse(pc)

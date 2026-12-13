@@ -5,13 +5,31 @@ local live = { auto_mount = true, context_tools = true, block_in_arena = true, d
     grapple_enabled = true, grapple_hold_ms = true, require_saddle = true, allow_hybrid_mounts = true,
     gestures = true, language = true }
 
-local function schema(lang)
+local function conflicts(lang, cfg, native)
+    local result, signature = {}, { lang }
+    for path, key in pairs(cfg.bindings) do
+        if cfg.duplicates[path] then
+            result[path] = { peer = cfg.duplicates[path] }
+            signature[#signature + 1] = path .. "=" .. cfg.duplicates[path]
+        elseif native[key] then
+            local actions = {}
+            for action in pairs(native[key]) do actions[#actions + 1] = action end
+            table.sort(actions)
+            result[path] = { actions = actions }
+            signature[#signature + 1] = path .. ":" .. table.concat(actions, ",")
+        end
+    end
+    table.sort(signature)
+    return result, table.concat(signature, "\n")
+end
+
+local function schema(lang, warnings)
     local function tr(fr, en) return lang == "fr" and fr or en end
     local page = { schemaVersion = 1, tab = "Smart Utility", target = "SmartUtility_user",
         defaults = settings.defaults, live = false, sections = {},
         note = tr("Les touches et la progression changent au redémarrage.",
             "Restart the game to apply bindings and progression.") }
-    local options
+    local options, controls = nil, {}
     local function section(title)
         options = {}
         table.insert(page.sections, { title = title, options = options })
@@ -28,6 +46,7 @@ local function schema(lang)
         if settings.bounds[path] then
             opt.min, opt.max, opt.step, opt.integer = settings.bounds[path][1], settings.bounds[path][2], 25, true
         end
+        controls[path] = opt
         table.insert(options, opt)
         return opt
     end
@@ -35,25 +54,53 @@ local function schema(lang)
     add("language", tr("Langue", "Language"), "enum", { "Auto", "Français", "English" })
     add("progression", "Progression", "enum", { "Auto", tr("Tours", "Towers"), "PalSchema", tr("Libre", "Free") },
         tr("Renvoyer les Pals avant de reverrouiller leurs cases.", "Return Pals before locking their slots."))
-    add("auto_mount", tr("Monter automatiquement", "Auto-mount"))
-    add("allow_hybrid_mounts", tr("Rôles secondaires", "Secondary mount roles"))
-    add("require_saddle", tr("Selle obligatoire", "Require saddle"))
-    add("block_in_arena", tr("Bloquer en Arène", "Block in Arena"))
+    add("auto_mount", tr("Monter automatiquement", "Auto-mount"), "bool", nil,
+        tr("Monte sur le Pal dès son invocation.", "Ride the Pal as soon as it is summoned."))
+    add("allow_hybrid_mounts", tr("Rôles secondaires", "Secondary mount roles"), "bool", nil,
+        tr("Un Pal volant qui sait marcher peut aussi occuper la case Terre.",
+            "A flying Pal that can walk can also use the Ground slot."))
+    add("require_saddle", tr("Selle obligatoire", "Require saddle"), "bool", nil,
+        tr("Exige la selle de la variante exacte du Pal.", "Require the saddle for the exact Pal variant."))
+    add("block_in_arena", tr("Bloquer en Arène", "Block in Arena"), "bool", nil,
+        tr("Rappelle les Pals utilitaires et bloque les raccourcis en Arène.",
+            "Recall utility Pals and disable shortcuts in the Arena."))
     section(tr("Touche principale", "Master key"))
     add("master_key", tr("Touche principale", "Master key"), "enum",
-        { tr("Alt gauche", "Left Alt"), tr("Ctrl gauche", "Left Ctrl"), tr("Maj gauche", "Left Shift"), tr("Autre", "Other") })
-    add("custom_master", tr("Touche pour « Autre »", "Key for Other"), "keycapture")
-    add("gestures", tr("Appui bref, double et maintien", "Tap, double tap and hold"))
-    add("double_tap_ms", tr("Double appui (ms)", "Double tap (ms)"), "number").dependsOn = "gestures"
-    add("context_tools", tr("Outils contextuels", "Context tools")).dependsOn = "gestures"
+        { tr("Alt gauche", "Left Alt"), tr("Ctrl gauche", "Left Ctrl"), tr("Maj gauche", "Left Shift"), tr("Autre", "Other") },
+        tr("Choisis « Autre » pour définir ta propre touche.", "Choose Other to set your own key."))
+    local custom = add("custom_master", tr("Touche pour « Autre »", "Key for Other"), "keycapture", nil,
+        tr("Clique ici puis appuie sur une lettre, un chiffre ou une touche de fonction.",
+            "Click here, then press a letter, number or function key."))
+    custom.dependsOn, custom.dependsValue = "master_key", "custom"
+    add("gestures", tr("Appui bref, double et maintien", "Tap, double tap and hold"), "bool", nil,
+        tr("Appui bref pour l’outil ou la monture, double pour voler, maintien pour le grappin.",
+            "Tap for a tool or mount, double tap to fly, hold for the grapple."))
+    add("double_tap_ms", tr("Double appui (ms)", "Double tap (ms)"), "number", nil,
+        tr("Délai maximal entre les deux appuis.", "Maximum time between taps.")).dependsOn = "gestures"
+    add("context_tools", tr("Outils contextuels", "Context tools"), "bool", nil,
+        tr("Près d’une ressource, un appui bref privilégie la hache, la pioche ou la canne.",
+            "Near a resource, tapping prioritizes the axe, pickaxe or fishing rod.")).dependsOn = "gestures"
     add("grapple_enabled", tr("Viser au maintien", "Hold to aim grapple")).dependsOn = "gestures"
-    add("grapple_hold_ms", tr("Maintien (ms)", "Hold time (ms)"), "number").dependsOn = "grapple_enabled"
+    add("grapple_hold_ms", tr("Maintien (ms)", "Hold time (ms)"), "number", nil,
+        tr("Durée d’appui avant de viser au grappin.", "Hold this long to aim the grapple.")).dependsOn = "grapple_enabled"
     local titles = {
         smart = tr("Smart Mount séparé", "Separate Smart Mount"),
         shrink = tr("Évacuer les Pals", "Evacuate Pals"),
         tool_report = tr("Diagnostic", "Diagnostic"),
         tool_prepare = tr("Ajouter les cases", "Add tool slots"),
         tool_remove = tr("Retirer les cases", "Remove tool slots"),
+    }
+    local help = {
+        smart = tr("Appelle la monture adaptée sans sélectionner d’outil.",
+            "Call the appropriate mount without selecting a tool."),
+        shrink = tr("Renvoie les Pals en Palbox. Relâche puis répète le raccourci sous 5 s.",
+            "Return Pals to the Palbox. Release and repeat within 5 seconds to confirm."),
+        tool_report = tr("Vérifie les cases d’outils et la sélection actuelle.",
+            "Check tool slots and the current selection."),
+        tool_prepare = tr("Ajoute quatre cases vides. Sauvegarde puis recharge le monde.",
+            "Add four empty slots. Save and reload the world."),
+        tool_remove = tr("Vide les quatre cases d’outils avant de les retirer.",
+            "Empty all four tool slots before removing them."),
     }
     for i, a in ipairs(settings.actions) do
         if i == 1 then section(tr("Outils", "Tools"))
@@ -64,11 +111,28 @@ local function schema(lang)
         if a.role or a.old then
             table.insert(modes, 1, { "master", tr("Principale + touche", "Master + key") })
         end
-        add("mode_" .. a.id, name, "enum", modes)
+        add("mode_" .. a.id, name, "enum", modes, help[a.id])
         add("key_" .. a.id, tr("Touche · ", "Key · ") .. name, "keychord", nil,
-            (a.role or a.old) and tr("Ctrl/Alt/Maj en mode indépendant uniquement.", "Ctrl/Alt/Shift only in independent mode."))
+            (a.role or a.old) and tr("Indépendant remplace la touche principale par les modificateurs choisis.",
+                "Independent mode replaces the master key with the selected modifiers."))
+    end
+    local native_names = {
+        DirectAttackOrder = tr("Ordre d’attaque directe", "Direct attack order"),
+        PartnerPalInstructions = tr("Ordre au Pal", "Pal commands"),
+    }
+    for path, conflict in pairs(warnings or {}) do
+        local opt = controls[path]
+        opt.note = tr("Conflit", "Conflict")
+        if conflict.peer then
+            local peer = controls[conflict.peer:gsub("^key_", "mode_")]
+            opt.help = tr("Raccourci déjà attribué à ", "Shortcut already assigned to ") .. peer.label
+        else
+            local names = {}
+            for i, action in ipairs(conflict.actions) do names[i] = native_names[action] or action end
+            opt.help = "Palworld · " .. table.concat(names, ", ")
+        end
     end
     return page
 end
 
-return { build = schema, live = live }
+return { build = schema, live = live, conflicts = conflicts }
