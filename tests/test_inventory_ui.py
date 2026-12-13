@@ -835,7 +835,7 @@ def test_native_hover_wins_when_slate_platform_position_is_outside(lua, tmp_path
         click(buttons.Grapple)
         timers[40]()
         buttons={} timers[150]()
-        local ui=require("UtilitySlots.inventory_ui").active_page()
+        local ui=require("SmartUtility.inventory_ui").active_page()
         function ui.lib:GetMousePositionOnPlatform() return {X=0,Y=0} end
         function ui.slate:IsUnderLocation() return false end
         buttons.Grapple.GetCachedGeometry=function() return {} end
@@ -848,7 +848,7 @@ def test_native_hover_wins_when_slate_platform_position_is_outside(lua, tmp_path
 def test_drop_and_remove_use_viewport_position_during_mouse_capture(lua, tmp_path):
     lifted_tool(lua, tmp_path)
     lua.execute("""
-        local ui=require("UtilitySlots.inventory_ui").active_page()
+        local ui=require("SmartUtility.inventory_ui").active_page()
         function ui.lib:GetViewportWidgetGeometry() return {X=80,Y=30} end
         function ui.lib:GetMousePositionOnViewport() return {X=1220,Y=140} end
         function ui.lib:GetMousePositionOnPlatform() return {X=0,Y=0} end
@@ -974,7 +974,7 @@ def viewport_pickaxe(lua, tmp_path):
     lifted_tool(lua, tmp_path, missing=True)
     lua.execute("""
         local base="/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
-        local ui=require("UtilitySlots.inventory_ui").active_page()
+        local ui=require("SmartUtility.inventory_ui").active_page()
         function ui.canvas:GetCachedGeometry() return {X=0,Y=0,w=1920,h=1080} end
         function ui.lib:GetViewportWidgetGeometry() return {X=0,Y=0} end
         function ui.slate:AbsoluteToLocal() return {X=0/0,Y=0/0} end
@@ -1087,7 +1087,7 @@ def test_native_drag_and_removal_of_other_tool_during_borrow(lua, tmp_path):
         bindings[2]()
         assert(swaps==4 and bag:Get(0).item==tool and loadout:Get(4).item==pick)
         timers[40]() buttons={} timers[150]()
-        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
         buttons.Pickaxe.IsHovered=function() return true end
         bindings[2]()
         assert(toast and toast:find("Stow") and swaps==4, "missing feedback on borrowed tool")

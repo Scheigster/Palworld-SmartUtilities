@@ -1,4 +1,4 @@
-# PalworldUtilitySlots
+# PalworldSmartUtility
 
 Mod UE4SS Lua 5.4 pour Palworld 1.0.5, solo et hôte Windows. Voir [README.md](README.md) pour les commandes, les touches et la désinstallation.
 
@@ -8,5 +8,5 @@ Mod UE4SS Lua 5.4 pour Palworld 1.0.5, solo et hôte Windows. Voir [README.md](R
 - Utiliser uniquement des échanges natifs confirmés par InstanceId. Ne jamais traiter une lecture échouée comme une place libre. Vérifier la capacité avant le rappel, puis revérifier les deux extrémités avant chaque échange. Ne réduire qu’une fois tous les emplacements supplémentaires vides.
 - `utility_ui.lua` gère les widgets, le focus et la souris. Différer les clics hors de ProcessEvent. `hud_toast.lua` affiche les messages localisés.
 - `state_store.lua` ne sérialise aucun UObject. Le miroir reste à côté de Scripts, hors du dépôt en mode jonction. Le codec MIT est dans `json.lua`.
-- Le compagnon optionnel est dans `PalSchema/UtilitySlots`. Maintenir la cohérence des identifiants, des tarifs, des icônes et des traductions. Conserver la forme additive `productDataArray.Items`.
-- Vérifications ciblées depuis la racine avec `pytest -q PalworldUtilitySlots`. Les doubles UE4SS ne remplacent pas la validation sur copie de sauvegarde de la [roadmap](ROADMAP.md).
+- Le compagnon optionnel est dans `PalSchema/SmartUtility`. Maintenir la cohérence des identifiants, des tarifs, des icônes et des traductions. Conserver la forme additive `productDataArray.Items`.
+- Vérifications ciblées depuis la racine avec `pytest -q PalworldSmartUtility`. Les doubles UE4SS ne remplacent pas la validation sur copie de sauvegarde de la [roadmap](ROADMAP.md).

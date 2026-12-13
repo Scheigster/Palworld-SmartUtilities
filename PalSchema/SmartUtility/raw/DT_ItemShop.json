@@ -4,28 +4,28 @@
       "productDataArray": {
         "Items": [
           {
-            "StaticItemId": "UtilitySlots_Ground",
+            "StaticItemId": "SmartUtility_Ground",
             "ProductType": "EPalItemShopProductType::Normal",
             "OverridePrice": 50,
             "ProductNum": 1,
             "Stock": 1
           },
           {
-            "StaticItemId": "UtilitySlots_Glider",
+            "StaticItemId": "SmartUtility_Glider",
             "ProductType": "EPalItemShopProductType::Normal",
             "OverridePrice": 75,
             "ProductNum": 1,
             "Stock": 1
           },
           {
-            "StaticItemId": "UtilitySlots_Water",
+            "StaticItemId": "SmartUtility_Water",
             "ProductType": "EPalItemShopProductType::Normal",
             "OverridePrice": 100,
             "ProductNum": 1,
             "Stock": 1
           },
           {
-            "StaticItemId": "UtilitySlots_Air",
+            "StaticItemId": "SmartUtility_Air",
             "ProductType": "EPalItemShopProductType::Normal",
             "OverridePrice": 150,
             "ProductNum": 1,

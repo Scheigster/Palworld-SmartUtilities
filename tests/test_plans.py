@@ -15,7 +15,7 @@ def _to_lua_list(lua, items):
 
 
 def test_build_evacuation_plan_maps_utility_slots_to_free_palbox_slots(lua):
-    logic = require_mod(lua, "UtilitySlots.slot_manager")
+    logic = require_mod(lua, "SmartUtility.slot_manager")
     otomo = _to_lua_list(
         lua,
         [
@@ -39,7 +39,7 @@ def test_build_evacuation_plan_maps_utility_slots_to_free_palbox_slots(lua):
 
 
 def test_build_evacuation_plan_reports_missing_when_palbox_is_full(lua):
-    logic = require_mod(lua, "UtilitySlots.slot_manager")
+    logic = require_mod(lua, "SmartUtility.slot_manager")
     otomo = _to_lua_list(
         lua,
         [
@@ -57,7 +57,7 @@ def test_build_evacuation_plan_reports_missing_when_palbox_is_full(lua):
 
 
 def test_next_combat_slot_wraps_strictly_within_base_party(lua):
-    logic = require_mod(lua, "UtilitySlots.slot_manager")
+    logic = require_mod(lua, "SmartUtility.slot_manager")
 
     assert logic.next_combat_slot(0, 1, 5) == 1
     assert logic.next_combat_slot(4, 1, 5) == 0
@@ -67,7 +67,7 @@ def test_next_combat_slot_wraps_strictly_within_base_party(lua):
 
 
 def test_srgb_to_linear_converts_bounds_correctly(lua):
-    logic = require_mod(lua, "UtilitySlots.slot_manager")
+    logic = require_mod(lua, "SmartUtility.slot_manager")
     black = logic.srgb_to_linear(0, 0, 0, 1.0)
     white = logic.srgb_to_linear(255, 255, 255, 0.5)
     assert black.R == 0.0 and black.G == 0.0 and black.B == 0.0 and black.A == 1.0

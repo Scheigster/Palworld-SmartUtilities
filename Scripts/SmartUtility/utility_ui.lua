@@ -1,9 +1,9 @@
-local srgb = require("UtilitySlots.slot_manager").srgb_to_linear
-local view = require("UtilitySlots.view_model")
-local manager = require("UtilitySlots.slot_manager")
-local t = require("UtilitySlots.i18n").t
+local srgb = require("SmartUtility.slot_manager").srgb_to_linear
+local view = require("SmartUtility.view_model")
+local manager = require("SmartUtility.slot_manager")
+local t = require("SmartUtility.i18n").t
 local window = {}
-local ui = { window_epoch = 0, log_fn = function(fmt, ...) print("[UtilitySlots] " .. fmt:format(...) .. "\n") end }
+local ui = { window_epoch = 0, log_fn = function(fmt, ...) print("[SmartUtility] " .. fmt:format(...) .. "\n") end }
 local VIS_VISIBLE, VIS_COLLAPSED, VIS_HIT_TEST_INVISIBLE = 0, 1, 3
 local COL = {
     scrim = srgb(4, 10, 14, 0.62), panel = srgb(9, 28, 38, 0.97), row = srgb(16, 51, 65),
@@ -15,7 +15,7 @@ local WIDGET_LIB_PATH = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local OVERLAY_UI_CLASS = "/Script/Pal.PalUserWidgetOverlayUI"
 local DISPATCH_PARAM_CLASS = "/Script/Pal.PalHUDDispatchParameterBase"
 local STACKABLE_CLOSE_FN = "/Script/Pal.PalUserWidgetStackableUI:Close"
-local widgets = require("UtilitySlots.widgets")
+local widgets = require("SmartUtility.widgets")
 local safe, is_valid, addr_of, unwrap = widgets.safe, widgets.valid, widgets.address, widgets.unwrap
 local add_to_canvas, fill_canvas = widgets.add, widgets.fill
 

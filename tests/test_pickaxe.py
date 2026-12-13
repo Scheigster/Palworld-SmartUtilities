@@ -172,12 +172,12 @@ def ready(lua, tmp_path, unlocked=5):
         pc.Pawn.FishingComponent=obj({IsFishing=function() return fishing==true end,
             IsCatchBattle=function() return false end,IsAiming=function() return aiming==true end})
         function choose(home,source)
-            local adapter=require("UtilitySlots.ue4ss_adapter")
+            local adapter=require("SmartUtility.ue4ss_adapter")
             local owner=adapter.get_context()
             local state=adapter.tool_snapshot(owner,true)
             local choice={home=home,source=source,expected=state.items[home].id,
                 id=source and state.items[source].id,container=state.id,address=state.address,bag=state.bag_id,bag_address=state.bag_address}
-            require("UtilitySlots.tools").run("tool_edit",owner,root,adapter,print,print,
+            require("SmartUtility.tools").run("tool_edit",owner,root,adapter,print,print,
                 function(ms,fn) timers[ms]=function() fn(adapter.get_context()) end end,choice)
             settle()
         end

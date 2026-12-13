@@ -1,11 +1,11 @@
-local logic = require("UtilitySlots.slot_manager")
-local slots = require("UtilitySlots.slot_definitions")
-local resource = require("UtilitySlots.resource_target")
+local logic = require("SmartUtility.slot_manager")
+local slots = require("SmartUtility.slot_definitions")
+local resource = require("SmartUtility.resource_target")
 local adapter = {}
 
 local menu_stash, stash_referencer
 
-local ue = require("UtilitySlots.ue4ss_read")
+local ue = require("SmartUtility.ue4ss_read")
 local safe, is_valid, unwrap = ue.safe, ue.valid, ue.unwrap
 
 local function clear_stash()
@@ -385,7 +385,7 @@ end
 
 -- The 1.0 SDK assigns EPalPlayerInventoryType::WeaponLoadout the value 3.
 local weapon_kind = 3
-local tool_slots = require("UtilitySlots.tool_slots")
+local tool_slots = require("SmartUtility.tool_slots")
 
 local function item_identity(item)
     local world = assert(guid_to_string(item.DynamicId.CreatedWorldId), "Missing item world")
@@ -650,9 +650,9 @@ function adapter.install_tool_input(handlers)
     local function install(path, callback)
         local ok, err = pcall(RegisterHook, path, function(self, _, event, operation)
             local success, issue = pcall(callback, unwrap(self), event, unwrap(operation))
-            if not success then print("[UtilitySlots] Inventory input: " .. tostring(issue) .. "\n") end
+            if not success then print("[SmartUtility] Inventory input: " .. tostring(issue) .. "\n") end
         end)
-        if not ok then print("[UtilitySlots] Inventory hook " .. path .. ": " .. tostring(err) .. "\n") end
+        if not ok then print("[SmartUtility] Inventory hook " .. path .. ": " .. tostring(err) .. "\n") end
     end
     -- OnDragCancelled is a delegate of UDragDropOperation. The source binds
     -- its exported Blueprint function to that delegate in OnDragDetected.
@@ -1343,7 +1343,7 @@ function adapter.guard_orders(pc, log)
     local owner = pc or orders_owner
     if not owner then return end
     if not is_valid(owner) then orders_owner = nil return end
-    local ok, err = pcall(function() owner:SetDisablePartnerInstructionsFlag(FName("UtilitySlots"), enable) end)
+    local ok, err = pcall(function() owner:SetDisablePartnerInstructionsFlag(FName("SmartUtility"), enable) end)
     if ok then
         if orders_warning == nil then log("Pal orders reserved on LeftAlt") end
         orders_owner, orders_warning = pc, false

@@ -1,5 +1,5 @@
 -- Remove the leading "--" on any setting to override it.
-local config = require("UtilitySlots.defaults")
+local config = require("SmartUtility.defaults")
 
 -- config.language = "auto"       -- auto, fr, en
 -- config.progression = "auto"    -- auto, milestones, palschema, free

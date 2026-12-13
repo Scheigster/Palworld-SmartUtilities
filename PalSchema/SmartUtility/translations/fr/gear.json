@@ -1,0 +1,14 @@
+{
+  "DT_ItemNameText": {
+    "ITEM_NAME_SmartUtility_Ground": "Harnais terrestre",
+    "ITEM_NAME_SmartUtility_Glider": "Étui planeur",
+    "ITEM_NAME_SmartUtility_Water": "Harnais aquatique",
+    "ITEM_NAME_SmartUtility_Air": "Harnais aérien"
+  },
+  "DT_ItemDescriptionText": {
+    "ITEM_DESC_SmartUtility_Ground": "Débloque le slot de monture terrestre dans Smart Utility.",
+    "ITEM_DESC_SmartUtility_Glider": "Débloque le slot de planeur dans Smart Utility.",
+    "ITEM_DESC_SmartUtility_Water": "Débloque le slot de monture aquatique dans Smart Utility.",
+    "ITEM_DESC_SmartUtility_Air": "Débloque le slot de monture volante dans Smart Utility."
+  }
+}

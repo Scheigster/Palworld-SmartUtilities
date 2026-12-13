@@ -7,7 +7,7 @@ local SMALL_BTN_ASSET = "/Game/Pal/Blueprint/UI/UserInterface/ESCMenu/WBP_MenuES
 local SMALL_BTN_CLASS = SMALL_BTN_ASSET .. ".WBP_MenuESC_Button_S_C"
 local SMALL_BTN_CLICK_FN = SMALL_BTN_CLASS
     .. ":BndEvt__WBP_MenuESC_Button_WBP_PalInvisibleButton_K2Node_ComponentBoundEvent_0_CommonButtonBaseClicked__DelegateSignature"
-local ue = require("UtilitySlots.ue4ss_read")
+local ue = require("SmartUtility.ue4ss_read")
 local safe, is_valid, addr_of, unwrap = ue.safe, ue.valid, ue.address, ue.unwrap
 
 local function slate_color(rgba)
@@ -158,11 +158,11 @@ function widgets.install()
             ExecuteInGameThread(function()
                 if actions[address] ~= fn then return end
                 local success, message = pcall(fn)
-                if not success then print("[UtilitySlots] UI callback failed: " .. tostring(message) .. "\n") end
+                if not success then print("[SmartUtility] UI callback failed: " .. tostring(message) .. "\n") end
             end)
         end)
     end)
-    if not ok then print("[UtilitySlots] Button hook unavailable: " .. tostring(err) .. "\n") end
+    if not ok then print("[SmartUtility] Button hook unavailable: " .. tostring(err) .. "\n") end
     installed = ok
     return ok
 end

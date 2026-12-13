@@ -1,5 +1,5 @@
-local store = require("UtilitySlots.tool_store")
-local slots = require("UtilitySlots.tool_slots")
+local store = require("SmartUtility.tool_store")
+local slots = require("SmartUtility.tool_slots")
 local tools = {}
 local created = {}
 local delays = { 40, 60, 150 }

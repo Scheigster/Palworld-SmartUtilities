@@ -1,9 +1,9 @@
-local adapter = require("UtilitySlots.ue4ss_adapter")
-local grid = require("UtilitySlots.palbox_grid")
-local widgets = require("UtilitySlots.widgets")
-local view = require("UtilitySlots.view_model")
-local t = require("UtilitySlots.i18n").t
-local rgb = require("UtilitySlots.slot_manager").srgb_to_linear
+local adapter = require("SmartUtility.ue4ss_adapter")
+local grid = require("SmartUtility.palbox_grid")
+local widgets = require("SmartUtility.widgets")
+local view = require("SmartUtility.view_model")
+local t = require("SmartUtility.i18n").t
+local rgb = require("SmartUtility.slot_manager").srgb_to_linear
 local valid, safe, address, add = widgets.valid, widgets.safe, widgets.address, widgets.add
 local palbox = {}
 local active
@@ -221,7 +221,7 @@ local function place(ui)
     if ui.position_source ~= source then
         ui.position_source = source
         local actual = pos and ("%.1f,%.1f"):format(pos.x, pos.y) or "unavailable"
-        print(("[UtilitySlots] Palbox panel (%s): target=%.1f,%.1f canvas=%s scale=%.3f\n")
+        print(("[SmartUtility] Palbox panel (%s): target=%.1f,%.1f canvas=%s scale=%.3f\n")
             :format(source, bounds.x, bounds.y, actual, bounds.scale))
     end
     ui.bounds = bounds
@@ -410,7 +410,7 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy)
     if not valid(ui.canvas) then anchor(ui) end
     if not valid(ui.canvas) then
         if not ui.warned then
-            print("[UtilitySlots] Palbox team layout unavailable. Retrying while the menu is open.\n")
+            print("[SmartUtility] Palbox team layout unavailable. Retrying while the menu is open.\n")
             ui.warned = true
         end
         return

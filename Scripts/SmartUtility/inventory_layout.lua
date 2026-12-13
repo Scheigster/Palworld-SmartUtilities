@@ -1,5 +1,5 @@
-local widgets = require("UtilitySlots.widgets")
-local adapter = require("UtilitySlots.ue4ss_adapter")
+local widgets = require("SmartUtility.widgets")
+local adapter = require("SmartUtility.ue4ss_adapter")
 local safe, valid, address = widgets.safe, widgets.valid, widgets.address
 local layout = {}
 

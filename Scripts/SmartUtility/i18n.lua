@@ -1,5 +1,5 @@
 local strings = {
-    title = { "Slots utilitaires", "Utility slots" },
+    title = { "Smart Utility", "Smart Utility" },
     grapple = { "Grappin", "Grapple" },
     pickaxe = { "Pioche", "Pickaxe" },
     axe = { "Hache", "Axe" },

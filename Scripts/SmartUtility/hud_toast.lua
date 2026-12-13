@@ -1,9 +1,9 @@
--- Non-intrusive ReceiveDrawHUD toast notification for PalworldUtilitySlots.
+-- Non-intrusive ReceiveDrawHUD toast notification for PalworldSmartUtility.
 
-local logic = require("UtilitySlots.slot_manager")
+local logic = require("SmartUtility.slot_manager")
 local srgb = logic.srgb_to_linear
 
-local ue = require("UtilitySlots.ue4ss_read")
+local ue = require("SmartUtility.ue4ss_read")
 local valid = ue.valid
 local hud_toast = {}
 

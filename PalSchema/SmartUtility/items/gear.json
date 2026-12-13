@@ -1,9 +1,9 @@
 {
-  "UtilitySlots_Ground": {
+  "SmartUtility_Ground": {
     "Type": "Generic",
     "TypeA": "Essential",
     "TypeB": "Essential",
-    "IconTexture": "$resource/UtilitySlots/Ground",
+    "IconTexture": "$resource/SmartUtility/Ground",
     "Rank": 0,
     "Rarity": 2,
     "Weight": 0,
@@ -11,11 +11,11 @@
     "Price": 0,
     "SortID": 101950
   },
-  "UtilitySlots_Glider": {
+  "SmartUtility_Glider": {
     "Type": "Generic",
     "TypeA": "Essential",
     "TypeB": "Essential",
-    "IconTexture": "$resource/UtilitySlots/Glider",
+    "IconTexture": "$resource/SmartUtility/Glider",
     "Rank": 0,
     "Rarity": 2,
     "Weight": 0,
@@ -23,11 +23,11 @@
     "Price": 0,
     "SortID": 101975
   },
-  "UtilitySlots_Water": {
+  "SmartUtility_Water": {
     "Type": "Generic",
     "TypeA": "Essential",
     "TypeB": "Essential",
-    "IconTexture": "$resource/UtilitySlots/Water",
+    "IconTexture": "$resource/SmartUtility/Water",
     "Rank": 0,
     "Rarity": 2,
     "Weight": 0,
@@ -35,11 +35,11 @@
     "Price": 0,
     "SortID": 102000
   },
-  "UtilitySlots_Air": {
+  "SmartUtility_Air": {
     "Type": "Generic",
     "TypeA": "Essential",
     "TypeB": "Essential",
-    "IconTexture": "$resource/UtilitySlots/Air",
+    "IconTexture": "$resource/SmartUtility/Air",
     "Rank": 0,
     "Rarity": 2,
     "Weight": 0,

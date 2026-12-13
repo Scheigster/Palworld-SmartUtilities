@@ -1,4 +1,4 @@
-# Utility Slots
+# Smart Utility
 
 Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pals de combat. Les montures restent hors de la rotation de combat. Le planeur fonctionne avec le saut normal. Le mod ne simule aucun passif de poids ou de compagnon.
 
@@ -52,18 +52,18 @@ Pour désactiver à la fois la détection et l’affichage, décommente `config.
 
 ```pwsh
 # Mod Lua autonome, progression par tours
-pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldUtilitySlots -PreserveConfig
+pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldSmartUtility -PreserveConfig
 
 # Mod Lua avec le compagnon du Marchand de médailles, si PalSchema est installé
-pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldUtilitySlots -PalSchema -PreserveConfig
+pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldSmartUtility -PalSchema -PreserveConfig
 
 # Développement, avec jonctions NTFS vers les deux dossiers du dépôt
-pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldUtilitySlots -Link -PalSchema
+pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldSmartUtility -Link -PalSchema
 ```
 
-Le script accepte `-PalworldDir` pour une installation personnalisée. Le dossier cible est `Mods\NativeMods\UE4SS\Mods\UtilitySlots`. Le compagnon va dans `Mods\NativeMods\UE4SS\Mods\PalSchema\mods\UtilitySlots`. Omettre `-PalSchema` laisse un compagnon existant en place.
+Le script accepte `-PalworldDir` pour une installation personnalisée. Le dossier cible est `Mods\NativeMods\UE4SS\Mods\SmartUtility`. Le compagnon va dans `Mods\NativeMods\UE4SS\Mods\PalSchema\mods\SmartUtility`. Omettre `-PalSchema` laisse un compagnon existant en place.
 
-En copie, `-PreserveConfig` conserve le fichier local. Les anciennes options du POC sont ignorées et les réglages absents prennent les valeurs par défaut. En mode `-Link`, la configuration active est celle du dépôt. Le script sauvegarde les anciennes copies dans un dossier `UtilitySlots-backup-*` à la racine du jeu.
+En copie, `-PreserveConfig` conserve le fichier local. Les anciennes options du POC sont ignorées et les réglages absents prennent les valeurs par défaut. En mode `-Link`, la configuration active est celle du dépôt. Le script sauvegarde les anciennes copies dans un dossier `SmartUtility-backup-*` à la racine du jeu.
 
 ## Utilisation
 
@@ -96,7 +96,7 @@ La selle de la variante exacte est exigée par défaut pour les montures. Le pla
 
 **Mode de test actif** — `config.debug_unlock_all = true` dans [config.lua](Scripts/config.lua) ouvre les quatre slots sans achat ni victoire de tour. Ce réglage conserve les exigences de selle et ne donne aucun objet. Les assignations restent réelles et sont sauvegardées. Avant de revenir à la progression normale, renvoie en Palbox les Pals des slots que tu n’as pas encore débloqués. Passe ensuite cette option à `false` et redémarre le jeu. `config.debug` contrôle uniquement les logs.
 
-Le mode `auto` utilise le [compagnon PalSchema](PalSchema/UtilitySlots/) si ses quatre objets existent dans le jeu. Le [Marchand de médailles](https://paldb.cc/en/Medal_Merchant) les vend uniquement en Dog Coins. Le pack [ajoute les offres au stock](https://okaetsu.github.io/PalSchema/docs/dev/types/arrayproperty) sans modifier les autres articles ni la monnaie. Sans compagnon, le nombre de boss de tour distincts vaincus débloque les slots dans cet ordre, quelles que soient les tours choisies.
+Le mode `auto` utilise le [compagnon PalSchema](PalSchema/SmartUtility/) si ses quatre objets existent dans le jeu. Le [Marchand de médailles](https://paldb.cc/en/Medal_Merchant) les vend uniquement en Dog Coins. Le pack [ajoute les offres au stock](https://okaetsu.github.io/PalSchema/docs/dev/types/arrayproperty) sans modifier les autres articles ni la monnaie. Sans compagnon, le nombre de boss de tour distincts vaincus débloque les slots dans cet ordre, quelles que soient les tours choisies.
 
 | Slot | Objet clé | Dog Coins | Boss de tour |
 | --- | --- | ---: | ---: |
@@ -111,12 +111,12 @@ Dans [config.lua](Scripts/config.lua), décommente les réglages à modifier, pu
 
 ## Sauvegarde et désinstallation
 
-Les Pals restent dans la sauvegarde native. Le fichier `UtilitySlots/state_store.json` mémorise uniquement les GUID d’assignation par monde et joueur. Il ne contient pas les données des Pals. Si le mod est toujours présent au prochain chargement, il tente de restaurer les Pals retrouvés dans la Palbox vers leurs slots vides et débloqués. Un miroir illisible ne sera pas écrasé.
+Les Pals restent dans la sauvegarde native. Le fichier `SmartUtility/state_store.json` mémorise uniquement les GUID d’assignation par monde et joueur. Il ne contient pas les données des Pals. Si le mod est toujours présent au prochain chargement, il tente de restaurer les Pals retrouvés dans la Palbox vers leurs slots vides et débloqués. Un miroir illisible ne sera pas écrasé.
 
 1. Pour chaque monde concerné, range les outils et libère assez de places dans le sac ou les armes. Si les cases d’outils sont actives, retire-les avec **Ctrl+F5**. Sauvegarde, recharge et confirme les six cases natives avec **F6**. Libère une place en Palbox par Pal utilitaire occupé.
 2. En monde ouvert, utilise **Ctrl + Alt + Num 0** ou le bouton d’évacuation du menu **Num 0**. Le mod revérifie les six cases natives, l’absence de journal d’outils, la Palbox et le rappel de la monture avant le premier échange. Attends la confirmation. En cas d’échec, garde le mod installé et contrôle l’équipe et la Palbox. Des Pals peuvent déjà avoir été rendus avant une erreur de réduction.
 3. Vérifie chaque Pal rendu et les cinq Pals de combat, puis sauvegarde et quitte le jeu. Redémarre complètement Palworld entre deux mondes tant que le [passage par le titre](ROADMAP.md#essais-de-stabilisation-sur-copies) reste à valider. Ne rouvre pas un monde déjà évacué avec le mod actif.
-4. Jeu fermé, retire `UtilitySlots` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles. Le compagnon peut rester installé pour conserver les objets achetés. Le retrait des objets personnalisés déjà possédés n’a pas été validé.
+4. Jeu fermé, retire `SmartUtility` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles. Le compagnon peut rester installé pour conserver les objets achetés. Le retrait des objets personnalisés déjà possédés n’a pas été validé.
 
 **Compatibilité** — BaseMonitor et PalDumper gardent leurs touches. PalWheel et InstantPalboxSearch restent indépendants. L’essai conjoint à quatre slots reste à faire. Avant de modifier `base_party_size` ou d’ajouter un mod de taille d’équipe comme More Pal Slots, fais un Safe-Shrink. Si la taille de combat détectée diffère de la configuration, les actions sont suspendues. Rétablis la configuration précédente, évacue, sauvegarde et quitte avant de changer de taille.
 
@@ -124,7 +124,7 @@ Les Pals restent dans la sauvegarde native. Le fichier `UtilitySlots/state_store
 
 ```pwsh
 python -m pip install pytest lupa
-pytest -q PalworldUtilitySlots
+pytest -q PalworldSmartUtility
 ```
 
 Le miroir utilise [json.lua v0.1.2](https://github.com/rxi/json.lua/tree/v0.1.2), distribué sous licence MIT avec le mod.

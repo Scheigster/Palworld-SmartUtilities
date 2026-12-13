@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$PalworldDir = "D:\SteamLibrary\steamapps\common\Palworld",
-    [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$ModName = "UtilitySlots",
+    [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$ModName = "SmartUtility",
     [switch]$PreserveConfig,
     [switch]$Link,
     [switch]$PalSchema
@@ -22,7 +22,7 @@ function Install-ModDirectory([string]$Source, [string]$Destination) {
         $existing.Delete()
     } elseif ($existing -and $Link) {
         # Keep the original directory, including local edits, outside the mod loader's search path.
-        $backup = Join-Path $PalworldDir ("UtilitySlots-backup-" + [guid]::NewGuid())
+        $backup = Join-Path $PalworldDir ("SmartUtility-backup-" + [guid]::NewGuid())
         if (-not $existing.FullName.StartsWith([IO.Path]::GetFullPath($mods) + "\", [StringComparison]::OrdinalIgnoreCase)) {
             throw "Unexpected mod path: $Destination"
         }
@@ -50,5 +50,5 @@ New-Item -ItemType File -Path (Join-Path $target "enabled.txt") -Force | Out-Nul
 if ($PalSchema) {
     $packs = Join-Path $schemaDir "mods"
     New-Item -ItemType Directory -Force -Path $packs | Out-Null
-    Install-ModDirectory (Join-Path $PSScriptRoot "PalSchema\UtilitySlots") (Join-Path $packs "UtilitySlots")
+    Install-ModDirectory (Join-Path $PSScriptRoot "PalSchema\SmartUtility") (Join-Path $packs "SmartUtility")
 }

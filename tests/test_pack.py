@@ -7,7 +7,7 @@ import pytest
 
 from conftest import REPO_ROOT, require_mod
 
-PACK = REPO_ROOT / "PalSchema" / "UtilitySlots"
+PACK = REPO_ROOT / "PalSchema" / "SmartUtility"
 
 
 def read(relative):
@@ -18,14 +18,14 @@ def test_medal_shop_appends_four_localized_key_items(lua):
     items = read("items/gear.json")
     offers = read("raw/DT_ItemShop.json")["DT_ItemShopCreateData"]["Medal_Shop_1"]["productDataArray"]["Items"]
     assert {row["StaticItemId"]: row["OverridePrice"] for row in offers} == {
-        "UtilitySlots_Ground": 50, "UtilitySlots_Glider": 75,
-        "UtilitySlots_Water": 100, "UtilitySlots_Air": 150,
+        "SmartUtility_Ground": 50, "SmartUtility_Glider": 75,
+        "SmartUtility_Water": 100, "SmartUtility_Air": 150,
     }
     assert len(items) == len(offers) == 4
-    for role in require_mod(lua, "UtilitySlots.slot_definitions").list.values():
+    for role in require_mod(lua, "SmartUtility.slot_definitions").list.values():
         item = items[role.item]
         assert item["TypeA"] == "Essential" and item["MaxStackCount"] == 1
-        assert item["IconTexture"].startswith("$resource/UtilitySlots/")
+        assert item["IconTexture"].startswith("$resource/SmartUtility/")
         icon = PACK / "resources/images" / (Path(item["IconTexture"]).name + ".png")
         assert icon.read_bytes().startswith(b"\x89PNG")
         for lang in ("fr", "en"):
@@ -38,8 +38,8 @@ def test_medal_shop_appends_four_localized_key_items(lua):
 def test_deploy_copy_preserve_and_link(tmp_path):
     mods = tmp_path / "Mods/NativeMods/UE4SS/Mods"
     (mods / "PalSchema/mods").mkdir(parents=True)
-    target = mods / "UtilitySlots/Scripts"
-    companion = mods / "PalSchema/mods/UtilitySlots"
+    target = mods / "SmartUtility/Scripts"
+    companion = mods / "PalSchema/mods/SmartUtility"
     deploy = REPO_ROOT.parent / "scripts/Deploy-Mods.ps1"
 
     def run(*options):

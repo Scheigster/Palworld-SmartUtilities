@@ -1,6 +1,6 @@
-local slots = require("UtilitySlots.slot_definitions")
-local classifier = require("UtilitySlots.pal_classifier")
-local policy = require("UtilitySlots.unlock_policy")
+local slots = require("SmartUtility.slot_definitions")
+local classifier = require("SmartUtility.pal_classifier")
+local policy = require("SmartUtility.unlock_policy")
 local manager = {}
 
 function manager.validate(key, pal, cfg, state, summon)

@@ -1,4 +1,4 @@
-local json = require("UtilitySlots.json")
+local json = require("SmartUtility.json")
 local store = {}
 
 local function read(path)

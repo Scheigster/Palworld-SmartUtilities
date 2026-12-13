@@ -1,10 +1,10 @@
-local adapter = require("UtilitySlots.ue4ss_adapter")
-local slots = require("UtilitySlots.tool_slots")
-local store = require("UtilitySlots.tool_store")
-local layout = require("UtilitySlots.inventory_layout")
-local widgets = require("UtilitySlots.widgets")
-local t = require("UtilitySlots.i18n").t
-local rgb = require("UtilitySlots.slot_manager").srgb_to_linear
+local adapter = require("SmartUtility.ue4ss_adapter")
+local slots = require("SmartUtility.tool_slots")
+local store = require("SmartUtility.tool_store")
+local layout = require("SmartUtility.inventory_layout")
+local widgets = require("SmartUtility.widgets")
+local t = require("SmartUtility.i18n").t
+local rgb = require("SmartUtility.slot_manager").srgb_to_linear
 local valid, safe, address, add = widgets.valid, widgets.safe, widgets.address, widgets.add
 local inventory, active = {}, nil
 local white, cyan = rgb(219, 239, 242), rgb(0, 194, 248)
@@ -56,7 +56,7 @@ local function suspend_if_hidden(ui)
         ui.suspended = true
         reset_input(ui)
         clear(ui)
-        print("[UtilitySlots] Inventory tools hidden: equipment panel inactive\n")
+        print("[SmartUtility] Inventory tools hidden: equipment panel inactive\n")
     end
     return true
 end
@@ -162,7 +162,7 @@ local function begin_drag(ui, widget, operation)
     local source = adapter.drag_source(widget, ui.state) or adapter.tool_lift(ui.pc, ui.state)
     if not source then
         if valid(widget) then
-            print("[UtilitySlots] Inventory drag: no matching source on " .. adapter.class_name(widget) .. "\n")
+            print("[SmartUtility] Inventory drag: no matching source on " .. adapter.class_name(widget) .. "\n")
         end
         return
     end
@@ -172,14 +172,14 @@ local function begin_drag(ui, widget, operation)
     -- Freeze both identities at pickup, including the previous occupant.
     ui.drag = { source = source, id = item.id, role = role, sender = address(widget),
         assign = choice(ui, role, source, "drag") }
-    print(("[UtilitySlots] Inventory drag: source=%d role=%s\n"):format(source, role.key))
+    print(("[SmartUtility] Inventory drag: source=%d role=%s\n"):format(source, role.key))
 end
 
 local function drop(ui, role, drag)
     local state = ui.state
     local source, model = adapter.tool_lift(ui.pc, state)
     if drag then
-        print(("[UtilitySlots] Inventory release: role=%s source=%d cursor=%s\n")
+        print(("[SmartUtility] Inventory release: role=%s source=%d cursor=%s\n")
             :format(role.key, drag.source, tostring(source)))
         local entry = state.items[drag.source]
         if role ~= drag.role or not entry or entry.id ~= drag.id
@@ -192,12 +192,12 @@ local function drop(ui, role, drag)
     end
     if source == nil then
         if not valid(model) and not ui.warned_lift then
-            print("[UtilitySlots] Inventory lift model unavailable. Using tool picker.\n")
+            print("[SmartUtility] Inventory lift model unavailable. Using tool picker.\n")
             ui.warned_lift = true
         end
         return false
     end
-    print(("[UtilitySlots] Inventory drop: role=%s source=%s\n"):format(role.key, tostring(source)))
+    print(("[SmartUtility] Inventory drop: role=%s source=%s\n"):format(role.key, tostring(source)))
     if not source or slots.role(state.items[source].name) ~= role.key or state.size ~= 10 then
         ui.submit(ui, "tool_edit", { invalid_drop = true })
     else
@@ -461,7 +461,7 @@ local function finish_native(widget)
     local drag = ui.drag
     if drag.outgoing then ui.drag = nil return end
     local c, hit = layout.target(ui, drag.role)
-    print(("[UtilitySlots] Inventory handoff: source=%d target=%s (%s)\n")
+    print(("[SmartUtility] Inventory handoff: source=%d target=%s (%s)\n")
         :format(drag.source, c and c.role.key or "-", hit))
     defer_drop(ui, drag, c)
 end
@@ -474,14 +474,14 @@ function inventory.right_click(ui, origin, cell)
     if not inventory.current(ui) or ui.busy or ui.quick or not ui.state or not valid(ui.pc) then return end
     if cell and ui.cells[cell.row] ~= cell then return end
     if ui.drag or ui.dragging then
-        print("[UtilitySlots] Inventory right click: drag cancelled\n")
+        print("[SmartUtility] Inventory right click: drag cancelled\n")
         return inventory.cancel_drag()
     end
     local c, hit = cell, "event"
     if not c then c, hit = layout.target(ui) end
     if not c and ui.miss_logged then return end
     if not c then ui.miss_logged = true end
-    print(("[UtilitySlots] Inventory right click: %s target=%s (%s)\n")
+    print(("[SmartUtility] Inventory right click: %s target=%s (%s)\n")
         :format(origin or "controller", c and c.role.key or "-", hit))
     if c and c.remove and adapter.tool_lift(ui.pc, ui.state) == nil then c.remove() end
 end
@@ -627,7 +627,7 @@ end
 
 local function hide(ui, reason)
     if ui.warning ~= reason then
-        print("[UtilitySlots] Inventory tools hidden: " .. reason .. "\n")
+        print("[SmartUtility] Inventory tools hidden: " .. reason .. "\n")
         ui.warning = reason
     end
     reset_input(ui)
@@ -699,7 +699,7 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
     end
     if ui.attached ~= source or ui.native_count ~= native then
         local first = rows[1]
-        print(("[UtilitySlots] Inventory tools: source=%s root=%s cells=%d native=%d head=%.1f,%.1f size=%.1f slots=%d\n")
+        print(("[SmartUtility] Inventory tools: source=%s root=%s cells=%d native=%d head=%.1f,%.1f size=%.1f slots=%d\n")
             :format(source, ui.root_class, #ui.cells, native, first.x, first.y, first.w, state.size))
         ui.attached, ui.native_count = source, native
     end

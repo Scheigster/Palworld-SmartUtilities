@@ -1,4 +1,4 @@
-local slots = require("UtilitySlots.tool_slots")
+local slots = require("SmartUtility.tool_slots")
 local hold = {}
 
 function hold.plan(state, movement)

@@ -7,7 +7,7 @@ from test_session import setup_host
 def test_rejected_second_swap_rolls_back_and_never_truncates_party(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""
-        local adapter=require("UtilitySlots.ue4ss_adapter")
+        local adapter=require("SmartUtility.ue4ss_adapter")
         local ctx=adapter.get_context()
         local flyer=pal(9,"JetDragon")
         party:Get(5).pal,party:Get(7).pal,box:Get(0).pal=wolf,flyer,nil
@@ -28,7 +28,7 @@ def test_rejected_second_swap_rolls_back_and_never_truncates_party(lua, tmp_path
 
 def test_ue4ss_reads_preserve_false_and_return_one_nil_on_error(lua):
     lua.execute("""
-        local widgets=require("UtilitySlots.widgets")
+        local widgets=require("SmartUtility.widgets")
         assert(widgets.safe(function() return false end)==false)
         assert(widgets.unwrap({get=function() return false end})==false)
         local function failed() error("read failed") end
@@ -39,7 +39,7 @@ def test_ue4ss_reads_preserve_false_and_return_one_nil_on_error(lua):
 
 def test_progression_reads_essential_items_and_distinct_tower_flags(lua):
     lua.execute("""
-        local adapter = require("UtilitySlots.ue4ss_adapter")
+        local adapter = require("SmartUtility.ue4ss_adapter")
         local function valid(t) t.IsValid=function() return true end return t end
         local function array(items)
             return {ForEach=function(_,fn) for i,v in ipairs(items) do fn(i,v) end end}
@@ -58,7 +58,7 @@ def test_progression_reads_essential_items_and_distinct_tower_flags(lua):
 
 def test_summon_restores_combat_selection_even_when_activation_fails(lua):
     lua.execute("""
-        local adapter = require("UtilitySlots.ue4ss_adapter")
+        local adapter = require("SmartUtility.ue4ss_adapter")
         local holder = {IsValid=function() return true end, GetSelectedOtomoID=function() return 3 end}
         local pc = {IsValid=holder.IsValid, SetOtomoSlot=function(_,i) holder.selected=i end,
             ActivateCurrentOtomoNearThePlayer=function() error("blocked") end}
@@ -99,7 +99,7 @@ def test_startup_preserves_party_size_and_retires_num8_with_old_configs(lua, old
 
 def test_startup_never_truncates_an_existing_larger_setting(lua):
     lua.execute("""
-        local adapter = require("UtilitySlots.ue4ss_adapter")
+        local adapter = require("SmartUtility.ue4ss_adapter")
         local setting = {IsValid=function() return true end, OtomoSlotNum=12}
         function FindAllOf() return {setting} end
         adapter.install_startup_otomo_size_hook({base_party_size=5})

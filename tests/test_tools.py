@@ -434,7 +434,7 @@ def test_f6_reports_both_native_bindings_without_changing_them(lua, tmp_path):
             if name=="PalOptionSubsystem" then return obj({GetKeyConfigSettings=function() return settings end}) end
             return find(name)
         end
-        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
         report()
         assert(toast:find("Keys shared") and mapping.MainKey.KeyName=="LeftAlt" and mapping.SecondaryKey.KeyName=="Three")
         assert(swaps==0 and selections==0)
@@ -696,7 +696,7 @@ def test_manual_bag_return_report_is_read_only_then_shortcut_recovers(lua, tmp_p
     journal = borrow_into_empty_third_slot(lua, tmp_path)
     before = journal.read_bytes()
     lua.execute("""
-        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
         index=0
         loadout:Get(2).item=nil
         bag:Get(1).item=pick
@@ -781,13 +781,13 @@ def test_full_grid_other_assignment_preserves_both_endpoints_and_previous_tool(l
 def test_interrupted_unrelated_edit_and_native_return_reconcile_together(lua, tmp_path):
     journal = borrow_into_empty_third_slot(lua, tmp_path)
     lua.execute("""
-        local save=require("UtilitySlots.tool_store").save
-        require("UtilitySlots.tool_store").save=function(path,rec)
+        local save=require("SmartUtility.tool_store").save
+        require("SmartUtility.tool_store").save=function(path,rec)
             if rec.edit then return save(path,rec) end
             return false
         end
         choose(6,nil)
-        require("UtilitySlots.tool_store").save=save
+        require("SmartUtility.tool_store").save=save
         assert(bag:Get(0).item==grapple)
     """)
     assert json.loads(journal.read_text())["edit"]["home"] == 6
@@ -807,8 +807,8 @@ def test_f6_only_guides_manual_recovery_when_original_is_missing(lua, tmp_path):
     journal = borrow_into_empty_third_slot(lua, tmp_path)
     before = journal.read_bytes()
     lua.execute("""
-        local t=require("UtilitySlots.i18n").t
-        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        local t=require("SmartUtility.i18n").t
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
         loadout:Get(2).item=nil
         index=0 reload()
         bag:Get(1).item=item("Pickaxe_Steal",1021)
@@ -834,7 +834,7 @@ def test_alt_four_protects_rod_before_native_orders_and_releases_plain_four(lua,
         choose(9,4)
         local muted,changes=false,0
         function pc:SetDisablePartnerInstructionsFlag(name,value)
-            assert(name=="UtilitySlots" and type(value)=="boolean")
+            assert(name=="SmartUtility" and type(value)=="boolean")
             muted,changes=value,changes+1
         end
         for i=1,2 do
@@ -863,7 +863,7 @@ def test_live_key_table_refresh_and_reserved_modifiers_do_not_block_plain_orders
         end
         local calls=0
         function pc:SetDisablePartnerInstructionsFlag(name,value)
-            assert(name=="UtilitySlots")
+            assert(name=="SmartUtility")
             calls=calls+1
             muted=value
         end
@@ -873,7 +873,7 @@ def test_live_key_table_refresh_and_reserved_modifiers_do_not_block_plain_orders
         keys.Tab=true sample()
         keys={} sample()
         order.SecondaryKey.KeyName="Four"
-        require("UtilitySlots.hud_toast").show=function(message) toast=message end
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
         report()
         assert(toast:find("Keys shared"))
         keys={LeftControl=true,RightAlt=true,LeftAlt=true} sample()
@@ -928,7 +928,7 @@ def test_azerty_order_wheel_does_not_consume_physical_alt_four(lua, tmp_path):
         end
         local guarded=false
         function pc:SetDisablePartnerInstructionsFlag(name,value)
-            assert(name=="UtilitySlots")
+            assert(name=="SmartUtility")
             guarded=value
         end
         report()

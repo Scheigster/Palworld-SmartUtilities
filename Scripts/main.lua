@@ -1,23 +1,23 @@
 -- Preserved PoC configurations have no production bindings or progression settings.
 local cfg = {}
-for key, value in pairs(require("UtilitySlots.defaults")) do cfg[key] = value end
+for key, value in pairs(require("SmartUtility.defaults")) do cfg[key] = value end
 for key, value in pairs(require("config")) do cfg[key] = value end
 if cfg.debug_unlock_all then cfg.progression = "free" end
 
-local slots = require("UtilitySlots.slot_definitions")
-local manager = require("UtilitySlots.slot_manager")
-local policy = require("UtilitySlots.unlock_policy")
-local store = require("UtilitySlots.state_store")
-local adapter = require("UtilitySlots.ue4ss_adapter")
-local hud = require("UtilitySlots.hud_toast")
-local window = require("UtilitySlots.utility_ui")
-local palbox = require("UtilitySlots.palbox_ui")
-local t = require("UtilitySlots.i18n").t
-local tools = require("UtilitySlots.tools")
-local hold = require("UtilitySlots.grapple_hold")
-local inventory = require("UtilitySlots.inventory_ui")
-local resource = require("UtilitySlots.resource_target")
-local prompt = require("UtilitySlots.resource_prompt")
+local slots = require("SmartUtility.slot_definitions")
+local manager = require("SmartUtility.slot_manager")
+local policy = require("SmartUtility.unlock_policy")
+local store = require("SmartUtility.state_store")
+local adapter = require("SmartUtility.ue4ss_adapter")
+local hud = require("SmartUtility.hud_toast")
+local window = require("SmartUtility.utility_ui")
+local palbox = require("SmartUtility.palbox_ui")
+local t = require("SmartUtility.i18n").t
+local tools = require("SmartUtility.tools")
+local hold = require("SmartUtility.grapple_hold")
+local inventory = require("SmartUtility.inventory_ui")
+local resource = require("SmartUtility.resource_target")
+local prompt = require("SmartUtility.resource_prompt")
 
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 local path = root .. "/state_store.json"
@@ -34,7 +34,7 @@ local context_tools = smart_alt and cfg.context_tools
 local aim_ctx, anchor, aim_skip = nil, nil, 0
 
 local function log(fmt, ...)
-    print("[UtilitySlots] " .. fmt:format(...) .. "\n")
+    print("[SmartUtility] " .. fmt:format(...) .. "\n")
 end
 
 local function notify(key, ...)
@@ -568,7 +568,7 @@ end
 
 local function bind_alt()
     local registered = {}
-    for _, role in ipairs(require("UtilitySlots.tool_slots").list) do
+    for _, role in ipairs(require("SmartUtility.tool_slots").list) do
         local name = cfg.tool_keys[role.key]
         local key = type(name) == "string" and Key[name:upper()]
         if key and not registered[key] then

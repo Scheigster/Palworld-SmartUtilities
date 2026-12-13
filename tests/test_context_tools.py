@@ -161,7 +161,7 @@ def test_fishing_prompt_before_draw_and_alt_release_equip_once(lua, tmp_path):
         frames()
         assert(overlay and overlay.visibility==3 and labels.Alt and labels["Equip fishing rod"])
         assert(projected==1100 and loadout:Get(9).item==rod)
-        assert(require("UtilitySlots.i18n").t("fr","draw_rod")=="Sortir la canne")
+        assert(require("SmartUtility.i18n").t("fr","draw_rod")=="Sortir la canne")
         keys.LeftAlt=true sample()
         assert(index==1 and exchanges==0)
         keys.LeftAlt=false sample() settle() frames()
@@ -252,7 +252,7 @@ def test_fishing_preserves_manual_chords_and_blocks_switch_during_cast(lua, tmp_
 def test_fishing_requires_visible_in_range_shadow_near_reticle(lua, tmp_path):
     setup_fishing(lua, tmp_path)
     lua.execute("""
-        local adapter=require("UtilitySlots.ue4ss_adapter")
+        local adapter=require("SmartUtility.ue4ss_adapter")
         local ctx=adapter.get_context()
         local function aim() return adapter.resource_target(ctx) end
         assert(aim().role=="rod")
@@ -421,7 +421,7 @@ def test_tree_prompt_survives_grazing_angles_and_alt_release(lua, tmp_path):
 def test_trunk_margin_respects_range_obstacles_and_direct_targets(lua, tmp_path):
     setup_aim(lua, tmp_path)
     lua.execute("""
-        local adapter=require("UtilitySlots.ue4ss_adapter")
+        local adapter=require("SmartUtility.ue4ss_adapter")
         local ctx=adapter.get_context()
         edge={actor=tree,depth=210,gap=15}
         target=rock
@@ -515,7 +515,7 @@ def test_shoulder_target_respects_obstacles_direct_aim_and_release(lua, tmp_path
 
 def test_shoulder_sweep_tracks_yaw_pitch_and_camera_side(lua):
     lua.execute("""
-        local resource=require("UtilitySlots.resource_target")
+        local resource=require("SmartUtility.resource_target")
         local player={X=100,Y=200,Z=80}
         for _,side in ipairs({-1,1}) do
             local camera={X=100+side*60,Y=-100,Z=200}
@@ -678,7 +678,7 @@ def test_foliage_base_rejects_debris_and_missing_instances(lua, tmp_path):
     lua.execute("""
         trunk=widget("PalFoliageISMComponentBase")
         target=tree
-        local adapter=require("UtilitySlots.ue4ss_adapter")
+        local adapter=require("SmartUtility.ue4ss_adapter")
         local ctx=adapter.get_context()
         for _, name in ipairs({"BrokenTree01", "SM_pal_b00_tree_ConiferForestPack_Branch", "Palm_Yucca_Seedling"}) do
             trunk.StaticMesh=obj({GetFName=function() return name end})

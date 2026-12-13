@@ -1,8 +1,8 @@
-local slots = require("UtilitySlots.slot_definitions")
-local manager = require("UtilitySlots.slot_manager")
-local classifier = require("UtilitySlots.pal_classifier")
-local policy = require("UtilitySlots.unlock_policy")
-local t = require("UtilitySlots.i18n").t
+local slots = require("SmartUtility.slot_definitions")
+local manager = require("SmartUtility.slot_manager")
+local classifier = require("SmartUtility.pal_classifier")
+local policy = require("SmartUtility.unlock_policy")
+local t = require("SmartUtility.i18n").t
 local view = {}
 
 function view.describe(cfg, state, lang, pal, role)

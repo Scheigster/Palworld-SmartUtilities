@@ -1,4 +1,4 @@
-local slots = require("UtilitySlots.tool_slots")
+local slots = require("SmartUtility.tool_slots")
 local resource = {}
 local reach_cm = 500
 -- Provisional shore range until the rod's native cast limit is confirmed in game.

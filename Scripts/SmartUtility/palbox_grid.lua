@@ -1,6 +1,6 @@
-local adapter = require("UtilitySlots.ue4ss_adapter")
-local manager = require("UtilitySlots.slot_manager")
-local widgets = require("UtilitySlots.widgets")
+local adapter = require("SmartUtility.ue4ss_adapter")
+local manager = require("SmartUtility.slot_manager")
+local widgets = require("SmartUtility.widgets")
 local safe, valid, address = widgets.safe, widgets.valid, widgets.address
 local grid = {}
 local badge = manager.srgb_to_linear(62, 224, 232)
