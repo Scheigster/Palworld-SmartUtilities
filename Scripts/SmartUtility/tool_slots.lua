@@ -19,7 +19,7 @@ function slots.role(name)
 end
 
 function slots.activity_blocked(s, action)
-    if s.riding and action ~= "tool_auto_stow" then return "tool_riding" end
+    if s.riding and action ~= "tool_auto_stow" and action ~= "tool_rod" then return "tool_riding" end
     if s.grappling then return "tool_grappling" end
     if s.fishing then return "tool_fishing" end
 end

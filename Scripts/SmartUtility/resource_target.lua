@@ -68,7 +68,7 @@ end
 
 function resource.can_draw(state, role)
     if not state then return false, "aim_failed" end
-    local blocked = slots.blocked(state)
+    local blocked = slots.blocked(state, "tool_" .. role)
     if blocked then return false, blocked end
     if state.held ~= state.selected then return false, "aim_wait" end
     if slots.role(state.items[state.index].name) == role then return false, "aim_held" end

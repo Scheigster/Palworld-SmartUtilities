@@ -32,10 +32,12 @@ def setup_aim(lua, tmp_path):
         function system:LineTraceSingle(owner,start,finish,channel,complex,ignore,draw,hit,selfIgnore)
             traces=traces+1
             if owner~=pc.Pawn or not selfIgnore or start.X~=-350 or finish.X<300 then return false end
-            if not target or ignore[1]==target then return false end
+            if not target then return false end
+            for _,actor in ipairs(ignore) do if actor==target then return false end end
             hit.ImpactPoint={X=distance or 210,Y=0,Z=130}
-            hit.HitObjectHandle={Actor={Get=function() return target end}}
-            hit.Component={Get=function() return target==tree and trunk or nil end}
+            local actor=target
+            hit.HitObjectHandle={Actor={Get=function() return actor end}}
+            hit.Component={Get=function() return actor==tree and trunk or nil end}
             hit.Item=instance or 0
             return true
         end
@@ -160,8 +162,8 @@ def setup_fishing(lua, tmp_path):
         loadout:Get(4).item=item("Other",666)
         world=obj({})
         function pc.Pawn:GetWorld() return world end
-        function shadow(x,y)
-            local fish=widget("BP_FishShadow_C")
+        function fishing_actor(x,y,class)
+            local fish=widget(class)
             fish.point={X=x,Y=y,Z=0}
             fish.bHidden=false
             function fish:GetWorld() return world end
@@ -169,6 +171,7 @@ def setup_fishing(lua, tmp_path):
             function fish:K2_GetActorLocation() return self.point end
             return fish
         end
+        function shadow(x,y) return fishing_actor(x,y,"BP_FishShadow_C") end
         fish=shadow(1100,0)
         shadows={fish}
         scans,now=0,0
@@ -194,6 +197,111 @@ def test_fishing_prompt_before_draw_and_alt_release_equip_once(lua, tmp_path):
         assert(loadout:Get(index).item==rod and exchanges==1 and overlay.visibility==1)
         press("LeftAlt") settle()
         assert(loadout:Get(index).item==rod and exchanges==1 and not timers[300])
+    """)
+
+
+def test_mounted_fishing_uses_rider_loadout_and_keeps_mount(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        press("Three","LeftAlt") settle()
+        local rider=pc.Pawn
+        function pc:GetDefaultPlayerCharacter() return rider end
+        function pc:IsRiding() return true end
+        pc.Pawn=obj({GetWorld=rider.GetWorld,K2_GetActorLocation=rider.K2_GetActorLocation,
+            CharacterMovement=obj({IsFalling=function() return false end,IsFlying=function() return true end})})
+        riding,active=true,7
+        hooks["/Script/Engine.PlayerController:ClientRestart"]()
+        timers[900]()
+        target=widget("BP_SimpleWater_C")
+        frames() report()
+        assert(overlay and overlay.visibility==3 and labels["Equip fishing rod"], toast)
+        assert(toast:find("Fish shadow") and toast:find("Equip fishing rod"), toast)
+        press("LeftAlt") settle() frames()
+        assert(riding and active==7 and loadout:Get(index).item==rod and loadout:Get(8).item==axe)
+        assert(overlay.visibility==1 and exchanges==3)
+        aiming=true
+        press("Four","LeftAlt") settle()
+        assert(loadout:Get(index).item==rod and exchanges==3)
+        aiming=false
+        press("Four","LeftAlt") settle()
+        assert(loadout:Get(9).item==rod and exchanges==4 and riding)
+    """)
+
+
+@pytest.mark.parametrize("rank", [1, 2])
+def test_salvage_barrel_under_reticle_takes_priority_over_fish(lua, tmp_path, rank):
+    lua.execute('require("config").language="fr"')
+    setup_fishing(lua, tmp_path)
+    lua.globals().rank = rank
+    lua.execute("""
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        riding,active=true,6
+        function pc.Pawn:IsSwimming() return true end
+        target=fishing_actor(700,0,"BP_MapObject_TreasureBox_FishingJunkSpot_Junk_Rank"..rank.."_C")
+        local system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+        local ray=system.LineTraceSingle
+        function system:LineTraceSingle(owner,start,finish,...)
+            local barrel=target
+            if finish.X==700 then target=widget("BP_SimpleWater_C") end
+            local contact=ray(self,owner,start,finish,...)
+            target=barrel
+            return contact
+        end
+        distance=670
+        frames() report()
+        assert(overlay and overlay.visibility==3 and labels["Sortir la canne"], toast)
+        assert(projected==700 and toast:find("Tonneau") and toast:find("7,0 m"), toast)
+        assert(not toast:find("Descends") and exchanges==0)
+        press("LeftAlt") settle()
+        assert(riding and active==6 and loadout:Get(index).item==rod and exchanges==1)
+    """)
+
+
+def test_salvage_with_water_hit_and_no_fish_rechecks_visibility_and_identity(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        local system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+        function system:SphereOverlapComponents() return false end
+        shadows={}
+        target=widget("BP_SimpleWater_C")
+        local barrel=fishing_actor(920,0,"BP_MapObject_TreasureBox_FishingJunkSpot_Junk_Rank2_C")
+        local parts={obj({GetOwner=function() return barrel end})}
+        local find=FindAllOf
+        function FindAllOf(name)
+            if name=="PalMapObjectTreasureBoxSalvageParameterComponent" then return parts end
+            return find(name)
+        end
+        frames() report()
+        assert(overlay and overlay.visibility==3 and labels["Equip fishing rod"], toast)
+        assert(projected==920 and toast:find("Salvage barrel"), toast)
+        barrel.bHidden=true frames()
+        assert(overlay.visibility==1)
+        barrel.bHidden=false frames()
+        keys.LeftAlt=true sample()
+        parts={}
+        keys.LeftAlt=false sample() settle() frames()
+        assert(overlay.visibility==1 and not timers[300] and exchanges==0)
+        parts={obj({GetOwner=function() return barrel end})}
+        now=2 frames()
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==rod and exchanges==1)
+    """)
+
+
+def test_mounted_alt_dismounts_over_empty_water_but_not_on_lost_fish(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        riding,active=true,5
+        target=widget("BP_SimpleWater_C")
+        frames()
+        keys.LeftAlt=true sample()
+        shadows={}
+        keys.LeftAlt=false sample() settle() frames()
+        assert(riding and active==5 and overlay.visibility==1 and exchanges==0)
+        press("LeftAlt") settle()
+        assert(not riding and active==-1 and exchanges==0)
     """)
 
 

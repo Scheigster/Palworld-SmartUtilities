@@ -146,7 +146,7 @@ local function aim_summary(lang, s, aim, target, caption)
     if not target and not aim.kind then return t(lang, aim.reason or "aim_none") end
     local role = target and target.role
     local meters = decimal(lang, ((target and target.distance) or aim.distance) / 100)
-    local label = t(lang, "aim_" .. (role == "rod" and role or aim.kind)) .. " · " .. meters .. " m\n"
+    local label = t(lang, "aim_" .. (target and target.kind or aim.kind)) .. " · " .. meters .. " m\n"
     if not target and aim.reason == "aim_water_hint" then
         return label .. t(lang, aim.reason, resource.water_reach_cm / 100)
     end

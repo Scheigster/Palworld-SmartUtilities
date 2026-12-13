@@ -1196,33 +1196,49 @@ local function classify_hit(hit, player, report, aim)
 end
 
 local fish_cache
-local function fish_shadows(ctx, refresh)
+local function fishing_actors(ctx, refresh, over_water)
     -- FindAllOf walks the global object array. Cache discovery only, never visibility or position.
     local now = os.clock()
     if refresh or not fish_cache or fish_cache.pawn ~= ctx.pawn_id or fish_cache.token ~= ctx.token
         or now >= fish_cache.expires then
         fish_cache = { pawn = ctx.pawn_id, token = ctx.token, expires = now + 1,
-            actors = safe(function() return FindAllOf("PalFishShadow") end) or {} }
+            shadows = safe(function() return FindAllOf("PalFishShadow") end) or {} }
     end
-    return fish_cache.actors
+    -- The salvage mesh can be non-blocking. Both barrel ranks own this component.
+    if over_water and not fish_cache.barrels then
+        fish_cache.barrels = {}
+        local parts = safe(function() return FindAllOf("PalMapObjectTreasureBoxSalvageParameterComponent") end)
+        for _, part in ipairs(parts or {}) do
+            local actor = is_valid(part) and safe(function() return part:GetOwner() end)
+            if is_valid(actor) then table.insert(fish_cache.barrels, actor) end
+        end
+    end
+    return fish_cache.shadows, over_water and fish_cache.barrels or {}
 end
 
-local function report_fishing(ctx, count, report)
-    local fishing = fishing_component(ctx)
+local function report_fishing(ctx, shadows, barrels, report)
+    local fishing = fishing_component(ctx, equipment_owner(ctx.pc, ctx.pawn))
     local rod = fishing and safe(function() return fishing:GetFishingRodModule() end)
     local native = is_valid(rod) and safe(function() return rod:GetTargetFishShadow() end)
-    report("Fishing aim: shadows=%d component=%s module=%s native=%s", count, tostring(fishing ~= nil),
-        tostring(is_valid(rod)), tostring(is_valid(native) and native:GetAddress() or "none"))
+    report("Fishing aim: shadows=%d barrels=%d component=%s module=%s native=%s", #shadows, #barrels,
+        tostring(fishing ~= nil), tostring(is_valid(rod)), tostring(is_valid(native) and native:GetAddress() or "none"))
 end
 
-local function fishing_target(ctx, player, origin, lib, ray, report)
-    local shadows = fish_shadows(ctx, report)
-    if report then report_fishing(ctx, #shadows, report) end
-    if #shadows == 0 then return end
+local function fishing_target(ctx, player, origin, lib, ray, report, ignore)
     local surface = hit_actor(ray, hit_object(ray.Component))
-    local over_water = class_name_of(surface) == "BP_SimpleWater_C"
+    local class = class_name_of(surface)
+    local direct_barrel = class:match("^BP_MapObject_TreasureBox_FishingJunkSpot_Junk_Rank%d+_C$") ~= nil
+    local over_water = class == "BP_SimpleWater_C"
+    local shadows, barrels
+    if direct_barrel then
+        shadows, barrels = {}, { surface }
+    else
+        shadows, barrels = fishing_actors(ctx, report, over_water)
+    end
+    if report then report_fishing(ctx, shadows, barrels, report) end
+    if #shadows == 0 and #barrels == 0 then return end
     -- The shadow can lie below the water mesh. Keep banks and other scenery in the sight trace.
-    local ignore = over_water and { surface } or {}
+    if over_water then ignore[#ignore + 1] = surface end
     local world = ctx.pawn:GetWorld()
     if not is_valid(world) then return end
     local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
@@ -1230,12 +1246,13 @@ local function fishing_target(ctx, player, origin, lib, ray, report)
     local width, height = ue.viewport(layout, ctx.pc)
     if not width then return end
     local world_id = world:GetAddress()
-    local radius = resource.fishing_radius(width, height, over_water)
+    local water_target = over_water or direct_barrel
+    local radius = resource.fishing_radius(width, height, water_target)
     if radius <= 0 then return end
     local best, nearest, failure
-    local function consider(actor)
+    local function consider(actor, kind)
         local loc = actor:K2_GetActorLocation()
-        local in_range, distance = resource.fishing_range(player, loc, over_water)
+        local in_range, distance = resource.fishing_range(player, loc, water_target)
         if not in_range and not report then return end
         local owner = actor:GetWorld()
         if not is_valid(owner) or owner:GetAddress() ~= world_id then return end
@@ -1252,8 +1269,9 @@ local function fishing_target(ctx, player, origin, lib, ray, report)
         if offset > radius then return distance, "off reticle", offset end
         if best and offset >= best.offset then return end
         local sight = {}
-        local blocked = lib:LineTraceSingle(ctx.pawn, origin, point, 0, false, ignore, 0, sight, true,
-            trace_color, trace_color, 0)
+        -- A direct hit already confirms visibility. The barrel origin can be below the water.
+        local blocked = not direct_barrel and lib:LineTraceSingle(ctx.pawn, origin, point, 0, false,
+            ignore, 0, sight, true, trace_color, trace_color, 0)
         if blocked ~= false then
             local obstacle = hit_actor(sight, hit_object(sight.Component))
             if not is_valid(obstacle) or obstacle:GetAddress() ~= actor:GetAddress() then
@@ -1261,15 +1279,15 @@ local function fishing_target(ctx, player, origin, lib, ray, report)
                 return
             end
         end
-        best = { role = "rod", id = actor:GetAddress(), point = point, offset = offset, distance = distance }
+        best = { role = "rod", kind = kind, id = actor:GetAddress(), point = point, offset = offset, distance = distance }
     end
-    for _, actor in ipairs(shadows) do
+    local function inspect(actor, kind)
         if is_valid(actor) then
-            local ok, distance, reason, offset = pcall(consider, actor)
+            local ok, distance, reason, offset = pcall(consider, actor, kind)
             if not ok then
                 failure = distance
             elseif report and distance then
-                -- Prefer the closest projected shadow. Fall back to player distance if none projects.
+                -- Prefer the closest projected target. Fall back to player distance if none projects.
                 if not nearest or (offset and (not nearest.offset or offset < nearest.offset))
                     or (not offset and not nearest.offset and distance < nearest.distance) then
                     nearest = { distance = distance, reason = reason, offset = offset }
@@ -1277,11 +1295,13 @@ local function fishing_target(ctx, player, origin, lib, ray, report)
             end
         end
     end
+    for _, actor in ipairs(barrels) do inspect(actor, "salvage") end
+    for _, actor in ipairs(shadows) do inspect(actor, "rod") end
     if report then
         if failure then report("Fishing aim failed: %s", tostring(failure)) end
         if best then
-            report("Fishing aim: role=rod id=%s distance=%.0f cm offset=%.1f radius=%.1f",
-                tostring(best.id), best.distance, best.offset, radius)
+            report("Fishing aim: role=rod kind=%s id=%s distance=%.0f cm offset=%.1f radius=%.1f",
+                best.kind, tostring(best.id), best.distance, best.offset, radius)
         elseif nearest and nearest.offset then
             report("Fishing aim: closest to reticle distance=%.0f cm %s offset=%.1f radius=%.1f",
                 nearest.distance, nearest.reason, nearest.offset, radius)
@@ -1395,7 +1415,7 @@ end
 
 function adapter.resource_target(ctx, report, pressed, aim, tracker)
     if not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return end
-    -- A shadow can leave the actor list before its cached UObject becomes invalid.
+    -- A fishing target can leave the actor list before its cached UObject becomes invalid.
     if pressed and pressed.role == "rod" then fish_cache = nil end
     local ok, target = pcall(function()
         local pawn = ctx.pc.Pawn
@@ -1405,15 +1425,17 @@ function adapter.resource_target(ctx, report, pressed, aim, tracker)
         local motion = adapter.movement(ctx)
         if motion.riding or motion.swimming or motion.falling then
             if tracker then tracker:reset() end
-            if aim then aim.reason = motion.riding and "tool_riding" or "aim_on_foot" end
-            return
+            if not motion.riding then
+                if aim then aim.reason = "aim_on_foot" end
+                return
+            end
         end
         local lib = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
         if not is_valid(lib) then return end
         local origin, rotation = camera:GetCameraLocation(), camera:GetCameraRotation()
         local player = pawn:K2_GetActorLocation()
         local scanned = false
-        if tracker then
+        if tracker and not motion.riding then
             local success, nearby, complete = pcall(nearby_target, tracker, lib, ctx, player, origin, rotation, report, aim)
             if success then
                 if nearby then return nearby end
@@ -1427,17 +1449,26 @@ function adapter.resource_target(ctx, report, pressed, aim, tracker)
         local horizontal = math.cos(pitch) * 5000
         local finish = { X = origin.X + horizontal * math.cos(yaw), Y = origin.Y + horizontal * math.sin(yaw),
             Z = origin.Z + 5000 * math.sin(pitch) }
-        local hit = {}
-        local contact = lib:LineTraceSingle(pawn, origin, finish, 0, false, {}, 0, hit, true,
+        local hit, ignore = {}, {}
+        if motion.riding then
+            local rider = equipment_owner(ctx.pc, pawn)
+            if rider:GetAddress() ~= ctx.pawn_id then ignore[1] = rider end
+        end
+        local contact = lib:LineTraceSingle(pawn, origin, finish, 0, false, ignore, 0, hit, true,
             trace_color, trace_color, 0)
-        if contact and (not scanned or (report and aim and not aim.reason)) then
+        local land_fallback = not motion.riding and not scanned
+        if contact and (land_fallback or (report and aim and not aim.reason)) then
             local direct = classify_hit(hit, player, report, aim)
-            if not scanned and direct then return direct end
+            if land_fallback and direct then return direct end
             if direct and aim then aim.reason = "aim_none" end
         elseif not contact and report then
             report("Tool aim: source=ray no blocking hit")
         end
-        return fishing_target(ctx, player, origin, lib, hit, report)
+        local fishing = fishing_target(ctx, player, origin, lib, hit, report, ignore)
+        if motion.riding and not fishing and aim and aim.kind ~= "water" then
+            aim.kind, aim.reason = nil, "tool_riding"
+        end
+        return fishing
     end)
     if ok then return target end
     if aim then aim.kind, aim.reason = nil, "aim_failed" end

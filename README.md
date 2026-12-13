@@ -53,7 +53,7 @@ Règle **Maintien (ms)** ou désactive **Viser au maintien** dans DarnMenu. Voir
 
 Pour changer de cible, rapproche-toi de l’autre ressource et tourne ton personnage vers elle. **Approche-toi** indique que tu viens de dépasser les 5 m. Pour appeler ta monture, éloigne-toi ou tourne le dos à la ressource. **Diagnostic** affiche la distance, le nombre de ressources proches et la durée du suivi.
 
-Depuis la rive, vise l’eau près d’une ombre de poisson visible. Le mod [détecte les ombres jusqu’à 25 m](CONTEXT_TOOLS.md#canne-à-pêche) du personnage. Quand **[Alt] Sortir la canne** apparaît, fais un appui bref sur **Alt gauche** pour équiper la canne assignée. Le lancer et le mini-jeu restent manuels. La portée du lancer reste celle du jeu.
+À pied ou en selle, vise un tonneau de récupération ou l’eau près d’une ombre de poisson. Le mod [détecte ces cibles jusqu’à 25 m](CONTEXT_TOOLS.md#canne-à-pêche). Quand **[Alt] Sortir la canne** apparaît, un appui bref sur **Alt gauche** équipe la canne sans te faire descendre. Le lancer, la récupération à l’aimant et le mini-jeu restent manuels. La portée du lancer reste celle du jeu.
 
 Pour désactiver à la fois la détection et l’affichage, désactive **Outils contextuels** dans DarnMenu. Les raccourcis manuels restent disponibles.
 
@@ -101,7 +101,7 @@ Si le tri change la case visée pendant un glissement, recommence le geste. Ferm
 
 | Touche par défaut | Action |
 | --- | --- |
-| Alt gauche bref | Au sol, la ressource sélectionnée a priorité. Sinon, Smart Mount sélectionne Terre ou Air si Terre est vide. Dans l’eau, Eau. En chute, Air. En selle, descendre et rappeler. |
+| Alt gauche bref | Au sol, la ressource sélectionnée a priorité. Sinon, Smart Mount sélectionne Terre ou Air si Terre est vide. Dans l’eau, Eau. En chute, Air. En selle, sortir la canne sur une cible de pêche ou descendre et rappeler hors cible. |
 | Alt gauche maintenu | Viser avec le grappin assigné ou déjà en main. Clic gauche pour lancer, relâchement sans clic pour annuler. |
 | Alt gauche deux fois au sol | Air dans les 300 ms |
 | Alt gauche + 5, 6, 7 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
