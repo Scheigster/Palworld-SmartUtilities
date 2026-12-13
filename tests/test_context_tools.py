@@ -488,7 +488,7 @@ def setup_shoulder(lua, tmp_path):
         local camera=pc.PlayerCameraManager
         boxes=0
         shoulder_actor=tree
-        function camera:GetCameraLocation() return {X=-350,Y=80,Z=130} end
+        function camera:GetCameraLocation() return {X=-350,Y=camera_y or 80,Z=130} end
         function system:LineTraceSingle(owner,start,finish,channel,complex,ignore,draw,hit)
             local actor=target or cliff
             if finish.X<1000 then
@@ -502,10 +502,17 @@ def setup_shoulder(lua, tmp_path):
         end
         function system:BoxTraceSingle(owner,start,finish,half,rotation,channel,complex,ignore,draw,hit,selfIgnore)
             boxes=boxes+1
-            if not selfIgnore or owner~=pc.Pawn or start.X>210 or finish.X<210 then return false end
-            local y=start.Y+(finish.Y-start.Y)*(210-start.X)/(finish.X-start.X)
+            if not selfIgnore or owner~=pc.Pawn then return false end
+            if overlap_until and start.X<overlap_until then
+                hit.bStartPenetrating=true
+                hit.ImpactPoint=start
+                return true
+            end
+            local depth=trunk_depth or 210
+            if start.X>depth or finish.X<depth then return false end
+            local y=start.Y+(finish.Y-start.Y)*(depth-start.X)/(finish.X-start.X)
             if math.abs(y-(trunk_y or 0))>half.Y then return false end
-            hit.ImpactPoint={X=210,Y=trunk_y or 0,Z=130}
+            hit.ImpactPoint={X=depth,Y=trunk_y or 0,Z=130}
             hit.HitObjectHandle={Actor={Get=function() return shoulder_actor end}}
             hit.Component={Get=function() return shoulder_actor==tree and trunk or nil end}
             hit.Item=instance
@@ -543,6 +550,29 @@ def test_camera_overlap_still_finds_visible_trunk_but_not_through_wall(lua, tmp_
     """)
 
 
+def test_spruce_after_initial_overlap_needs_a_clear_in_range_hit(lua, tmp_path):
+    setup_shoulder(lua, tmp_path)
+    lua.execute("""
+        camera_y,overlap_until,trunk_depth=60,25,185
+        trunk.StaticMesh.GetFName=function() return "Spruce_Norway_Desktop_3_Forest_001" end
+        edge={actor=rock,depth=-350,gap=10,overlap=true}
+        frames()
+        assert(overlay and overlay.visibility==3 and projected==185 and labels["Equip axe"])
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        report()
+        assert(toast:find("Wood") and toast:find("1.9 m") and toast:find("Equip axe"), toast)
+        obstruction=widget("StaticMeshActor") frames()
+        assert(overlay.visibility==1)
+        obstruction=nil trunk_depth=499 frames()
+        assert(overlay.visibility==1)
+        trunk_depth=185 overlap_until=200 frames()
+        assert(overlay.visibility==1)
+        overlap_until=25
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==axe)
+    """)
+
+
 def test_shoulder_target_respects_obstacles_direct_aim_and_release(lua, tmp_path):
     setup_shoulder(lua, tmp_path)
     lua.execute("""
@@ -564,13 +594,22 @@ def test_shoulder_target_respects_obstacles_direct_aim_and_release(lua, tmp_path
     """)
 
 
-def test_thin_trunk_just_outside_reticle_on_camera_side(lua, tmp_path):
+@pytest.mark.parametrize("side", [-1, 1])
+def test_extra_margin_on_both_sides_is_limited_to_trees(lua, tmp_path, side):
     setup_shoulder(lua, tmp_path)
+    lua.globals().side = side
     lua.execute("""
-        trunk_y=105
+        camera_y=60*side
+        trunk_y=105*side
         frames()
         assert(overlay and overlay.visibility==3 and labels["Equip axe"])
-        trunk_y=115
+        trunk_y=115*side
+        frames()
+        assert(overlay.visibility==1)
+        trunk_y=-45*side
+        frames()
+        assert(overlay.visibility==3)
+        shoulder_actor=rock
         frames()
         assert(overlay.visibility==1)
     """)

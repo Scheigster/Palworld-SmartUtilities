@@ -1015,7 +1015,7 @@ local function classify_hit(hit, player, report, source, aim)
     local name = is_valid(mesh) and to_text(mesh:GetFName()) or ""
     local role = resource.role(actor_class, kind, name, hit.Item)
     local ground = kind == "LandscapeHeightfieldCollisionComponent" or actor_class == "LandscapeStreamingProxy"
-    if aim and (source == "ray" or (role and in_range and (source ~= "sphere" or role == "axe"))) then
+    if aim and (source == "ray" or (role and in_range and (source == "shoulder" or role == "axe"))) then
         aim.distance = resource.distance(player, point)
         aim.kind = name:lower() == "brokentree01" and "stump" or role
         if not role then
@@ -1039,20 +1039,30 @@ local function classify_hit(hit, player, report, source, aim)
 end
 
 local function shoulder_target(lib, pawn, player, origin, limit, yaw, report, aim)
-    local box = resource.shoulder_sweep(player, origin, limit, math.rad(yaw), trunk_margin_cm, camera_margin_cm)
-    if not box then return end
-    local hit, orientation = {}, { Pitch = 0, Yaw = yaw, Roll = 0 }
-    if report then report("Tool aim: shoulder offset=%.1f cm", box.offset) end
-    if not lib:BoxTraceSingle(pawn, box.start, box.finish, box.half, orientation, 0, false, {}, 0, hit,
-        true, trace_color, trace_color, 0) then
-        if report then report("Tool aim: source=shoulder no blocking hit") end
-        return
+    local angle = math.rad(yaw)
+    local orientation = { Pitch = 0, Yaw = yaw, Roll = 0 }
+    local function trace(lane)
+        local box = resource.shoulder_sweep(player, origin, limit, angle, trunk_margin_cm, camera_margin_cm, lane)
+        if not box then return end
+        local hit = {}
+        local source = lane or "shoulder"
+        if report and not lane then report("Tool aim: shoulder offset=%.1f cm", box.offset) end
+        if not lib:BoxTraceSingle(pawn, box.start, box.finish, box.half, orientation, 0, false, {}, 0, hit,
+            true, trace_color, trace_color, 0) then
+            if report then report("Tool aim: source=%s no blocking hit", source) end
+            return nil, true
+        end
+        if hit.bStartPenetrating == true then
+            if report then report("Tool aim: source=%s initial overlap ignored", source) end
+            return nil, true
+        end
+        local found = classify_hit(hit, player, report, source, aim)
+        if lane and (not found or found.role ~= "axe") then return nil, true end
+        return found
     end
-    if hit.bStartPenetrating == true then
-        if report then report("Tool aim: source=shoulder initial overlap ignored") end
-        return
-    end
-    local candidate = classify_hit(hit, player, report, "shoulder", aim)
+
+    local candidate, retry = trace()
+    if retry then candidate = trace("player") or trace("camera") end
     if not candidate then return end
 
     -- The sweep starts ahead of the camera. Reject a trunk hidden behind foreground scenery.

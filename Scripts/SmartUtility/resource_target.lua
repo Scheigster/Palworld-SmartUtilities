@@ -82,7 +82,7 @@ function resource.sweep_end(player, origin, limit)
     }
 end
 
-function resource.shoulder_sweep(player, origin, limit, yaw, margin, camera_margin)
+function resource.shoulder_sweep(player, origin, limit, yaw, margin, camera_margin, lane)
     local fx, fy = math.cos(yaw), math.sin(yaw)
     local dx, dy = player.X - origin.X, player.Y - origin.Y
     local depth = dx * fx + dy * fy
@@ -93,11 +93,19 @@ function resource.shoulder_sweep(player, origin, limit, yaw, margin, camera_marg
     -- Span both aim lines, with extra room beyond the reticle for thin trunks.
     local direction = offset < 0 and -1 or 1
     local shift = (offset + direction * (margin - camera_margin)) / 2
+    local width = (math.abs(offset) + margin + camera_margin) / 2
+    if lane then
+        -- Leave the pawn's immediate surroundings and probe each sightline separately.
+        depth = depth + 35
+        if length <= depth then return end
+        shift = lane == "player" and offset or 0
+        width = 50
+    end
     local x, y = origin.X - fy * shift, origin.Y + fx * shift
     return {
         start = { X = x + fx * depth, Y = y + fy * depth, Z = origin.Z + (limit.Z - origin.Z) * depth / length },
         finish = { X = x + fx * length, Y = y + fy * length, Z = limit.Z },
-        half = { X = 1, Y = (math.abs(offset) + margin + camera_margin) / 2, Z = margin },
+        half = { X = 1, Y = width, Z = margin },
         offset = offset,
     }
 end
