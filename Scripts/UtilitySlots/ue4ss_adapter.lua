@@ -989,6 +989,29 @@ local function classify_hit(hit, player, report, source)
     return { role = role, id = id, point = { X = point.X, Y = point.Y, Z = point.Z } }
 end
 
+local function shoulder_target(lib, pawn, player, origin, limit, yaw, report)
+    local box = resource.shoulder_sweep(player, origin, limit, math.rad(yaw), trunk_margin_cm)
+    if not box then return end
+    local hit, orientation = {}, { Pitch = 0, Yaw = yaw, Roll = 0 }
+    if report then report("Tool aim: shoulder offset=%.1f cm", box.offset) end
+    if not lib:BoxTraceSingle(pawn, box.start, box.finish, box.half, orientation, 0, false, {}, 0, hit,
+        true, trace_color, trace_color, 0) or hit.bStartPenetrating == true then
+        if report then report("Tool aim: source=shoulder no clear hit") end
+        return
+    end
+    local candidate = classify_hit(hit, player, report, "shoulder")
+    if not candidate then return end
+
+    -- The sweep starts ahead of the camera. Reject a trunk hidden behind foreground scenery.
+    local sight = {}
+    if lib:LineTraceSingle(pawn, origin, candidate.point, 0, false, {}, 0, sight, true,
+        trace_color, trace_color, 0) then
+        local visible = classify_hit(sight, player, report, "sight")
+        if not visible or visible.id ~= candidate.id then return end
+    end
+    return candidate
+end
+
 function adapter.resource_target(ctx, report)
     if not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return end
     local ok, target = pcall(function()
@@ -1030,6 +1053,7 @@ function adapter.resource_target(ctx, report)
         elseif report then
             report("Tool aim: source=sphere no blocking hit")
         end
+        return shoulder_target(lib, pawn, player, origin, finish, rotation.Yaw, report)
     end)
     if ok then return target end
     if report then report("Tool aim failed: %s", tostring(target)) end

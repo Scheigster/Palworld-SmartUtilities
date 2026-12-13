@@ -52,6 +52,25 @@ function resource.sweep_end(player, origin, limit)
     }
 end
 
+function resource.shoulder_sweep(player, origin, limit, yaw, margin)
+    local fx, fy = math.cos(yaw), math.sin(yaw)
+    local dx, dy = player.X - origin.X, player.Y - origin.Y
+    local depth = dx * fx + dy * fy
+    local offset = -dx * fy + dy * fx
+    local length = (limit.X - origin.X) * fx + (limit.Y - origin.Y) * fy
+    if depth < 0 or length <= depth or math.abs(offset) < 1 then return end
+
+    -- Cover only the player side of the reticle, starting at the pawn's depth.
+    local shift = (offset + (offset < 0 and -margin or margin)) / 2
+    local x, y = origin.X - fy * shift, origin.Y + fx * shift
+    return {
+        start = { X = x + fx * depth, Y = y + fy * depth, Z = origin.Z + (limit.Z - origin.Z) * depth / length },
+        finish = { X = x + fx * length, Y = y + fy * length, Z = limit.Z },
+        half = { X = 1, Y = math.abs(shift), Z = margin },
+        offset = offset,
+    }
+end
+
 function resource.can_draw(state, role)
     if not state or state.size ~= 10 or slots.blocked(state) or state.held ~= state.selected then return false end
     local stored = state.items[slots.by_key[role].home]

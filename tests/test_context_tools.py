@@ -223,6 +223,90 @@ def test_trunk_margin_respects_range_obstacles_and_direct_targets(lua, tmp_path)
     """)
 
 
+def setup_shoulder(lua, tmp_path):
+    setup_prompt(lua, tmp_path)
+    lua.execute("""
+        local system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+        local cliff=widget("StaticMeshActor")
+        local camera=pc.PlayerCameraManager
+        boxes=0
+        shoulder_actor=tree
+        function camera:GetCameraLocation() return {X=-350,Y=80,Z=130} end
+        function system:LineTraceSingle(owner,start,finish,channel,complex,ignore,draw,hit)
+            local actor=target or cliff
+            if finish.X<1000 then
+                if not obstruction then return false end
+                actor=obstruction
+            end
+            hit.ImpactPoint={X=actor==cliff and 1250 or 150,Y=80,Z=130}
+            hit.HitObjectHandle={Actor={Get=function() return actor end}}
+            hit.Item=-1
+            return true
+        end
+        function system:BoxTraceSingle(owner,start,finish,half,rotation,channel,complex,ignore,draw,hit,selfIgnore)
+            boxes=boxes+1
+            if not selfIgnore or owner~=pc.Pawn or start.X>210 or finish.X<210 then return false end
+            local y=start.Y+(finish.Y-start.Y)*(210-start.X)/(finish.X-start.X)
+            if math.abs(y)>half.Y then return false end
+            hit.ImpactPoint={X=210,Y=0,Z=130}
+            hit.HitObjectHandle={Actor={Get=function() return shoulder_actor end}}
+            hit.Component={Get=function() return shoulder_actor==tree and trunk or nil end}
+            hit.Item=instance
+            return true
+        end
+    """)
+
+
+def test_shoulder_camera_finds_visible_trunk_in_front_of_player(lua, tmp_path):
+    setup_shoulder(lua, tmp_path)
+    lua.execute("""
+        frames()
+        assert(overlay and overlay.visibility==3 and labels["Equip axe"], "trunk in front of pawn missed")
+        assert(projected==210)
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==axe and active==-1 and not timers[300])
+    """)
+
+
+def test_shoulder_target_respects_obstacles_direct_aim_and_release(lua, tmp_path):
+    setup_shoulder(lua, tmp_path)
+    lua.execute("""
+        target=rock frames()
+        assert(boxes==0 and labels["Equip pickaxe"])
+        target=widget("StaticMeshActor") frames()
+        assert(boxes==0 and overlay.visibility==1)
+        obstruction=target target=nil frames()
+        assert(boxes>0 and overlay.visibility==1)
+        obstruction=nil frames()
+        assert(overlay.visibility==3 and labels["Equip axe"])
+        keys.LeftAlt=true sample()
+        instance=2
+        keys.LeftAlt=false sample() settle()
+        assert(not timers[300] and exchanges==0)
+        shoulder_actor=rock frames()
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==pick and not timers[300])
+    """)
+
+
+def test_shoulder_sweep_tracks_yaw_pitch_and_camera_side(lua):
+    lua.execute("""
+        local resource=require("UtilitySlots.resource_target")
+        local player={X=100,Y=200,Z=80}
+        for _,side in ipairs({-1,1}) do
+            local camera={X=100+side*60,Y=-100,Z=200}
+            local limit={X=camera.X,Y=500,Z=100}
+            local box=resource.shoulder_sweep(player,camera,limit,math.pi/2,20)
+            assert(math.abs(box.start.Y-200)<0.001 and math.abs(box.start.Z-150)<0.001)
+            assert(math.abs(box.finish.Y-500)<0.001 and box.finish.Z==100)
+            assert(math.abs(box.start.X-(100+side*20))<0.001)
+            assert(math.abs(box.half.Y-40)<0.001)
+            limit.Y=175
+            assert(not resource.shoulder_sweep(player,camera,limit,math.pi/2,20))
+        end
+    """)
+
+
 def test_disabled_setting_skips_traces_and_preserves_mount_and_chords(lua, tmp_path):
     lua.execute('require("config").context_tools=false')
     setup_aim(lua, tmp_path)
