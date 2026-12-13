@@ -8,16 +8,24 @@ function resource.is_foliage(component)
     return component == "PalFoliageISMComponentBase" or component == "PalFoliageISMComponent"
 end
 
--- Several SpeedTree meshes omit "tree" from the asset name.
+-- Several SpeedTree and biome meshes omit "tree" from the asset name.
 local tree_families = {
     "oak_white_desktop_", "spruce_norway_desktop_", "banyan_hero_forest_", "palm_yucca_desktop_",
-    "bamboo_2_hero_", "bamboo_4_hero_", "sm_pal_b07_bamboo_2_hero_", "sm_pal_b07_ginkgo_biloba_",
-    "b05_ginkgo_biloba_", "sm_b07_pine_",
+    "cypress_italian_", "bamboo_2_hero_", "bamboo_4_hero_", "sm_pal_b07_bamboo_2_hero_",
+    "sm_pal_b00_bamboo_", "sm_b07_pine_",
+}
+
+local pickaxe_actors = {
+    PalMapObjectWeakPointOre = true,
+    BP_MapObject_MeteorDrop_Damagable_C = true,
+    BP_MapObject_Yakushima_Crystal_C = true,
 }
 
 -- Palworld spells the harvestable blueprint families "Damagable".
 function resource.role(actor, component, mesh, index)
-    if actor:match("^BP_MapObject_DamagableRock%d+_C$") or actor == "PalMapObjectWeakPointOre" then
+    if pickaxe_actors[actor]
+        or actor:match("^BP_MapObject_DamagableRock%d+_C$")
+        or actor:match("^BP_MapObject_DamagableBone%d+_C$") then
         return "pickaxe"
     end
     if actor:match("^BP_MapObject_DamagableTree_%w+_C$") or actor:match("^BP_MapObject_DamagableWood%d+_C$") then
@@ -26,8 +34,10 @@ function resource.role(actor, component, mesh, index)
     if resource.is_foliage(component) and index and index >= 0 then
         local name = mesh:lower()
         if name:find("unbreak") or name:find("stump") or name:find("fallen")
-            or name:find("branch") or name:find("brokentree") then return end
-        if name:find("tree") or name:find("_coco_palm_") then return "axe" end
+            or name:find("branch") or name:find("brokentree")
+            or name:find("grass") or name:find("ground_root") then return end
+        if name:find("tree") or name:find("_coco_palm_") or name:find("ginkgo_biloba")
+            or name:find("mushroom") or name:find("mashroom") then return "axe" end
         for _, prefix in ipairs(tree_families) do
             if name:sub(1, #prefix) == prefix then return "axe" end
         end

@@ -688,3 +688,63 @@ def test_foliage_base_rejects_debris_and_missing_instances(lua, tmp_path):
         trunk.StaticMesh=obj({GetFName=function() return "Oak_White_Desktop_Field_3_001" end})
         assert(not adapter.resource_target(ctx))
     """)
+
+
+def test_meteor_bone_and_crystal_nodes_show_prompt_and_equip_pickaxe(lua, tmp_path):
+    setup_prompt(lua, tmp_path)
+    lua.execute("""
+        local meteor=widget("BP_MapObject_MeteorDrop_Damagable_C")
+        target=meteor instance=-1 frames()
+        assert(overlay and overlay.visibility==3 and labels.Alt and labels["Equip pickaxe"])
+        assert(projected==210)
+        press("LeftAlt") settle() frames()
+        assert(loadout:Get(index).item==pick and overlay.visibility==1 and not timers[300])
+        press("Two","LeftAlt") settle()
+
+        local resource=require("SmartUtility.resource_target")
+        assert(resource.role("BP_MapObject_DamagableBone0001_C", "StaticMeshComponent", "", -1)=="pickaxe")
+        assert(resource.role("BP_MapObject_Yakushima_Crystal_C", "StaticMeshComponent", "", -1)=="pickaxe")
+        assert(not resource.role("BP_MapObject_PickupItem_MeteorDrop_C", "StaticMeshComponent", "", -1))
+        assert(not resource.role("BP_MapObject_PickupItem_MushRoom_C", "StaticMeshComponent", "", -1))
+    """)
+
+
+@pytest.mark.parametrize("mesh", [
+    "SM_pal_b02_Mushroom_LargeA_Gradation",
+    "SM_pal_b02_Mushroom_Clusters_001_A_Gradation_Blue",
+    "SM_pal_b08_BigMashroom_01",
+    "SM_pln_Mushroom_11",
+    "Ginkgo_Biloba_Desktop_1_Field_001_Cherry",
+    "pal_b07_Ginkgo_Biloba_Desktop_1_Field_003_Red",
+    "Cypress_Italian_Hero_4_Field_002_snow",
+    "SM_pal_b00_bamboo_medium",
+])
+def test_giant_mushrooms_and_additional_tree_families_equip_axe(lua, tmp_path, mesh):
+    setup_prompt(lua, tmp_path)
+    lua.globals().mesh_name = mesh
+    lua.execute("""
+        trunk.StaticMesh=obj({GetFName=function() return mesh_name end})
+        target,instance=tree,1
+        frames()
+        assert(overlay and overlay.visibility==3 and labels["Equip axe"], mesh_name)
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==axe and not timers[300], mesh_name)
+    """)
+
+
+@pytest.mark.parametrize("mesh", [
+    "SM_pal_b05_grass_AncientMushroomGrass_A_01",
+    "SM_pal_b08_grass_AncientMushroomGrass_A_01",
+    "SM_pal_b07_grass_Lodenfel_Ash_Tree_Yellow",
+    "SM_pal_b07_SeaOfTrees_Ground_root_cluster",
+])
+def test_grass_and_ground_root_foliage_do_not_trigger_axe(lua, tmp_path, mesh):
+    setup_aim(lua, tmp_path)
+    lua.globals().mesh_name = mesh
+    lua.execute("""
+        trunk=widget("PalFoliageISMComponentBase")
+        trunk.StaticMesh=obj({GetFName=function() return mesh_name end})
+        target,instance=tree,1
+        local adapter=require("SmartUtility.ue4ss_adapter")
+        assert(not adapter.resource_target(adapter.get_context()), mesh_name)
+    """)
