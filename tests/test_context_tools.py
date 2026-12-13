@@ -495,7 +495,7 @@ def setup_shoulder(lua, tmp_path):
                 if not obstruction then return false end
                 actor=obstruction
             end
-            hit.ImpactPoint={X=actor==cliff and 1250 or 150,Y=80,Z=130}
+            hit.ImpactPoint={X=actor==cliff and 1250 or distance or 150,Y=camera_y or 80,Z=130}
             hit.HitObjectHandle={Actor={Get=function() return actor end}}
             hit.Item=-1
             return true
@@ -518,6 +518,50 @@ def setup_shoulder(lua, tmp_path):
             hit.Item=instance
             return true
         end
+    """)
+
+
+@pytest.mark.parametrize("near_y,front,sphere_overlap,ground", [
+    (-10, -5, False, 830), (80, -5, False, 910), (25, -5, True, 480), (-40, 15, False, 620),
+])
+def test_close_trunk_at_sweep_start(lua, tmp_path, near_y, front, sphere_overlap, ground):
+    setup_shoulder(lua, tmp_path)
+    lua.globals().near_y = near_y
+    lua.globals().front = front
+    lua.globals().sphere_overlap = sphere_overlap
+    lua.globals().distance = ground
+    lua.execute("""
+        camera_y=60
+        target=widget("LandscapeStreamingProxy")
+        if sphere_overlap then edge={actor=rock,depth=-350,gap=10,overlap=true} end
+        local system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+        function system:BoxTraceSingle(owner,start,finish,half,rotation,channel,complex,ignore,draw,hit)
+            if math.abs(start.Y-near_y)>half.Y or start.X>front+60 or finish.X<front then return false end
+            hit.bStartPenetrating=start.X>=front
+            hit.ImpactPoint=hit.bStartPenetrating and start or {X=front,Y=near_y,Z=130}
+            hit.HitObjectHandle={Actor={Get=function() return tree end}}
+            hit.Component={Get=function() return trunk end}
+            hit.Item=instance
+            return true
+        end
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        local lines={}
+        function print(line) lines[#lines+1]=line end
+        report()
+        local log=table.concat(lines)
+        assert(log:find("initial overlap actor=InstancedFoliageActor") and log:find("source=close actor="), log)
+        frames()
+        assert(overlay and overlay.visibility==3 and labels["Equip axe"] and projected==front, toast)
+        assert(toast:find("Wood") and toast:find("Equip axe"))
+        obstruction=widget("StaticMeshActor") frames()
+        assert(overlay.visibility==1)
+        obstruction=nil
+        local saved=front
+        front=-50 frames()
+        assert(overlay.visibility==1)
+        front=saved
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==axe)
     """)
 
 

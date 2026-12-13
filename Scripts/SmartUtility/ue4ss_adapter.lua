@@ -1041,6 +1041,7 @@ end
 local function shoulder_target(lib, pawn, player, origin, limit, yaw, report, aim)
     local angle = math.rad(yaw)
     local orientation = { Pitch = 0, Yaw = yaw, Roll = 0 }
+    local overlap = false
     local function trace(lane)
         local box = resource.shoulder_sweep(player, origin, limit, angle, trunk_margin_cm, camera_margin_cm, lane)
         if not box then return end
@@ -1053,8 +1054,18 @@ local function shoulder_target(lib, pawn, player, origin, limit, yaw, report, ai
             return nil, true
         end
         if hit.bStartPenetrating == true then
-            if report then report("Tool aim: source=%s initial overlap ignored", source) end
+            overlap = true
+            if report then
+                local comp = hit_object(hit.Component)
+                local mesh = comp and safe(function() return comp.StaticMesh end)
+                report("Tool aim: source=%s initial overlap actor=%s mesh=%s item=%s", source,
+                    class_name_of(hit_actor(hit, comp)), is_valid(mesh) and to_text(mesh:GetFName()) or "", tostring(hit.Item))
+            end
             return nil, true
+        end
+        if lane == "close" and not resource.beside_or_ahead(player, hit.ImpactPoint, angle) then
+            if report then report("Tool aim: source=close behind player") end
+            return
         end
         local found = classify_hit(hit, player, report, source, aim)
         if lane and (not found or found.role ~= "axe") then return nil, true end
@@ -1063,6 +1074,7 @@ local function shoulder_target(lib, pawn, player, origin, limit, yaw, report, ai
 
     local candidate, retry = trace()
     if retry then candidate = trace("player") or trace("camera") end
+    if not candidate and overlap then candidate = trace("close") end
     if not candidate then return end
 
     -- The sweep starts ahead of the camera. Reject a trunk hidden behind foreground scenery.
