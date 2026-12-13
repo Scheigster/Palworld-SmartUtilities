@@ -110,8 +110,10 @@ def test_switching_weapon_stows_tool_and_restores_the_original_slot(lua, tmp_pat
     assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
 
 
-def test_scrolling_while_mounted_stows_axe_and_restores_displaced_weapon(lua, tmp_path):
+@pytest.mark.parametrize("scroll_before_poll", [False, True])
+def test_scrolling_while_mounted_stows_axe_and_restores_displaced_weapon(lua, tmp_path, scroll_before_poll):
     ready(lua, tmp_path)
+    lua.globals().scroll_before_poll = scroll_before_poll
     lua.execute("""
         local axe, displaced = item("Axe_Steal",701), item("Other",666)
         loadout:Get(4).item=axe
@@ -121,6 +123,13 @@ def test_scrolling_while_mounted_stows_axe_and_restores_displaced_weapon(lua, tm
         assert(index==4 and loadout:Get(4).item==axe and loadout:Get(8).item==displaced)
         press("LeftAlt") timers[300]() timers[350]()
         assert(riding and active==5)
+        local rider = pc.Pawn
+        function pc:GetDefaultPlayerCharacter() return rider end
+        function pc:IsRiding() return riding end
+        pc.Pawn=obj({})
+        hooks["/Script/Engine.PlayerController:ClientRestart"]()
+        if scroll_before_poll then index=0 end
+        timers[900]()
         index=0
         for i=1,20 do sample() end
         settle()
@@ -128,6 +137,32 @@ def test_scrolling_while_mounted_stows_axe_and_restores_displaced_weapon(lua, tm
         assert(loadout:Get(4).item==displaced and loadout:Get(8).item==axe)
     """)
     assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+
+
+def test_mount_restart_waits_for_selector_and_confirmed_rider_hand(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        press("Two","LeftAlt") settle()
+        press("LeftAlt") timers[300]() timers[350]()
+        assert(riding)
+        hooks["/Script/Engine.PlayerController:ClientRestart"]()
+        local get_selector = pc.GetLoadoutSelectorComponent
+        pc.GetLoadoutSelectorComponent=nil
+        timers[900]()
+        pc.GetLoadoutSelectorComponent=get_selector
+        index=0
+        local shooter=pc.Pawn.ShooterComponent
+        local get_weapon=shooter.GetHasWeapon
+        function shooter:GetHasWeapon() return nil end
+        timers[900]()
+        for i=1,20 do sample() end
+        assert(loadout:Get(4).item==pick and swaps==2)
+        shooter.GetHasWeapon=get_weapon
+        for i=1,20 do sample() end
+        settle()
+        assert(riding and index==0 and swaps==3 and loadout:Get(7).item==pick)
+    """)
 
 
 def test_auto_stow_resumes_a_confirmed_loan_after_client_restart(lua, tmp_path):

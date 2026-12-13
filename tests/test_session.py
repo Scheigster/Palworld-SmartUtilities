@@ -1132,6 +1132,67 @@ def test_palbox_suspension_invalidates_pending_swap_even_after_resume(lua, tmp_p
     """)
 
 
+@pytest.mark.parametrize("combat_slots, padded", [([0, 1, 2, 3, 4], False), ([0, 3], False), ([0, 3], True)])
+def test_team_status_displays_only_combat_pals_without_changing_saved_slots(lua, tmp_path, combat_slots, padded):
+    scripts = setup_host(lua, tmp_path)
+    lua.globals().combat_slots = lua.table_from(combat_slots)
+    lua.globals().padded = padded
+    lua.execute("""
+        local find=StaticFindObject
+        function StaticFindObject(path)
+            if not path:find("WBP_PalStatus_C:Setup") then return find(path) end
+        end
+        function NotifyOnNewObject(path, fn)
+            if path=="/Script/Pal.PalUserWidget" then new_widget=fn end
+        end
+    """)
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("""
+        timers[900]()
+        for _,i in ipairs(combat_slots) do party:Get(i).pal=pal(20+i,"PinkCat") end
+        for i=5,8 do party:Get(i).pal=pal(20+i,"Eagle") end
+        local expected, handles = {}, {}
+        for i=0,8 do
+            expected[i]=party:Get(i).pal
+            if expected[i] or padded then table.insert(handles,expected[i] or false) end
+        end
+        local function check_save()
+            assert(party:Num()==9)
+            for i=0,8 do assert(party:Get(i).pal==expected[i]) end
+        end
+        local status=widget("WBP_PalStatus_C")
+        local path="/Game/Pal/Blueprint/UI/PalStatus/WBP_PalStatus.WBP_PalStatus_C:Setup"
+        function status:Setup(list)
+            check_save()
+            self.displayHandles=list
+            -- WBP_PalStatus.Setup skips initialization above five handles.
+            if #list<=5 then self.rendered=list end
+            if hooks[path] then hooks[path](self,list) end
+        end
+        new_widget(status)
+        new_widget(widget("WBP_MainMenu_Pal_00_C"))
+        status:Setup(handles)
+        local function flush()
+            for ms,fn in pairs(timers) do
+                if ms<900 then timers[ms]=nil fn() end
+            end
+        end
+        flush()
+        check_save()
+        assert(status.rendered, "team status still shows placeholders")
+        assert(#status.rendered==#combat_slots)
+        for n,i in ipairs(combat_slots) do assert(status.rendered[n]==expected[i]) end
+        status.rendered=nil
+        status:Setup(handles)
+        pc.Pawn=obj({})
+        flush()
+        assert(not status.rendered, "delayed setup crossed a pawn change")
+        status:Setup({expected[5]})
+        flush()
+        assert(#status.rendered==1 and status.rendered[1]==expected[5])
+    """)
+
+
 @pytest.mark.parametrize("page", ["WBP_Menu_PalList_C", "WBP_MainMenu_Pal_00_C"])
 def test_autosave_during_team_menu_keeps_all_four_pals_in_native_slots(lua, tmp_path, page):
     scripts = setup_host(lua, tmp_path)

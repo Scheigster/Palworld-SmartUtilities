@@ -460,24 +460,33 @@ local function inspect_bag(inv, state, seen)
     end
 end
 
-local function fishing_component(ctx)
-    local fishing = safe(function() return ctx.pawn.FishingComponent end)
-    if not is_valid(fishing) then fishing = component(ctx.pawn, "PalFishingComponent") end
+local function fishing_component(ctx, owner)
+    owner = owner or ctx.pawn
+    local fishing = safe(function() return owner.FishingComponent end)
+    if not is_valid(fishing) then fishing = component(owner, "PalFishingComponent") end
     if not is_valid(fishing) then fishing = component(ctx.pc, "PalFishingComponent") end
     if is_valid(fishing) then return fishing end
 end
 
-local function fishing_active(ctx)
-    local fishing = fishing_component(ctx)
+local function fishing_active(ctx, owner)
+    local fishing = fishing_component(ctx, owner)
     if fishing then
         return safe(function() return fishing:IsFishing() or fishing:IsAiming() or fishing:IsCatchBattle() end)
     end
 end
 
-local function loadout_selector(pc, pawn)
+local function equipment_owner(pc, pawn)
+    -- Possessing a mount changes pc.Pawn, but the rider still owns the loadout.
+    local player = safe(function() return pc:GetDefaultPlayerCharacter() end)
+    if is_valid(player) then return player end
+    return pawn
+end
+
+local function loadout_selector(pc, owner)
     local selector = safe(function() return pc:GetLoadoutSelectorComponent() end)
-    if not is_valid(selector) and is_valid(pawn) then
-        selector = safe(function() return pawn.LoadoutSelectorComponent end)
+    if not is_valid(selector) then
+        owner = owner or equipment_owner(pc, safe(function() return pc.Pawn end))
+        if is_valid(owner) then selector = safe(function() return owner.LoadoutSelectorComponent end) end
     end
     if is_valid(selector) then return selector end
 end
@@ -485,7 +494,7 @@ end
 function adapter.selected_weapon_index(pc)
     if not is_valid(pc) then return end
     return safe(function()
-        local selector = loadout_selector(pc, pc.Pawn)
+        local selector = loadout_selector(pc)
         if selector then return selector:GetNowSelectedIndex(weapon_kind) end
     end)
 end
@@ -497,7 +506,8 @@ function adapter.tool_snapshot(ctx, with_bag)
         local result = inv:TryGetContainerFromInventoryType(weapon_kind, out)
         local container = result == true and out.OutContainer or result
         assert(is_valid(container), "WeaponLoadout unavailable")
-        local selector = assert(loadout_selector(ctx.pc, ctx.pawn), "Missing loadout selector")
+        local owner = equipment_owner(ctx.pc, ctx.pawn)
+        local selector = assert(loadout_selector(ctx.pc, owner), "Missing loadout selector")
         local id = assert(guid_to_string(container:GetId()), "Missing container ID")
         assert(id ~= "0-0-0-0", "Invalid container ID")
         local size = assert(math.tointeger(container:Num()))
@@ -522,13 +532,13 @@ function adapter.tool_snapshot(ctx, with_bag)
             state.selected = inspect_item(selected, state.index, id).id
         end
         state.riding = adapter.movement(ctx).riding
-        state.fishing = fishing_active(ctx)
+        state.fishing = fishing_active(ctx, owner)
         state.grappling = safe(function()
-            local movement = ctx.pawn.CharacterMovement
+            local movement = owner.CharacterMovement
             if is_valid(movement) then return movement:IsGrappling() end
         end)
         state.held = safe(function()
-            local shooter = ctx.pawn.ShooterComponent
+            local shooter = owner.ShooterComponent
             if not is_valid(shooter) then return end
             local held = shooter:GetHasWeapon()
             if not is_valid(held) then
@@ -1722,10 +1732,71 @@ local PARTY_MENU_CLASSES = {
     WBP_Menu_PalList_C = true,
 }
 
+local STATUS_SETUP = "/Game/Pal/Blueprint/UI/PalStatus/WBP_PalStatus.WBP_PalStatus_C:Setup"
+
+-- SelectPalTab passes GetAllIndividualHandle to Setup, which aborts above
+-- five handles. Only replace a complete local party list, never a Pal detail.
+local function combat_handles(ctx, displayed, base)
+    local count, length = adapter.party_size(ctx), #displayed
+    if count <= base or count > base + #slots.list or length > count then return end
+    local limit = adapter.combat_size(ctx)
+    if limit and limit > 0 and limit ~= base then return end
+    local combat, seen = {}, 0
+    for i = 0, count - 1 do
+        local slot, pal = inspect(ctx.otomo_container, i)
+        if not slot then return end
+        if pal or length == count then
+            seen = seen + 1
+            if seen > length then return end
+            local handle = unwrap(displayed[seen])
+            if pal then
+                if not same_slot(handle, pal.handle) then return end
+                if i < base then combat[#combat + 1] = pal.handle end
+            elseif is_valid(handle) then return end
+        end
+    end
+    if seen == length then return combat end
+end
+
 local hooked_bp_widget_classes = {}
 
-function adapter.install_party_menu_guard(cfg, log_fn, error_log)
+function adapter.install_party_menu_guard(cfg, log_fn, error_log, later)
     local base = (cfg and cfg.base_party_size) or 5
+    local status_hooked, updating_status
+
+    local function on_status_setup(param)
+        if updating_status then return end
+        local widget = unwrap(param)
+        local origin = adapter.get_context()
+        if not is_valid(widget) or not origin then return end
+        -- Wait for the Blueprint to finish writing displayHandles. Never
+        -- retain the remote function argument or change the saved SlotArray.
+        later(1, function()
+            local ctx = adapter.get_context()
+            if not ctx or ctx.token ~= origin.token or ctx.pawn_id ~= origin.pawn_id
+                or ctx.player ~= origin.player or ctx.world ~= origin.world or not is_valid(widget) then return end
+            local displayed = safe(function() return widget.displayHandles end)
+            if not displayed or #displayed <= 5 then return end
+            local combat = combat_handles(ctx, displayed, base)
+            if not combat or #combat > 5 then
+                return error_log("Party status: cannot match %d displayed handles to the local party", #displayed)
+            end
+            updating_status = true
+            local ok, err = pcall(function()
+                widget:Setup(combat)
+                assert(is_valid(widget) and #widget.displayHandles == #combat, "Unexpected display handle count")
+            end)
+            updating_status = false
+            if not ok then error_log("Party status setup failed: %s", tostring(err))
+            elseif log_fn then log_fn("Party status: showing %d combat Pals", #combat) end
+        end)
+    end
+
+    local function bind_status()
+        if status_hooked then return end
+        status_hooked = pcall(RegisterHook, STATUS_SETUP, on_status_setup)
+        if not status_hooked then error_log("Party status Setup hook unavailable") end
+    end
 
     local function on_widget_open(widget_param)
         local w = unwrap(widget_param)
@@ -1802,6 +1873,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log)
                     return
                 end
                 local cname = class_name_of(obj)
+                if cname == "WBP_PalStatus_C" then bind_status() end
                 if PARTY_MENU_CLASSES[cname] then
                     hook_bp_class_if_needed(obj, cname)
                     adapter.stash_utility_slots_for_ui(base, cname, log_fn, obj, error_log)
@@ -1811,6 +1883,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log)
     end)
 
     -- 3) Also bind immediately if any of the widgets are already loaded in memory
+    if is_valid(safe(function() return StaticFindObject(STATUS_SETUP) end)) then bind_status() end
     for cname in pairs(PARTY_MENU_CLASSES) do
         local existing = safe(function() return FindFirstOf(cname) end)
         if is_valid(existing) then

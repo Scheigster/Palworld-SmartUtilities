@@ -405,7 +405,9 @@ local function tick()
         session.inactive = true
         return
     end
-    if session.inactive ~= false then tools.resume(root, ctx, adapter) end
+    if session.inactive ~= false or session.retry_tools then
+        session.retry_tools = not tools.resume(root, ctx, adapter)
+    end
     session.inactive = false
     if context_tools then aim_ctx = ctx end
     if window.is_open() or palbox.active() or adapter.menu_stashed(ctx) or not adapter.inventory_input(ctx) then
@@ -652,7 +654,7 @@ end
 
 local debug_log = cfg.debug and log or nil
 adapter.install_startup_otomo_size_hook(cfg, debug_log)
-adapter.install_party_menu_guard(cfg, debug_log, log)
+adapter.install_party_menu_guard(cfg, debug_log, log, later)
 adapter.install_combat_cycle_guard(cfg, debug_log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end

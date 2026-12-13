@@ -28,12 +28,17 @@ end
 
 function tools.resume(root, ctx, adapter)
     local rec = store.load(root, ctx)
-    if not rec or rec.legacy or rec.edit then return end
+    if not rec or rec.legacy or rec.edit then return true end
     local loan = rec.swap or rec.last_swap
-    if not loan then return end
+    if not loan then return true end
     local s = adapter.tool_snapshot(ctx)
-    if s and s.size == 10 and s.id == rec.container and slots.pair(s, loan) == "out"
-        and hand(s, loan.index, loan.tool) then watch(s, loan) end
+    if not s then return false end
+    -- ClientRestart can finish after the player has already scrolled. The
+    -- loan identifies what to watch. Auto-stow still verifies the new hand.
+    if s.size == 10 and s.id == rec.container and slots.pair(s, loan) == "out" then
+        watch(s, loan)
+    end
+    return true
 end
 
 function tools.selection_changed(pc, adapter)
@@ -172,7 +177,14 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     local with_bag = action == "tool_edit" or action == "tool_remove" or (action ~= "tool_report" and rec and rec.edit ~= nil)
     local s, why = adapter.tool_snapshot(ctx, with_bag)
     if automatic then
-        if not s or slots.blocked(s, action) or s.held ~= s.selected then return end
+        local reason = s and slots.blocked(s, action) or why
+        if not s or reason or s.held ~= s.selected then
+            if not equipped.wait_logged then
+                equipped.wait_logged = true
+                log("Auto-stow deferred: %s", reason or "hand not confirmed")
+            end
+            return
+        end
         local observed, loan = equipped, equipped.swap
         if s.index == loan.index then return end
         equipped = nil
