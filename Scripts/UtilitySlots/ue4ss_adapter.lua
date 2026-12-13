@@ -989,8 +989,9 @@ function adapter.resource_target(ctx, report)
             or hit_object(safe(function() return hit.HitObjectHandle.ReferenceObject end))
             or (comp and safe(function() return comp:GetOwner() end))
         local actor_class, kind = class_name_of(actor), class_name_of(comp)
+        local foliage = resource.is_foliage(kind)
         local mesh = comp and safe(function() return comp.StaticMesh end)
-        if comp and kind == "PalFoliageISMComponent" and not is_valid(mesh) then
+        if foliage and not is_valid(mesh) then
             mesh = safe(function() return comp:GetStaticMesh() end)
         end
         local name = is_valid(mesh) and to_text(mesh:GetFName()) or ""
@@ -1000,8 +1001,7 @@ function adapter.resource_target(ctx, report)
                 actor_class, kind, name, tostring(hit.Item), tostring(in_range), role or "none")
         end
         if not role or not in_range then return end
-        local id = kind == "PalFoliageISMComponent" and (comp:GetAddress() .. "/" .. hit.Item)
-            or actor:GetAddress()
+        local id = foliage and (comp:GetAddress() .. "/" .. hit.Item) or actor:GetAddress()
         -- HitResult belongs to the call. Keep only the identity and a copy of the world position.
         return { role = role, id = id, point = { X = point.X, Y = point.Y, Z = point.Z } }
     end)

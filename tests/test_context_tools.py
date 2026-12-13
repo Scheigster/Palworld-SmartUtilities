@@ -1,3 +1,5 @@
+import pytest
+
 from test_pickaxe import ready
 
 
@@ -62,6 +64,9 @@ def test_alt_draws_once_and_switches_from_tree_to_ore_without_mounting(lua, tmp_
 def test_prompt_projects_fixed_anchor_reuses_widget_and_hides_on_loss(lua, tmp_path):
     setup_aim(lua, tmp_path)
     lua.execute("""
+        trunk=widget("PalFoliageISMComponentBase")
+        trunk.StaticMesh=obj({GetFName=function() return "Oak_White_Desktop_Field_3_001" end})
+        instance=1
         local find,construct=StaticFindObject,StaticConstructObject
         local layout=obj({})
         function layout:GetViewportSize() return {X=1920,Y=1080} end
@@ -258,4 +263,41 @@ def test_remapped_smart_mount_keeps_manual_tools_only(lua, tmp_path):
         assert(traces==0 and index==1 and not timers[300])
         bindings["70:1"]() timers[300]() timers[350]()
         assert(riding and active==5 and traces==0)
+    """)
+
+
+@pytest.mark.parametrize("mesh", [
+    "Oak_White_Desktop_Field_3_001", "SM_Plant_Tree_Pine_Mature_01", "Spruce_Norway_Desktop_1_Forest",
+])
+def test_foliage_base_component_equips_axe_and_distinguishes_trunks(lua, tmp_path, mesh):
+    setup_aim(lua, tmp_path)
+    lua.globals().mesh_name = mesh
+    lua.execute("""
+        trunk=widget("PalFoliageISMComponentBase")
+        trunk.StaticMesh=obj({GetFName=function() return mesh_name end})
+        target,instance=tree,1
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==axe, "tree did not equip the axe")
+        press("Three","LeftAlt") settle()
+        keys.LeftAlt=true sample()
+        instance=2
+        keys.LeftAlt=false sample() settle()
+        assert(index==1 and not timers[300], "changed trunk must cancel Alt")
+    """)
+
+
+def test_foliage_base_rejects_debris_and_missing_instances(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        trunk=widget("PalFoliageISMComponentBase")
+        target=tree
+        local adapter=require("UtilitySlots.ue4ss_adapter")
+        local ctx=adapter.get_context()
+        for _, name in ipairs({"BrokenTree01", "SM_pal_b00_tree_ConiferForestPack_Branch", "Palm_Yucca_Seedling"}) do
+            trunk.StaticMesh=obj({GetFName=function() return name end})
+            assert(not adapter.resource_target(ctx), name)
+        end
+        instance=-1
+        trunk.StaticMesh=obj({GetFName=function() return "Oak_White_Desktop_Field_3_001" end})
+        assert(not adapter.resource_target(ctx))
     """)
