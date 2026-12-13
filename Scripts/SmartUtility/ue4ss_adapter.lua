@@ -1,6 +1,7 @@
 local logic = require("SmartUtility.slot_manager")
 local slots = require("SmartUtility.slot_definitions")
 local resource = require("SmartUtility.resource_target")
+local scanner = require("SmartUtility.resource_scanner")
 local adapter = {}
 
 local menu_stash, stash_referencer
@@ -1187,7 +1188,96 @@ local function fishing_target(ctx, player, origin, lib, ray, report)
     return best
 end
 
-function adapter.resource_target(ctx, report, pressed, aim)
+local function reachable(lib, pawn, player, item)
+    local point = item.point
+    for _, height in ipairs({40, 0}) do
+        local from = { X = player.X, Y = player.Y, Z = player.Z + height }
+        local hit = {}
+        local blocked = lib:LineTraceSingle(pawn, from, point, 0, false, {}, 0, hit, true,
+            trace_color, trace_color, 0)
+        if blocked == false then return true end
+        -- An initial overlap with this exact instance is safe: its anchor came from the world scan.
+        if blocked then
+            local comp = hit_object(hit.Component)
+            local id = resource.is_foliage(class_name_of(comp)) and (comp:GetAddress() .. "/" .. tostring(hit.Item))
+                or ue.address(hit_actor(hit, comp))
+            if id == item.id then return true end
+        end
+    end
+    return false
+end
+
+local function pawn_sweeps(lib, pawn, player, yaw, items, invalid)
+    local seen = {}
+    for _, item in ipairs(items) do seen[item.id] = true end
+    local start = { X = player.X, Y = player.Y, Z = player.Z + 30 }
+    for _, offset in ipairs({0, -25, 25, -50, 50, -75, 75, -100, 100}) do
+        local angle = math.rad(yaw + offset)
+        local finish = { X = start.X + resource.scan_cm * math.cos(angle),
+            Y = start.Y + resource.scan_cm * math.sin(angle), Z = start.Z }
+        local hit = {}
+        if lib:SphereTraceSingle(pawn, start, finish, 32, 0, false, {}, 0, hit, true,
+            trace_color, trace_color, 0) and not hit.bStartPenetrating then
+            local item = classify_hit(hit, player, nil, "pawn")
+            if item and not seen[item.id] and not invalid[item.id] then
+                seen[item.id] = true
+                item.kind = item.role
+                items[#items + 1] = item
+            end
+        end
+    end
+end
+
+local function nearby_target(tracker, lib, ctx, player, origin, rotation, report, aim)
+    local pawn = ctx.pawn
+    local yaw = pawn:K2_GetActorRotation().Yaw
+    local ok, items, invalid, incomplete = pcall(scanner.collect, lib, pawn, player, class_name_of, to_text, report)
+    if not ok then
+        if report then report("Nearby overlap unavailable: %s", tostring(items)) end
+        items, invalid, incomplete = {}, {}, true
+    end
+    if incomplete then
+        local swept, err = pcall(pawn_sweeps, lib, pawn, player, yaw, items, invalid)
+        if not swept and report then report("Nearby sweeps unavailable: %s", tostring(err)) end
+    end
+    local visible, blocked = {}, 0
+    local layout = #items > 0 and StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
+    local width, height
+    if is_valid(layout) then width, height = ue.viewport(layout, ctx.pc) end
+    for _, item in ipairs(items) do
+        local status = "offscreen"
+        if not reachable(lib, pawn, player, item) then
+            blocked = blocked + 1
+            status = "blocked"
+            invalid[item.id] = "blocked"
+        elseif not width or ue.project(layout, ctx.pc, item.point, width, height) then
+            status = "visible"
+            visible[#visible + 1] = item
+        end
+        if report then
+            report("Nearby candidate: id=%s kind=%s distance=%.0f cm status=%s",
+                tostring(item.key or item.id), item.kind, resource.distance(player, item.point), status)
+        end
+    end
+    local now = os.clock()
+    local target = tracker:update(now, player, yaw, origin, rotation, visible, invalid)
+    if report then
+        report("Nearby resources: count=%d visible=%d selected=%s actionable=%s incomplete=%s",
+            #items, #visible, tostring(target and (target.key or target.id)), tostring(target and target.actionable),
+            tostring(incomplete))
+    end
+    if aim then
+        aim.count = #items
+        if target then
+            aim.kind, aim.distance, aim.age = target.kind, target.distance, now - target.since
+        elseif #items > 0 and #visible == 0 then
+            aim.reason = blocked == #items and "aim_blocked" or "aim_offscreen"
+        end
+    end
+    return target, not incomplete or #items > 0
+end
+
+function adapter.resource_target(ctx, report, pressed, aim, tracker)
     if not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return end
     -- A shadow can leave the actor list before its cached UObject becomes invalid.
     if pressed and pressed.role == "rod" then fish_cache = nil end
@@ -1198,6 +1288,7 @@ function adapter.resource_target(ctx, report, pressed, aim)
         if not is_valid(camera) then return end
         local motion = adapter.movement(ctx)
         if motion.riding or motion.swimming or motion.falling then
+            if tracker then tracker:reset() end
             if aim then aim.reason = motion.riding and "tool_riding" or "aim_on_foot" end
             return
         end
@@ -1209,9 +1300,27 @@ function adapter.resource_target(ctx, report, pressed, aim)
         local finish = { X = origin.X + horizontal * math.cos(yaw), Y = origin.Y + horizontal * math.sin(yaw),
             Z = origin.Z + 5000 * math.sin(pitch) }
         local player = pawn:K2_GetActorLocation()
+        local scanned = false
+        if tracker then
+            local success, nearby, complete = pcall(nearby_target, tracker, lib, ctx, player, origin, rotation, report, aim)
+            if success then
+                if nearby then return nearby end
+                scanned = complete
+            elseif report then
+                report("Nearby scan unavailable: %s", tostring(nearby))
+            end
+        end
         local hit = {}
-        if lib:LineTraceSingle(pawn, origin, finish, 0, false, {}, 0, hit, true,
-            trace_color, trace_color, 0) then
+        local contact = lib:LineTraceSingle(pawn, origin, finish, 0, false, {}, 0, hit, true,
+            trace_color, trace_color, 0)
+        if scanned then
+            if contact and report and aim and not aim.reason then
+                classify_hit(hit, player, report, "ray", aim)
+                if not aim.reason then aim.reason = "aim_none" end
+            end
+            return fishing_target(ctx, player, origin, lib, hit, report)
+        end
+        if contact then
             local direct, allow_sweep = classify_hit(hit, player, report, "ray", aim)
             if direct then return direct end
             if not allow_sweep then return fishing_target(ctx, player, origin, lib, hit, report) end

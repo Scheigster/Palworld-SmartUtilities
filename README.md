@@ -39,7 +39,9 @@ Dans [config.lua](Scripts/config.lua), règle `config.grapple_hold_ms` en millis
 
 ### Sortir la hache, la pioche ou la canne en visant
 
-À pied, vise un arbre ou un gisement à moins de 5 m. Si l’outil est dans sa case dédiée, **[Alt] Sortir la hache** ou **[Alt] Sortir la pioche** apparaît près de la ressource. Relâche **Alt gauche** pour l’équiper. Un nouvel appui sur la même ressource garde l’outil en main. Pour monter, détourne d’abord la visée.
+À pied, approche-toi à moins de 5 m d’un arbre ou d’un gisement. Si l’outil est dans sa case dédiée, **[Alt] Sortir la hache** ou **[Alt] Sortir la pioche** apparaît près de la ressource. Tu peux bouger la caméra sans garder le réticule sur le tronc. Relâche **Alt gauche** pour équiper l’outil. Un nouvel appui sur la même ressource le garde en main.
+
+Pour changer de cible, rapproche-toi de l’autre ressource et tourne ton personnage vers elle. **Approche-toi** indique que tu viens de dépasser les 5 m. Pour appeler ta monture, éloigne-toi ou tourne le dos à la ressource. **F6** affiche la distance, le nombre de ressources proches et la durée du suivi.
 
 Depuis la rive, vise une ombre de poisson visible. Si **[Alt] Sortir la canne** apparaît, relâche **Alt gauche** pour équiper la canne assignée. Le lancer et le mini-jeu restent manuels. L’indication a été confirmée en jeu. La [portée de détection](CONTEXT_TOOLS.md#canne-à-pêche) de 15 m reste provisoire.
 
@@ -80,7 +82,7 @@ Clique à nouveau sur le rôle pour annuler. La fermeture de la Palbox annule au
 | Touche par défaut | Action |
 | --- | --- |
 | Num 0 | Ouvrir ou fermer la gestion des slots |
-| Alt gauche bref | Au sol, la ressource visée a priorité. Sinon, Smart Mount sélectionne Terre ou Air si Terre est vide. Dans l’eau, Eau. En chute, Air. En selle, descendre et rappeler. |
+| Alt gauche bref | Au sol, la ressource sélectionnée a priorité. Sinon, Smart Mount sélectionne Terre ou Air si Terre est vide. Dans l’eau, Eau. En chute, Air. En selle, descendre et rappeler. |
 | Alt gauche maintenu | Viser avec le grappin assigné ou déjà en main. Clic gauche pour lancer, relâchement sans clic pour annuler. |
 | Alt gauche deux fois au sol | Air dans les 300 ms |
 | Num 1, Num 2, Num 3 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |

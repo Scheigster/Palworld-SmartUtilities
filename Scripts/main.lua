@@ -17,6 +17,7 @@ local tools = require("SmartUtility.tools")
 local hold = require("SmartUtility.grapple_hold")
 local inventory = require("SmartUtility.inventory_ui")
 local resource = require("SmartUtility.resource_target")
+local tracker = require("SmartUtility.resource_tracker").new()
 local prompt = require("SmartUtility.resource_prompt")
 
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
@@ -67,6 +68,7 @@ local function cancel()
     grapple = nil
     epoch, pending, operation = epoch + 1, nil, nil
     aim_ctx, anchor, aim_skip = nil, nil, 0
+    tracker:reset()
     prompt.reset()
     tools.stop_watching()
     adapter.guard_orders(nil, log)
@@ -246,6 +248,15 @@ local function smart(ctx, double)
     end)
 end
 
+local function select_resource(ctx, report, pressed, aim)
+    local hit = adapter.resource_target(ctx, report, pressed, aim, tracker)
+    if not resource.same(anchor, hit) then
+        anchor = hit and { id = hit.id, key = hit.key, role = hit.role }
+    end
+    if hit then anchor.point, anchor.distance = hit.point, hit.distance end
+    return hit
+end
+
 local function handle(action, press)
     if window.is_open() then
         if action == "menu" then window.close() end
@@ -257,10 +268,11 @@ local function handle(action, press)
     if session.paused then return notify("paused") end
     if session.conflict then return notify("conflict") end
     if action == "smart" and press and context_tools then
-        local target = adapter.resource_target(ctx, nil, press.target)
-        if press.target and (not target or press.target.id ~= target.id or press.target.role ~= target.role) then return end
+        local target = select_resource(ctx, nil, press.target)
+        if press.target and not resource.same(press.target, target) then return end
         if target then
             pending = nil
+            if target.actionable == false then return end
             return tools.run("tool_" .. target.role, ctx, root, adapter, notify, log, delayed, { draw_only = true })
         end
     end
@@ -271,7 +283,7 @@ local function handle(action, press)
         if action == "tool_report" then
             report = { lang = lang, aim = {} }
             if context_tools then
-                report.target = adapter.resource_target(ctx, log, nil, report.aim)
+                report.target = select_resource(ctx, log, nil, report.aim)
             else
                 report.aim.reason = "aim_disabled"
             end
@@ -427,17 +439,13 @@ local function sample_prompt()
     local ctx = aim_ctx
     if not ctx or not session or session.paused or operation or grapple or window.is_open() or inventory.active() or palbox.active() then
         anchor, aim_skip = nil, 0
+        tracker:reset()
         return prompt.hide()
     end
-    -- Trace at ~12 Hz, but reproject the world anchor on every input sample.
+    -- Reproject every input sample independently of the slower world scan.
     if aim_skip == 0 then
-        aim_skip = 4
-        local hit = adapter.resource_target(ctx)
-        if not hit or not anchor or anchor.id ~= hit.id or anchor.role ~= hit.role then
-            anchor = hit
-        else
-            anchor.point = hit.point
-        end
+        local hit = select_resource(ctx)
+        aim_skip = hit and hit.role == "rod" and 4 or 8
         if anchor and (anchor.refresh or 0) == 0 then
             anchor.ready = not shortcut_block(ctx) and resource.can_draw(adapter.tool_snapshot(ctx), anchor.role)
             anchor.refresh = 2
@@ -543,7 +551,7 @@ local function sample_alt(physical)
         local reason = shortcut_context_block(ctx)
         alt_pressed = { allowed = not reason and not operation and not grapple }
         if context_tools and alt_pressed.allowed and not chord then
-            alt_pressed.target = adapter.resource_target(ctx)
+            alt_pressed.target = select_resource(ctx)
             if alt_pressed.target then pending = nil end
         end
         if hold_ms and hold_ms > 0 and alt_pressed.allowed and not chord then

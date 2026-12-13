@@ -1,4 +1,6 @@
 local widgets = require("SmartUtility.widgets")
+local resource = require("SmartUtility.resource_target")
+local ue = require("SmartUtility.ue4ss_read")
 local srgb = require("SmartUtility.slot_manager").srgb_to_linear
 local t = require("SmartUtility.i18n").t
 local valid = widgets.valid
@@ -48,7 +50,7 @@ local function build(pc)
         or not valid(widgets.add(row, label, 70, 8, width - 72, 28, 3)) then return end
     root:SetVisibility(collapsed)
     root:AddToViewport(15)
-    return { root = root, slot = slot, label = label, layout = layout }
+    return { root = root, slot = slot, label = label, key = key, layout = layout }
 end
 
 function prompt.hide()
@@ -63,13 +65,6 @@ function prompt.reset()
     ui, retry, warned = nil, nil, nil
 end
 
-local function project(lib, pc, point, w, h)
-    local pos = {}
-    if not lib:ProjectWorldLocationToWidgetPosition(pc, point, pos, true) then return end
-    pos = pos.ScreenPosition or pos
-    if pos.X >= 0 and pos.Y >= 0 and pos.X <= w and pos.Y <= h then return pos end
-end
-
 function prompt.show(pc, target, lang, log)
     if retry and retry > 0 then
         retry = retry - 1
@@ -82,22 +77,25 @@ function prompt.show(pc, target, lang, log)
             error("UMG widget unavailable")
         end
         -- ProjectWorldLocationToWidgetPosition already removed DPI from the point.
-        local size, dpi = ui.layout:GetViewportSize(pc), ui.layout:GetViewportScale(pc)
-        local w, h = size.X / dpi, size.Y / dpi
+        local w, h = ue.viewport(ui.layout, pc)
+        if not w then return end
         -- Keep the first impact stable until it leaves the view while the same target is still hit.
         if ui.target ~= target or target.role == "rod" then ui.target, ui.point = target, target.point end
-        local pos = project(ui.layout, pc, ui.point, w, h)
+        local pos = ue.project(ui.layout, pc, ui.point, w, h)
         if not pos and ui.point ~= target.point then
             ui.point = target.point
-            pos = project(ui.layout, pc, ui.point, w, h)
+            pos = ue.project(ui.layout, pc, ui.point, w, h)
         end
         if not pos then return end
         local x = pos.X + 44
         if x + width > w then x = pos.X - width - 44 end
         ui.slot:SetPosition({ X = math.max(0, x), Y = math.max(0, math.min(h - height, pos.Y - height / 2)) })
-        if ui.role ~= target.role then
-            ui.label:SetText(FText(t(lang, "draw_" .. target.role)))
-            ui.role = target.role
+        local far = target.distance and target.role ~= "rod" and target.distance > resource.reach_cm
+        local label = far and "aim_closer" or "draw_" .. target.role
+        if ui.caption ~= label then
+            ui.label:SetText(FText(t(lang, label)))
+            if valid(ui.key) then ui.key:SetText(FText(far and "…" or "Alt")) end
+            ui.caption = label
         end
         if not ui.visible then ui.root:SetVisibility(passive) end
         ui.visible = true

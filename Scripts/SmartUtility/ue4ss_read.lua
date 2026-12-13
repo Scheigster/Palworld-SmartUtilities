@@ -23,4 +23,17 @@ function ue.unwrap(param)
     return param
 end
 
+function ue.viewport(layout, pc)
+    local size, dpi = layout:GetViewportSize(pc), layout:GetViewportScale(pc)
+    if not dpi or dpi <= 0 then return end
+    return size.X / dpi, size.Y / dpi
+end
+
+function ue.project(layout, pc, point, width, height)
+    local pos = {}
+    if not layout:ProjectWorldLocationToWidgetPosition(pc, point, pos, true) then return end
+    pos = pos.ScreenPosition or pos
+    if pos.X >= 0 and pos.Y >= 0 and pos.X <= width and pos.Y <= height then return pos end
+end
+
 return ue

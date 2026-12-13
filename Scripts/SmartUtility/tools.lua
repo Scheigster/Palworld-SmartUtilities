@@ -131,13 +131,24 @@ local function reconcile(rec, s, path)
     return true, returned
 end
 
+local function decimal(lang, value)
+    local number = string.format("%.1f", value)
+    if lang == "fr" then number = number:gsub("%.", ",") end
+    return number
+end
+
 local function aim_summary(lang, s, aim, target)
     if not target and not aim.kind then return t(lang, aim.reason or "aim_none") end
     local role = target and target.role
-    local meters = string.format("%.1f", ((target and target.distance) or aim.distance) / 100)
-    if lang == "fr" then meters = meters:gsub("%.", ",") end
+    local meters = decimal(lang, ((target and target.distance) or aim.distance) / 100)
     local label = t(lang, "aim_" .. (role == "rod" and role or aim.kind)) .. " · " .. meters .. " m\n"
     if not target then return label .. t(lang, aim.reason) end
+    if aim.age and role ~= "rod" then
+        label = label .. t(lang, "aim_tracking", aim.count, decimal(lang, aim.age)) .. "\n"
+        if not target.actionable then
+            return label .. t(lang, target.distance > resource.reach_cm and "aim_far" or "aim_lost")
+        end
+    end
     local ready, reason = resource.can_draw(s, role)
     if not ready then return label .. t(lang, reason, t(lang, role)) end
     return label .. "Alt · " .. t(lang, "draw_" .. role)

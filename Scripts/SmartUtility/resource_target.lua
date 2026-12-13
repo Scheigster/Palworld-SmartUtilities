@@ -1,11 +1,18 @@
 local slots = require("SmartUtility.tool_slots")
 local resource = {}
 local reach_cm = 500
+resource.reach_cm = reach_cm
+resource.scan_cm = 600
+resource.retain_cm = 550
 -- Provisional shore range until the rod's native cast limit is confirmed in game.
 local fishing_reach_cm = 1500
 
 function resource.is_foliage(component)
     return component == "PalFoliageISMComponentBase" or component == "PalFoliageISMComponent"
+end
+
+function resource.same(a, b)
+    return a and b and a.id == b.id and a.key == b.key and a.role == b.role
 end
 
 -- Several SpeedTree and biome meshes omit "tree" from the asset name.
