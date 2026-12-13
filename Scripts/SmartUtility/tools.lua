@@ -1,5 +1,7 @@
 local store = require("SmartUtility.tool_store")
 local slots = require("SmartUtility.tool_slots")
+local t = require("SmartUtility.i18n").t
+local resource = require("SmartUtility.resource_target")
 local tools = {}
 local created = {}
 local delays = { 40, 60, 150 }
@@ -129,6 +131,18 @@ local function reconcile(rec, s, path)
     return true, returned
 end
 
+local function aim_summary(lang, s, aim, target)
+    if not target and not aim.kind then return t(lang, aim.reason or "aim_none") end
+    local role = target and target.role
+    local meters = string.format("%.1f", ((target and target.distance) or aim.distance) / 100)
+    if lang == "fr" then meters = meters:gsub("%.", ",") end
+    local label = t(lang, "aim_" .. (role == "rod" and role or aim.kind)) .. " · " .. meters .. " m\n"
+    if not target then return label .. t(lang, aim.reason) end
+    local ready, reason = resource.can_draw(s, role)
+    if not ready then return label .. t(lang, reason, t(lang, role)) end
+    return label .. "Alt · " .. t(lang, "draw_" .. role)
+end
+
 function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     local function fail(reason)
         log("Tools: %s", tostring(reason))
@@ -168,11 +182,13 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         pair = slots.pair(s, pending)
     end
     if action == "tool_report" then
+        local lang = choice.lang
         local names = {}
         if err then log("Tool journal: %s", tostring(err)) end
         for i = 0, s.size - 1 do
             log("Tools slot %d: %s %s", i, s.items[i].name, tostring(s.items[i].id))
-            if i >= 6 then names[#names + 1] = s.items[i].name end
+            local role = i >= 6 and slots.role(s.items[i].name)
+            if role then names[#names + 1] = t(lang, role) end
         end
 
         log("Tools: selected=%s held=%s pending=%s", tostring(s.selected), tostring(s.held),
@@ -187,7 +203,9 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             if returned then return notify("tool_bag_return", -returned, warning) end
             if issue then return notify(issue, pending.index + 1, warning) end
         end
-        return notify("tool_status", s.size, s.unlocked, s.index + 1, table.concat(names, " / "), warning)
+        local summary = aim_summary(lang, s, choice.aim, choice.target)
+        local stored = #names > 0 and table.concat(names, " · ") or t(lang, "tool_no_stored")
+        return notify("tool_status", summary, s.size, s.unlocked, s.index + 1, stored, warning)
     end
     if not s.address or s.unlocked < 1 or s.unlocked > 6 or s.size < 6 or s.size > 10
         or (rec and rec.container ~= s.id) or (not rec and s.size ~= 6) then return notify("tool_layout") end

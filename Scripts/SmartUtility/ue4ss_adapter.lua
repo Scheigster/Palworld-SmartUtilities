@@ -1000,7 +1000,7 @@ local function hit_actor(hit, comp)
         or (comp and safe(function() return comp:GetOwner() end))
 end
 
-local function classify_hit(hit, player, report, source)
+local function classify_hit(hit, player, report, source, aim)
     local point = hit.ImpactPoint
     local in_range = resource.in_range(player, point)
     if not in_range and not report then return nil, true end
@@ -1014,20 +1014,31 @@ local function classify_hit(hit, player, report, source)
     end
     local name = is_valid(mesh) and to_text(mesh:GetFName()) or ""
     local role = resource.role(actor_class, kind, name, hit.Item)
+    local ground = kind == "LandscapeHeightfieldCollisionComponent" or actor_class == "LandscapeStreamingProxy"
+    if aim and (source == "ray" or (role and in_range and (source ~= "sphere" or role == "axe"))) then
+        aim.distance = resource.distance(player, point)
+        aim.kind = name:lower() == "brokentree01" and "stump" or role
+        if not role then
+            aim.kind = ground and "ground" or actor_class == "BP_SimpleWater_C" and "water" or "obstacle"
+            aim.reason = "aim_" .. aim.kind .. "_hint"
+        elseif not in_range then
+            aim.reason = "aim_far"
+        end
+    end
     if report then
         report("Tool aim: source=%s actor=%s component=%s mesh=%s item=%s in_range=%s role=%s",
             source, actor_class, kind, name, tostring(hit.Item), tostring(in_range), role or "none")
     end
     if not in_range then return nil, true end
     if not role then
-        return nil, kind == "LandscapeHeightfieldCollisionComponent" or actor_class == "LandscapeStreamingProxy"
+        return nil, ground
     end
     local id = foliage and (comp:GetAddress() .. "/" .. hit.Item) or actor:GetAddress()
     -- HitResult belongs to the call. Keep only the identity and a copy of the world position.
     return { role = role, id = id, point = { X = point.X, Y = point.Y, Z = point.Z } }
 end
 
-local function shoulder_target(lib, pawn, player, origin, limit, yaw, report)
+local function shoulder_target(lib, pawn, player, origin, limit, yaw, report, aim)
     local box = resource.shoulder_sweep(player, origin, limit, math.rad(yaw), trunk_margin_cm, camera_margin_cm)
     if not box then return end
     local hit, orientation = {}, { Pitch = 0, Yaw = yaw, Roll = 0 }
@@ -1041,7 +1052,7 @@ local function shoulder_target(lib, pawn, player, origin, limit, yaw, report)
         if report then report("Tool aim: source=shoulder initial overlap ignored") end
         return
     end
-    local candidate = classify_hit(hit, player, report, "shoulder")
+    local candidate = classify_hit(hit, player, report, "shoulder", aim)
     if not candidate then return end
 
     -- The sweep starts ahead of the camera. Reject a trunk hidden behind foreground scenery.
@@ -1049,7 +1060,10 @@ local function shoulder_target(lib, pawn, player, origin, limit, yaw, report)
     if lib:LineTraceSingle(pawn, origin, candidate.point, 0, false, {}, 0, sight, true,
         trace_color, trace_color, 0) then
         local visible = classify_hit(sight, player, report, "sight")
-        if not visible or visible.id ~= candidate.id then return end
+        if not visible or visible.id ~= candidate.id then
+            if aim then aim.reason = "aim_blocked" end
+            return
+        end
     end
     return candidate
 end
@@ -1151,7 +1165,7 @@ local function fishing_target(ctx, player, origin, lib, ray, report)
     return best
 end
 
-function adapter.resource_target(ctx, report, pressed)
+function adapter.resource_target(ctx, report, pressed, aim)
     if not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return end
     -- A shadow can leave the actor list before its cached UObject becomes invalid.
     if pressed and pressed.role == "rod" then fish_cache = nil end
@@ -1161,7 +1175,10 @@ function adapter.resource_target(ctx, report, pressed)
         local camera = ctx.pc.PlayerCameraManager
         if not is_valid(camera) then return end
         local motion = adapter.movement(ctx)
-        if motion.riding or motion.swimming or motion.falling then return end
+        if motion.riding or motion.swimming or motion.falling then
+            if aim then aim.reason = motion.riding and "tool_riding" or "aim_on_foot" end
+            return
+        end
         local lib = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
         if not is_valid(lib) then return end
         local origin, rotation = camera:GetCameraLocation(), camera:GetCameraRotation()
@@ -1173,7 +1190,7 @@ function adapter.resource_target(ctx, report, pressed)
         local hit = {}
         if lib:LineTraceSingle(pawn, origin, finish, 0, false, {}, 0, hit, true,
             trace_color, trace_color, 0) then
-            local direct, allow_sweep = classify_hit(hit, player, report, "ray")
+            local direct, allow_sweep = classify_hit(hit, player, report, "ray", aim)
             if direct then return direct end
             if not allow_sweep then return fishing_target(ctx, player, origin, lib, hit, report) end
             finish = hit.ImpactPoint
@@ -1189,16 +1206,17 @@ function adapter.resource_target(ctx, report, pressed)
             if sweep.bStartPenetrating == true then
                 if report then report("Tool aim: source=sphere initial overlap ignored") end
             else
-                local near = classify_hit(sweep, player, report, "sphere")
+                local near = classify_hit(sweep, player, report, "sphere", aim)
                 if near and near.role == "axe" then return near end
             end
         elseif report then
             report("Tool aim: source=sphere no blocking hit")
         end
-        return shoulder_target(lib, pawn, player, origin, finish, rotation.Yaw, report)
+        return shoulder_target(lib, pawn, player, origin, finish, rotation.Yaw, report, aim)
             or fishing_target(ctx, player, origin, lib, hit, report)
     end)
     if ok then return target end
+    if aim then aim.kind, aim.reason = nil, "aim_failed" end
     if report then report("Tool aim failed: %s", tostring(target)) end
 end
 

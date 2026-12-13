@@ -53,8 +53,12 @@ function resource.in_range(player, hit)
     return distance_squared(player, hit) <= reach_cm^2
 end
 
+function resource.distance(player, point)
+    return math.sqrt(distance_squared(player, point))
+end
+
 function resource.fishing_range(player, point)
-    local distance = math.sqrt(distance_squared(player, point))
+    local distance = resource.distance(player, point)
     return distance <= fishing_reach_cm, distance
 end
 
@@ -99,9 +103,15 @@ function resource.shoulder_sweep(player, origin, limit, yaw, margin, camera_marg
 end
 
 function resource.can_draw(state, role)
-    if not state or state.size ~= 10 or slots.blocked(state) or state.held ~= state.selected then return false end
+    if not state then return false, "aim_failed" end
+    local blocked = slots.blocked(state)
+    if blocked then return false, blocked end
+    if state.held ~= state.selected then return false, "aim_wait" end
+    if slots.role(state.items[state.index].name) == role then return false, "aim_held" end
+    if state.size ~= 10 then return false, "aim_missing" end
     local stored = state.items[slots.by_key[role].home]
-    return stored.id and slots.role(stored.name) == role and slots.role(state.items[state.index].name) ~= role
+    if not stored.id or slots.role(stored.name) ~= role then return false, "aim_missing" end
+    return true
 end
 
 return resource

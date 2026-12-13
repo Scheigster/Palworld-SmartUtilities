@@ -73,6 +73,37 @@ def test_alt_draws_once_and_switches_from_tree_to_ore_without_mounting(lua, tmp_
     """)
 
 
+def test_f6_explains_stump_distance_and_equipped_tool_in_french(lua, tmp_path):
+    lua.execute('require("config").language="fr"')
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        trunk.StaticMesh.GetFName=function() return "BrokenTree01" end
+        target=tree
+        report()
+        assert(toast:find("Souche") and toast:find("2,2 m") and toast:find("Alt · Sortir la hache"), toast)
+        assert(toast:find("10 cases") and not toast:find("Axe_Steal") and exchanges==0)
+        press("LeftAlt") settle()
+        report()
+        assert(toast:find("Hache déjà en main"), toast)
+    """)
+
+
+def test_f6_explains_range_ground_and_obstructions(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        target=tree distance=800 report()
+        assert(toast:find("Wood") and toast:find("8.0 m") and toast:find("5 m") and not toast:find("Equip axe"), toast)
+        target=widget("LandscapeStreamingProxy") report()
+        assert(toast:find("Ground") and not toast:find("Wood"), toast)
+        target=widget("StaticMeshActor") distance=100 report()
+        assert(toast:find("Obstacle") and not toast:find("StaticMeshActor"), toast)
+        riding=true report()
+        assert(toast:find("Dismount"), toast)
+    """)
+
+
 def setup_prompt(lua, tmp_path):
     setup_aim(lua, tmp_path)
     lua.execute("""
@@ -323,7 +354,9 @@ def test_fishing_report_compares_shadow_with_native_rod_without_equipping(lua, t
     lua.execute("""
         local lines={}
         function print(line) lines[#lines+1]=line end
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
         report()
+        assert(toast:find("Fish shadow") and toast:find("11.0 m") and toast:find("Equip fishing rod"), toast)
         local log=table.concat(lines)
         assert(log:find("Fishing aim: shadows=1") and log:find("module=false"))
         assert(log:find("role=rod") and log:find("distance=1103"))
@@ -501,6 +534,9 @@ def test_camera_overlap_still_finds_visible_trunk_but_not_through_wall(lua, tmp_
         obstruction=widget("StaticMeshActor")
         frames()
         assert(overlay.visibility==1)
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        report()
+        assert(toast:find("blocked") and not toast:find("Equip axe"), toast)
         obstruction=nil
         press("LeftAlt") settle()
         assert(loadout:Get(index).item==axe)

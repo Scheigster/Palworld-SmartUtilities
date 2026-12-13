@@ -126,7 +126,7 @@ def setup_host(lua, tmp_path):
         function ExecuteInGameThread(fn) fn() end
         function ExecuteInGameThreadWithDelay(ms,fn) timers[ms]=fn end
         local cfg=require("config")
-        cfg.language,cfg.require_saddle="en",false
+        cfg.language,cfg.require_saddle=cfg.language or "en",false
         assert(cfg.debug_unlock_all)
     """)
     return scripts

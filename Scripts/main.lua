@@ -267,12 +267,19 @@ local function handle(action, press)
     if action == "smart" then return smart(ctx, press and press.double) end
     pending = nil
     if action:match("^tool_") then
-        local warning
-        if action == "tool_report" and context_tools then adapter.resource_target(ctx, log) end
-        if action == "tool_report" and adapter.key_conflicts(cfg.tool_keys, log) then
-            warning = { warning = "\n" .. t(lang, "tool_conflicts") }
+        local report
+        if action == "tool_report" then
+            report = { lang = lang, aim = {} }
+            if context_tools then
+                report.target = adapter.resource_target(ctx, log, nil, report.aim)
+            else
+                report.aim.reason = "aim_disabled"
+            end
+            if adapter.key_conflicts(cfg.tool_keys, log) then
+                report.warning = "\n" .. t(lang, "tool_conflicts")
+            end
         end
-        tools.run(action, ctx, root, adapter, notify, log, delayed, warning)
+        tools.run(action, ctx, root, adapter, notify, log, delayed, report)
     elseif action == "menu" then
         local state = adapter.snapshot(ctx, true)
         if not state then return notify("invalid") end
