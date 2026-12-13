@@ -53,6 +53,127 @@ def test_hold_and_release_verify_native_aim_without_moving_items(lua, tmp_path):
     """)
 
 
+def test_native_right_click_is_observed_even_when_aim_started_before_polling(lua, tmp_path):
+    setup_grapple(lua, tmp_path)
+    lua.execute("""
+        requested,aimed=true,true
+        keys.RightMouseButton=true
+        sample() sample()
+        assert(step() and output:find("RMB held requested=true aiming=true",1,true),output)
+        keys.RightMouseButton=false
+        sample()
+        assert(aimed and requested)
+        requested,aimed=false,false
+        settle()
+        assert(output:find("RMB released requested=false aiming=false",1,true),output)
+        assert(calls==0 and direct==0 and swaps==0 and selections==0)
+        hold() step() release() settle()
+        assert(output:find("Num4 held requested=true aiming=true",1,true),output)
+    """)
+
+
+def test_reticle_visibility_and_camera_are_compared_on_both_paths(lua, tmp_path):
+    setup_grapple(lua, tmp_path)
+    lua.execute("""
+        local hud=widget("WBP_PalAim_C")
+        function hud:GetOwningPlayer() return pc end
+        function hud:IsVisible() return shown end
+        function hud:GetRenderOpacity() return shown and 1 or 0 end
+        pc.PlayerCameraManager=obj({GetFOVAngle=function() return shown and 65 or 90 end})
+        local other=widget("WBP_Reticle_Pal_C")
+        function other:GetOwningPlayer() return obj({}) end
+        local find=FindAllOf
+        function FindAllOf(name)
+            if name=="WBP_PalAim_C" then return {hud} end
+            if name=="WBP_Reticle_Pal_C" then return {other} end
+            return find(name)
+        end
+        keys.RightMouseButton=true
+        sample()
+        shown=true
+        step()
+        assert(output:find("RMB held requested=false aiming=false fov=65",1,true),output)
+        assert(output:find("RMB held WBP_PalAim_C visible=true opacity=1",1,true),output)
+        assert(not output:find("WBP_Reticle_Pal_C",1,true))
+        assert(calls==0 and direct==0)
+        shown=false
+        keys.RightMouseButton=false
+        sample() settle()
+        hold() step() release() settle()
+        assert(output:find("Num4 held WBP_PalAim_C visible=false opacity=0",1,true),output)
+    """)
+
+
+def test_events_before_first_sample_and_after_release_have_the_right_source(lua, tmp_path):
+    setup_grapple(lua, tmp_path)
+    lua.execute("""
+        local function param(value) return {get=function() return value end} end
+        local path="/Script/Pal.PalShooterComponent:"
+        local ui="/Script/Pal.PalUIAimReticleBase:"
+        local hud=widget("WBP_PalAim_C")
+        hooks[path.."EndAim"](param(shooter),param(false))
+        sample()
+        assert(output=="")
+        hooks[path.."StartAim"](param(obj({})))
+        hooks[path.."SetAiming"](param(shooter),param(0),param(true))
+        hooks[ui.."ActivateReticle"](param(hud))
+        keys.RightMouseButton=true
+        sample()
+        assert(not output:find("StartAim",1,true),output)
+        assert(output:find("RMB event SetAiming priority=0 value=true",1,true),output)
+        assert(output:find("RMB event ActivateReticle widget="..hud:GetAddress(),1,true),output)
+        keys.RightMouseButton=false
+        sample()
+        hooks[ui.."DeactivateReticle"](param(hud))
+        sample() settle()
+        assert(output:find("RMB event DeactivateReticle",1,true),output)
+        hold()
+        hooks[path.."SetRequestAiming"](param(shooter),param(0),param(false))
+        release() settle()
+        assert(output:find("Num4 event SetRequestAiming priority=0 value=false",1,true),output)
+    """)
+
+
+def test_visible_hud_can_hide_a_nested_reticle(lua, tmp_path):
+    setup_grapple(lua, tmp_path)
+    lua.execute("""
+        local hud=widget("WBP_PalAim_C")
+        function hud:IsVisible() return true end
+        local dot=obj({GetFName=function() return "AimDot" end,
+            IsVisible=function() return keys.RightMouseButton==true end,
+            GetRenderOpacity=function() return 1 end})
+        local root=obj({GetChildrenCount=function() return 1 end,
+            GetChildAt=function(_,i) assert(i==0) return dot end})
+        hud.WidgetTree=obj({RootWidget=root})
+        local find=FindAllOf
+        function FindAllOf(name)
+            if name=="WBP_PalAim_C" then return {hud} end
+            return find(name)
+        end
+        keys.RightMouseButton=true sample() step()
+        assert(output:find("AimDot=true/1",1,true),output)
+        keys.RightMouseButton=false sample() settle()
+        output=""
+        hold() step() release() settle()
+        assert(output:find("AimDot=false/1",1,true),output)
+    """)
+
+
+def test_native_observation_stops_on_restart_without_clearing_player_aim(lua, tmp_path):
+    setup_grapple(lua, tmp_path)
+    lua.execute("""
+        requested,aimed=true,true
+        keys.RightMouseButton=true sample()
+        assert(output:find("RMB pressed",1,true),output)
+        output=""
+        hooks["/Script/Engine.PlayerController:ClientRestart"]()
+        keys.RightMouseButton=false
+        sample() settle()
+        assert(aimed and requested and direct==0 and calls==0)
+        assert(not output:find("Grapple aim",1,true),output)
+    """)
+
+
 def test_request_alone_does_not_count_as_aiming(lua, tmp_path):
     setup_grapple(lua, tmp_path)
     lua.execute("""

@@ -26,7 +26,7 @@ local lang = "en"
 local session, operation, pending, paused
 local epoch = 0
 local input_pc, alt_pressed, alt_unavailable
-local grapple_probe, probe_down
+local grapple_probe, probe_down, released_probe
 local smart_alt = cfg.hotkeys.smart and cfg.hotkeys.smart[1] == "LEFT_ALT" and #cfg.hotkeys.smart == 1
 local context_tools = smart_alt and cfg.context_tools
 local aim_ctx, anchor, aim_skip = nil, nil, 0
@@ -62,7 +62,8 @@ end
 
 local function cancel()
     if grapple_probe then adapter.end_grapple_probe(grapple_probe, log) end
-    grapple_probe = nil
+    grapple_probe, released_probe = nil, nil
+    adapter.flush_grapple_events(nil)
     epoch, pending, operation = epoch + 1, nil, nil
     aim_ctx, anchor, aim_skip = nil, nil, 0
     prompt.reset()
@@ -495,9 +496,11 @@ local function stop_probe(reason)
     grapple_probe = nil
     if not reason then adapter.read_grapple_aim(probe, "end of hold", log) end
     adapter.end_grapple_probe(probe, log)
-    if reason then return log("Grapple aim cancelled: %s", reason) end
+    if reason then return log("Grapple aim %s cancelled: %s", probe.source, reason) end
+    released_probe = probe
     later(200, function()
-        if probe.epoch ~= epoch or grapple_probe then return end
+        if released_probe ~= probe then return end
+        released_probe = nil
         local fresh = adapter.get_context()
         if current(fresh) and adapter.same_grapple(probe, fresh.pc) then
             adapter.read_grapple_aim(probe, "released", log)
@@ -506,20 +509,23 @@ local function stop_probe(reason)
 end
 
 local function sample_grapple_probe()
-    local down = adapter.grapple_probe_down(input_pc)
+    local down = adapter.grapple_probe_input(input_pc)
     local started = down and not probe_down
     probe_down = down
     if grapple_probe then
+        if down and down ~= grapple_probe.source then return stop_probe("input changed") end
         if not adapter.same_grapple(grapple_probe, input_pc) then return stop_probe("equipment changed") end
         if not down then return stop_probe() end
     end
     if not started then return end
+    if down == "RMB" and (inventory.active() or not adapter.holds_grapple(input_pc)) then return end
     local ctx = adapter.get_context()
     local reason = shortcut_block(ctx)
     if reason or session.paused or session.conflict then return log("Grapple aim ignored: %s", reason or "inactive") end
-    local probe, err = adapter.begin_grapple_probe(ctx, log)
+    released_probe = nil
+    local probe, err = adapter.begin_grapple_probe(ctx, down, log)
     if not probe then return log("Grapple aim ignored: %s", tostring(err)) end
-    grapple_probe, probe.epoch = probe, epoch
+    grapple_probe = probe
     local function check()
         if grapple_probe ~= probe then return end
         local fresh = adapter.get_context()
@@ -527,7 +533,7 @@ local function sample_grapple_probe()
         if block then return stop_probe(block) end
         if adapter.movement(fresh).riding ~= false then return stop_probe("not on foot") end
         if not adapter.same_grapple(probe, fresh.pc) then return stop_probe("equipment changed") end
-        if not adapter.grapple_probe_down(fresh.pc) then return stop_probe() end
+        if adapter.grapple_probe_input(fresh.pc) ~= probe.source then return stop_probe() end
         adapter.check_grapple_probe(probe, log)
         later(200, check)
     end
@@ -560,6 +566,7 @@ local function bind_alt()
     local function sample()
         guarded(function()
             sample_grapple_probe()
+            adapter.flush_grapple_events(grapple_probe or released_probe, log)
             inventory.sample(input_pc)
             sample_alt()
             if context_tools then sample_prompt() end
@@ -602,6 +609,7 @@ local debug_log = cfg.debug and log or nil
 adapter.install_startup_otomo_size_hook(cfg, debug_log)
 adapter.install_party_menu_guard(cfg, debug_log, log)
 adapter.install_combat_cycle_guard(cfg, debug_log)
+adapter.install_grapple_hooks(log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
 bind_alt()

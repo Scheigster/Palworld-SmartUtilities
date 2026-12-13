@@ -1251,23 +1251,136 @@ local function key_down(pc, name)
     return pc:IsInputKeyDown(input_keys[name])
 end
 
-function adapter.grapple_probe_down(pc)
-    return is_valid(pc) and safe(function() return key_down(pc, "NumPadFour") end) == true
+function adapter.grapple_probe_input(pc)
+    if not is_valid(pc) then return end
+    if safe(function() return key_down(pc, "RightMouseButton") end) then return "RMB" end
+    if safe(function() return key_down(pc, "NumPadFour") end) then return "Num4" end
+end
+
+function adapter.holds_grapple(pc)
+    return safe(function()
+        if not is_valid(pc) or not is_valid(pc.Pawn) then return false end
+        local shooter = pc.Pawn.ShooterComponent
+        if not is_valid(shooter) then return false end
+        local held = shooter:GetHasWeapon()
+        return is_valid(held) and tool_slots.role(to_text(held:GetItemId().StaticId)) == "grapple"
+    end) == true
 end
 
 -- EPalShooterFlagContainerPriority::Weapon. Never reset other layers (e.g. Ball).
 local weapon_priority = 0
+
+-- Native input may dispatch before the next key sample. Retain only scalar
+-- values for that interval, never the hook's borrowed Unreal parameters.
+local aim_events = {}
+
+function adapter.install_grapple_hooks(log)
+    local function observe(class, method)
+        local path = "/Script/Pal." .. class .. ":" .. method
+        local ok, err = pcall(RegisterHook, path, function(self, first, second)
+            if #aim_events >= 24 then return end
+            local id = ue.address(unwrap(self))
+            if not id then return end
+            local event = { name = method }
+            if class == "PalUIAimReticleBase" then
+                event.detail = " widget=" .. tostring(id)
+            else
+                event.shooter = id
+                if method == "SetAiming" or method == "SetRequestAiming" then
+                    event.detail = (" priority=%s value=%s"):format(tostring(unwrap(first)), tostring(unwrap(second)))
+                end
+            end
+            aim_events[#aim_events + 1] = event
+        end)
+        if not ok then log("Grapple aim hook unavailable %s: %s", path, tostring(err)) end
+    end
+    for _, method in ipairs({ "SetRequestAiming", "SetAiming", "StartAim", "EndAim" }) do
+        observe("PalShooterComponent", method)
+    end
+    observe("PalUIAimReticleBase", "ActivateReticle")
+    observe("PalUIAimReticleBase", "DeactivateReticle")
+end
+
+function adapter.flush_grapple_events(probe, log)
+    if #aim_events == 0 then return end
+    local events = aim_events
+    aim_events = {}
+    if not probe then return end
+    local shooter = ue.address(probe.shooter)
+    for _, event in ipairs(events) do
+        if not event.shooter or event.shooter == shooter then
+            log("Grapple aim %s event %s%s", probe.source, event.name, event.detail or "")
+        end
+    end
+end
+
+local function reticle_parts(widget)
+    local tree = safe(function() return widget.WidgetTree end)
+    if not is_valid(tree) then return end
+    local root = safe(function() return tree.RootWidget end)
+    if not is_valid(root) then return end
+    local queue, parts = { root }, {}
+    for i = 1, 32 do
+        local node = queue[i]
+        if not node then break end
+        local name = to_text(safe(function() return node:GetFName() end))
+        local visible = safe(function() return node:IsVisible() end)
+        local opacity = safe(function() return node:GetRenderOpacity() end)
+        parts[i] = ("%s=%s/%s"):format(name, tostring(visible), tostring(opacity))
+        local count = safe(function() return node:GetChildrenCount() end) or 0
+        for j = 0, math.min(count, 32 - #queue) - 1 do
+            local child = safe(function() return node:GetChildAt(j) end)
+            if is_valid(child) then queue[#queue + 1] = child end
+        end
+    end
+    return table.concat(parts, " ")
+end
+
+local function reticle_snapshot(probe, phase, log)
+    local seen = {}
+    local player = ue.address(probe.pc)
+    if not player then return end
+    for _, name in ipairs({ "PalUIAimReticleBase", "WBP_PalAim_C", "WBP_Reticle_Pal_C" }) do
+        for _, widget in ipairs(safe(function() return FindAllOf(name) end) or {}) do
+            local id = ue.address(widget)
+            if id and not seen[id] then
+                local owner = ue.address(safe(function() return widget:GetOwningPlayer() end))
+                if not owner or owner == player then
+                    seen[id] = true
+                    local visible = safe(function() return widget:IsVisible() end)
+                    local opacity = safe(function() return widget:GetRenderOpacity() end)
+                    local hide
+                    if name == "PalUIAimReticleBase" then hide = safe(function() return widget:ShouldHideDefaultReticle() end) end
+                    log("Grapple aim %s %s %s visible=%s opacity=%s hideDefault=%s widget=%s owner=%s",
+                        probe.source, phase, class_name_of(widget), tostring(visible), tostring(opacity), tostring(hide),
+                        tostring(id), owner and "local" or "unknown")
+                    local parts = reticle_parts(widget)
+                    if parts then log("Grapple aim %s %s widget=%s %s", probe.source, phase, tostring(id), parts) end
+                end
+            end
+        end
+    end
+    if not next(seen) then log("Grapple aim %s %s no reticle widget found", probe.source, phase) end
+end
 
 function adapter.read_grapple_aim(probe, phase, log)
     local shooter = probe.shooter
     if not is_valid(shooter) then return end
     local requested = safe(function() return shooter:IsRequestAiming() end)
     local aiming = safe(function() return shooter:IsAiming() end)
-    log("Grapple aim %s requested=%s aiming=%s", phase, tostring(requested), tostring(aiming))
+    local fov = safe(function()
+        if not is_valid(probe.pc) then return end
+        local camera = probe.pc.PlayerCameraManager
+        if is_valid(camera) then return camera:GetFOVAngle() end
+    end)
+    log("Grapple aim %s %s requested=%s aiming=%s fov=%s shooter=%s", probe.source, phase, tostring(requested),
+        tostring(aiming), tostring(fov), tostring(ue.address(shooter)))
+    local ok, err = pcall(reticle_snapshot, probe, phase, log)
+    if not ok then log("Grapple aim HUD read failed: %s", tostring(err)) end
     return requested, aiming
 end
 
-function adapter.begin_grapple_probe(ctx, log)
+function adapter.begin_grapple_probe(ctx, source, log)
     local state, err = adapter.tool_snapshot(ctx)
     if not state then return nil, err end
     local reason = tool_slots.blocked(state)
@@ -1277,7 +1390,11 @@ function adapter.begin_grapple_probe(ctx, log)
     end
     local shooter = safe(function() return ctx.pawn.ShooterComponent end)
     if not is_valid(shooter) then return nil, "missing shooter" end
-    local probe = { shooter = shooter, item = state.held }
+    local probe = { pc = ctx.pc, shooter = shooter, item = state.held, source = source }
+    if source == "RMB" then
+        adapter.read_grapple_aim(probe, "pressed", log)
+        return probe
+    end
     local requested, aiming = adapter.read_grapple_aim(probe, "before", log)
     if requested ~= false or aiming ~= false then return nil, "aim already active or unknown" end
     local ok, issue = pcall(function() shooter:SetRequestAiming(weapon_priority, true) end)
@@ -1298,7 +1415,7 @@ end
 function adapter.check_grapple_probe(probe, log)
     if probe.checked then return end
     local _, aiming = adapter.read_grapple_aim(probe, probe.direct and "direct" or "held", log)
-    if aiming == false and not probe.direct then
+    if probe.source == "Num4" and aiming == false and not probe.direct then
         local ok, issue = pcall(function() probe.shooter:SetAiming(weapon_priority, true) end)
         if ok then
             probe.direct = true
@@ -1310,7 +1427,7 @@ function adapter.check_grapple_probe(probe, log)
 end
 
 function adapter.end_grapple_probe(probe, log)
-    if not is_valid(probe.shooter) then return end
+    if probe.source ~= "Num4" or not is_valid(probe.shooter) then return end
     local ok, issue = pcall(function() probe.shooter:SetRequestAiming(weapon_priority, false) end)
     if not ok then log("Grapple aim release failed: %s", tostring(issue)) end
     if probe.direct then
