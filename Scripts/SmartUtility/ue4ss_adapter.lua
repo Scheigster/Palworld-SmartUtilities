@@ -299,6 +299,17 @@ end
 
 local function reduce_party(ctx, count, base, owner, widget)
     local container = ctx.otomo_container
+    -- An autosave serializes SlotArray even while a team widget is open. Rooted slots
+    -- survive GC, but a Pal absent from this array loses its native save reference.
+    for idx = base, count - 1 do
+        if not matches(container, idx, nil) then
+            if owner then
+                menu_stash = { token = ctx.token, owner_class = owner, widget = widget,
+                    quiet_polls = 0, unchanged = true }
+            end
+            return false, "Utility slot occupied or unreadable"
+        end
+    end
     local ok, err = pcall(function()
         assert(is_valid(container) and container:Num() == count, "Party changed before resize")
         local array = assert(container.SlotArray, "Missing party slots")
@@ -332,9 +343,8 @@ local function shrink_empty(ctx, base)
     local container = ctx.otomo_container
     local count = safe(function() return container:Num() end)
     if not count or count < base then return false end
-    for idx = 0, count - 1 do
-        local slot, pal = inspect(container, idx)
-        if not slot or (idx >= base and pal) then return false end
+    for idx = 0, base - 1 do
+        if not inspect(container, idx) then return false end
     end
     if not reduce_party(ctx, count, base) then return false end
     update_size(base, base + #slots.list)
@@ -1543,6 +1553,10 @@ function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn
         return false
     end
     local ok, err = reduce_party(ctx, cur_num, base, owner_class or "UI", widget)
+    if menu_stash and menu_stash.unchanged then
+        if log_fn then log_fn("Menu guard [%s]: keeping native party intact", menu_stash.owner_class) end
+        return false
+    end
     if ok and log_fn then
         log_fn("Menu guard [%s]: stashed %d utility slot(s) (Otomo Num -> %d)",
             tostring(owner_class), cur_num - base, base)
@@ -1562,6 +1576,10 @@ function adapter.restore_utility_slots_after_ui(base_party_size, log_fn, leaving
     local base = tonumber(base_party_size) or 5
     local ctx = not leaving_map and adapter.get_context()
     if not leaving_map and (not ctx or ctx.token ~= stash.token) then return false end
+    if stash.unchanged then
+        menu_stash = nil
+        return true
+    end
     if not is_valid(stash.container) then
         pcall(clear_stash)
         return false

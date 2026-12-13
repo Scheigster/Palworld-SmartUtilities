@@ -165,7 +165,7 @@ def test_host_assigns_rides_and_evacuates_then_restores_on_reload(lua, tmp_path,
         open(widget("WBP_InGameMainMenu_C"))
         assert(party:Num()==9)
         open(widget("WBP_Menu_PalList_C"))
-        assert(party:Num()==5)
+        assert(party:Num()==9 and party:Get(5).pal==wolf)
         bindings[97]()
         assert(active==-1)
         close(widget("WBP_Menu_PalList_C"))
@@ -650,6 +650,50 @@ def test_palbox_suspension_invalidates_pending_swap_even_after_resume(lua, tmp_p
     """)
 
 
+@pytest.mark.parametrize("page", ["WBP_Menu_PalList_C", "WBP_MainMenu_Pal_00_C"])
+def test_autosave_during_team_menu_keeps_all_four_pals_in_native_slots(lua, tmp_path, page):
+    scripts = setup_host(lua, tmp_path)
+    lua.globals().page_name = page
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("""
+        timers[900]()
+        local expected = {}
+        for i=5,8 do
+            expected[i]=pal(i+20,"Eagle")
+            party:Get(i).pal=expected[i]
+        end
+        local function check_save()
+            local saved={}
+            for i=0,party:Num()-1 do saved[i]=party:Get(i).pal end
+            for i=5,8 do
+                assert(saved[i]==expected[i], "autosave lost slot "..i.." (party size "..party:Num()..")")
+            end
+        end
+        check_save()
+        local page=widget(page_name)
+        hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](page)
+        check_save()
+        hooks["/Script/CommonUI.CommonActivatableWidget:DeactivateWidget"](page)
+        check_save()
+    """)
+
+
+def test_team_menu_never_truncates_if_the_last_slot_is_unreadable(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("""
+        timers[900]()
+        local last=party:Get(8)
+        function last:IsEmpty() error("unavailable") end
+        local page=widget("WBP_MainMenu_Pal_00_C")
+        hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](page)
+        assert(party:Num()==9 and party:Get(8)==last)
+        before_load_map()
+        assert(party:Num()==9 and party:Get(8)==last)
+        assert(not require("SmartUtility.ue4ss_adapter").menu_stashed({token=party:GetAddress()}))
+    """)
+
+
 def test_smart_mount_recovers_after_restart_during_team_menu(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
     lua.execute('require("config").hotkeys.smart={"F","ALT"}')
@@ -660,7 +704,7 @@ def test_smart_mount_recovers_after_restart_during_team_menu(lua, tmp_path):
         box:Get(0).pal=nil
         pc.bShowMouseCursor=true
         hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](widget("WBP_Menu_PalList_C"))
-        assert(party:Num()==5)
+        assert(party:Num()==9 and party:Get(5).pal==wolf)
         bindings["70:1"]()
         assert(not timers[300])
         hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
@@ -685,11 +729,12 @@ def test_guard_recovers_only_after_team_ui_and_cursor_are_gone(lua, tmp_path):
         box:Get(0).pal=nil
         hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](page)
         for i=1,3 do timers[900]() end
-        assert(party:Num()==5)
+        bindings[97]()
+        assert(active==-1 and party:Num()==9 and party:Get(5).pal==wolf)
         activePage=false
         pc.bShowMouseCursor=true
         for i=1,3 do timers[900]() end
-        assert(party:Num()==5)
+        assert(party:Num()==9 and party:Get(5).pal==wolf)
         pc.bShowMouseCursor=false
         for i=1,3 do timers[900]() end
         assert(party:Num()==9 and party:Get(5).pal==wolf)
@@ -699,21 +744,19 @@ def test_guard_recovers_only_after_team_ui_and_cursor_are_gone(lua, tmp_path):
 
 
 @pytest.mark.parametrize("leave_menu", ["close", "load_map"])
-def test_team_menu_keeps_utility_slots_alive_through_unreal_gc(lua, tmp_path, leave_menu):
+def test_team_menu_keeps_empty_slots_alive_through_unreal_gc(lua, tmp_path, leave_menu):
     scripts = setup_host(lua, tmp_path)
     lua.globals().leave_menu = leave_menu
     lua.execute('require("config").hotkeys.smart={"F","ALT"}')
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
     lua.execute("""
         timers[900]()
-        party:Get(5).pal=wolf
-        box:Get(0).pal=nil
         local utility={}
         for i=1,4 do utility[i]=party:Get(4+i) end
         local page=widget("WBP_Menu_PalList_C")
         for i=1,2 do
             hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](page)
-            assert(party:Num()==5, "team menu must see only combat slots")
+            assert(party:Num()==5, "team menu can hide empty utility slots")
             collect_slots(utility)
             if leave_menu=="load_map" then
                 local player=pc.PlayerState
@@ -728,6 +771,8 @@ def test_team_menu_keeps_utility_slots_alive_through_unreal_gc(lua, tmp_path, le
                 assert(slot:IsValid() and party:Get(4+idx)==slot)
             end
         end
+        party:Get(5).pal=wolf
+        box:Get(0).pal=nil
         bindings["70:1"]()
         assert(timers[300], "Smart Mount must accept input after restoration")
         timers[300]()
@@ -756,8 +801,6 @@ def test_team_menu_preserves_party_if_slots_cannot_be_hidden(lua, tmp_path, fail
     lua.execute("""
         timers[900]()
         local ground=party:Get(5)
-        ground.pal=wolf
-        box:Get(0).pal=nil
         local original={}
         for idx,slot in ipairs(party.SlotArray) do original[idx]=slot end
         if stash_failure=="interrupted_shrink" then
@@ -777,6 +820,8 @@ def test_team_menu_preserves_party_if_slots_cannot_be_hidden(lua, tmp_path, fail
             assert(party:Get(idx-1)==slot)
         end
         hooks["/Script/CommonUI.CommonActivatableWidget:DeactivateWidget"](page)
+        ground.pal=wolf
+        box:Get(0).pal=nil
         bindings[97]()
         assert(active==5 and ground.pal==wolf)
     """)
