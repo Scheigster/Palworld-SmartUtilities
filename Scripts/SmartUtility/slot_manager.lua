@@ -18,6 +18,7 @@ function manager.validate(key, pal, cfg, state, summon, moving_from)
             return "duplicate"
         end
     end
+    if pal.expedition then return "expedition" end
     return nil
 end
 

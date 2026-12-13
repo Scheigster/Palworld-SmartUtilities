@@ -83,7 +83,7 @@ En copie, `-PreserveConfig` conserve le fichier local. Les anciennes options du 
 
 Ouvre **Pals dans l’équipe** avec **P** par défaut. Sous **Relâcher le Pal**, survole un portrait de la section **Pals utilitaires** pour voir le modèle 3D et la compétence partenaire. Clique pour ouvrir la fiche en lecture seule. Pour changer les affectations, ouvre la Palbox.
 
-Dans les deux menus, le cadenas de favori apparaît en haut à droite du portrait. Une selle rouge en haut à gauche indique qu’il manque la selle de cette variante. Survole la selle pour afficher **Selle manquante**.
+Dans les deux menus, le cadenas de favori apparaît en haut à droite du portrait. Une selle rouge en bas à gauche indique qu’il manque la selle de cette variante. Survole la selle pour afficher **Selle manquante**.
 
 ### Dans la Palbox
 
@@ -95,7 +95,11 @@ Les cases **Terre**, **Eau**, **Air** et **Planeur** acceptent les gestes suivan
 - **Clic gauche** sur une case débloquée pour afficher les Pals compatibles de toutes les pages. Survole une ligne pour voir la fiche du Pal à droite, puis clique pour le choisir. Recherche par nom, espèce ou identifiant interne sans perdre le classement. En cas d’alerte de récupération sous les portraits, vérifie les occupants et renvoie les Pals concernés avant de les réassigner. La croix rouge ou un second clic sur la case ferme le sélecteur et laisse la Palbox ouverte.
 - **Déplacer** (clic droit par défaut) renvoie le Pal utilitaire en Palbox. Le renvoi reste possible si le rôle a été reverrouillé. Si la Palbox est pleine, le Pal reste en place.
 
-Le sélecteur classe les montures par vitesse de sprint, ou de nage rapide pour **Eau**, puis par endurance. Pour **Planeur**, il utilise la vitesse de vol plané au rang actuel, puis le rang de la compétence. Les jauges comparent les valeurs de base de toute la liste, hors bonus passifs. Le rang est sur cinq et un tiret indique une valeur indisponible.
+Un portrait barré avec une grotte orange en bas à droite indique un Pal en expédition. Tu peux consulter sa fiche. Cliquer sur sa ligne laisse le sélecteur ouvert et conserve la recherche et la page.
+
+Le sélecteur classe les montures par vitesse de sprint, ou de nage rapide pour **Eau**, puis par endurance. Il additionne les pourcentages des passifs de déplacement et d’endurance du Pal. En **Eau**, les passifs de nage s’y ajoutent. Par exemple, **Roi des vagues** seul fait passer une nage rapide de 900 à 1 350. Ces estimations excluent les effets temporaires et les compétences partenaires. Pour **Planeur**, le tri utilise la vitesse de vol plané au rang actuel, puis le rang de la compétence sur cinq.
+
+Chaque jauge a une échelle fixe, commune à toutes les Palbox. Son maximum théorique combine le [meilleur score de base du rôle dans Palworld 1.0.5](https://paldb.cc/en/Mounts) et les meilleurs passifs compatibles avec cette statistique, jusqu’à quatre. Un tiret indique une valeur indisponible.
 
 Si le tri change la case visée pendant un glissement, recommence le geste. Fermer la Palbox annule un échange encore en attente du rappel.
 

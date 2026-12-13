@@ -1,6 +1,7 @@
 local slots = require("SmartUtility.slot_definitions")
 local manager = require("SmartUtility.slot_manager")
 local classifier = require("SmartUtility.pal_classifier")
+local travel = require("SmartUtility.travel_stats")
 local policy = require("SmartUtility.unlock_policy")
 local t = require("SmartUtility.i18n").t
 local view = {}
@@ -51,30 +52,21 @@ function view.search(choices, query)
     return found
 end
 
-local function positive(value)
-    if type(value) == "number" and value > 0 and value < math.huge then return value end
-end
-
 function view.choices(cfg, state, key)
-    local rows, fastest, largest = {}, 1, key == "glider" and 5 or 1
+    local rows = {}
     local counts = {}
     for _, pal in ipairs(state.box) do
         local id = pal.stable_id
         if id then counts[id] = (counts[id] or 0) + 1 end
     end
     for _, pal in ipairs(state.box) do
-        if counts[pal.stable_id] == 1 and not manager.validate(key, pal, cfg, state, false) then
-            local speed = positive(pal.sprint)
-            if key == "water_mount" then speed = positive(pal.swim_dash) end
-            local reserve = positive(pal.stamina)
-            if key == "glider" then speed, reserve = positive(pal.glide), positive(pal.rank) end
-            fastest, largest = math.max(fastest, speed or 0), math.max(largest, reserve or 0)
-            rows[#rows + 1] = { pal = pal, speed = speed, reserve = reserve }
+        local reason = manager.validate(key, pal, cfg, state, false)
+        if counts[pal.stable_id] == 1 and (not reason or reason == "expedition") then
+            local speed, reserve = travel.values(pal, key)
+            local speed_fraction, reserve_fraction = travel.fractions(key, speed, reserve)
+            rows[#rows + 1] = { pal = pal, speed = speed, reserve = reserve,
+                speed_fraction = speed_fraction, reserve_fraction = reserve_fraction }
         end
-    end
-    for _, row in ipairs(rows) do
-        row.speed_fraction = (row.speed or 0) / fastest
-        row.reserve_fraction = (row.reserve or 0) / largest
     end
     table.sort(rows, function(a, b)
         if a.speed ~= b.speed then return (a.speed or 0) > (b.speed or 0) end

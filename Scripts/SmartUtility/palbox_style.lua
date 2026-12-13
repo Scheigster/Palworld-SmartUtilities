@@ -22,7 +22,11 @@ local function label(ui, value, x, y, width, height, size, color, left)
         pcall(function() text:SetJustification(left and 0 or 1) end)
         pcall(function() text:SetClipping(1) end)
         pcall(function() text:SetTextOverflowPolicy(1) end)
-        add(ui.panel, text, x, y, width, height, 4)
+        local slot = add(ui.panel, text, x, y, width, height, 4)
+        if width == 0 and valid(slot) then
+            pcall(function() slot:SetAlignment({ X = 0.5, Y = 0.5 }) end)
+            pcall(function() slot:SetAutoSize(true) end)
+        end
     end
 end
 
@@ -65,7 +69,16 @@ local function portrait(ui, pal, x, y, size)
     local image = image_for(ui, "/Game/Pal/Texture/PalIcon/Normal/T_" .. classifier.species(pal) .. "_icon_normal")
     if not image then return false end
     round(image, "Brush")
-    return valid(add(ui.panel, image, x, y, size, size, 3))
+    if not valid(add(ui.panel, image, x, y, size, size, 3)) then return false end
+    if pal.expedition then
+        local path = "/Game/Pal/Texture/UI/IngameMenu/"
+        local ban = image_for(ui, path .. "T_icon_Ban_L", rgb(137, 151, 155, 0.9))
+        local cave = image_for(ui, path .. "T_icon_dungeon_S", rgb(255, 164, 64))
+        local badge = math.floor(size / 3)
+        add(ui.panel, ban, x, y, size, size, 4)
+        add(ui.panel, cave, x + size - badge, y + size - badge, badge, badge, 5)
+    end
+    return true
 end
 
 local function saddle(ui, x, y, size)

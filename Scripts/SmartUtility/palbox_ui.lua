@@ -13,7 +13,7 @@ local MENU = "/Game/Pal/Blueprint/UI/PalStorage/WBP_PalStorageMenu.WBP_PalStorag
 local SCREEN = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/WBP_IngameMenu_PalBox.WBP_IngameMenu_PalBox_C"
 local BOX = { width = 370, height = 140, first = 9, pitch = 88, top = 34 }
 local TEAM = { width = 460, height = 152, first = 21, pitch = 110, top = 44 }
-local BADGE_X, BADGE_Y, BADGE_SIZE = 4, 2, 24
+local BADGE_X, SADDLE_Y, BADGE_SIZE = 4, 53, 24
 local accent, white, muted = rgb(0, 194, 248), rgb(240, 246, 247), rgb(172, 190, 195)
 local label, portrait, rect = style.label, style.portrait, style.rect
 local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64) }
@@ -291,7 +291,8 @@ local refresh
 
 local function submit(ui, action, row, pal)
     if not palbox.current(ui) or ui.busy then return end
-    ui.pick, ui.busy = nil, true
+    if action ~= "assign" then ui.pick = nil end
+    ui.busy = true
     refresh(ui)
     ui.mutate(action, row.role.key, pal, row.pal, ui)
 end
@@ -330,12 +331,21 @@ end
 
 local function saddle_hint(ui, cell, hovered)
     if not cell.badge then return end
-    -- Leave clicks and drops on the slot even when the pointer is over the badge.
     local show = hovered and valid(cell.badge)
-        and input.over_badge(ui, cell.badge, cell.x + BADGE_X, cell.y + BADGE_Y, BADGE_SIZE)
-    if show == (cell.hint == true) then return end
-    cell.hint = show
-    pcall(function() cell.button:SetToolTipText(FText(show and t(ui.lang, "saddle") or "")) end)
+        and input.over_badge(ui, cell.badge, cell.x + BADGE_X, cell.y + SADDLE_Y, BADGE_SIZE)
+    if show == cell.show_hint then return end
+    -- The transparent native button owns clicks and drops. Draw the hint outside its tree.
+    if show and not valid(cell.hint) then
+        local hint = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
+        local x = math.min(cell.x + BADGE_X, ui.design.width - 156)
+        if not valid(add(ui.panel, hint, x, cell.y + cell.h, 156, 30, 70)) then return end
+        local panel = { panel = hint, tree = ui.tree, font_source = ui.font_source }
+        rect(panel, rgb(9, 19, 26, 0.98), 0, 0, 156, 30, 1)
+        label(panel, t(ui.lang, "saddle"), 78, 15, 0, 0, 13, white)
+        cell.hint = hint
+    end
+    cell.show_hint = show
+    if valid(cell.hint) then pcall(function() cell.hint:SetVisibility(show and 3 or 1) end) end
 end
 
 function palbox.sample()
@@ -376,19 +386,22 @@ end
 local function role(ui, row, x, y)
     local selected = ui.pick and ui.pick.role.key == row.role.key
     local ring = selected and accent or rgb(40, 50, 56)
-    rect(ui, ring, x + 8, y + 3, 72, 72, 1, true)
-    rect(ui, rgb(24, 34, 40), x + 10, y + 5, 68, 68, 2, true)
+    local cx, cy = x + 44, y + 41
+    rect(ui, ring, cx - 36, cy - 36, 72, 72, 1, true)
+    rect(ui, rgb(24, 34, 40), cx - 34, cy - 34, 68, 68, 2, true)
     local title = t(ui.lang, row.role.key)
     if row.pal then
-        if not portrait(ui, row.pal, x + 11, y + 6, 66) then
+        if not portrait(ui, row.pal, cx - 33, cy - 33, 66) then
             label(ui, row.pal.display_name, x + 4, y + 29, 80, 23, 11, white)
         end
     elseif row.unlocked and not ui.team then
-        label(ui, "+", x, y + 18, 88, 42, 24, rgb(84, 99, 104))
+        local gray = rgb(84, 99, 104)
+        rect(ui, gray, cx - 8, cy - 1.5, 16, 3, 3)
+        rect(ui, gray, cx - 1.5, cy - 8, 3, 16, 3)
     else
         label(ui, t(ui.lang, row.unlocked and "empty" or "locked"), x, y + 30, 88, 23, 10, muted)
     end
-    label(ui, title, x, y + 76, 88, 23, 13, selected and accent or row.unlocked and white or muted)
+    label(ui, title, cx, y + 89, 0, 0, 13, selected and accent or row.unlocked and white or muted)
     if ui.busy or (ui.team and not row.pal) then return end
     local button = ui.native and input.button(ui, row, x, y, 88, 100)
     if not valid(button) and (row.unlocked or row.pal) then
@@ -401,7 +414,7 @@ local function role(ui, row, x, y)
         local cell = ui.cells[address(button)]
         if not ui.team then cell.corners = corners(ui, x, y) end
         if row.missing_saddle then
-            cell.badge = style.saddle(ui, x + BADGE_X, y + BADGE_Y, BADGE_SIZE)
+            cell.badge = style.saddle(ui, x + BADGE_X, y + SADDLE_Y, BADGE_SIZE)
         end
     end
 end
@@ -429,7 +442,7 @@ local function draw_panel(ui, hint)
     end
 end
 
-refresh = function(ui)
+refresh = function(ui, completed)
     local rows = view.rows(ui.cfg, ui.state, ui.lang)
     local parts = { tostring(ui.busy), tostring(ui.native), ui.lang, tostring(ui.recovery) }
     for _, row in ipairs(rows) do
@@ -440,6 +453,13 @@ refresh = function(ui)
             end
         end
         parts[#parts + 1] = tostring(id) .. row.name .. row.detail .. tostring(row.unlocked)
+    end
+    -- If the assignment left the occupant unchanged, refresh availability but keep the filter and page.
+    if completed and ui.pick then
+        local key = ui.pick.role.key
+        local state = adapter.snapshot(ui.ctx, true, key)
+        if not state then return suspend(ui) end
+        ui.pick.choices = view.choices(ui.cfg, state, key)
     end
     local hint = ui.busy and "box_wait" or "box_title"
     if ui.pick then parts[#parts + 1] = ui.pick.role.key end
@@ -516,11 +536,12 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
     if not ui.team and not ui.native then
         ui.native = input.install(function() return active and not active.team and active end)
     end
+    local completed = ui.busy and not busy
     ui.state, ui.busy, ui.recovery = state, busy, recovery
-    refresh(ui)
+    refresh(ui, completed)
     for _, cell in pairs(ui.cells) do
         local index = adapter.favorite_index(cell.row.pal)
-        style.favorite(ui, cell, index, cell.x + cell.w - BADGE_X - BADGE_SIZE, cell.y + BADGE_Y, BADGE_SIZE)
+        style.favorite(ui, cell, index, cell.x + cell.w - BADGE_X - BADGE_SIZE, cell.y + 2, BADGE_SIZE)
     end
 end
 

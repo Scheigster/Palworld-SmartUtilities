@@ -255,6 +255,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
         function StaticConstructObject()
             local w=canvas()
             w.Font={}
+            w.WidgetStyle={Font={},ColorAndOpacity={}}
             w.Background={OutlineSettings={}}
             w.Brush={OutlineSettings={}}
             function w:SetText(value) self.text=value end
@@ -822,6 +823,73 @@ def test_palbox_picker_close_icon_only_dismisses_picker(lua, tmp_path, native_br
     """)
 
 
+def test_expedition_keeps_preview_and_picker_without_swapping(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local lookup = StaticFindObject
+        local ban,cave=obj({}),obj({})
+        function StaticFindObject(path)
+            if path:find("T_icon_Ban_L.T_icon_Ban_L",1,true) then return ban end
+            if path:find("T_icon_dungeon_S.T_icon_dungeon_S",1,true) then return cave end
+            return lookup(path)
+        end
+        function alpaca:TryGetIndividualParameter()
+            return obj({SaveParameter={CharacterID="Alpaca"},IsAssignedToExpedition=function() return true end})
+        end
+        choose_ground()
+        local search
+        for w in pairs(window:GetParent().children) do if w.hint then search=w end end
+        search:SetText("alp")
+        timers[300]()
+        local choice=buttons.Alpaca
+        local panel=choice:GetParent()
+        local strike,badge
+        for w in pairs(panel.children) do
+            if w.texture==ban then strike=w end
+            if w.texture==cave then badge=w end
+        end
+        assert(strike and badge and badge.position.X>strike.position.X and badge.position.Y>strike.position.Y)
+        hovered=choice
+        timers[16]()
+        assert(detail.handle==alpaca)
+        click(choice)
+        timers[300]()
+        assert(party:Get(5):IsEmpty() and choice:GetParent()==panel and detail.handle==alpaca)
+        assert(search:GetText():ToString()=="alp")
+        search:SetText("")
+        timers[300]()
+        click(buttons.Garm)
+        assert(party:Get(5).pal==wolf)
+        close_box()
+    """)
+
+
+def test_picker_stays_open_if_expedition_starts_during_recall(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local old=pal(17,"Alpaca")
+        party:Get(5).pal=old
+        timers[300]()
+        local choice=choose_ground()
+        click(choice)
+        function alpaca:TryGetIndividualParameter()
+            return obj({SaveParameter={CharacterID="Alpaca",
+                MapObjectConcreteInstanceIdAssignedToExpedition={A=1,B=0,C=0,D=0}}})
+        end
+        timers[400]()
+        buttons={}
+        timers[300]()
+        assert(party:Get(5).pal==old and box:Get(1).pal==alpaca)
+        assert(buttons.Garm and buttons.Close)
+        click(buttons.Garm)
+        timers[400]()
+        timers[300]()
+        assert(party:Get(5).pal==wolf)
+        assert(choose_ground())
+        close_box()
+    """)
+
+
 def test_palbox_picker_lists_the_whole_box_and_selects_by_identity(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
@@ -840,6 +908,11 @@ def test_palbox_picker_lists_the_whole_box_and_selects_by_identity(lua, tmp_path
         box:Get(0).pal,box:Get(1).pal=alpaca,wolf
         click(choice)
         assert(party:Get(5).pal==alpaca and box:Get(1).pal==wolf and box:Get(0):IsEmpty())
+        local get, reads=box.Get,0
+        function box:Get(i) reads=reads+1 return get(self,i) end
+        timers[300]()
+        timers[300]()
+        assert(reads==0, "confirmed assignment should not rescan the Palbox")
         assert(not next(grid.children) and pc.bShowMouseCursor)
         close_box()
         assert(pc.bShowMouseCursor)
@@ -854,6 +927,18 @@ def test_palbox_search_retires_stale_clicks_and_preserves_input(lua, tmp_path):
         local search
         for w in pairs(popup.children) do if w.hint then search=w end end
         assert(search and search.hint:find("Search"))
+        local ink=search.WidgetStyle.ColorAndOpacity.SpecifiedColor
+        assert(ink and ink.R>0.8 and ink.G>0.8 and ink.B>0.8)
+        assert(search.WidgetStyle.Font.Size==11)
+        local dark=false
+        for w in pairs(popup.children) do
+            if w.color and w.position.X<=search.position.X and w.position.Y<=search.position.Y
+                and w.position.Y+w.size.Y>=search.position.Y+search.size.Y
+                and w.position.X+w.size.X>=search.position.X+search.size.X then
+                if w.color.R<0.05 and w.color.G<0.05 and w.color.B<0.05 then dark=true end
+            end
+        end
+        assert(dark)
         search:SetText("gAR")
         buttons={}
         timers[300]()
@@ -885,10 +970,12 @@ def test_palbox_picker_pages_retire_choices_and_exclude_other_roles(lua, tmp_pat
         hovered=first
         timers[16]()
         assert(detail.handle==box:Get(0).pal)
+        assert(not buttons[">"].tooltip)
         click(buttons[">"])
         assert(not detail.handle)
         click(first)
         assert(party:Get(5):IsEmpty() and buttons["<"])
+        assert(not buttons["<"].tooltip)
         local last=box:Get(6).pal
         hovered=buttons["Wolf 6"]
         timers[16]()
@@ -1116,6 +1203,30 @@ def test_palbox_favorite_tracks_native_icon_without_interrupting_hover(lua, tmp_
     """)
 
 
+def test_palbox_centers_role_title_and_empty_cross_on_portrait(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local panel=next(root.children)
+        local circle,title,horizontal,vertical
+        for w in pairs(panel.children) do
+            if w.position.X<88 then
+                if w.size.X==72 and w.size.Y==72 then circle=w end
+                if w.text=="Ground" then title=w end
+                if w.size.X==16 and w.size.Y==3 then horizontal=w end
+                if w.size.X==3 and w.size.Y==16 then vertical=w end
+            end
+        end
+        local x,y=circle.position.X+36,circle.position.Y+36
+        assert(title.auto_size and title.alignment.X==0.5 and title.alignment.Y==0.5)
+        assert(title.position.X==x and title.position.Y>y+36)
+        assert(horizontal and vertical)
+        for _,w in ipairs({horizontal,vertical}) do
+            assert(w.position.X+w.size.X/2==x and w.position.Y+w.size.Y/2==y)
+        end
+        close_box()
+    """)
+
+
 def test_palbox_missing_saddle_uses_red_generic_icon_until_exact_variant_is_owned(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
@@ -1139,24 +1250,33 @@ def test_palbox_missing_saddle_uses_red_generic_icon_until_exact_variant_is_owne
         end
         local icon=assert(badge(),"missing saddle badge")
         assert(icon.visibility==3 and icon.tint.R>=1 and icon.tint.G<0.1 and icon.tint.B<0.1)
-        assert(icon.position.X==189 and icon.position.Y==36 and icon.size.X==24)
+        assert(icon.position.X==189 and icon.position.Y==87 and icon.size.X==24)
+        local function hint_visible()
+            for w in pairs(next(root.children).children) do
+                if w.visibility==3 then
+                    for child in pairs(w.children or {}) do
+                        if child.text=="Missing saddle" and child.visibility==3 then return true end
+                    end
+                end
+            end
+        end
         hovered=team[7]
         timers[16]()
         assert(not hovered.tooltip and detail.handle==party:Get(7).pal)
         under_mouse=icon
         timers[16]()
-        assert(hovered.tooltip=="Missing saddle" and detail.displays==1)
+        assert(hint_visible() and detail.displays==1)
         under_mouse=nil
         timers[16]()
-        assert(hovered.tooltip=="" and detail.displays==1)
+        assert(not hint_visible() and detail.displays==1)
         local layout=StaticFindObject("WidgetLayoutLibrary")
         layout.GetMousePositionOnPlatform=nil
-        layout.GetMousePositionOnViewport=function() return {X=400,Y=765} end
+        layout.GetMousePositionOnViewport=function() return {X=400,Y=815} end
         timers[16]()
-        assert(hovered.tooltip=="Missing saddle")
+        assert(hint_visible())
         layout.GetMousePositionOnViewport=function() return {X=425,Y=790} end
         timers[16]()
-        assert(hovered.tooltip=="")
+        assert(not hint_visible())
         gear="SkillUnlock_IceHorse_Dark"
         timers[300]()
         assert(not badge())
@@ -1498,7 +1618,7 @@ def test_team_utility_slots_preview_and_open_read_only_details(lua, tmp_path, fu
         assert(root.position.X==148 and root.position.Y==(full_team and 800 or 320))
         assert(root.size.X==460 and panel.scale.X==1)
         assert(buttons.Ground.position.X==21 and buttons.Ground.position.Y==44)
-        assert(badge.position.X==25 and badge.position.Y==46)
+        assert(badge.position.X==25 and badge.position.Y==97)
         hovered=assert(buttons.Ground)
         timers[16]()
         timers[16]()

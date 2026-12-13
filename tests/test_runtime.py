@@ -36,6 +36,51 @@ def test_picker_reads_swim_dash_and_rank_specific_glider_speed(lua, tmp_path):
     """)
 
 
+def test_picker_ranks_individual_passives_by_terrain_and_stamina(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local adapter = require("SmartUtility.ue4ss_adapter")
+        local view = require("SmartUtility.view_model")
+        local cfg = {base_party_size=5, progression="free", allow_hybrid_mounts=true}
+        local ctx, find = adapter.get_context(), StaticFindObject
+        local function skills(...)
+            local names={...}
+            return {ForEach=function(_,fn)
+                for i,name in ipairs(names) do
+                    fn(i,{get=function() return {ToString=function() return name end} end})
+                end
+            end}
+        end
+        local a,b=pal(9,"WeaselDragon"),pal(10,"WeaselDragon")
+        function a:TryGetIndividualParameter()
+            return obj({SaveParameter={CharacterID="WeaselDragon",
+                PassiveSkillList=skills("SwimSpeed_up_3","Stamina_Up_1","Stamina_Down_1")}})
+        end
+        function b:TryGetIndividualParameter()
+            return obj({SaveParameter={CharacterID="WeaselDragon"},GetPassiveSkillList=function()
+                return skills("MoveSpeed_up_2","Legend","Stamina_Up_2","Unknown")
+            end})
+        end
+        box:Get(0).pal,box:Get(1).pal=a,b
+        function StaticFindObject(path)
+            if path:find("DT_PalMonsterParameter_Common") then
+                return obj({FindRow=function(_, id)
+                    if id=="WeaselDragon" then return {SwimDashSpeed=900,RideSprintSpeed=700,Stamina=110} end
+                end})
+            end
+            return find(path)
+        end
+        local function choices(key)
+            return view.choices(cfg, adapter.snapshot(ctx,true,key), key)
+        end
+        local water=choices("water_mount")
+        assert(water[1].pal.handle==a and water[1].speed==1350 and water[1].reserve==137.5)
+        assert(water[2].pal.handle==b and water[2].speed==1260 and water[2].reserve==137.5)
+        local land=choices("ground_mount")
+        assert(land[1].pal.handle==b and land[1].speed==980 and land[2].speed==700)
+    """)
+
+
 def test_rejected_second_swap_rolls_back_and_never_truncates_party(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""

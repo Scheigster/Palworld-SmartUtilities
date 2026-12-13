@@ -199,10 +199,44 @@ def test_picker_ranks_eligible_mounts_by_role_speed_then_stamina(lua):
         add("duplicate", "WeaselDragon", 2300, 950, 410)
         local ground = view.choices(cfg, state, "ground_mount")
         assert(#ground==4 and ground[1].pal.stable_id=="b" and ground[2].pal.stable_id=="c")
-        assert(ground[1].speed==1000 and ground[1].speed_fraction==1)
-        assert(ground[2].speed_fraction==0.5 and ground[2].reserve_fraction==1)
+        assert(ground[1].speed==1000 and ground[1].speed_fraction==1000/4180)
+        assert(ground[2].speed_fraction==500/4180 and ground[2].reserve_fraction==0.2)
         assert(not ground[4].speed and ground[4].speed_fraction==0)
         local water = view.choices(cfg, state, "water_mount")
         assert(water[1].pal.stable_id=="c" and water[1].speed==300)
         assert(state.box[1].stable_id=="a")
+    """)
+
+
+def test_expedition_blocks_assignment_drop_and_restore_before_recall(lua):
+    lua.execute("""
+        local manager = require("SmartUtility.slot_manager")
+        local cfg = {base_party_size=5, progression="free"}
+        local pal = {species_id="Alpaca",stable_id="a",slot_index=0,expedition=true}
+        local state = {party={},box={pal},capacity=1}
+        local step,reason = manager.assignment(cfg,state,"ground_mount",pal)
+        assert(not step and reason=="expedition")
+        assert(not manager.drop(cfg,state,"ground_mount",pal))
+        assert(#manager.restore(cfg,state,{ground_mount="a"})==0)
+    """)
+
+
+def test_picker_gauges_use_game_records_even_for_one_result(lua):
+    lua.execute("""
+        local view = require("SmartUtility.view_model")
+        local cfg = {base_party_size=5, progression="free", allow_hybrid_mounts=true}
+        local function gauge(key, pal)
+            pal.stable_id="only"
+            return view.choices(cfg,{party={}, box={pal}},key)[1]
+        end
+        local jet={species_id="JetDragon",sprint=3300,stamina=110}
+        assert(gauge("flying_mount",jet).speed_fraction==3300/7260)
+        jet.passives={worldtree_movespeed=true,legend=true,movespeed_up_2=true,movespeed_up_3=true}
+        assert(gauge("flying_mount",jet).speed_fraction==1)
+        local swimmer=gauge("water_mount",{species_id="PoseidonOrca",swim_dash=2000,stamina=410,
+            passives={swimspeed_up_3=true,stamina_up_3=true,stamina_up_2=true,stamina_up_1=true}})
+        assert(swimmer.speed_fraction==3000/8100 and swimmer.reserve_fraction==1)
+        local glide=gauge("glider",{species_id="Eagle",glide=850,rank=2,passives={movespeed_up_3=true}})
+        assert(glide.speed_fraction==0.5 and glide.reserve_fraction==0.4)
+        assert(gauge("ground_mount",{species_id="Garm",sprint=9999}).speed_fraction==1)
     """)

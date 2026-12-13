@@ -16,7 +16,7 @@ local edge, focus = rgb(118, 135, 142, 0.6), rgb(0, 194, 248)
 local speed, reserve = rgb(66, 195, 91), rgb(225, 125, 53)
 
 local function gauge(panel, source, x, y, value, fraction, color)
-    label(panel, value and tostring(value) or "—", x, y, 108, 24, 14, white)
+    label(panel, value and ("%g"):format(value) or "—", x, y, 108, 24, 14, white)
     local bar = widgets.construct(panel.tree, "/Script/UMG.ProgressBar")
     if not valid(bar) then return end
     if valid(source) then pcall(function() bar.WidgetStyle = source.WidgetStyle end) end
@@ -144,6 +144,8 @@ end
 local function results(ui)
     local pick, lang = ui.pick, ui.lang
     local choices = view.search(pick.choices, pick.query or "")
+    local pages = math.ceil(#choices / PAGE)
+    pick.page = math.min(pick.page, math.max(1, pages))
     local panel = { panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel"), tree = ui.tree,
         pc = ui.pc, font_source = ui.font_source, actions = {}, options = {} }
     if not valid(add(ui.popup, panel.panel, 0, 0, WIDTH, HEIGHT, 5)) then return end
@@ -157,9 +159,13 @@ local function results(ui)
         local row = choices[first + i]
         if not row then break end
         local pal, y = row.pal, 64 + (i - 1) * 70
-        option(panel, pal.display_name, nil, 12, y, WIDTH - 24, 64, function()
-            ui.submit("assign", pick, pal)
-        end, background, pal)
+        local tooltip, assign
+        if pal.expedition then
+            tooltip = t(lang, "expedition")
+        else
+            assign = function() ui.submit("assign", pick, pal) end
+        end
+        option(panel, pal.display_name, tooltip, 12, y, WIDTH - 24, 64, assign, background, pal)
         style.portrait(panel, pal, 18, y + 5, 54)
         label(panel, pal.display_name, 82, y + 7, 172, 25, 15, white, true)
         local detail = t(lang, "level", pal.level) .. "  ·  #" .. (pal.slot_index + 1)
@@ -167,18 +173,17 @@ local function results(ui)
         gauge(panel, hp, 264, y + 11, row.speed, row.speed_fraction, speed)
         gauge(panel, hunger, 388, y + 11, row.reserve, row.reserve_fraction, reserve)
     end
-    local pages = math.ceil(#choices / PAGE)
     if pages == 0 then
         label(panel, t(lang, "none"), 12, 244, WIDTH - 24, 32, 16, muted)
         return
     end
     label(panel, ("%d / %d"):format(pick.page, pages), 170, 492, 180, 32, 14, white)
     local function page(title, x, step)
-        option(panel, title, title, x, 492, 62, 32, function()
+        option(panel, title, nil, x, 492, 62, 32, function()
             pick.page = pick.page + step
             picker.update(ui, true)
         end)
-        label(panel, title, x, 492, 62, 32, 16, white)
+        label(panel, title, x + 31, 508, 0, 0, 16, white)
     end
     if pick.page > 1 then page("<", 118, -1) end
     if pick.page < pages then page(">", 340, 1) end
@@ -216,8 +221,20 @@ function picker.draw(ui, refresh)
     style.header(panel, t(lang, "box_pick", t(lang, key)), WIDTH, HEIGHT, WIDTH - 130)
     close_button(ui, panel, refresh)
     local speed_key = key == "water_mount" and "box_swim" or key == "glider" and "box_glide" or "box_speed"
-    local search = widgets.construct(ui.tree, "/Script/UMG.EditableTextBox")
-    if valid(add(panel.panel, search, 12, 32, 235, 29, 8)) then
+    local search = widgets.construct(ui.tree, "/Script/UMG.EditableText")
+    if valid(search) then
+        rect(panel, edge, 12, 32, 235, 29, 6)
+        rect(panel, rgb(15, 26, 34), 13, 33, 233, 27, 7)
+        -- Set the Slate style before AddChildToCanvas constructs the editable widget.
+        pcall(function() search.WidgetStyle.Font.Size = 11 end)
+        pcall(function()
+            local color = search.WidgetStyle.ColorAndOpacity
+            color.SpecifiedColor = white
+            color.ColorUseRule = 0
+        end)
+        pcall(function() search:SetClipping(1) end)
+    end
+    if valid(add(panel.panel, search, 19, 37, 221, 20, 8)) then
         ui.search = search
         pcall(function() search:SetHintText(FText(t(lang, "search"))) end)
         if pick.query then pcall(function() search:SetText(FText(pick.query)) end) end

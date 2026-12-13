@@ -173,7 +173,27 @@ function adapter.is_in_arena()
     return full:find("BP_ArenaSequence_InBattle_C", 1, true) ~= nil
 end
 
-local function read_slot_entry(slot, idx)
+local function on_expedition(param, save)
+    local assigned = safe(function() return param:IsAssignedToExpedition() end)
+    if type(assigned) == "boolean" then return assigned end
+    local id = guid_to_string(safe(function() return save.MapObjectConcreteInstanceIdAssignedToExpedition end))
+    return id ~= nil and id ~= "0-0-0-0"
+end
+
+local function passive_ids(param, save)
+    local list = safe(function() return save.PassiveSkillList end)
+        or safe(function() return param:GetPassiveSkillList() end)
+    if not list then return end
+    local ids = {}
+    local ok = pcall(function()
+        list:ForEach(function(_, value)
+            ids[to_text(unwrap(value)):lower()] = true
+        end)
+    end)
+    if ok then return ids end
+end
+
+local function read_slot_entry(slot, idx, with_passives)
     if not is_valid(slot) then
         return nil
     end
@@ -202,17 +222,19 @@ local function read_slot_entry(slot, idx)
     return {
         slot_index = idx, handle = handle, species_id = species_id, display_name = display_name,
         stable_id = stable_id, level = level, rank = tonumber(safe(function() return save_param.Rank end)),
+        expedition = on_expedition(param, save_param),
+        passives = with_passives and passive_ids(param, save_param) or nil,
         dead = safe(function() return param:IsDead() end) == true or (hp ~= nil and hp <= 0),
     }
 end
 
-local function inspect(container, idx)
+local function inspect(container, idx, with_passives)
     if not is_valid(container) or idx < 0 or idx >= (safe(function() return container:Num() end) or 0) then return end
     local slot = safe(function() return container:Get(idx) end)
     if not is_valid(slot) then return end
     local empty = safe(function() return slot:IsEmpty() end)
     if empty == true then return slot, nil end
-    local pal = empty == false and read_slot_entry(slot, idx)
+    local pal = empty == false and read_slot_entry(slot, idx, with_passives)
     if pal then return slot, pal end
 end
 
@@ -369,7 +391,7 @@ local function swap(ctx, step)
     local other, index = other_endpoint(ctx, step)
     local target, old = inspect(ctx.otomo_container, step.party)
     local source, incoming = inspect(other, index)
-    if not target or not source or (old and old.stable_id) ~= step.outgoing
+    if not target or not source or (incoming and incoming.expedition) or (old and old.stable_id) ~= step.outgoing
         or (incoming and incoming.stable_id) ~= step.incoming then return false end
     local a = safe(function() return target:GetSlotId() end)
     local b = safe(function() return source:GetSlotId() end)
@@ -1100,8 +1122,9 @@ function adapter.snapshot(ctx, with_box, picker_key)
     end
     if with_box then
         local travel = picker_key and travel_reader(picker_key)
+        local with_passives = picker_key and picker_key ~= "glider"
         for i = 0, state.capacity - 1 do
-            local slot, pal = inspect(ctx.palbox_container, i)
+            local slot, pal = inspect(ctx.palbox_container, i, with_passives)
             -- Unreadable Palbox entries are never valid destinations.
             if not slot or pal then state.occupied[i] = true end
             if pal then

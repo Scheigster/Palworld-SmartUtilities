@@ -79,6 +79,7 @@ local strings = {
     empty = { "Aucun Pal assigné", "No Pal assigned" },
     locked = { "Slot verrouillé", "Locked slot" },
     saddle = { "Selle manquante", "Missing saddle" },
+    expedition = { "Pal en expédition", "Pal on expedition" },
     gear = { "Selle disponible", "Saddle available" },
     ko = { "Pal K.O.", "Pal knocked out" },
     level = { "Niv. %d", "Lv. %d" },
