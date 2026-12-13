@@ -110,6 +110,26 @@ def test_switching_weapon_stows_tool_and_restores_the_original_slot(lua, tmp_pat
     assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
 
 
+def test_scrolling_while_mounted_stows_axe_and_restores_displaced_weapon(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        local axe, displaced = item("Axe_Steal",701), item("Other",666)
+        loadout:Get(4).item=axe
+        choose(8,4)
+        loadout:Get(4).item=displaced
+        press("Three","LeftAlt") settle()
+        assert(index==4 and loadout:Get(4).item==axe and loadout:Get(8).item==displaced)
+        press("LeftAlt") timers[300]() timers[350]()
+        assert(riding and active==5)
+        index=0
+        for i=1,20 do sample() end
+        settle()
+        assert(riding and index==0 and selections==1)
+        assert(loadout:Get(4).item==displaced and loadout:Get(8).item==axe)
+    """)
+    assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+
+
 def test_auto_stow_resumes_a_confirmed_loan_after_client_restart(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""

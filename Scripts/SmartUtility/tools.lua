@@ -172,7 +172,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     local with_bag = action == "tool_edit" or action == "tool_remove" or (action ~= "tool_report" and rec and rec.edit ~= nil)
     local s, why = adapter.tool_snapshot(ctx, with_bag)
     if automatic then
-        if not s or slots.blocked(s) or s.held ~= s.selected then return end
+        if not s or slots.blocked(s, action) or s.held ~= s.selected then return end
         local observed, loan = equipped, equipped.swap
         if s.index == loan.index then return end
         equipped = nil
@@ -224,7 +224,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     if not s.address or s.unlocked < 1 or s.unlocked > 6 or s.size < 6 or s.size > 10
         or (rec and rec.container ~= s.id) or (not rec and s.size ~= 6) then return notify("tool_layout") end
     local editing = action == "tool_edit"
-    local reason = slots.blocked(s, editing)
+    local reason = slots.blocked(s, action)
     if reason then
         log("Tools %s blocked: %s index=%d selected=%s held=%s", action, reason, s.index,
             tostring(s.selected), tostring(s.held or s.hand_actor))
@@ -267,11 +267,12 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             local after, issue = adapter.tool_snapshot(owner, with_bag)
             if not after or after.address ~= address or after.id ~= rec.container or after.size ~= size
                 or after.unlocked ~= unlocked or after.bag_address ~= bag then return fail(issue or "Inventory changed") end
-            if after.riding or after.fishing or after.grappling then return notify(slots.blocked(after)) end
+            local activity = slots.activity_blocked(after, action)
+            if activity then return notify(activity) end
             if not test(after) and attempt < #delays then return confirm(test, done, timeout, attempt + 1) end
             log("Tools readback: index=%d selected=%s held=%s attempt=%d", after.index,
                 tostring(after.selected), tostring(after.held), attempt)
-            local block = slots.blocked(after, editing)
+            local block = slots.blocked(after, action)
             if block then return notify(block) end
             if test(after) then return done(after, owner) end
             if timeout then return timeout(after, owner) end
