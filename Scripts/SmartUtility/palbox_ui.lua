@@ -12,9 +12,10 @@ local active, detail_hook
 local MENU = "/Game/Pal/Blueprint/UI/PalStorage/WBP_PalStorageMenu.WBP_PalStorageMenu_C"
 local SCREEN = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/WBP_IngameMenu_PalBox.WBP_IngameMenu_PalBox_C"
 local WIDTH, HEIGHT = 370, 140
+local BADGE_X, BADGE_Y, BADGE_SIZE = 53, 36, 32
 local accent, white, muted = rgb(0, 194, 248), rgb(240, 246, 247), rgb(172, 190, 195)
 local label, portrait, rect = style.label, style.portrait, style.rect
-local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64) }
+local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64), focus = accent }
 
 local function remove_panel(ui)
     picker.clear(ui)
@@ -48,16 +49,33 @@ end
 
 function palbox.current(ui)
     return active == ui and visible(ui.menu) and visible(ui.screen)
+        and (not ui.team or safe(function()
+            return not ui.menu.IsOnePalModel and ui.screen.isShowStatusWithList == false
+        end))
 end
 
-local function new_view(menu, owner)
-    return { owner = owner, menu = menu, cells = {}, actions = {} }
+local function new_view(menu, owner, team)
+    return { owner = owner, menu = menu, team = team, cells = {}, actions = {} }
+end
+
+function palbox.team_active()
+    return active and active.team
+end
+
+function palbox.open_team(status)
+    if not valid(safe(function() return status.WBP_MainMenu_Pal_00 end)) then return end
+    palbox.close()
+    active = new_view(status, address(status), true)
+end
+
+function palbox.close_team(owner)
+    if palbox.team_active() and active.owner == owner then palbox.close() end
 end
 
 local function suspend(ui)
     if not ui.panel and not ui.pick and not ui.busy then return end
     -- Invalidate callbacks from the old view, but keep polling the same live menu.
-    active = new_view(ui.menu, ui.owner)
+    active = new_view(ui.menu, ui.owner, ui.team)
     active.was_open = ui.was_open
     remove_panel(ui)
 end
@@ -95,6 +113,7 @@ function palbox.install(wake)
 end
 
 local function find_screen(ui)
+    if ui.team then return safe(function() return ui.menu.WBP_MainMenu_Pal_00 end) end
     local function matches(screen)
         if not valid(screen) or adapter.class_name(screen) ~= "WBP_IngameMenu_PalBox_C" then return false end
         local tree = safe(function() return screen:GetOuter() end)
@@ -108,6 +127,19 @@ local function find_screen(ui)
 end
 
 local function anchor(ui)
+    if ui.team then
+        local tree = safe(function() return ui.menu.WidgetTree end)
+        if not valid(tree) then tree = safe(function() return ui.screen:GetOuter() end) end
+        local canvas = valid(tree) and safe(function() return tree.RootWidget end)
+        if adapter.class_name(canvas) ~= "CanvasPanel" then
+            canvas = safe(function() return ui.screen:GetParent() end)
+        end
+        if adapter.class_name(canvas) == "CanvasPanel" then
+            ui.tree, ui.canvas = tree, canvas
+            ui.last = safe(function() return ui.screen.Canvas_DropGuide end)
+        end
+        return
+    end
     local last = safe(function() return ui.screen.WBP_IngameMenu_PalBox_PalList_4 end)
     if not valid(last) then return end
     local tree = safe(function() return ui.screen.WidgetTree end)
@@ -145,7 +177,11 @@ local function measured_bounds(ui)
         local right = point(size.X)
         local width = right - left
         if not finite(width) or not finite(left) or not finite(bottom) then return end
-        if width < 100 or left < 1 or bottom < width then return end
+        if width < 100 or left < 1 or bottom < 1 then return end
+        if ui.team then
+            return { x = left, y = bottom + width * 0.045, scale = width / WIDTH, source = "drop guide" }
+        end
+        if bottom < width then return end
         return { x = left, y = bottom + width * 0.21, scale = width / WIDTH, source = "party" }
     end)
 end
@@ -162,6 +198,9 @@ local function fallback_bounds(ui)
     end)
     local w, h = viewport and viewport.w or 1920, viewport and viewport.h or 1080
     local scale = math.min(w / 1920, h / 1080)
+    if ui.team then
+        return { x = w / 2 - 870 * scale, y = h / 2 + 300 * scale, scale = 1.18 * scale, source = "team" }
+    end
     return { x = w / 2 - 760 * scale, y = h / 2 + 176 * scale, scale = scale, source = "viewport" }
 end
 
@@ -228,7 +267,7 @@ local function place(ui)
     if ui.position_source ~= source then
         ui.position_source = source
         local actual = pos and ("%.1f,%.1f"):format(pos.x, pos.y) or "unavailable"
-        print(("[SmartUtility] Palbox panel (%s): target=%.1f,%.1f canvas=%s scale=%.3f\n")
+        print(("[SmartUtility] Utility panel (%s): target=%.1f,%.1f canvas=%s scale=%.3f\n")
             :format(source, bounds.x, bounds.y, actual, bounds.scale))
     end
     ui.bounds = bounds
@@ -275,12 +314,31 @@ local function corners(ui, x)
     return strokes
 end
 
+local function saddle_hint(ui, cell, hovered)
+    if not cell.badge then return end
+    -- Leave clicks and drops on the slot even when the pointer is over the badge.
+    local show = hovered and valid(cell.badge)
+        and input.over_badge(ui, cell.badge, cell.x + BADGE_X, BADGE_Y, BADGE_SIZE)
+    if show == (cell.hint == true) then return end
+    cell.hint = show
+    pcall(function() cell.button:SetToolTipText(FText(show and t(ui.lang, "saddle") or "")) end)
+end
+
 function palbox.sample()
     local ui = active
-    if not ui or not ui.panel or ui.busy or not palbox.current(ui) then return end
+    if not ui or not ui.panel then return end
+    if not palbox.current(ui) then
+        if ui.team then suspend(ui) end
+        return
+    end
+    if ui.busy then return end
     local hovered, status = input.hover(ui)
+    local choice
     for _, cell in pairs(ui.cells) do
+        if not ui.drag and cell.row.pal and widgets.hovered(cell.button) then choice = cell end
+        saddle_hint(ui, cell, cell == choice)
         local state = cell == hovered and status or nil
+        if ui.team and cell == choice then state = "focus" end
         if state ~= cell.highlight then
             cell.highlight = state
             for _, part in ipairs(cell.corners) do
@@ -293,7 +351,13 @@ function palbox.sample()
             end
         end
     end
-    picker.hover(ui)
+    if ui.team then
+        if choice == ui.hovered_choice then return end
+        ui.hovered_choice = choice
+        if choice then adapter.preview_team_pal(ui.ctx, ui.menu, choice.row.pal) end
+    else
+        picker.hover(ui, choice)
+    end
 end
 
 local function role(ui, row, x)
@@ -306,25 +370,34 @@ local function role(ui, row, x)
         if not portrait(ui, row.pal, x + 11, 40, 66) then
             label(ui, row.pal.display_name, x + 4, 63, 80, 23, 11, white)
         end
-    elseif row.unlocked then
+    elseif row.unlocked and not ui.team then
         label(ui, "+", x, 52, 88, 42, 24, rgb(84, 99, 104))
     else
-        label(ui, t(ui.lang, "locked"), x, 64, 88, 23, 10, muted)
+        label(ui, t(ui.lang, row.unlocked and "empty" or "locked"), x, 64, 88, 23, 10, muted)
     end
     label(ui, title, x, 110, 88, 23, 13, selected and accent or row.unlocked and white or muted)
-    if ui.busy then return end
+    if ui.busy or (ui.team and not row.pal) then return end
     local button = ui.native and input.button(ui, row, x, 34, 88, 100)
+    if not valid(button) and (row.unlocked or row.pal) then
+        button = style.hit_area(ui, title, nil, x, 34, 88, 100, function() ui.open(row) end)
+        if valid(button) then
+            ui.cells[address(button)] = { button = button, row = row, x = x, y = 34, w = 88, h = 100 }
+        end
+    end
     if valid(button) then
-        ui.cells[address(button)].corners = corners(ui, x)
-    elseif row.unlocked then
-        style.hit_area(ui, title, row.name .. "\n" .. row.detail, x, 34, 88, 100, function() ui.open(row) end)
+        local cell = ui.cells[address(button)]
+        cell.corners = corners(ui, x)
+        if row.missing_saddle then
+            cell.badge = style.saddle(ui, row.missing_saddle, x + BADGE_X, BADGE_Y, BADGE_SIZE)
+        end
     end
 end
 
 local function draw_panel(ui, hint)
-    local list = safe(function() return ui.screen.WBP_BoxPalList end)
+    local list = not ui.team and safe(function() return ui.screen.WBP_BoxPalList end)
     local base = valid(list) and safe(function() return list.WBP_BoxPalListBase end)
     ui.font_source = valid(base) and safe(function() return base.Text_BoxName end)
+    if ui.team then ui.font_source = safe(function() return ui.screen.BP_PalTextBlock_LvText end) end
     local blur = widgets.construct(ui.tree, "/Script/UMG.BackgroundBlur")
     if valid(blur) then
         pcall(function() blur:SetBlurStrength(6) end)
@@ -363,7 +436,9 @@ end
 function palbox.poll(ctx, cfg, lang, submit_action, busy)
     local ui = active
     if not ui then return end
-    if not valid(ui.menu) then return palbox.close() end
+    if not valid(ui.menu) or (ui.team and ui.was_open and not adapter.menu_open(ctx)) then
+        return palbox.close()
+    end
     if detached(ui) or (ui.ctx and ui.ctx.box_id ~= ctx.box_id) then
         suspend(ui)
         ui = active
@@ -392,12 +467,16 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy)
     ui.widget_lib = safe(function() return StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary") end)
     ui.layout_lib = safe(function() return StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary") end)
     ui.slate = safe(function() return StaticFindObject("/Script/UMG.Default__SlateBlueprintLibrary") end)
-    if not ui.current then
+    if ui.team and not ui.open then
+        ui.open = function(row)
+            if palbox.current(ui) and not ui.busy then adapter.open_team_pal(ui.ctx, row.pal) end
+        end
+    elseif not ui.team and not ui.current then
         ui.current = palbox.current
         ui.open = function(row) open_picker(ui, row) end
         ui.submit = function(action, row, pal) submit(ui, action, row, pal) end
     end
-    if not detail_hook then
+    if not ui.team and not detail_hook then
         -- A native hover can reclaim the very same handle before the next sample.
         -- The picker records ownership only after its own display call returns.
         detail_hook = pcall(RegisterHook, SCREEN .. ":Display Pal Detail", function(param)
@@ -406,7 +485,9 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy)
             end
         end)
     end
-    if not ui.native then ui.native = input.install(function() return active end) end
+    if not ui.team and not ui.native then
+        ui.native = input.install(function() return active and not active.team and active end)
+    end
     ui.state, ui.busy = state, busy
     refresh(ui)
 end

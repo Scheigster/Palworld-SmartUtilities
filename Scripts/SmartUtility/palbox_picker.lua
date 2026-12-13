@@ -1,7 +1,6 @@
 local widgets = require("SmartUtility.widgets")
 local adapter = require("SmartUtility.ue4ss_adapter")
 local style = require("SmartUtility.palbox_style")
-local view = require("SmartUtility.view_model")
 local t = require("SmartUtility.i18n").t
 local rgb = require("SmartUtility.slot_manager").srgb_to_linear
 local valid, safe, add = widgets.valid, widgets.safe, widgets.add
@@ -9,7 +8,7 @@ local rect, label = style.rect, style.label
 local picker = {}
 local WINDOW = "/Game/Pal/Blueprint/UI/UserInterface/Common/WBP_PalCommonWindow"
 local WIDTH, HEIGHT, PAGE = 520, 540, 6
-local BOX_SLOT = 1 -- WBP_PalStorageMenu.OnHoveredBoxSlot
+local PARTY_SLOT, BOX_SLOT = 0, 1
 local CLOSE_TEXTURE = "/Game/Pal/Texture/UI/Main_Menu/T_btn_close.T_btn_close"
 local white, muted = rgb(240, 246, 247), rgb(184, 199, 205)
 local edge, focus = rgb(118, 135, 142, 0.6), rgb(0, 194, 248)
@@ -59,19 +58,25 @@ local function show_detail(ui, item)
     if not valid(ui.screen) then return end
     local detail = safe(function() return ui.screen.WBP_IngameMenu_PalBox_PalDetail end)
     if not valid(detail) then return end
-    local slot, handle, index = adapter.box_preview(ui.ctx, item.index, item.id)
+    local slot, handle, kind
+    if item.row then
+        slot, handle = adapter.party_preview(ui.ctx, item.row.pal)
+        kind = PARTY_SLOT
+    else
+        local index
+        slot, handle, index = adapter.box_preview(ui.ctx, item.index, item.id)
+        if index then item.index = index end
+        kind = BOX_SLOT
+    end
     local id = widgets.address(handle)
     if not id or not valid(slot) then return end
-    item.index = index
-    local ok = pcall(function() ui.screen["Display Pal Detail"](ui.screen, slot, BOX_SLOT) end)
+    local ok = pcall(function() ui.screen["Display Pal Detail"](ui.screen, slot, kind) end)
     if not ok then ok = pcall(function() detail:BindFromHandle(handle) end) end
     if ok then ui.preview = { detail = detail, handle = id } end
 end
 
-function picker.hover(ui)
-    if not ui.options then return end
-    local choice
-    for _, item in ipairs(ui.options) do
+function picker.hover(ui, choice)
+    for _, item in ipairs(ui.options or {}) do
         local hover = widgets.hovered(item.button)
         if hover and item.id then choice = item end
         if hover ~= item.hover and valid(item.frame) then
@@ -139,8 +144,7 @@ function picker.draw(ui, refresh)
         local row = pick.choices[first + i]
         if not row then break end
         local pal, y = row.pal, 64 + (i - 1) * 70
-        local name, info = view.describe(ui.cfg, ui.state, lang, pal, pick.role)
-        option(panel, pal.display_name, name .. "\n" .. info, 12, y, WIDTH - 24, 64, function()
+        option(panel, pal.display_name, nil, 12, y, WIDTH - 24, 64, function()
             ui.submit("assign", pick, pal)
         end, background, pal)
         style.portrait(panel, pal, 18, y + 5, 54)

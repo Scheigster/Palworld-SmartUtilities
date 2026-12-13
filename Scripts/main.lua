@@ -388,7 +388,13 @@ local function tick()
         if session then cancel() session = nil end
         return
     end
-    if not adapter.recover_menu(ctx, base, log) then return end
+    if not adapter.recover_menu(ctx, base, log) then
+        if palbox.team_active() and current(ctx) and not session.paused and not session.conflict then
+            inventory.close()
+            palbox.poll(ctx, cfg, lang, nil, operation ~= nil)
+        end
+        return
+    end
     if not current(ctx) then
         cancel()
         session = nil
@@ -654,7 +660,11 @@ end
 
 local debug_log = cfg.debug and log or nil
 adapter.install_startup_otomo_size_hook(cfg, debug_log)
-adapter.install_party_menu_guard(cfg, debug_log, log, later)
+adapter.install_party_menu_guard(cfg, debug_log, log, later, function(status, ctx)
+    if not current(ctx) or session.paused or session.conflict then return end
+    palbox.open_team(status)
+    tick()
+end, palbox.close_team)
 adapter.install_combat_cycle_guard(cfg, debug_log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end

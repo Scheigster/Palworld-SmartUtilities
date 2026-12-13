@@ -11,11 +11,12 @@ function view.describe(cfg, state, lang, pal, role)
     if name ~= species then name = name .. " (" .. species .. ")" end
     local detail = t(lang, "level", pal.level or 0)
     if pal.dead then detail = detail .. "  ·  " .. t(lang, "ko") end
+    local missing
     if role.mount then
-        local gear = classifier.saddled(pal, state.owned, cfg)
-        detail = detail .. "  ·  " .. t(lang, gear and "gear" or "saddle")
+        missing = classifier.missing_saddle(pal, state.owned, cfg)
+        detail = detail .. "  ·  " .. t(lang, missing and "saddle" or "gear")
     end
-    return name, detail
+    return name, detail, missing
 end
 
 function view.rows(cfg, state, lang)
@@ -23,8 +24,8 @@ function view.rows(cfg, state, lang)
     for _, role in ipairs(slots.list) do
         local pal = manager.find(state.party, slots.index(role.key, cfg.base_party_size))
         local unlocked = policy.unlocked(role, cfg.progression, state)
-        local name, detail = t(lang, "empty"), ""
-        if pal then name, detail = view.describe(cfg, state, lang, pal, role) end
+        local name, detail, missing = t(lang, "empty"), ""
+        if pal then name, detail, missing = view.describe(cfg, state, lang, pal, role) end
         if not unlocked then
             local cost = t(lang, "coins", role.coins)
             if policy.mode(cfg.progression, state) == "milestones" then
@@ -33,7 +34,8 @@ function view.rows(cfg, state, lang)
             if not pal then name = t(lang, "locked") end
             detail = (pal and detail .. "\n" or "") .. cost
         end
-        rows[#rows + 1] = { role = role, name = name, detail = detail, unlocked = unlocked, pal = pal }
+        rows[#rows + 1] = { role = role, name = name, detail = detail, unlocked = unlocked, pal = pal,
+            missing_saddle = missing }
     end
     return rows
 end

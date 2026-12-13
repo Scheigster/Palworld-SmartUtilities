@@ -69,9 +69,15 @@ En copie, `-PreserveConfig` conserve le fichier local. Les anciennes options du 
 
 ## Utilisation
 
+### Dans le menu d’équipe
+
+Ouvre **Pals dans l’équipe** avec **P** par défaut. Sous **Relâcher le Pal**, survole un portrait de la section **Pals utilitaires** pour voir le modèle 3D et la compétence partenaire. Clique pour ouvrir la fiche en lecture seule. Pour changer les affectations, ouvre la Palbox.
+
+Dans les deux menus, une icône rougeâtre en haut à droite du portrait indique qu’il manque la selle de cette variante. Survole l’icône pour afficher **Selle manquante**.
+
 ### Dans la Palbox
 
-Sous **Préréglage d’équipe**, les cases **Terre**, **Eau**, **Air** et **Planeur** acceptent les gestes suivants.
+Sous **Préréglage d’équipe**, survole un Pal utilitaire pour afficher sa fiche dans le panneau de droite. Les cases **Terre**, **Eau**, **Air** et **Planeur** acceptent les gestes suivants.
 
 - **Glisser-déposer** entre la Palbox et une case utilitaire dans les deux sens. Les coins passent au vert si le dépôt est autorisé, au rouge s’il est refusé. Dépose le Pal sur une case vide pour le déplacer ou sur un autre Pal pour échanger leurs places, même si la Palbox est pleine. Entre deux rôles, chaque Pal doit être compatible avec sa destination.
 - **Clic gauche** sur une case débloquée pour afficher les Pals compatibles de toutes les pages. Survole une ligne pour voir la fiche du Pal à droite, puis clique pour le choisir. La croix rouge ou un second clic sur la case ferme le sélecteur et laisse la Palbox ouverte.
@@ -119,7 +125,7 @@ Dans [config.lua](Scripts/config.lua), décommente les réglages à modifier, pu
 
 Les Pals restent dans la sauvegarde native. Le fichier `SmartUtility/state_store.json` mémorise uniquement les GUID d’assignation par monde et joueur. Il ne contient pas les données des Pals. Si le mod est toujours présent au prochain chargement, il tente de restaurer les Pals retrouvés dans la Palbox vers leurs slots vides et débloqués. Un miroir illisible ne sera pas écrasé.
 
-Le menu d’équipe conserve les neuf cases dès qu’une case utilitaire est occupée ou illisible. Si l’écran natif refuse la liste parce qu’elle dépasse cinq Pals, le mod vérifie qu’elle correspond à l’équipe locale et relance l’affichage avec les seuls Pals de combat. Les cases sauvegardées restent intactes. Utilise la Palbox ou **Num 0** pour gérer tes Pals utilitaires.
+Le menu d’équipe conserve les neuf cases dès qu’une case utilitaire est occupée ou illisible. Le mod vérifie que la liste correspond à l’équipe locale avant de séparer les Pals de combat et les Pals utilitaires à l’écran. Les cases sauvegardées restent intactes. Utilise la Palbox ou **Num 0** pour gérer tes Pals utilitaires.
 
 1. Pour chaque monde concerné, range les outils et libère assez de places dans le sac ou les armes. Si les cases d’outils sont actives, retire-les avec **Ctrl+F5**. Sauvegarde, recharge et confirme les six cases natives avec **F6**. Libère une place en Palbox par Pal utilitaire occupé.
 2. En monde ouvert, utilise **Ctrl + Alt + Num 0** ou le bouton d’évacuation du menu **Num 0**. Le mod revérifie les six cases natives, l’absence de journal d’outils, la Palbox et le rappel de la monture avant le premier échange. Attends la confirmation. En cas d’échec, garde le mod installé et contrôle l’équipe et la Palbox. Des Pals peuvent déjà avoir été rendus avant une erreur de réduction.

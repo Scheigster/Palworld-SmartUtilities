@@ -4,6 +4,7 @@ local rgb = require("SmartUtility.slot_manager").srgb_to_linear
 local valid, safe, add = widgets.valid, widgets.safe, widgets.add
 local line, cap = rgb(166, 189, 195, 0.38), rgb(204, 221, 226, 0.72)
 local white = rgb(240, 246, 247)
+local RECIPE = "/Game/Pal/Blueprint/UI/CovertItemMenu/WBP_PalConvertItemMenu_RecipeSlotButton"
 
 local function label(ui, value, x, y, width, height, size, color, left)
     local text = widgets.text(ui.tree, value, size, color, true)
@@ -63,12 +64,35 @@ local function portrait(ui, pal, x, y, size)
     return ok
 end
 
+local function saddle(ui, gear, x, y, size)
+    local path = RECIPE .. ".WBP_PalConvertItemMenu_RecipeSlotButton_C"
+    if not valid(safe(function() return StaticFindObject(path) end)) then pcall(function() LoadAsset(path) end) end
+    local badge = widgets.blueprint(ui.pc, RECIPE)
+    if not valid(badge) then return end
+    -- UpdateSufficient normally computes this style from the recipe's ingredients.
+    -- Keep the native 96x96 layout and Pal inset without subscribing to recipe updates.
+    local ok = pcall(function()
+        local item = FName(gear)
+        local icon = badge.WBP_PalInGameMenuItemIcon
+        icon:Setup(item)
+        badge:SetPalGearIcon(item)
+        icon:SetColorAndOpacity({ R = 0.4, G = 0.24, B = 0.24, A = 1 })
+        badge.Image_Disable:SetVisibility(3)
+        badge.CanvasPanelRarety:SetVisibility(1)
+        badge.CanvasPanel_Num:SetVisibility(1)
+        badge:SetVisibility(3)
+        badge:SetRenderTransformPivot({ X = 0, Y = 0 })
+        badge:SetRenderScale({ X = size / 96, Y = size / 96 })
+    end)
+    if ok and valid(add(ui.panel, badge, x, y, 96, 96, 4)) then return badge end
+end
+
 local function hit_area(ui, title, tooltip, x, y, width, height, click)
     local button = widgets.button(ui, title, click)
     if not valid(button) then return end
     -- Keep CommonUI hit testing active without painting a second caption over the portrait.
     pcall(function() button:SetRenderOpacity(0.001) end)
-    pcall(function() button:SetToolTipText(FText(tooltip)) end)
+    if tooltip then pcall(function() button:SetToolTipText(FText(tooltip)) end) end
     add(ui.panel, button, x, y, width, height, 5)
     return button
 end
@@ -86,4 +110,4 @@ local function header(ui, title, width, height, title_width)
     label(ui, title, 14, 2, title_width or width - 24, 26, 14, white, true)
 end
 
-return { label = label, rect = rect, portrait = portrait, hit_area = hit_area, header = header }
+return { label = label, rect = rect, portrait = portrait, hit_area = hit_area, header = header, saddle = saddle }

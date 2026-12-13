@@ -973,6 +973,40 @@ function adapter.box_cell(ctx, button)
     return pal
 end
 
+function adapter.party_preview(origin, pal)
+    if not pal then return end
+    local ctx = adapter.get_context()
+    if not ctx or ctx.token ~= origin.token or ctx.pawn_id ~= origin.pawn_id or ctx.box_id ~= origin.box_id
+        or ctx.player ~= origin.player or ctx.world ~= origin.world then return end
+    local slot, current = inspect(ctx.otomo_container, pal.slot_index)
+    if current and current.stable_id == pal.stable_id then return slot, current.handle end
+end
+
+function adapter.preview_team_pal(ctx, status, pal)
+    local _, handle = adapter.party_preview(ctx, pal)
+    if not is_valid(handle) or not is_valid(status) then return end
+    -- The native hover renders the skin and partner skill, but also binds Drop Pal.
+    -- Its unhover only unregisters that action and leaves the preview intact.
+    status:UnhoveredAnyPalPanel_Internal()
+    local ok, err = pcall(function() status:HoveredAnyPalPanel_Internal(handle) end)
+    status:UnhoveredAnyPalPanel_Internal()
+    if not ok then error(err) end
+end
+
+function adapter.open_team_pal(ctx, pal)
+    local _, handle = adapter.party_preview(ctx, pal)
+    if not is_valid(handle) then return end
+    local utility = StaticFindObject("/Script/Pal.Default__PalUtility")
+    local class = StaticFindObject("/Script/Pal.PalHUDDispatchParameter_MonsterDetail")
+    if not is_valid(utility) or not is_valid(class) then return end
+    local hud = utility:GetHUDService(ctx.pc)
+    if not is_valid(hud) then return end
+    local param = hud:CreateDispatchParameterForK2Node(ctx.pc, class)
+    if not is_valid(param) then return end
+    param.IndividualHandle, param.IsEditable = handle, false
+    hud:ShowCommonUI(2, param) -- MonsterDetail
+end
+
 function adapter.box_preview(ctx, index, id)
     local box = ctx.palbox_container
     if not id or not is_valid(box) then return end
@@ -1732,13 +1766,13 @@ local PARTY_MENU_CLASSES = {
     WBP_Menu_PalList_C = true,
 }
 
-local STATUS_SETUP = "/Game/Pal/Blueprint/UI/PalStatus/WBP_PalStatus.WBP_PalStatus_C:Setup"
+local STATUS = "/Game/Pal/Blueprint/UI/PalStatus/WBP_PalStatus.WBP_PalStatus_C:"
 
 -- SelectPalTab passes GetAllIndividualHandle to Setup, which aborts above
 -- five handles. Only replace a complete local party list, never a Pal detail.
 local function combat_handles(ctx, displayed, base)
     local count, length = adapter.party_size(ctx), #displayed
-    if count <= base or count > base + #slots.list or length > count then return end
+    if count < base or count > base + #slots.list or length > count then return end
     local limit = adapter.combat_size(ctx)
     if limit and limit > 0 and limit ~= base then return end
     local combat, seen = {}, 0
@@ -1760,41 +1794,57 @@ end
 
 local hooked_bp_widget_classes = {}
 
-function adapter.install_party_menu_guard(cfg, log_fn, error_log, later)
+function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team, close_team)
     local base = (cfg and cfg.base_party_size) or 5
-    local status_hooked, updating_status
+    local status_hooked, updating_status, pending_status
 
     local function on_status_setup(param)
         if updating_status then return end
         local widget = unwrap(param)
         local origin = adapter.get_context()
         if not is_valid(widget) or not origin then return end
+        local ticket = { owner = ue.address(widget) }
+        pending_status = ticket
         -- Wait for the Blueprint to finish writing displayHandles. Never
         -- retain the remote function argument or change the saved SlotArray.
         later(1, function()
+            if pending_status ~= ticket then return end
+            pending_status = nil
             local ctx = adapter.get_context()
-            if not ctx or ctx.token ~= origin.token or ctx.pawn_id ~= origin.pawn_id
-                or ctx.player ~= origin.player or ctx.world ~= origin.world or not is_valid(widget) then return end
+            if not ctx or ctx.token ~= origin.token or ctx.pawn_id ~= origin.pawn_id or ctx.box_id ~= origin.box_id
+                or ctx.player ~= origin.player or ctx.world ~= origin.world or not ticket.owner
+                or ue.address(widget) ~= ticket.owner then return end
             local displayed = safe(function() return widget.displayHandles end)
-            if not displayed or #displayed <= 5 then return end
+            if not displayed then return end
             local combat = combat_handles(ctx, displayed, base)
             if not combat or #combat > 5 then
+                if #displayed <= 5 then return end
                 return error_log("Party status: cannot match %d displayed handles to the local party", #displayed)
             end
-            updating_status = true
-            local ok, err = pcall(function()
-                widget:Setup(combat)
-                assert(is_valid(widget) and #widget.displayHandles == #combat, "Unexpected display handle count")
-            end)
-            updating_status = false
-            if not ok then error_log("Party status setup failed: %s", tostring(err))
-            elseif log_fn then log_fn("Party status: showing %d combat Pals", #combat) end
+            if #combat ~= #displayed then
+                updating_status = true
+                local ok, err = pcall(function()
+                    widget:Setup(combat)
+                    assert(is_valid(widget) and #widget.displayHandles == #combat, "Unexpected display handle count")
+                end)
+                updating_status = false
+                if not ok then return error_log("Party status setup failed: %s", tostring(err)) end
+                if log_fn then log_fn("Party status: showing %d combat Pals", #combat) end
+            end
+            if on_team then on_team(widget, ctx) end
         end)
     end
 
     local function bind_status()
         if status_hooked then return end
-        status_hooked = pcall(RegisterHook, STATUS_SETUP, on_status_setup)
+        status_hooked = pcall(RegisterHook, STATUS .. "Setup", on_status_setup)
+        if status_hooked then
+            pcall(RegisterHook, STATUS .. "Destruct", function(param)
+                local id = ue.address(unwrap(param))
+                if pending_status and pending_status.owner == id then pending_status = nil end
+                if close_team then close_team(id) end
+            end)
+        end
         if not status_hooked then error_log("Party status Setup hook unavailable") end
     end
 
@@ -1883,7 +1933,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later)
     end)
 
     -- 3) Also bind immediately if any of the widgets are already loaded in memory
-    if is_valid(safe(function() return StaticFindObject(STATUS_SETUP) end)) then bind_status() end
+    if is_valid(safe(function() return StaticFindObject(STATUS .. "Setup") end)) then bind_status() end
     for cname in pairs(PARTY_MENU_CLASSES) do
         local existing = safe(function() return FindFirstOf(cname) end)
         if is_valid(existing) then

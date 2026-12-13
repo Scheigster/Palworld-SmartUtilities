@@ -264,12 +264,17 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
         end
         local lib=StaticFindObject("WidgetBlueprintLibrary")
         local lookup = StaticFindObject
-        local teamClass, windowClass = obj({}), obj({})
+        local teamClass, windowClass, recipeClass = obj({}), obj({}), obj({})
+        local layout=obj({GetMousePositionOnPlatform=function() return {X=1,Y=1} end})
+        local slate=obj({IsUnderLocation=function(_,geometry) return geometry==under_mouse end})
         local teamName = "WBP_IngameMenu_PalBox_PalList"
         teamPath = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/"..teamName.."."..teamName.."_C:"
         boxPath = "/Game/Pal/Blueprint/UI/Thumbnails/Character/Base/WBP_PalCharacterSlotButtonBase.WBP_PalCharacterSlotButtonBase_C:"
         function StaticFindObject(path)
             if path..":"==teamPath then return teamClass end
+            if path:find("WBP_PalConvertItemMenu_RecipeSlotButton_C") then return recipeClass end
+            if path:find("SlateBlueprintLibrary") then return slate end
+            if path:find("WidgetLayoutLibrary") then return layout end
             if path=="/Game/Pal/Texture/UI/Main_Menu/T_btn_close.T_btn_close" then return close_texture end
             if path:find("WBP_PalCommonWindow_C") then return windowClass end
             if path:find("KismetInputLibrary") then
@@ -284,15 +289,27 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
         function lib:GetDragDroppingContent() return operation end
         local create=lib.Create
         function lib:Create(_,cls)
+            if cls==recipeClass then
+                local recipe=StaticConstructObject()
+                recipe.WBP_PalInGameMenuItemIcon=StaticConstructObject()
+                recipe.Image_Disable=StaticConstructObject()
+                recipe.CanvasPanelRarety=StaticConstructObject()
+                recipe.CanvasPanel_Num=StaticConstructObject()
+                function recipe.WBP_PalInGameMenuItemIcon:Setup(id) self.item=id end
+                function recipe.WBP_PalInGameMenuItemIcon:SetColorAndOpacity(color) self.tint=color end
+                function recipe:SetPalGearIcon(id) self.gear=id end
+                function recipe:GetCachedGeometry() return self end
+                return recipe
+            end
             if cls==teamClass then
                 local w=widget(teamName.."_C")
                 function w:SetEnableDragDrop(enabled) self.bEnableDragDrop=enabled end
                 function w:IsHovered() return self==hovered end
-                function w:SetRenderOpacity(v) self.opacity=v end
-                function w:SetToolTipText(v)
-                    self.tooltip=v
+                function w:SetRenderOpacity(v)
+                    self.opacity=v
                     team[self.TargetSlot:GetSlotIndex()]=self
                 end
+                function w:SetToolTipText(v) self.tooltip=v end
                 return w
             end
             if cls==windowClass then
@@ -320,7 +337,8 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
         function detail:SetEmpty() self.handle=nil self.clears=self.clears+1 end
         screen.WBP_IngameMenu_PalBox_PalDetail=detail
         screen["Display Pal Detail"]=function(self,slot,kind)
-            assert(self==screen and kind==1)
+            assert(self==screen and slot==(kind==0 and party or box):Get(slot:GetSlotIndex()))
+            detail.kind=kind
             detail.handle=slot:GetHandle()
             detail.displays=detail.displays+1
             local hook=hooks[teamPath:gsub("_PalList","").."Display Pal Detail"]
@@ -953,7 +971,7 @@ def test_palbox_missing_geometry_uses_nonzero_canvas_offsets_and_recovers(lua, t
     """)
 
 
-def test_palbox_uses_native_title_font_round_portraits_and_role_tooltips(lua, tmp_path):
+def test_palbox_roles_and_choices_share_native_preview_without_tooltips(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
         party:Get(5).pal=pal(14,"Garm")
@@ -967,10 +985,79 @@ def test_palbox_uses_native_title_font_round_portraits_and_role_tooltips(lua, tm
         assert(labels["Utility Pals"] and labels.Ground and labels.Glider)
         assert(labels.Ground.Font.TypefaceFontName=="Palbox" and native_title.Font.Size==14)
         assert(portrait and portrait.brush.DrawAs==4 and portrait.visibility==3)
-        assert(not labels.Garm and team[5].tooltip:find("Garm"))
+        assert(not labels.Garm and not team[5].tooltip)
         assert(team[5].opacity<0.004)
-        choose_ground()
+        hovered=team[5]
+        timers[16]()
+        timers[16]()
+        assert(detail.handle==party:Get(5).pal and detail.kind==0 and detail.displays==1)
+        hovered=team[6]
+        timers[16]()
+        assert(not detail.handle)
+        hovered=choose_ground()
+        assert(not hovered.tooltip)
+        timers[16]()
+        assert(detail.handle==alpaca and detail.kind==1)
+        hovered=team[5]
+        timers[16]()
+        assert(detail.handle==party:Get(5).pal and detail.kind==0)
+        hovered=nil
+        timers[16]()
+        party:Get(5).pal=pal(15,"Alpaca")
+        hovered=team[5]
+        timers[16]()
+        assert(not detail.handle)
         assert(not buttons.Return)
+        close_box()
+    """)
+
+
+def test_palbox_missing_saddle_uses_disabled_recipe_for_exact_variant(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local gear="SkillUnlock_IceHorse"
+        local items={ForEach=function(_,fn)
+            fn(1,obj({GetStackCount=function() return 1 end,
+                GetItemId=function() return {StaticId=gear} end}))
+        end}
+        function pc.PlayerState:GetInventoryData()
+            return obj({GetContainerFromInventoryType=function() return obj({ItemSlotArray=items}) end})
+        end
+        party:Get(7).pal=pal(14,"BOSS_IceHorse_Dark")
+        party:Get(8).pal=pal(15,"Eagle")
+        timers[300]()
+        local function badge()
+            local found
+            for w in pairs(next(root.children).children) do
+                if w.gear then assert(not found) found=w end
+            end
+            return found
+        end
+        local icon=assert(badge(),"missing saddle badge")
+        assert(icon.gear=="SkillUnlock_IceHorse_Dark" and icon.visibility==3)
+        local item=icon.WBP_PalInGameMenuItemIcon
+        assert(item.item==icon.gear and icon.Image_Disable.visibility==3)
+        assert(item.tint.R==0.4 and item.tint.G==0.24 and item.tint.B==0.24)
+        hovered=team[7]
+        timers[16]()
+        assert(not hovered.tooltip and detail.handle==party:Get(7).pal)
+        under_mouse=icon
+        timers[16]()
+        assert(hovered.tooltip=="Missing saddle" and detail.displays==1)
+        under_mouse=nil
+        timers[16]()
+        assert(hovered.tooltip=="" and detail.displays==1)
+        local layout=StaticFindObject("WidgetLayoutLibrary")
+        layout.GetMousePositionOnPlatform=nil
+        layout.GetMousePositionOnViewport=function() return {X=450,Y=770} end
+        timers[16]()
+        assert(hovered.tooltip=="Missing saddle")
+        layout.GetMousePositionOnViewport=function() return {X=425,Y=790} end
+        timers[16]()
+        assert(hovered.tooltip=="")
+        gear=icon.gear
+        timers[300]()
+        assert(not badge())
         close_box()
     """)
 
@@ -1129,6 +1216,139 @@ def test_palbox_suspension_invalidates_pending_swap_even_after_resume(lua, tmp_p
         timers[300]()
         choose_ground()
         close_box()
+    """)
+
+
+def test_team_empty_slots_are_inert_and_closed_status_cannot_reopen(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        buttons={}
+        local path="/Game/Pal/Blueprint/UI/PalStatus/WBP_PalStatus.WBP_PalStatus_C:"
+        local status=widget("WBP_PalStatus_C")
+        status.WidgetTree=screen.WidgetTree
+        local list=widget("WBP_MainMenu_Pal_00_C")
+        status.WBP_MainMenu_Pal_00=list
+        function status:IsVisible() return true end
+        function list:IsVisible() return true end
+        list.isShowStatusWithList=false
+        status.displayHandles={combat}
+        hooks[path.."Setup"](status)
+        hooks[path.."Destruct"](status)
+        timers[1]()
+        assert(not next(root.children))
+        hooks[path.."Setup"](status)
+        timers[1]()
+        local panel=assert(next(root.children))
+        local roles={}
+        for w in pairs(panel.children) do
+            if w.text then roles[w.text]=true end
+            assert(not w.gear)
+        end
+        assert(roles.Ground and roles.Water and roles.Air and roles.Glider and not roles["+"])
+        assert(not next(buttons))
+        pc.bShowMouseCursor=false
+        timers[300]()
+        assert(not next(root.children))
+    """)
+
+
+@pytest.mark.parametrize("full_team", [False, True])
+def test_team_utility_slots_preview_and_open_read_only_details(lua, tmp_path, full_team):
+    setup_palbox(lua, tmp_path)
+    lua.globals().full_team = full_team
+    lua.execute("""
+        close_box()
+        buttons={}
+        local status=widget("WBP_PalStatus_C")
+        status.WidgetTree=screen.WidgetTree
+        local list=widget("WBP_MainMenu_Pal_00_C")
+        status.WBP_MainMenu_Pal_00=list
+        list.isShowStatusWithList=false
+        list.Canvas_DropGuide=obj({GetCachedGeometry=function() return {} end})
+        local find=StaticFindObject
+        local hud=obj({})
+        local slate=obj({GetLocalSize=function() return {X=370,Y=46} end,
+            LocalToAbsolute=function(_,_,p) return {X=90+p.X,Y=(full_team and 720 or 240)+p.Y} end,
+            AbsoluteToLocal=function(_,_,p) return p end})
+        function root:GetCachedGeometry() return {} end
+        function StaticFindObject(path)
+            if path:find("SlateBlueprintLibrary") then return slate end
+            if path:find("Default__PalUtility") then return obj({GetHUDService=function() return hud end}) end
+            return find(path)
+        end
+        function hud:CreateDispatchParameterForK2Node() return obj({}) end
+        function hud:ShowCommonUI(kind,param)
+            assert(kind==2 and param.IsEditable==false)
+            opened=param.IndividualHandle
+        end
+        local path="/Game/Pal/Blueprint/UI/PalStatus/WBP_PalStatus.WBP_PalStatus_C:"
+        function status:IsVisible() return true end
+        function list:IsVisible() return true end
+        function status:Setup(handles)
+            self.displayHandles=handles
+            hooks[path.."Setup"](self,handles)
+        end
+        function status:HoveredAnyPalPanel_Internal(handle)
+            self.model,self.drop,self.calls=handle,true,(self.calls or 0)+1
+        end
+        function status:UnhoveredAnyPalPanel_Internal() self.drop=false end
+        local mount=pal(88,"Garm")
+        party:Get(5).pal=mount
+        local handles={combat}
+        if full_team then
+            for i=1,4 do party:Get(i).pal=pal(20+i,"PinkCat") table.insert(handles,party:Get(i).pal) end
+        end
+        table.insert(handles,mount)
+        hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](list)
+        status:Setup(handles)
+        timers[1]()
+        assert(#status.displayHandles==(full_team and 5 or 1))
+        local panel=assert(next(root.children),"missing team panel")
+        local badge
+        for w in pairs(panel.children) do if w.gear then badge=w end end
+        assert(badge and badge.gear=="SkillUnlock_Garm")
+        local guide_bottom=full_team and 766 or 286
+        assert(root.position.X==90 and root.position.Y>guide_bottom and root.position.Y<guide_bottom+34)
+        hovered=assert(buttons.Ground)
+        timers[16]()
+        timers[16]()
+        assert(status.calls==1 and status.model==mount and not status.drop)
+        local pending
+        function ExecuteInGameThread(fn) pending=fn end
+        click(hovered)
+        assert(not opened)
+        pending()
+        assert(opened==mount and not window and not hovered.tooltip)
+        opened=nil
+        click(hovered)
+        party:Get(5).pal=wolf
+        pending()
+        assert(not opened)
+        party:Get(5).pal=mount
+        local pawn=pc.Pawn
+        click(hovered)
+        pc.Pawn=obj({})
+        pending()
+        assert(not opened)
+        pc.Pawn=pawn
+        click(hovered)
+        list.isShowStatusWithList=true
+        pending()
+        assert(not opened)
+        timers[16]()
+        assert(not next(root.children))
+        list.isShowStatusWithList=false
+        timers[300]()
+        hovered=assert(buttons.Ground)
+        assert(next(root.children))
+        click(hovered)
+        local action=pending
+        hooks[path.."Destruct"](status)
+        action()
+        pending()
+        assert(not opened and not next(root.children))
+        assert(party:Num()==9 and party:Get(5).pal==mount and box:Get(0).pal==wolf)
     """)
 
 

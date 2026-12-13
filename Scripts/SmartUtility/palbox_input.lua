@@ -135,28 +135,46 @@ local function drop(ui, widget, _, operation)
     end)
 end
 
-local function drag_target(ui)
+local function platform_mouse(ui)
     local lib, slate = ui.layout_lib, ui.slate
-    local point = valid(lib) and valid(slate) and safe(function()
+    return valid(lib) and valid(slate) and safe(function()
         return ue.point(lib:GetMousePositionOnPlatform())
     end)
+end
+
+local function panel_mouse(ui)
+    local mouse, origin = ue.viewport_mouse(ui.layout_lib, ui.pc)
+    local pos = ue.canvas_point(ui.layout_lib, ui.pc, ui.slate, ui.canvas, mouse)
+    local bounds = ui.bounds
+    if not bounds then return end
+    if pos then origin = "canvas"
+    elseif bounds.source == "viewport" or bounds.source == "team" then pos = mouse end
+    if pos then return (pos.X - bounds.x) / bounds.scale, (pos.Y - bounds.y) / bounds.scale, origin end
+end
+
+function input.over_badge(ui, badge, left, top, size)
+    local point = platform_mouse(ui)
+    if point then
+        local hit = safe(function() return ui.slate:IsUnderLocation(badge:GetCachedGeometry(), point) end)
+        if hit ~= nil then return hit end
+    end
+    local x, y = panel_mouse(ui)
+    return x ~= nil and x >= left and x < left + size and y >= top and y < top + size
+end
+
+local function drag_target(ui)
+    local point = platform_mouse(ui)
     if point then
         for _, cell in pairs(ui.cells) do
             if valid(cell.button) and safe(function()
-                return slate:IsUnderLocation(cell.button:GetCachedGeometry(), point)
+                return ui.slate:IsUnderLocation(cell.button:GetCachedGeometry(), point)
             end) then return cell, "platform" end
         end
     end
 
     -- Slate capture can suppress hover and leave the button geometry unusable.
-    local mouse, origin = ue.viewport_mouse(lib, ui.pc)
-    local pos = ue.canvas_point(lib, ui.pc, slate, ui.canvas, mouse)
-    local bounds = ui.bounds
-    if pos then origin = "canvas"
-    elseif bounds and bounds.source == "viewport" then pos = mouse end
-    if pos and bounds then
-        local x = (pos.X - bounds.x) / bounds.scale
-        local y = (pos.Y - bounds.y) / bounds.scale
+    local x, y, origin = panel_mouse(ui)
+    if x then
         for _, cell in pairs(ui.cells) do
             if valid(cell.button) and x >= cell.x and x < cell.x + cell.w
                 and y >= cell.y and y < cell.y + cell.h then return cell, origin, x, y end
@@ -239,7 +257,6 @@ function input.button(ui, row, x, y, w, h)
         button.TargetSlot = slot
         button:SetEnableDragDrop(false)
         button:SetRenderOpacity(0.001)
-        button:SetToolTipText(FText(row.name .. "\n" .. row.detail))
     end)
     local id = ok and address(button)
     if not id then return end
