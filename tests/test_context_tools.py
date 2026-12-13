@@ -32,7 +32,7 @@ def setup_aim(lua, tmp_path):
         function system:LineTraceSingle(owner,start,finish,channel,complex,ignore,draw,hit,selfIgnore)
             traces=traces+1
             if owner~=pc.Pawn or not selfIgnore or start.X~=-350 or finish.X<300 then return false end
-            if not target then return false end
+            if not target or ignore[1]==target then return false end
             hit.ImpactPoint={X=distance or 210,Y=0,Z=130}
             hit.HitObjectHandle={Actor={Get=function() return target end}}
             hit.Component={Get=function() return target==tree and trunk or nil end}
@@ -228,6 +228,41 @@ def test_fishing_from_shore_tracks_offset_shadow_only_when_aiming_at_water(lua, 
     """)
 
 
+@pytest.mark.parametrize("distance_cm, offset", [(1391, 108.1), (1471, 264.1), (1348, 223.2), (2200, 300)])
+def test_fishing_prompt_and_alt_at_recorded_offsets_and_further_inland(lua, tmp_path, distance_cm, offset):
+    setup_fishing(lua, tmp_path)
+    lua.globals().distance_cm = distance_cm
+    lua.globals().offset = offset
+    lua.execute("""
+        fish.point.X=math.sqrt(distance_cm^2-80^2)
+        target=widget("BP_SimpleWater_C")
+        -- Replay the 1080-unit F6 readings at the fixture's 1.5 viewport scale.
+        screenX=640+offset/1.5
+        frames()
+        assert(overlay and overlay.visibility==3 and labels["Equip fishing rod"], "missing prompt")
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==rod and exchanges==1 and not timers[300])
+    """)
+
+
+def test_fishing_from_inland_uses_same_range_for_f6_prompt_and_alt(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        target=widget("BP_SimpleWater_C")
+        fish.point.X=math.sqrt(2500^2-80^2)
+        frames() report()
+        assert(toast:find("Fish shadow") and toast:find("25.0 m"), toast)
+        assert(overlay and overlay.visibility==3 and labels["Equip fishing rod"])
+        keys.LeftAlt=true sample()
+        fish.point.X=fish.point.X+1
+        keys.LeftAlt=false sample() settle() frames() report()
+        assert(exchanges==0 and overlay.visibility==1 and toast:find("within 25 m"), toast)
+        press("LeftAlt")
+        assert(timers[300], "distant shadow captured Alt")
+    """)
+
+
 def test_fishing_sight_ignores_only_the_aimed_water_surface(lua, tmp_path):
     setup_fishing(lua, tmp_path)
     lua.execute("""
@@ -363,13 +398,13 @@ def test_fishing_report_compares_shadow_with_native_rod_without_equipping(lua, t
         log=table.concat(lines)
         assert(log:find("module=true") and log:find("native="..fish:GetAddress()))
         assert(log:find("blocked=LandscapeStreamingProxy"))
-        target=widget("BP_SimpleWater_C") distance=410 screenX=820 lines={}
+        target=widget("BP_SimpleWater_C") distance=410 screenX=860 lines={}
         local closer=shadow(600,0)
         closer.bHidden=true
         shadows={closer,fish}
         report()
         log=table.concat(lines)
-        assert(log:find("off reticle") and log:find("offset=180.0 radius=144.0"), log)
+        assert(log:find("off reticle") and log:find("offset=220.0 radius=216.0"), log)
         shadows={} lines={}
         report()
         assert(table.concat(lines):find("Fishing aim: shadows=0"))

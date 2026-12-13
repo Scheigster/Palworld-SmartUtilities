@@ -142,6 +142,9 @@ local function aim_summary(lang, s, aim, target)
     local role = target and target.role
     local meters = decimal(lang, ((target and target.distance) or aim.distance) / 100)
     local label = t(lang, "aim_" .. (role == "rod" and role or aim.kind)) .. " · " .. meters .. " m\n"
+    if not target and aim.reason == "aim_water_hint" then
+        return label .. t(lang, aim.reason, resource.water_reach_cm / 100)
+    end
     if not target then return label .. t(lang, aim.reason) end
     if aim.age and role ~= "rod" then
         label = label .. t(lang, "aim_tracking", aim.count, decimal(lang, aim.age)) .. "\n"

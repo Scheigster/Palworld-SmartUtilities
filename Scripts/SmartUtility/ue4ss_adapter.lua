@@ -1085,7 +1085,7 @@ local function fishing_target(ctx, player, origin, lib, ray, report)
     local best, nearest, failure
     local function consider(actor)
         local loc = actor:K2_GetActorLocation()
-        local in_range, distance = resource.fishing_range(player, loc)
+        local in_range, distance = resource.fishing_range(player, loc, over_water)
         if not in_range and not report then return end
         local owner = actor:GetWorld()
         if not is_valid(owner) or owner:GetAddress() ~= world_id then return end

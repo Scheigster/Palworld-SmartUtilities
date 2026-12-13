@@ -1,7 +1,8 @@
 local slots = require("SmartUtility.tool_slots")
 local resource = { reach_cm = 500, scan_cm = 600, retain_cm = 550 }
--- Provisional shore range until the rod's native cast limit is confirmed in game.
-local fishing_reach_cm = 1500
+-- Detection only. Palworld still controls the cast.
+resource.water_reach_cm = 2500
+local direct_fishing_reach_cm = 1500
 
 function resource.is_foliage(component)
     return component == "PalFoliageISMComponentBase" or component == "PalFoliageISMComponent"
@@ -52,13 +53,13 @@ function resource.distance(a, b)
     return math.sqrt((a.X - b.X)^2 + (a.Y - b.Y)^2 + (a.Z - b.Z)^2)
 end
 
-function resource.fishing_range(player, point)
+function resource.fishing_range(player, point, over_water)
     local distance = resource.distance(player, point)
-    return distance <= fishing_reach_cm, distance
+    return distance <= (over_water and resource.water_reach_cm or direct_fishing_reach_cm), distance
 end
 
 function resource.fishing_radius(width, height, over_water)
-    return math.min(width, height) * (over_water and 0.20 or 0.05)
+    return math.min(width, height) * (over_water and 0.30 or 0.05)
 end
 
 function resource.reticle_distance(pos, width, height)

@@ -43,7 +43,7 @@ Dans [config.lua](Scripts/config.lua), règle `config.grapple_hold_ms` en millis
 
 Pour changer de cible, rapproche-toi de l’autre ressource et tourne ton personnage vers elle. **Approche-toi** indique que tu viens de dépasser les 5 m. Pour appeler ta monture, éloigne-toi ou tourne le dos à la ressource. **F6** affiche la distance, le nombre de ressources proches et la durée du suivi.
 
-Depuis la rive, vise une ombre de poisson visible. Si **[Alt] Sortir la canne** apparaît, relâche **Alt gauche** pour équiper la canne assignée. Le lancer et le mini-jeu restent manuels. L’indication a été confirmée en jeu. La [portée de détection](CONTEXT_TOOLS.md#canne-à-pêche) de 15 m reste provisoire.
+Depuis la rive, vise l’eau près d’une ombre de poisson visible. Le mod [détecte les ombres jusqu’à 25 m](CONTEXT_TOOLS.md#canne-à-pêche) du personnage. Quand **[Alt] Sortir la canne** apparaît, fais un appui bref sur **Alt gauche** pour équiper la canne assignée. Le lancer et le mini-jeu restent manuels. La portée du lancer reste celle du jeu.
 
 Pour désactiver à la fois la détection et l’affichage, décommente `config.context_tools = false` dans [config.lua](Scripts/config.lua), puis redémarre le jeu. Les raccourcis manuels restent disponibles.
 
