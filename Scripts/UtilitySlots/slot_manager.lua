@@ -97,13 +97,13 @@ function manager.find(entries, index)
     end
 end
 
-function manager.assignment(cfg, state, key, chosen, previous_id)
+local function assignment_by_id(cfg, state, key, id, previous_id)
     local index = slots.index(key, cfg.base_party_size)
     local old = manager.find(state.party, index)
     if (old and old.stable_id) ~= previous_id then return nil, "failed" end
     local candidate
     for _, pal in ipairs(state.box) do
-        if pal.stable_id == chosen.stable_id then
+        if pal.stable_id == id then
             if candidate then return nil, "duplicate" end
             candidate = pal
         end
@@ -112,6 +112,10 @@ function manager.assignment(cfg, state, key, chosen, previous_id)
     local reason = manager.validate(key, candidate, cfg, state, false)
     if reason then return nil, reason end
     return { party = index, box = candidate.slot_index, incoming = candidate.stable_id, outgoing = previous_id }
+end
+
+function manager.assignment(cfg, state, key, chosen, previous_id)
+    return assignment_by_id(cfg, state, key, chosen.stable_id, previous_id)
 end
 
 function manager.assignments(cfg, party)
@@ -137,16 +141,16 @@ function manager.recovery_needed(cfg, state, saved)
 end
 
 function manager.restore(cfg, state, saved)
-    local plan, used, by_id = {}, {}, {}
-    for _, pal in ipairs(state.box) do by_id[pal.stable_id] = pal end
+    local plan, used = {}, {}
     for _, role in ipairs(slots.list) do
         local id = saved[role.key]
-        local pal = by_id[id]
-        local index = slots.index(role.key, cfg.base_party_size)
-        if pal and not used[id] and not manager.find(state.party, index)
-            and not manager.validate(role.key, pal, cfg, state, false) then
-            plan[#plan + 1] = { party = index, box = pal.slot_index, incoming = id }
-            used[id] = true
+        if id and not used[id] then
+            local step, reason = assignment_by_id(cfg, state, role.key, id)
+            if reason == "duplicate" then return {}, reason end
+            if step then
+                plan[#plan + 1] = step
+                used[id] = true
+            end
         end
     end
     return plan

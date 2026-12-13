@@ -63,7 +63,6 @@ local function install_button_hook()
                 end
                 local w = unwrap(self_param)
                 if addr_of(w) == ui.overlay_addr then
-                    ui.last_esc_close_time = os.clock()
                     local close_fn = function()
                         window.close(true)
                     end
@@ -249,11 +248,9 @@ local function acquire_input_lock(pc, focus_widget)
         pcall(function() pc:SetIgnoreMoveInput(true) end)
         ui.ignore_input_applied = true
     end
-    ui.input_locked = true
 end
 
 local function release_input_lock(pc, overlay_already_closed)
-    ui.input_locked = false
     close_native_overlay_shell(pc, overlay_already_closed)
 
     if is_valid(ui.pawn_input_disabled) and is_valid(pc) then

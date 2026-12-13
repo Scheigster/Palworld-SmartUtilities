@@ -22,7 +22,8 @@ local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Script
 local path = root .. "/state_store.json"
 local base = assert(math.tointeger(cfg.base_party_size))
 assert(base > 0, "Invalid base_party_size")
-local lang, session, busy, pending, paused = "en", nil, false, nil, nil
+local lang = "en"
+local session, operation, pending, paused
 local epoch = 0
 local input_pc, alt_pressed, alt_unavailable
 local smart_alt = cfg.hotkeys.smart and cfg.hotkeys.smart[1] == "LEFT_ALT" and #cfg.hotkeys.smart == 1
@@ -43,7 +44,7 @@ local function guarded(fn)
     local ok, err = pcall(fn)
     if not ok then
         adapter.guard_orders(nil, log)
-        busy, pending = false, nil
+        pending = nil
         log("Action failed: %s", tostring(err))
         notify("invalid")
     end
@@ -59,7 +60,7 @@ local function later(ms, fn)
 end
 
 local function cancel()
-    epoch, pending, busy = epoch + 1, nil, false
+    epoch, pending, operation = epoch + 1, nil, nil
     aim_ctx, anchor, aim_skip = nil, nil, 0
     prompt.reset()
     tools.stop_watching()
@@ -92,16 +93,13 @@ local function shortcut_context_block(ctx)
 end
 
 local function shortcut_block(ctx)
-    if busy then return "action pending" end
+    if operation then return "action pending" end
     return shortcut_context_block(ctx)
 end
 
 local function delayed(ms, fn, origin)
-    local ticket = epoch
-    busy = true
-    later(ms, function()
-        if epoch ~= ticket then return end
-        busy = false
+    local ticket = {}
+    local function resume()
         local ctx = adapter.get_context()
         if blocked(ctx) then return notify("invalid") end
         if origin then
@@ -110,7 +108,15 @@ local function delayed(ms, fn, origin)
             return notify("invalid")
         end
         fn(ctx)
+    end
+    later(ms, function()
+        if operation ~= ticket then return end
+        local ok, err = pcall(resume)
+        -- A chained readback already owns the next ticket.
+        if operation == ticket then operation = nil end
+        if not ok then error(err, 0) end
     end)
+    operation = ticket
 end
 
 local function mirror(ctx, party, evacuated)
@@ -124,12 +130,15 @@ local function mirror(ctx, party, evacuated)
 end
 
 local function mutate(ctx, action, key, chosen, previous, origin)
-    if busy or blocked(ctx) or paused == ctx.token then return end
+    if operation or blocked(ctx) or session.paused then return end
     if origin and not palbox.current(origin) then return end
     local state = adapter.snapshot(ctx, true)
     if not state then return notify("invalid") end
     local shrink = action == "shrink"
-    if shrink and tools.active(root, ctx, adapter) then return notify("tool_first") end
+    if shrink and not tools.ready_for_shrink(root, ctx, adapter) then return notify("tool_first") end
+    local box_id = ctx.box_id
+    local motion = adapter.movement(ctx)
+    if not box_id or motion.spawned == nil or motion.riding == nil then return notify("failed") end
     local steps = {}
     if shrink then
         local plan, missing = manager.build_evacuation_plan(state.party, state.occupied, state.capacity, base)
@@ -156,11 +165,15 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     end
 
     local function finish(fresh)
+        if fresh.box_id ~= box_id then return notify("failed") end
+        if shrink and not tools.ready_for_shrink(root, fresh, adapter) then return notify("tool_first") end
         local movement = adapter.movement(fresh)
-        if movement.spawned >= base or (shrink and movement.riding) then return notify("failed") end
+        if movement.spawned == nil or movement.spawned >= base or movement.riding == nil
+            or (shrink and movement.riding) then return notify("failed") end
         if not adapter.apply(fresh, steps, base, shrink) then return notify("failed") end
         if shrink then
-            paused = fresh.token
+            paused = { token = fresh.token, world = fresh.world, player = fresh.player }
+            session.paused = true
             if not mirror(fresh, state.party, true) then return notify("safe_no_mirror") end
             return notify("safe")
         end
@@ -171,8 +184,8 @@ local function mutate(ctx, action, key, chosen, previous, origin)
             notify("updated")
         end
     end
-    if shrink or steps[1].outgoing or adapter.movement(ctx).spawned >= base then
-        adapter.recall(ctx, base, shrink)
+    if shrink or steps[1].outgoing or motion.spawned >= base then
+        adapter.recall(ctx, base, shrink, motion.spawned)
         delayed(400, finish, origin)
     else
         finish(ctx)
@@ -181,6 +194,7 @@ end
 
 local function mount(ctx, key, switching, expected)
     local movement = adapter.movement(ctx)
+    if movement.spawned == nil or movement.riding == nil then return notify("failed") end
     if key == "recall" then
         adapter.recall(ctx, base, true)
         return
@@ -235,7 +249,7 @@ local function handle(action, press)
     local ctx = adapter.get_context()
     local reason = shortcut_block(ctx)
     if reason then return log("Shortcut %s ignored: %s", action, reason) end
-    if paused == ctx.token then return notify("paused") end
+    if session.paused then return notify("paused") end
     if session.conflict then return notify("conflict") end
     if action == "smart" and press and context_tools then
         local target = adapter.resource_target(ctx, nil, press.target)
@@ -286,10 +300,15 @@ local function initialize(ctx)
     lang = lang_code:lower():sub(1, 2) == "fr" and "fr" or "en"
     local record = store.load(path, ctx.world, ctx.player)
     local size, combat = adapter.party_size(ctx), adapter.combat_size(ctx)
-    if size == 0 or not ctx.token then return end
+    if size == 0 or not ctx.token or not ctx.pawn_id then return end
+    if paused and paused.token == ctx.token and (not ctx.world or not ctx.player) then return end
     session = { token = ctx.token, pawn = ctx.pawn_id, world = ctx.world, player = ctx.player,
         saved = record and record.slots or {} }
-    if paused == ctx.token then return end
+    if paused and paused.token == ctx.token and paused.world == ctx.world and paused.player == ctx.player then
+        session.paused = true
+        return
+    end
+    paused = nil
     adapter.key_conflicts(cfg.tool_keys, log)
     if size < base or manager.layout_conflict(base, combat, size, record) then
         session.conflict = true
@@ -307,7 +326,11 @@ local function initialize(ctx)
     if session.recovery then return notify("recovery") end
     if not record then return notify("mirror") end
     if state.arena and cfg.block_in_arena then return end
-    local plan = manager.restore(cfg, state, session.saved)
+    local plan, issue = manager.restore(cfg, state, session.saved)
+    if issue then
+        session.recovery = true
+        return notify("recovery")
+    end
     if #plan > 0 then
         if not adapter.apply(ctx, plan, base, false) then return notify("failed") end
         local after = adapter.snapshot(ctx, false)
@@ -324,7 +347,7 @@ end
 
 local function submit_tool(ui, action, choice)
     local ctx = adapter.get_context()
-    if busy or blocked(ctx) or paused == ctx.token or not inventory.current(ui) or not adapter.inventory_input(ctx) then return end
+    if operation or blocked(ctx) or session.paused or not inventory.current(ui) or not adapter.inventory_input(ctx) then return end
     pending = nil
     tools.run(action, ctx, root, adapter, notify, log, function(ms, fn) delayed(ms, fn, ui) end, choice)
 end
@@ -344,7 +367,7 @@ local function tick()
         if adapter.in_transition(ctx) or adapter.menu_open(ctx) then return end
         initialize(ctx)
     end
-    if not session or session.conflict or paused == ctx.token then return end
+    if not session or session.conflict or session.paused then return end
     local inactive = adapter.in_transition(ctx) or (cfg.block_in_arena and adapter.is_in_arena())
     if inactive then
         if not session.inactive then
@@ -360,7 +383,7 @@ local function tick()
     if window.is_open() or palbox.active() or adapter.menu_stashed(ctx) or not adapter.inventory_input(ctx) then
         inventory.close()
     else
-        inventory.poll(ctx, root, lang, cfg.tool_keys, submit_tool, busy, function() guarded(tick) end)
+        inventory.poll(ctx, root, lang, cfg.tool_keys, submit_tool, operation ~= nil, function() guarded(tick) end)
     end
     if inventory.active() then
         pending = nil
@@ -368,8 +391,8 @@ local function tick()
         window.poll()
     elseif palbox.active() then
         pending = nil
-        palbox.poll(ctx, cfg, lang, submit_palbox, busy)
-    elseif not busy then
+        palbox.poll(ctx, cfg, lang, submit_palbox, operation ~= nil)
+    elseif not operation then
         unlocks(adapter.progression(ctx))
     end
 end
@@ -381,7 +404,7 @@ local function start_polling()
     local function poll()
         if generation ~= poll_generation then return end
         guarded(function()
-            if busy or not inventory.idle() then tick() end
+            if operation or not inventory.idle() then tick() end
         end)
         later((window.is_open() or inventory.active()) and 150 or palbox.active() and 300 or 900, poll)
     end
@@ -390,7 +413,7 @@ end
 
 local function sample_prompt()
     local ctx = aim_ctx
-    if not ctx or busy or window.is_open() or inventory.active() or palbox.active() or paused == ctx.token then
+    if not ctx or not session or session.paused or operation or window.is_open() or inventory.active() or palbox.active() then
         anchor, aim_skip = nil, 0
         return prompt.hide()
     end
@@ -438,7 +461,7 @@ local function sample_alt(physical)
     if down and not alt_pressed then
         local ctx = adapter.get_context()
         local reason = shortcut_context_block(ctx)
-        alt_pressed = { allowed = not reason and not busy }
+        alt_pressed = { allowed = not reason and not operation }
         if context_tools and alt_pressed.allowed and not chord then
             alt_pressed.target = adapter.resource_target(ctx)
             if alt_pressed.target then pending = nil end
@@ -492,9 +515,9 @@ local function bind_alt()
             inventory.sample(input_pc)
             sample_alt()
             if context_tools then sample_prompt() end
-            if not busy and not inventory.active() and tools.selection_changed(input_pc, adapter) then
+            if not operation and not inventory.active() and tools.selection_changed(input_pc, adapter) then
                 local ctx = adapter.get_context()
-                if not shortcut_block(ctx) and paused ~= ctx.token and not session.conflict then
+                if not shortcut_block(ctx) and not session.paused and not session.conflict then
                     tools.run("tool_auto_stow", ctx, root, adapter, notify, log, delayed)
                 end
             end

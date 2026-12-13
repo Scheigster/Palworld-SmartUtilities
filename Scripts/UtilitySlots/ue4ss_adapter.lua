@@ -5,28 +5,8 @@ local adapter = {}
 
 local menu_stash, stash_referencer
 
-local function safe(fn)
-    local ok, res = pcall(fn)
-    if ok then
-        return res
-    end
-    return nil
-end
-
-local function safe_call(fn)
-    local ok, res = pcall(fn)
-    return ok, res
-end
-
-local function is_valid(obj)
-    if not obj then
-        return false
-    end
-    local ok, valid = pcall(function()
-        return obj:IsValid()
-    end)
-    return ok and valid == true
-end
+local ue = require("UtilitySlots.ue4ss_read")
+local safe, is_valid, unwrap = ue.safe, ue.valid, ue.unwrap
 
 local function clear_stash()
     if is_valid(stash_referencer) then
@@ -45,19 +25,6 @@ local function slot_references()
         if not is_valid(stash_referencer) then error("Could not construct slot referencer") end
     end
     return stash_referencer.ReferencedObjects
-end
-
-local function unwrap(value)
-    if value == nil then
-        return nil
-    end
-    local ok, inner = pcall(function()
-        return value:get()
-    end)
-    if ok and inner ~= nil then
-        return inner
-    end
-    return value
 end
 
 local function to_text(value)
@@ -179,8 +146,9 @@ function adapter.get_context()
         inv_data = inv_data, net_container = net, world = world, player = player,
         glider_comp = component(pawn, "PalGliderComponent"),
         rider_comp = component(pawn, "PalRiderComponent"),
-        token = safe(function() return otomo_container:GetAddress() end),
-        pawn_id = safe(function() return pawn:GetAddress() end),
+        token = ue.address(otomo_container),
+        box_id = ue.address(palbox_container),
+        pawn_id = ue.address(pawn),
     }
 end
 
@@ -253,14 +221,23 @@ end
 
 local function refresh_glider(ctx)
     if is_valid(ctx.glider_comp) then
-        safe_call(function() ctx.glider_comp:RequestCheckAndUpdateCurrentGlider_ToAll() end)
+        pcall(function() ctx.glider_comp:RequestCheckAndUpdateCurrentGlider_ToAll() end)
     end
 end
 
-local function update_size(size)
+local function set_size(setting, size, limit)
+    if not is_valid(setting) then return false end
+    local current = safe(function() return setting.OtomoSlotNum end)
+    if not current or current > limit then return false end
+    return pcall(function() setting.OtomoSlotNum = size end)
+end
+
+local function update_size(size, limit)
+    local applied = 0
     for _, setting in ipairs(safe(function() return FindAllOf("PalGameSetting") end) or {}) do
-        if is_valid(setting) then safe_call(function() setting.OtomoSlotNum = size end) end
+        if set_size(setting, size, limit) then applied = applied + 1 end
     end
+    return applied
 end
 
 function adapter.expand(ctx, size)
@@ -286,23 +263,80 @@ function adapter.expand(ctx, size)
     return ok and safe(function() return container:Num() end) == size
 end
 
+local function same_slot(slot, expected)
+    local address = ue.address(expected)
+    return address ~= nil and ue.address(slot) == address
+end
+
+-- UE4SS v4 has no TArray:Pop. Verify the actual native objects even when writes succeed.
+local function write_slots(container, array, refs, count, first, verify_from)
+    if not first then array:Empty() end
+    for i = first or 1, count do array[i] = refs[i] end
+    assert(container:Num() == count, "Wrong slot count")
+    for i = verify_from or 1, count do
+        assert(same_slot(container:Get(i - 1), refs[i]), "Slot identity changed")
+    end
+end
+
+local function restore_party(stash, base)
+    local container, refs = stash.container, stash.references
+    assert(is_valid(container), "Missing party container")
+    local count = container:Num()
+    assert(count <= stash.count and (stash.shrink_incomplete or count >= base), "Party size changed")
+    -- After a completed menu shrink the game owns the combat slots. Only append missing extras.
+    local first_saved = stash.shrink_incomplete and 1 or base + 1
+    local first_missing = stash.shrink_incomplete and 1 or count + 1
+    for i = first_saved, stash.count do
+        assert(is_valid(refs[i]), "Invalid stashed slot")
+        if i < first_missing then
+            assert(same_slot(container:Get(i - 1), refs[i]), "Utility slot changed while hidden")
+        end
+    end
+    write_slots(container, container.SlotArray, refs, stash.count, first_missing, first_saved)
+    clear_stash()
+end
+
+local function reduce_party(ctx, count, base, owner, widget)
+    local container = ctx.otomo_container
+    local ok, err = pcall(function()
+        assert(is_valid(container) and container:Num() == count, "Party changed before resize")
+        local array = assert(container.SlotArray, "Missing party slots")
+        local refs = slot_references()
+        -- Lua wrappers alone cannot keep slots alive after Empty(), including during rollback.
+        for i = 1, count do
+            local slot = container:Get(i - 1)
+            assert(is_valid(slot), "Invalid party slot")
+            refs[i] = slot
+            assert(same_slot(refs[i], slot), "Unrooted party slot")
+        end
+        menu_stash = {
+            references = refs, count = count, container = container, token = ctx.token,
+            owner_class = owner or "Safe-Shrink", widget = widget, quiet_polls = 0, shrink_incomplete = true,
+        }
+        write_slots(container, array, refs, base)
+        if owner then menu_stash.shrink_incomplete = false else clear_stash() end
+    end)
+    if not ok then
+        if menu_stash then
+            -- A second failure keeps the rooted slots for recover_menu on the next ticks.
+            pcall(restore_party, menu_stash, base)
+        else
+            pcall(clear_stash)
+        end
+    end
+    return ok, err
+end
+
 local function shrink_empty(ctx, base)
     local container = ctx.otomo_container
     local count = safe(function() return container:Num() end)
     if not count or count < base then return false end
-    local keep = {}
     for idx = 0, count - 1 do
         local slot, pal = inspect(container, idx)
         if not slot or (idx >= base and pal) then return false end
-        if idx < base then keep[idx + 1] = slot end
     end
-    local ok = pcall(function()
-        local array = container.SlotArray
-        array:Empty()
-        for i, slot in ipairs(keep) do array[i] = slot end
-    end)
-    if not ok or safe(function() return container:Num() end) ~= base then return false end
-    update_size(base)
+    if not reduce_party(ctx, count, base) then return false end
+    update_size(base, base + #slots.list)
     return true
 end
 
@@ -316,13 +350,13 @@ local function swap(ctx, step)
     if not a or not b or not is_valid(ctx.net_container) then return false end
     local from, to = a, b
     if step.incoming then from, to = b, a end
-    safe_call(function() ctx.net_container:RequestSwap_ToServer_Rep(from, to) end)
+    pcall(function() ctx.net_container:RequestSwap_ToServer_Rep(from, to) end)
     if not matches(party, step.party, step.incoming) or not matches(box, step.box, step.outgoing) then return false end
     local handle = old and old.handle
     if is_valid(ctx.holder) then
-        safe_call(function() ctx.holder:OnUpdateSlot(target, handle) end)
-        safe_call(function() ctx.holder:UpdateSlotInServer(step.party, handle) end)
-        safe_call(function() ctx.holder:UpdateSlot(step.party, handle) end)
+        pcall(function() ctx.holder:OnUpdateSlot(target, handle) end)
+        pcall(function() ctx.holder:UpdateSlotInServer(step.party, handle) end)
+        pcall(function() ctx.holder:UpdateSlot(step.party, handle) end)
     end
     return true
 end
@@ -486,7 +520,6 @@ function adapter.tool_snapshot(ctx, with_bag)
     return nil, state
 end
 
--- Keep all original references for rollback. UE4SS v4 has no TArray:Pop.
 function adapter.resize_tools(state, size)
     return pcall(function()
         local c, n = state.container, state.size
@@ -512,17 +545,8 @@ function adapter.resize_tools(state, size)
             end
         end
         local array = c.ItemSlotArray
-        local function apply(count)
-            if count <= n then array:Empty() end
-            for i = count > n and n + 1 or 1, count do array[i] = refs[i] end
-            assert(c:Num() == count)
-            for i = 1, count do
-                local slot = c:Get(i - 1)
-                assert(is_valid(slot) and slot:GetAddress() == refs[i]:GetAddress())
-            end
-        end
-        if not pcall(apply, size) then
-            apply(n)
+        if not pcall(write_slots, c, array, refs, size, size > n and n + 1 or nil) then
+            write_slots(c, array, refs, n)
             error("Could not resize loadout; original layout restored")
         end
     end)
@@ -812,7 +836,7 @@ local function essential_items(inv)
     if not is_valid(container) then container = safe(function() return inv:GetContainerFromInventoryType(kind) end) end
     if is_valid(container) then
         local items = safe(function() return container:GetItemSlotArray() end) or safe(function() return container.ItemSlotArray end)
-        safe_call(function()
+        pcall(function()
             items:ForEach(function(_, value)
                 local slot = unwrap(value)
                 if is_valid(slot) and (safe(function() return slot:GetStackCount() end) or 0) > 0 then
@@ -861,7 +885,7 @@ local function describe(pal, database, names, parameters)
     local id = pal.species_id
     if names[id] == nil and is_valid(database) then
         local out = {}
-        safe_call(function() database:GetLocalizedCharacterName(FName(id), out) end)
+        pcall(function() database:GetLocalizedCharacterName(FName(id), out) end)
         names[id] = to_text(out.OutText)
         local row = is_valid(parameters) and safe(function() return parameters:FindRow(id) end)
         local blueprint = row and safe(function() return row.BPClass end)
@@ -933,16 +957,20 @@ function adapter.snapshot(ctx, with_box)
 end
 
 local function is_player_riding(ctx)
-    if not ctx then
-        return false
-    end
-    if is_valid(ctx.rider_comp) and safe(function() return ctx.rider_comp:IsRiding() == true end) then
-        return true
-    end
-    if is_valid(ctx.pc) and safe(function() return ctx.pc:IsRiding() == true end) then
-        return true
-    end
-    return false
+    local rider, controller
+    if is_valid(ctx.rider_comp) then rider = safe(function() return ctx.rider_comp:IsRiding() end) end
+    if rider == true then return true end
+    if is_valid(ctx.pc) then controller = safe(function() return ctx.pc:IsRiding() end) end
+    if controller == true then return true end
+    if rider == false or controller == false then return false end
+    return nil
+end
+
+local function spawned_slot(holder)
+    if not is_valid(holder) then return nil end
+    local index = safe(function() return holder:GetSpawnedOtomoID() end)
+    if type(index) == "number" and math.tointeger(index) and index >= -1 then return index end
+    return nil
 end
 
 function adapter.movement(ctx)
@@ -952,7 +980,7 @@ function adapter.movement(ctx)
         swimming = safe(function() return ctx.pawn:IsSwimming() end)
             or (is_valid(movement) and safe(function() return movement:IsSwimming() end)),
         falling = is_valid(movement) and safe(function() return movement:IsFalling() or movement:IsFlying() end),
-        spawned = safe(function() return ctx.holder:GetSpawnedOtomoID() end) or -1,
+        spawned = spawned_slot(ctx.holder),
     }
 end
 
@@ -1169,25 +1197,26 @@ function adapter.resource_target(ctx, report, pressed)
     if report then report("Tool aim failed: %s", tostring(target)) end
 end
 
-function adapter.recall(ctx, base, dismount)
+function adapter.recall(ctx, base, dismount, spawned)
     local holder, rider = ctx.holder, ctx.rider_comp
-    local spawned = safe(function() return holder:GetSpawnedOtomoID() end) or -1
-    if (dismount or spawned >= base) and is_player_riding(ctx) and is_valid(rider) then
-        safe_call(function() rider:GetOff(true, false) end)
-        if is_player_riding(ctx) then safe_call(function() rider:DettachRiderNoAnimation() end) end
+    spawned = spawned or spawned_slot(holder)
+    local utility = spawned ~= nil and spawned >= base
+    if (dismount or utility) and is_player_riding(ctx) and is_valid(rider) then
+        pcall(function() rider:GetOff(true, false) end)
+        if is_player_riding(ctx) then pcall(function() rider:DettachRiderNoAnimation() end) end
     end
     for i = base, (safe(function() return ctx.otomo_container:Num() end) or 0) - 1 do
         local _, pal = inspect(ctx.otomo_container, i)
         if pal and is_valid(pal.handle) then
             local actor = safe(function() return holder:TryGetOtomoActorBySlotIndex(i) end)
             if not is_valid(actor) then actor = safe(function() return pal.handle:TryGetIndividualActor() end) end
-            safe_call(function() holder["Inactivate Otomo By Handle"](holder, pal.handle, false, {}) end)
-            if is_valid(actor) then safe_call(function() holder:InactiveActor(actor, false, {}) end) end
+            pcall(function() holder["Inactivate Otomo By Handle"](holder, pal.handle, false, {}) end)
+            if is_valid(actor) then pcall(function() holder:InactiveActor(actor, false, {}) end) end
         end
     end
-    if spawned >= base then safe_call(function() holder:SetActivateOtomoID_ToALL(-1) end) end
+    if utility then pcall(function() holder:SetActivateOtomoID_ToALL(-1) end) end
     if (safe(function() return holder:GetSelectedOtomoID() end) or 0) >= base then
-        safe_call(function() ctx.pc:SetOtomoSlot(0) end)
+        pcall(function() ctx.pc:SetOtomoSlot(0) end)
     end
 end
 
@@ -1196,24 +1225,24 @@ function adapter.summon(ctx, index, base)
     local restore = safe(function() return holder:GetSelectedOtomoID() end) or 0
     if restore < 0 or restore >= base then restore = 0 end
     if not is_valid(safe(function() return holder:TryGetOtomoActorBySlotIndex(index) end)) then
-        safe_call(function() holder:SpawnOtomo(index) end)
+        pcall(function() holder:SpawnOtomo(index) end)
     end
     local ok = pcall(function()
         pc:SetOtomoSlot(index)
         if holder:GetSelectedOtomoID() ~= index then error("Selection refused") end
         pc:ActivateCurrentOtomoNearThePlayer()
     end)
-    safe_call(function() pc:SetOtomoSlot(restore) end)
+    pcall(function() pc:SetOtomoSlot(restore) end)
     return ok
 end
 
 function adapter.try_ride(ctx, index, id)
-    if not is_valid(ctx.rider_comp) or is_player_riding(ctx)
+    if not is_valid(ctx.rider_comp) or is_player_riding(ctx) ~= false
         or not matches(ctx.otomo_container, index, id)
-        or safe(function() return ctx.holder:GetSpawnedOtomoID() end) ~= index then return end
+        or spawned_slot(ctx.holder) ~= index then return end
     local actor = safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(index) end)
     local marker = component(actor, "PalRideMarkerComponent")
-    if is_valid(marker) then safe_call(function() ctx.rider_comp:Ride(marker, false) end) end
+    if is_valid(marker) then pcall(function() ctx.rider_comp:Ride(marker, false) end) end
 end
 
 local input_keys = {}
@@ -1380,56 +1409,15 @@ function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn
     if cur_num <= base or cur_num > base + #slots.list or (combat and combat > 0 and combat ~= base) then
         return false
     end
-    local slot_array = safe(function() return ctx.otomo_container.SlotArray end)
-    if not slot_array then
-        return false
+    local ok, err = reduce_party(ctx, cur_num, base, owner_class or "UI", widget)
+    if ok and log_fn then
+        log_fn("Menu guard [%s]: stashed %d utility slot(s) (Otomo Num -> %d)",
+            tostring(owner_class), cur_num - base, base)
+    elseif not ok then
+        local report_error = error_log or log_fn
+        if report_error then report_error("Menu guard stash error: %s", tostring(err)) end
     end
-
-    local ok, err = safe_call(function()
-        local references = slot_references()
-        -- Lua wrappers do not keep UObjects alive while the party has no reference to them.
-        for i = 1, cur_num do
-            local slot = ctx.otomo_container:Get(i - 1)
-            if not is_valid(slot) then error("Invalid party slot " .. tostring(i - 1)) end
-            references[i] = slot
-            local held = references[i]
-            if not is_valid(held) or held:GetAddress() ~= slot:GetAddress() then
-                error("Could not keep party slot " .. tostring(i - 1) .. " alive")
-            end
-        end
-        menu_stash = {
-            references = references,
-            count = cur_num,
-            container = ctx.otomo_container,
-            token = ctx.token,
-            owner_class = owner_class or "UI",
-            widget = widget,
-            quiet_polls = 0,
-            shrink_incomplete = true,
-        }
-        slot_array:Empty()
-        for i = 1, base do
-            slot_array[i] = references[i]
-        end
-        if ctx.otomo_container:Num() ~= base then error("Party shrink failed") end
-        menu_stash.shrink_incomplete = false
-    end)
-
-    if ok then
-        if log_fn then
-            log_fn("Menu guard [%s]: stashed %d utility slot(s) (Otomo Num -> %d)",
-                tostring(owner_class), cur_num - base, base)
-        end
-        return true
-    end
-    if menu_stash then
-        adapter.restore_utility_slots_after_ui(base, error_log or log_fn)
-    else
-        safe_call(clear_stash)
-    end
-    local report_error = error_log or log_fn
-    if report_error then report_error("Menu guard stash error: %s", tostring(err)) end
-    return false
+    return ok
 end
 
 function adapter.restore_utility_slots_after_ui(base_party_size, log_fn, leaving_map)
@@ -1441,40 +1429,12 @@ function adapter.restore_utility_slots_after_ui(base_party_size, log_fn, leaving
     local base = tonumber(base_party_size) or 5
     local ctx = not leaving_map and adapter.get_context()
     if not leaving_map and (not ctx or ctx.token ~= stash.token) then return false end
-    local container = stash.container
-    if not is_valid(container) then
-        safe_call(clear_stash)
+    if not is_valid(stash.container) then
+        pcall(clear_stash)
         return false
     end
 
-    local ok, err = safe_call(function()
-        local cur_num = container:Num()
-        if cur_num > stash.count or (not stash.shrink_incomplete and cur_num < base) then
-            error("Party size changed while utility slots were hidden")
-        end
-        local first_saved = stash.shrink_incomplete and 1 or base + 1
-        local first_missing = stash.shrink_incomplete and 1 or cur_num + 1
-        for i = first_saved, stash.count do
-            local slot = stash.references[i]
-            if not is_valid(slot) then error("Invalid stashed slot") end
-            if i < first_missing then
-                local existing = container:Get(i - 1)
-                if not is_valid(existing) or existing:GetAddress() ~= slot:GetAddress() then
-                    error("Utility slot changed while hidden")
-                end
-            end
-        end
-        local slot_array = container.SlotArray
-        for i = first_missing, stash.count do
-            local slot = stash.references[i]
-            slot_array[i] = slot
-            local restored = container:Get(i - 1)
-            if not is_valid(restored) or restored:GetAddress() ~= slot:GetAddress() then error("Slot restore failed") end
-        end
-        if container:Num() ~= stash.count then error("Party restore failed") end
-        clear_stash()
-    end)
-
+    local ok, err = pcall(restore_party, stash, base)
     if ok and ctx then refresh_glider(ctx) end
     if log_fn then
         if ok then
@@ -1532,10 +1492,10 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log)
         local cls_path = full:match("^%S+%s+(.+)$") or full
         hooked_bp_widget_classes[cname] = true
 
-        local ok_s = safe_call(function() RegisterHook(cls_path .. ":OnSetup", on_widget_open) end)
-        local ok_c = safe_call(function() RegisterHook(cls_path .. ":Construct", on_widget_open) end)
-        local ok_cl = safe_call(function() RegisterHook(cls_path .. ":OnClosed", on_widget_close) end)
-        local ok_d = safe_call(function() RegisterHook(cls_path .. ":Destruct", on_widget_close) end)
+        local ok_s = pcall(function() RegisterHook(cls_path .. ":OnSetup", on_widget_open) end)
+        local ok_c = pcall(function() RegisterHook(cls_path .. ":Construct", on_widget_open) end)
+        local ok_cl = pcall(function() RegisterHook(cls_path .. ":OnClosed", on_widget_close) end)
+        local ok_d = pcall(function() RegisterHook(cls_path .. ":Destruct", on_widget_close) end)
         if log_fn then
             log_fn("Menu guard bound BP hooks for %s (OnSetup=%s Construct=%s OnClosed=%s Destruct=%s)",
                 cname, tostring(ok_s), tostring(ok_c), tostring(ok_cl), tostring(ok_d))
@@ -1543,26 +1503,29 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log)
     end
 
     -- 1) Native C++ lifecycle hooks (not shadowed by Blueprint overrides)
-    local ok_act = safe_call(function()
+    local ok_act = pcall(function()
         RegisterHook("/Script/CommonUI.CommonActivatableWidget:ActivateWidget", on_widget_open)
     end)
-    local ok_deact = safe_call(function()
+    local ok_deact = pcall(function()
         RegisterHook("/Script/CommonUI.CommonActivatableWidget:DeactivateWidget", on_widget_close)
     end)
-    local ok_close = safe_call(function()
+    local ok_close = pcall(function()
         RegisterHook("/Script/Pal.PalUserWidgetStackableUI:Close", on_widget_close)
     end)
     if type(RegisterLoadMapPreHook) == "function" then
-        safe_call(function()
+        pcall(function()
             RegisterLoadMapPreHook(function()
                 adapter.guard_orders(nil, log_fn or error_log)
                 adapter.restore_utility_slots_after_ui(base, log_fn or error_log, true)
+                -- A setting reduced for the previous save can survive a trip to the title screen.
+                local target = base + #slots.list
+                update_size(target, target)
             end)
         end)
     end
 
     -- 2) Native NotifyOnNewObject fires BEFORE Blueprint Construct/OnSetup
-    local ok_notify = safe_call(function()
+    local ok_notify = pcall(function()
         if type(NotifyOnNewObject) == "function" then
             NotifyOnNewObject("/Script/Pal.PalUserWidget", function(obj)
                 if not is_valid(obj) then
@@ -1594,32 +1557,13 @@ end
 
 function adapter.install_startup_otomo_size_hook(cfg, log_fn)
     local base = (cfg and cfg.base_party_size) or 5
-    local extra = #slots.list
-    local target_size = base + extra
+    local target_size = base + #slots.list
+    local applied = update_size(target_size, target_size)
 
-    local function apply_to_setting(gs)
-        if not is_valid(gs) then
-            return false
-        end
-        if (safe(function() return gs.OtomoSlotNum end) or 0) > target_size then return false end
-        local ok = safe_call(function() gs.OtomoSlotNum = target_size end)
-        return ok == true
-    end
-
-    local applied = 0
-    local all_gs = safe(function() return FindAllOf("PalGameSetting") end)
-    if all_gs then
-        for _, gs in ipairs(all_gs) do
-            if apply_to_setting(gs) then
-                applied = applied + 1
-            end
-        end
-    end
-
-    local ok_notify = safe_call(function()
+    local ok_notify = pcall(function()
         if type(NotifyOnNewObject) == "function" then
             NotifyOnNewObject("/Script/Pal.PalGameSetting", function(obj)
-                if apply_to_setting(obj) and log_fn then
+                if set_size(obj, target_size, target_size) and log_fn then
                     log_fn("Startup hook: set PalGameSetting.OtomoSlotNum=%d on new instance", target_size)
                 end
             end)
@@ -1646,7 +1590,7 @@ function adapter.install_combat_cycle_guard(cfg, log_fn)
         local cur = tonumber(safe(function() return ctx.holder:GetSelectedOtomoID() end))
         if cur ~= nil and (cur >= base or cur < 0) then
             local clamped = logic.next_combat_slot(cur, direction, base)
-            safe_call(function() ctx.pc:SetOtomoSlot(clamped) end)
+            pcall(function() ctx.pc:SetOtomoSlot(clamped) end)
             if log_fn then
                 log_fn("Combat cycle clamped slot %d -> %d", cur, clamped)
             end
@@ -1654,7 +1598,7 @@ function adapter.install_combat_cycle_guard(cfg, log_fn)
     end
 
     local function bind_post_cycle_hook(fn_path, direction)
-        return safe_call(function()
+        return pcall(function()
             RegisterHook(fn_path, function() end, function() clamp_if_needed(direction) end)
         end)
     end
@@ -1674,7 +1618,7 @@ end
 
 function adapter.menu_stashed(ctx)
     if menu_stash and ctx.token ~= menu_stash.token then
-        safe_call(clear_stash)
+        pcall(clear_stash)
     end
     return menu_stash ~= nil
 end

@@ -7,28 +7,8 @@ local SMALL_BTN_ASSET = "/Game/Pal/Blueprint/UI/UserInterface/ESCMenu/WBP_MenuES
 local SMALL_BTN_CLASS = SMALL_BTN_ASSET .. ".WBP_MenuESC_Button_S_C"
 local SMALL_BTN_CLICK_FN = SMALL_BTN_CLASS
     .. ":BndEvt__WBP_MenuESC_Button_WBP_PalInvisibleButton_K2Node_ComponentBoundEvent_0_CommonButtonBaseClicked__DelegateSignature"
-local function safe(fn)
-    local ok, res = pcall(fn)
-    if ok then return res end
-end
-
-local function is_valid(obj)
-    if not obj then return false end
-    local ok, v = pcall(function() return obj:IsValid() end)
-    return ok and v == true
-end
-
-local function addr_of(obj)
-    if not is_valid(obj) then return nil end
-    return safe(function() return obj:GetAddress() end)
-end
-
-local function unwrap(param)
-    if param == nil then return nil end
-    local ok, v = pcall(function() return param:get() end)
-    if ok and v ~= nil then return v end
-    return param
-end
+local ue = require("UtilitySlots.ue4ss_read")
+local safe, is_valid, addr_of, unwrap = ue.safe, ue.valid, ue.address, ue.unwrap
 
 local function slate_color(rgba)
     return {

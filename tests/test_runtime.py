@@ -1,48 +1,41 @@
 import pytest
 
-from conftest import SCRIPTS_DIR, require_mod
+from conftest import SCRIPTS_DIR
+from test_session import setup_host
 
 
-def test_rejected_second_swap_rolls_back_and_never_truncates_party(lua):
-    adapter = require_mod(lua, "UtilitySlots.ue4ss_adapter")
-    lua.globals().adapter = adapter
+def test_rejected_second_swap_rolls_back_and_never_truncates_party(lua, tmp_path):
+    setup_host(lua, tmp_path)
     lua.execute("""
-        function valid(t)
-            t.IsValid = function() return true end
-            return t
+        local adapter=require("UtilitySlots.ue4ss_adapter")
+        local ctx=adapter.get_context()
+        local flyer=pal(9,"JetDragon")
+        party:Get(5).pal,party:Get(7).pal,box:Get(0).pal=wolf,flyer,nil
+        local swap=ctx.net_container.RequestSwap_ToServer_Rep
+        function ctx.net_container:RequestSwap_ToServer_Rep(a,b)
+            if a~=box:Get(1) and b~=box:Get(1) then swap(self,a,b) end
         end
-        function container(ids)
-            local slots = {}
-            for i, id in ipairs(ids) do
-                local handle = valid({
-                    TryGetIndividualParameter = function() return valid({SaveParameter={CharacterID="Garm"}}) end,
-                    GetIndividualID = function() return {InstanceId={A=id,B=2,C=3,D=4}} end
-                })
-                slots[i] = valid({
-                    handle = id and handle or nil,
-                    GetSlotId = function(s) return s end,
-                    GetHandle = function(s) return s.handle end,
-                    IsEmpty = function(s) return s.handle == nil end
-                })
-            end
-            slots.Empty = function(s) for i=#s,1,-1 do s[i]=nil end end
-            return valid({SlotArray=slots, Num=function() return #slots end, Get=function(_,i) return slots[i+1] end})
-        end
-        ctx = {holder=valid({}), otomo_container=container({1,2,3}), palbox_container=container({false,false}),
-               net_container=valid({RequestSwap_ToServer_Rep=function(_,a,b)
-                   if reject and (a==ctx.palbox_container:Get(1) or b==ctx.palbox_container:Get(1)) then return end
-                   a.handle,b.handle=b.handle,a.handle
-               end})}
-        steps = {{party=1,box=0,outgoing="2-2-3-4"},{party=2,box=1,outgoing="3-2-3-4"}}
-        reject = true
-        assert(not adapter.apply(ctx,steps,1,true))
-        assert(ctx.otomo_container:Num()==3 and not ctx.otomo_container:Get(1):IsEmpty())
-        assert(ctx.palbox_container:Get(0):IsEmpty())
-        reject = false
-        assert(adapter.apply(ctx,steps,1,true))
-        assert(ctx.otomo_container:Num()==1 and not ctx.otomo_container:Get(0):IsEmpty())
-        assert(not ctx.palbox_container:Get(1):IsEmpty())
+        local steps={{party=5,box=0,outgoing="8-1-2-3"},{party=7,box=1,outgoing="9-1-2-3"}}
+        assert(not adapter.apply(ctx,steps,5,true))
+        assert(party:Num()==9 and party:Get(5).pal==wolf and party:Get(7).pal==flyer)
+        assert(box:Get(0):IsEmpty() and box:Get(1):IsEmpty())
+        ctx.net_container.RequestSwap_ToServer_Rep=swap
+        assert(adapter.apply(ctx,steps,5,true))
+        assert(party:Num()==5 and party:Get(0).pal==combat)
+        assert(box:Get(0).pal==wolf and box:Get(1).pal==flyer)
     """)
+
+
+def test_ue4ss_reads_preserve_false_and_return_one_nil_on_error(lua):
+    lua.execute("""
+        local widgets=require("UtilitySlots.widgets")
+        assert(widgets.safe(function() return false end)==false)
+        assert(widgets.unwrap({get=function() return false end})==false)
+        local function failed() error("read failed") end
+        assert(select("#",widgets.safe(failed))==1 and widgets.safe(failed)==nil)
+        assert(not widgets.valid({IsValid=failed}))
+    """)
+
 
 def test_progression_reads_essential_items_and_distinct_tower_flags(lua):
     lua.execute("""

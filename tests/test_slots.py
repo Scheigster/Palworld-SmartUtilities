@@ -68,6 +68,19 @@ def test_restore_never_overwrites_or_uses_old_box_indices(lua):
     assert len(m.restore(cfg, state, saved)) == 0
 
 
+def test_duplicate_identity_refused_by_assignment_and_restore(lua):
+    lua.execute("""
+        local manager=require("UtilitySlots.slot_manager")
+        local cfg={base_party_size=5,progression="free",require_saddle=false}
+        local state={party={},box={{slot_index=0,stable_id="x",species_id="Garm"},
+            {slot_index=1,stable_id="x",species_id="Garm"}}}
+        local step,reason=manager.assignment(cfg,state,"ground_mount",state.box[1])
+        assert(not step and reason=="duplicate")
+        local plan=manager.restore(cfg,state,{ground_mount="x"})
+        assert(#plan==0)
+    """)
+
+
 def test_smart_mount_priority_and_double_tap(lua):
     smart = require_mod(lua, "UtilitySlots.slot_manager").smart
     assert smart(lua.table(riding=True, swimming=True), True, False) == "recall"

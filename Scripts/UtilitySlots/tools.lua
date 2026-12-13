@@ -5,11 +5,11 @@ local created = {}
 local delays = { 40, 60, 150 }
 local equipped
 
-function tools.active(root, ctx, adapter)
+function tools.ready_for_shrink(root, ctx, adapter)
     local record, _, err = store.load(root, ctx)
-    if record or err then return true end
+    if record or err then return false end
     local state = adapter.tool_snapshot(ctx)
-    return state and state.size > 6
+    return state ~= nil and state.size == 6
 end
 
 local function hand(s, index, id)

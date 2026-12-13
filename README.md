@@ -33,7 +33,7 @@ Le glisser-déposer depuis le sac et le retrait par clic droit ont été validé
 
 À pied, vise un arbre ou un gisement à moins de 5 m. Si l’outil est dans sa case dédiée, **[Alt] Sortir la hache** ou **[Alt] Sortir la pioche** apparaît près de la ressource. Relâche **Alt gauche** pour l’équiper. Un nouvel appui sur la même ressource garde l’outil en main. Pour monter, détourne d’abord la visée.
 
-Depuis la rive, vise une ombre de poisson visible. Si **[Alt] Sortir la canne** apparaît, relâche **Alt gauche** pour équiper la canne assignée. Le lancer et le mini-jeu restent manuels. La [détection des ombres](CONTEXT_TOOLS.md#canne-à-pêche) et sa limite provisoire de 15 m restent à valider en jeu.
+Depuis la rive, vise une ombre de poisson visible. Si **[Alt] Sortir la canne** apparaît, relâche **Alt gauche** pour équiper la canne assignée. Le lancer et le mini-jeu restent manuels. L’indication a été confirmée en jeu. La [portée de détection](CONTEXT_TOOLS.md#canne-à-pêche) de 15 m reste provisoire.
 
 Pour désactiver à la fois la détection et l’affichage, décommente `config.context_tools = false` dans [config.lua](Scripts/config.lua), puis redémarre le jeu. Les raccourcis manuels restent disponibles.
 
@@ -105,8 +105,8 @@ Dans [config.lua](Scripts/config.lua), décommente les réglages à modifier, pu
 Les Pals restent dans la sauvegarde native. Le fichier `UtilitySlots/state_store.json` mémorise uniquement les GUID d’assignation par monde et joueur. Il ne contient pas les données des Pals. Si le mod est toujours présent au prochain chargement, il tente de restaurer les Pals retrouvés dans la Palbox vers leurs slots vides et débloqués. Un miroir illisible ne sera pas écrasé.
 
 1. Pour chaque monde concerné, range les outils et libère assez de places dans le sac ou les armes. Si les cases d’outils sont actives, retire-les avec **Ctrl+F5**. Sauvegarde, recharge et confirme les six cases natives avec **F6**. Libère une place en Palbox par Pal utilitaire occupé.
-2. En monde ouvert, utilise **Ctrl + Alt + Num 0** ou le bouton d’évacuation du menu **Num 0**. Attends la confirmation, vérifie les Pals en Palbox. En cas d’échec, garde le mod installé et vérifie l’équipe avant de réessayer.
-3. Sauvegarde et quitte le jeu. Les slots restent désactivés pour la session après le Safe-Shrink. Pour plusieurs mondes, passe au suivant sans rouvrir ceux déjà évacués.
+2. En monde ouvert, utilise **Ctrl + Alt + Num 0** ou le bouton d’évacuation du menu **Num 0**. Le mod revérifie les six cases natives, l’absence de journal d’outils, la Palbox et le rappel de la monture avant le premier échange. Attends la confirmation. En cas d’échec, garde le mod installé et contrôle l’équipe et la Palbox. Des Pals peuvent déjà avoir été rendus avant une erreur de réduction.
+3. Vérifie chaque Pal rendu et les cinq Pals de combat, puis sauvegarde et quitte le jeu. Redémarre complètement Palworld entre deux mondes tant que le [passage par le titre](ROADMAP.md#essais-de-stabilisation-sur-copies) reste à valider. Ne rouvre pas un monde déjà évacué avec le mod actif.
 4. Jeu fermé, retire `UtilitySlots` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles. Le compagnon peut rester installé pour conserver les objets achetés. Le retrait des objets personnalisés déjà possédés n’a pas été validé.
 
 **Compatibilité** — BaseMonitor et PalDumper gardent leurs touches. PalWheel et InstantPalboxSearch restent indépendants. L’essai conjoint à quatre slots reste à faire. Avant de modifier `base_party_size` ou d’ajouter un mod de taille d’équipe comme More Pal Slots, fais un Safe-Shrink. Si la taille de combat détectée diffère de la configuration, les actions sont suspendues. Rétablis la configuration précédente, évacue, sauvegarde et quitte avant de changer de taille.

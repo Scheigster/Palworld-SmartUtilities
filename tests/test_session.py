@@ -134,7 +134,10 @@ def setup_host(lua, tmp_path):
 
 @pytest.mark.parametrize("debug_unlock_all", [True, False])
 def test_host_assigns_rides_and_evacuates_then_restores_on_reload(lua, tmp_path, debug_unlock_all):
+    from test_pickaxe import inventory
+
     scripts = setup_host(lua, tmp_path)
+    inventory(lua)
     lua.execute('require("config").hotkeys.smart={"F","ALT"}')
     if not debug_unlock_all:
         lua.execute('require("config").debug_unlock_all = false')

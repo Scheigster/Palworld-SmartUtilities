@@ -3,6 +3,8 @@
 local logic = require("UtilitySlots.slot_manager")
 local srgb = logic.srgb_to_linear
 
+local ue = require("UtilitySlots.ue4ss_read")
+local valid = ue.valid
 local hud_toast = {}
 
 local active_lines = {}
@@ -20,27 +22,14 @@ local function unwrap_number(v, fallback)
     if type(v) == "number" then
         return v
     end
-    local ok, inner = pcall(function() return v:get() end)
-    if ok and type(inner) == "number" then
-        return inner
-    end
-    return fallback
-end
-
-local function valid(obj)
-    if not obj then return false end
-    local ok, result = pcall(function() return obj:IsValid() end)
-    return ok and result == true
+    local inner = ue.unwrap(v)
+    return type(inner) == "number" and inner or fallback
 end
 
 local function get_font()
-    if valid(cached_font) then
-        return cached_font
-    end
-    local ok, font = pcall(function()
-        return StaticFindObject("/Engine/EngineFonts/Roboto.Roboto")
-    end)
-    if ok and valid(font) then
+    if valid(cached_font) then return cached_font end
+    local font = ue.safe(function() return StaticFindObject("/Engine/EngineFonts/Roboto.Roboto") end)
+    if valid(font) then
         cached_font = font
         return font
     end
@@ -131,12 +120,7 @@ function hud_toast.register_hook()
             if timer_frames <= 0 then
                 return
             end
-            local hud = self_param
-            pcall(function()
-                if hud and hud.get then
-                    hud = hud:get()
-                end
-            end)
+            local hud = ue.unwrap(self_param)
             if not valid(hud) then
                 return
             end
