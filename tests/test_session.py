@@ -234,8 +234,10 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
                 self.children[child]=true
                 child.GetParent=function() if self.children[child] then return self end end
                 child.RemoveFromParent=function() self.children[child]=nil end
-                local slot=obj({SetAnchors=function() end,SetAlignment=function() end,
-                    SetPosition=function(_,v) self.position=v end,SetSize=function(_,v) self.size=v end,
+                local slot=obj({SetAnchors=function() end,SetAlignment=function(_,v) child.alignment=v end,
+                    SetAutoSize=function(_,v) child.auto_size=v end,
+                    SetPosition=function(_,v) self.position=v child.position=v end,
+                    SetSize=function(_,v) self.size=v child.size=v end,
                     GetPosition=function() return {X=self.position.X,Y=self.position.Y} end,
                     SetZOrder=function() end})
                 child.Slot=slot
@@ -249,8 +251,10 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             w.Background={OutlineSettings={}}
             w.Brush={OutlineSettings={}}
             function w:SetText(value) self.text=value end
+            function w:SetColorAndOpacity(value) self.tint=value end
             function w:SetFont(value)
-                self.Font={FontObject=value.FontObject, Size=value.Size, TypefaceFontName=value.TypefaceFontName}
+                self.Font={FontObject=value.FontObject, Size=value.Size, TypefaceFontName=value.TypefaceFontName,
+                    FontMaterial=value.FontMaterial, LetterSpacing=value.LetterSpacing}
             end
             function w:SetBrush(value) self.brush=value end
             function w:SetBrushColor(value) self.color=value end
@@ -983,6 +987,9 @@ def test_palbox_roles_and_choices_share_native_preview_without_tooltips(lua, tmp
             if widget.texture then portrait=widget end
         end
         assert(labels["Utility Pals"] and labels.Ground and labels.Glider)
+        local title=labels["Utility Pals"]
+        assert(title.Font.Size==12 and title.Font.LetterSpacing==120 and title.Font.TypefaceFontName=="Medium")
+        assert(title.tint.SpecifiedColor.R>0.93 and title.tint.SpecifiedColor.G==1)
         assert(labels.Ground.Font.TypefaceFontName=="Palbox" and native_title.Font.Size==14)
         assert(portrait and portrait.brush.DrawAs==4 and portrait.visibility==3)
         assert(not labels.Garm and not team[5].tooltip)
@@ -1219,6 +1226,78 @@ def test_palbox_suspension_invalidates_pending_swap_even_after_resume(lua, tmp_p
     """)
 
 
+@pytest.mark.parametrize("party_menu", [True, False])
+def test_utility_header_matches_the_native_party_column(lua, tmp_path, party_menu):
+    setup_palbox(lua, tmp_path)
+    lua.globals().party_menu = party_menu
+    lua.execute("""
+        close_box()
+        local function node(name, ...)
+            local children={...}
+            return obj({GetFName=function() return {ToString=function() return name end} end,
+                GetChildrenCount=function() return #children end,
+                GetChildAt=function(_,i) return children[i+1] end})
+        end
+        local title=node(party_menu and "Text_OtomoPalTitle" or "BP_PalTextBlock_C_115")
+        title.ColorAndOpacity={SpecifiedColor={R=1,G=1,B=1,A=1},ColorUseRule=0}
+        title.Font={FontObject=obj({}), FontMaterial=obj({}), TypefaceFontName="Medium",
+            Size=party_menu and 14 or 12, LetterSpacing=120}
+        local frame=node(party_menu and "ListHeadBase_1" or "HeadFrame")
+        frame.Brush,frame.ColorAndOpacity={}, {R=1,G=1,B=1,A=party_menu and 0.5 or 0.2}
+        local head=node(party_menu and "TextHead" or "PalListHead",frame,title)
+        if party_menu then
+            local status=widget("WBP_PalStatus_C")
+            status.WidgetTree=screen.WidgetTree
+            local list=widget("WBP_MainMenu_Pal_00_C")
+            list.WidgetTree=obj({RootWidget=node("CanvasPanel_0",head)})
+            status.WBP_MainMenu_Pal_00=list
+            function status:IsVisible() return true end
+            function list:IsVisible() return true end
+            list.isShowStatusWithList=false
+            status.displayHandles={combat}
+            hooks["/Game/Pal/Blueprint/UI/PalStatus/WBP_PalStatus.WBP_PalStatus_C:Setup"](status)
+            timers[1]()
+        else
+            local tree=node("CanvasPanel_0",node("PalList",node("CanvasPanel_2",head)))
+            root.GetChildrenCount,root.GetChildAt=tree.GetChildrenCount,tree.GetChildAt
+            local slate=StaticFindObject("SlateBlueprintLibrary")
+            function slate:GetLocalSize(g) return g end
+            function slate:LocalToAbsolute(g,p) return {X=g.left+p.X,Y=g.top+p.Y} end
+            function slate:AbsoluteToLocal(_,p) return p end
+            function root:GetCachedGeometry() return {} end
+            function head:GetCachedGeometry() return {left=250,top=130,X=370,Y=28} end
+            function screen.WBP_IngameMenu_PalBox_PalList_4:GetCachedGeometry()
+                return {left=264,top=552,X=348,Y=80}
+            end
+            open_box()
+            assert(root.position.X==250 and root.position.Y==716 and next(root.children).scale.X==1)
+        end
+        local text, edge, marks=nil,nil,{}
+        for w in pairs(next(root.children).children) do
+            if w.text=="Utility Pals" then text=w end
+            if w.brush==frame.Brush then edge=w end
+            if w.size.X==6 then marks[w.position.X..","..w.position.Y]=w end
+        end
+        assert(text.Font.FontObject==title.Font.FontObject and text.Font.FontMaterial==title.Font.FontMaterial)
+        assert(text.tint==title.ColorAndOpacity)
+        assert(text.Font.Size==title.Font.Size and text.Font.LetterSpacing==120)
+        assert(text.position.X==(party_menu and 12 or 14) and text.position.Y==(party_menu and 16 or 14))
+        assert(text.alignment.Y==0.5 and text.auto_size)
+        assert(edge and edge.size.Y==(party_menu and 32 or 28) and edge.color.A==frame.ColorAndOpacity.A)
+        if party_menu then
+            for _,key in ipairs({"10,40","444,40","10,150","444,150"}) do
+                local mark=assert(marks[key])
+                assert(mark.size.Y==2 and mark.color.R==1 and mark.color.G==1 and mark.color.B==1 and mark.color.A==1)
+            end
+        else
+            for _,key in ipairs({"2,34","362,34","2,137","362,137"}) do
+                local mark=assert(marks[key])
+                assert(mark.size.Y==3 and math.abs(mark.color.A-0.3)<0.001)
+            end
+        end
+    """)
+
+
 def test_team_empty_slots_are_inert_and_closed_status_cannot_reopen(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
@@ -1240,11 +1319,22 @@ def test_team_empty_slots_are_inert_and_closed_status_cannot_reopen(lua, tmp_pat
         hooks[path.."Setup"](status)
         timers[1]()
         local panel=assert(next(root.children))
+        assert(root.position.X==148 and root.position.Y==800)
+        assert(root.size.X==460 and root.size.Y==152 and panel.scale.X==1)
+        local layout=StaticFindObject("WidgetLayoutLibrary")
+        function layout:GetViewportSize() return {X=3440,Y=1440} end
+        function layout:GetViewportScale() return 4/3 end
+        timers[300]()
+        assert(root.position.X==478 and root.position.Y==800)
         local roles={}
         for w in pairs(panel.children) do
-            if w.text then roles[w.text]=true end
+            if w.text then roles[w.text]=w end
             assert(not w.gear)
         end
+        local title=assert(roles["Utility Pals"])
+        assert(title.Font.Size==14 and title.Font.LetterSpacing==120 and title.Font.TypefaceFontName=="Medium")
+        local cyan=title.tint.SpecifiedColor
+        assert(cyan.R<0.4 and cyan.G>0.85 and cyan.B==1)
         assert(roles.Ground and roles.Water and roles.Air and roles.Glider and not roles["+"])
         assert(not next(buttons))
         pc.bShowMouseCursor=false
@@ -1268,8 +1358,8 @@ def test_team_utility_slots_preview_and_open_read_only_details(lua, tmp_path, fu
         list.Canvas_DropGuide=obj({GetCachedGeometry=function() return {} end})
         local find=StaticFindObject
         local hud=obj({})
-        local slate=obj({GetLocalSize=function() return {X=370,Y=46} end,
-            LocalToAbsolute=function(_,_,p) return {X=90+p.X,Y=(full_team and 720 or 240)+p.Y} end,
+        local slate=obj({GetLocalSize=function() return {X=386,Y=46} end,
+            LocalToAbsolute=function(_,_,p) return {X=186+p.X,Y=(full_team and 722 or 242)+p.Y} end,
             AbsoluteToLocal=function(_,_,p) return p end})
         function root:GetCachedGeometry() return {} end
         function StaticFindObject(path)
@@ -1308,8 +1398,10 @@ def test_team_utility_slots_preview_and_open_read_only_details(lua, tmp_path, fu
         local badge
         for w in pairs(panel.children) do if w.gear then badge=w end end
         assert(badge and badge.gear=="SkillUnlock_Garm")
-        local guide_bottom=full_team and 766 or 286
-        assert(root.position.X==90 and root.position.Y>guide_bottom and root.position.Y<guide_bottom+34)
+        assert(root.position.X==148 and root.position.Y==(full_team and 800 or 320))
+        assert(root.size.X==460 and panel.scale.X==1)
+        assert(buttons.Ground.position.X==21 and buttons.Ground.position.Y==44)
+        assert(badge.position.X==74 and badge.position.Y==46)
         hovered=assert(buttons.Ground)
         timers[16]()
         timers[16]()

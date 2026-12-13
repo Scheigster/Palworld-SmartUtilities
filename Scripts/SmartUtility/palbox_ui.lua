@@ -11,8 +11,9 @@ local palbox = {}
 local active, detail_hook
 local MENU = "/Game/Pal/Blueprint/UI/PalStorage/WBP_PalStorageMenu.WBP_PalStorageMenu_C"
 local SCREEN = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/WBP_IngameMenu_PalBox.WBP_IngameMenu_PalBox_C"
-local WIDTH, HEIGHT = 370, 140
-local BADGE_X, BADGE_Y, BADGE_SIZE = 53, 36, 32
+local BOX = { width = 370, height = 140, first = 9, pitch = 88, top = 34 }
+local TEAM = { width = 460, height = 152, first = 21, pitch = 110, top = 44 }
+local BADGE_X, BADGE_Y, BADGE_SIZE = 53, 2, 32
 local accent, white, muted = rgb(0, 194, 248), rgb(240, 246, 247), rgb(172, 190, 195)
 local label, portrait, rect = style.label, style.portrait, style.rect
 local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64), focus = accent }
@@ -55,7 +56,7 @@ function palbox.current(ui)
 end
 
 local function new_view(menu, owner, team)
-    return { owner = owner, menu = menu, team = team, cells = {}, actions = {} }
+    return { owner = owner, menu = menu, team = team, design = team and TEAM or BOX, cells = {}, actions = {} }
 end
 
 function palbox.team_active()
@@ -162,11 +163,11 @@ local function finite(n)
     return type(n) == "number" and n > -math.huge and n < math.huge
 end
 
-local function measured_bounds(ui)
+local function measure(ui, widget)
     local slate = ui.slate
-    if not valid(slate) or not valid(ui.last) or not valid(ui.canvas) then return end
+    if not valid(slate) or not valid(widget) or not valid(ui.canvas) then return end
     return safe(function()
-        local row, parent = ui.last:GetCachedGeometry(), ui.canvas:GetCachedGeometry()
+        local row, parent = widget:GetCachedGeometry(), ui.canvas:GetCachedGeometry()
         local size = slate:GetLocalSize(row)
         local function point(x)
             local absolute = slate:LocalToAbsolute(row, { X = x, Y = size.Y })
@@ -178,12 +179,25 @@ local function measured_bounds(ui)
         local width = right - left
         if not finite(width) or not finite(left) or not finite(bottom) then return end
         if width < 100 or left < 1 or bottom < 1 then return end
-        if ui.team then
-            return { x = left, y = bottom + width * 0.045, scale = width / WIDTH, source = "drop guide" }
-        end
-        if bottom < width then return end
-        return { x = left, y = bottom + width * 0.21, scale = width / WIDTH, source = "party" }
+        return { left = left, bottom = bottom, width = width }
     end)
+end
+
+local function measured_bounds(ui)
+    local row = measure(ui, ui.last)
+    if not row or (not ui.team and row.bottom < row.width) then return end
+    local head = measure(ui, ui.head)
+    if head then
+        local scale = head.width / ui.design.width
+        local gap = ui.team and 32 or 84
+        return { x = head.left, y = row.bottom + gap * scale, scale = scale, source = "party header" }
+    end
+    if ui.team then
+        -- Canvas_DropGuide is inset 38 units from the 460-wide TextHead.
+        local scale = row.width / 386
+        return { x = row.left - 38 * scale, y = row.bottom + 32 * scale, scale = scale, source = "drop guide" }
+    end
+    return { x = row.left, y = row.bottom + row.width * 0.21, scale = row.width / BOX.width, source = "party" }
 end
 
 local function fallback_bounds(ui)
@@ -199,7 +213,7 @@ local function fallback_bounds(ui)
     local w, h = viewport and viewport.w or 1920, viewport and viewport.h or 1080
     local scale = math.min(w / 1920, h / 1080)
     if ui.team then
-        return { x = w / 2 - 870 * scale, y = h / 2 + 300 * scale, scale = 1.18 * scale, source = "team" }
+        return { x = w / 2 - 812 * scale, y = h / 2 + 260 * scale, scale = scale, source = "team" }
     end
     return { x = w / 2 - 760 * scale, y = h / 2 + 176 * scale, scale = scale, source = "viewport" }
 end
@@ -220,7 +234,7 @@ local function place(ui)
     local bounds = measured_bounds(ui) or fallback_bounds(ui)
     if not valid(ui.panel) then
         ui.panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
-        ui.layout = add(ui.canvas, ui.panel, bounds.x, bounds.y, WIDTH, HEIGHT, 50)
+        ui.layout = add(ui.canvas, ui.panel, bounds.x, bounds.y, ui.design.width, ui.design.height, 50)
     end
     local slot = ui.layout
     if not valid(slot) then return end
@@ -244,7 +258,7 @@ local function place(ui)
         pcall(function()
             local offsets = slot:GetOffsets()
             offsets.Left, offsets.Top = bounds.x, bounds.y
-            offsets.Right, offsets.Bottom = WIDTH, HEIGHT
+            offsets.Right, offsets.Bottom = ui.design.width, ui.design.height
             slot:SetOffsets(offsets)
         end)
         pos = read_position(slot)
@@ -297,7 +311,7 @@ local function open_picker(ui, row)
     refresh(ui)
 end
 
-local function corners(ui, x)
+local function corners(ui, x, y)
     local strokes = {}
     local function stroke(left, top, w, h)
         local part = rect(ui, accent, left, top, w, h, 6)
@@ -307,8 +321,8 @@ local function corners(ui, x)
     end
     for _, dx in ipairs({ 0, 1 }) do
         for _, dy in ipairs({ 0, 1 }) do
-            stroke(x + dx * 77, 34 + dy * 97, 11, 3)
-            stroke(x + dx * 85, 34 + dy * 89, 3, 11)
+            stroke(x + dx * 77, y + dy * 97, 11, 3)
+            stroke(x + dx * 85, y + dy * 89, 3, 11)
         end
     end
     return strokes
@@ -318,7 +332,7 @@ local function saddle_hint(ui, cell, hovered)
     if not cell.badge then return end
     -- Leave clicks and drops on the slot even when the pointer is over the badge.
     local show = hovered and valid(cell.badge)
-        and input.over_badge(ui, cell.badge, cell.x + BADGE_X, BADGE_Y, BADGE_SIZE)
+        and input.over_badge(ui, cell.badge, cell.x + BADGE_X, cell.y + BADGE_Y, BADGE_SIZE)
     if show == (cell.hint == true) then return end
     cell.hint = show
     pcall(function() cell.button:SetToolTipText(FText(show and t(ui.lang, "saddle") or "")) end)
@@ -360,35 +374,35 @@ function palbox.sample()
     end
 end
 
-local function role(ui, row, x)
+local function role(ui, row, x, y)
     local selected = ui.pick and ui.pick.role.key == row.role.key
     local ring = selected and accent or rgb(40, 50, 56)
-    rect(ui, ring, x + 8, 37, 72, 72, 1, true)
-    rect(ui, rgb(24, 34, 40), x + 10, 39, 68, 68, 2, true)
+    rect(ui, ring, x + 8, y + 3, 72, 72, 1, true)
+    rect(ui, rgb(24, 34, 40), x + 10, y + 5, 68, 68, 2, true)
     local title = t(ui.lang, row.role.key)
     if row.pal then
-        if not portrait(ui, row.pal, x + 11, 40, 66) then
-            label(ui, row.pal.display_name, x + 4, 63, 80, 23, 11, white)
+        if not portrait(ui, row.pal, x + 11, y + 6, 66) then
+            label(ui, row.pal.display_name, x + 4, y + 29, 80, 23, 11, white)
         end
     elseif row.unlocked and not ui.team then
-        label(ui, "+", x, 52, 88, 42, 24, rgb(84, 99, 104))
+        label(ui, "+", x, y + 18, 88, 42, 24, rgb(84, 99, 104))
     else
-        label(ui, t(ui.lang, row.unlocked and "empty" or "locked"), x, 64, 88, 23, 10, muted)
+        label(ui, t(ui.lang, row.unlocked and "empty" or "locked"), x, y + 30, 88, 23, 10, muted)
     end
-    label(ui, title, x, 110, 88, 23, 13, selected and accent or row.unlocked and white or muted)
+    label(ui, title, x, y + 76, 88, 23, 13, selected and accent or row.unlocked and white or muted)
     if ui.busy or (ui.team and not row.pal) then return end
-    local button = ui.native and input.button(ui, row, x, 34, 88, 100)
+    local button = ui.native and input.button(ui, row, x, y, 88, 100)
     if not valid(button) and (row.unlocked or row.pal) then
-        button = style.hit_area(ui, title, nil, x, 34, 88, 100, function() ui.open(row) end)
+        button = style.hit_area(ui, title, nil, x, y, 88, 100, function() ui.open(row) end)
         if valid(button) then
-            ui.cells[address(button)] = { button = button, row = row, x = x, y = 34, w = 88, h = 100 }
+            ui.cells[address(button)] = { button = button, row = row, x = x, y = y, w = 88, h = 100 }
         end
     end
     if valid(button) then
         local cell = ui.cells[address(button)]
-        cell.corners = corners(ui, x)
+        cell.corners = corners(ui, x, y)
         if row.missing_saddle then
-            cell.badge = style.saddle(ui, row.missing_saddle, x + BADGE_X, BADGE_Y, BADGE_SIZE)
+            cell.badge = style.saddle(ui, row.missing_saddle, x + BADGE_X, y + BADGE_Y, BADGE_SIZE)
         end
     end
 end
@@ -398,14 +412,17 @@ local function draw_panel(ui, hint)
     local base = valid(list) and safe(function() return list.WBP_BoxPalListBase end)
     ui.font_source = valid(base) and safe(function() return base.Text_BoxName end)
     if ui.team then ui.font_source = safe(function() return ui.screen.BP_PalTextBlock_LvText end) end
-    local blur = widgets.construct(ui.tree, "/Script/UMG.BackgroundBlur")
-    if valid(blur) then
-        pcall(function() blur:SetBlurStrength(6) end)
-        pcall(function() blur:SetVisibility(3) end)
-        add(ui.panel, blur, -8, -5, WIDTH + 16, HEIGHT + 10, -2)
+    local width, height = ui.design.width, ui.design.height
+    if not ui.team then
+        local blur = widgets.construct(ui.tree, "/Script/UMG.BackgroundBlur")
+        if valid(blur) then
+            pcall(function() blur:SetBlurStrength(6) end)
+            pcall(function() blur:SetVisibility(3) end)
+            add(ui.panel, blur, -8, -5, width + 16, height + 10, -2)
+        end
+        rect(ui, rgb(7, 17, 25, 0.85), -8, -5, width + 16, height + 10, -1)
     end
-    rect(ui, rgb(7, 17, 25, 0.85), -8, -5, WIDTH + 16, HEIGHT + 10, -1)
-    style.header(ui, t(ui.lang, hint), WIDTH, HEIGHT)
+    style.party_header(ui, t(ui.lang, hint))
 end
 
 refresh = function(ui)
@@ -428,7 +445,8 @@ refresh = function(ui)
     place(ui)
     if not valid(ui.layout) then return end
     draw_panel(ui, hint)
-    for i, row in ipairs(rows) do role(ui, row, 9 + (i - 1) * 88) end
+    local design = ui.design
+    for i, row in ipairs(rows) do role(ui, row, design.first + (i - 1) * design.pitch, design.top) end
     if ui.pick then picker.draw(ui, refresh) end
     ui.signature = signature
 end
@@ -452,7 +470,10 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy)
         return suspend(ui)
     end
     ui.was_open = true
-    if not valid(ui.canvas) then anchor(ui) end
+    if not valid(ui.canvas) then
+        anchor(ui)
+        ui.head = style.party_head(ui)
+    end
     if not valid(ui.canvas) then
         if not ui.warned then
             print("[SmartUtility] Palbox team layout unavailable. Retrying while the menu is open.\n")
