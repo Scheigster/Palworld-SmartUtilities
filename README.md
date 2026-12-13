@@ -54,13 +54,13 @@ Pour désactiver à la fois la détection et l’affichage, décommente `config.
 
 ```pwsh
 # Mod Lua autonome, progression par tours
-pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldSmartUtility -PreserveConfig
+pwsh -NoProfile -File .\Deploy-Mod.ps1 -PreserveConfig
 
 # Mod Lua avec le compagnon du Marchand de médailles, si PalSchema est installé
-pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldSmartUtility -PalSchema -PreserveConfig
+pwsh -NoProfile -File .\Deploy-Mod.ps1 -PalSchema -PreserveConfig
 
 # Développement, avec jonctions NTFS vers les deux dossiers du dépôt
-pwsh -NoProfile -File .\scripts\Deploy-Mods.ps1 -Mod PalworldSmartUtility -Link -PalSchema
+pwsh -NoProfile -File .\Deploy-Mod.ps1 -Link -PalSchema
 ```
 
 Le script accepte `-PalworldDir` pour une installation personnalisée. Le dossier cible est `Mods\NativeMods\UE4SS\Mods\SmartUtility`. Le compagnon va dans `Mods\NativeMods\UE4SS\Mods\PalSchema\mods\SmartUtility`. Omettre `-PalSchema` laisse un compagnon existant en place.
@@ -132,7 +132,7 @@ Le menu d’équipe conserve les neuf cases dès qu’une case utilitaire est oc
 
 ```pwsh
 python -m pip install pytest lupa
-pytest -q PalworldSmartUtility
+pytest -q tests
 ```
 
 Le miroir utilise [json.lua v0.1.2](https://github.com/rxi/json.lua/tree/v0.1.2), distribué sous licence MIT avec le mod.

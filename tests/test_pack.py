@@ -40,10 +40,10 @@ def test_deploy_copy_preserve_and_link(tmp_path):
     (mods / "PalSchema/mods").mkdir(parents=True)
     target = mods / "SmartUtility/Scripts"
     companion = mods / "PalSchema/mods/SmartUtility"
-    deploy = REPO_ROOT.parent / "scripts/Deploy-Mods.ps1"
+    deploy = REPO_ROOT / "Deploy-Mod.ps1"
 
     def run(*options):
-        subprocess.run(["pwsh", "-NoProfile", "-File", str(deploy), "-Mod", REPO_ROOT.name,
+        subprocess.run(["pwsh", "-NoProfile", "-File", str(deploy),
                         "-PalworldDir", str(tmp_path), *options], check=True)
 
     run()
