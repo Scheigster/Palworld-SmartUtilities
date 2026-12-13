@@ -394,14 +394,14 @@ local function sample_prompt()
         anchor, aim_skip = nil, 0
         return prompt.hide()
     end
-    -- Trace at ~12 Hz, but reproject the original world anchor on every input sample.
+    -- Trace at ~12 Hz, but reproject the world anchor on every input sample.
     if aim_skip == 0 then
         aim_skip = 4
         local hit = adapter.resource_target(ctx)
-        if not hit then
-            anchor = nil
-        elseif not anchor or anchor.id ~= hit.id or anchor.role ~= hit.role then
+        if not hit or not anchor or anchor.id ~= hit.id or anchor.role ~= hit.role then
             anchor = hit
+        else
+            anchor.point = hit.point
         end
         if anchor and (anchor.refresh or 0) == 0 then
             anchor.ready = not shortcut_block(ctx) and resource.can_draw(adapter.tool_snapshot(ctx), anchor.role)

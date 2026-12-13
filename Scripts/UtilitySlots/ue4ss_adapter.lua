@@ -958,6 +958,36 @@ local function hit_object(ref)
 end
 
 local trace_color = { R = 0, G = 0, B = 0, A = 0 }
+local trunk_margin_cm = 20
+
+local function classify_hit(hit, player, report, source)
+    local point = hit.ImpactPoint
+    local in_range = resource.in_range(player, point)
+    if not in_range and not report then return nil, true end
+    local comp = hit_object(hit.Component)
+    local actor = hit_object(safe(function() return hit.HitObjectHandle.Actor end))
+        or hit_object(safe(function() return hit.HitObjectHandle.ReferenceObject end))
+        or (comp and safe(function() return comp:GetOwner() end))
+    local actor_class, kind = class_name_of(actor), class_name_of(comp)
+    local foliage = resource.is_foliage(kind)
+    local mesh = comp and safe(function() return comp.StaticMesh end)
+    if foliage and not is_valid(mesh) then
+        mesh = safe(function() return comp:GetStaticMesh() end)
+    end
+    local name = is_valid(mesh) and to_text(mesh:GetFName()) or ""
+    local role = resource.role(actor_class, kind, name, hit.Item)
+    if report then
+        report("Tool aim: source=%s actor=%s component=%s mesh=%s item=%s in_range=%s role=%s",
+            source, actor_class, kind, name, tostring(hit.Item), tostring(in_range), role or "none")
+    end
+    if not in_range then return nil, true end
+    if not role then
+        return nil, kind == "LandscapeHeightfieldCollisionComponent" or actor_class == "LandscapeStreamingProxy"
+    end
+    local id = foliage and (comp:GetAddress() .. "/" .. hit.Item) or actor:GetAddress()
+    -- HitResult belongs to the call. Keep only the identity and a copy of the world position.
+    return { role = role, id = id, point = { X = point.X, Y = point.Y, Z = point.Z } }
+end
 
 function adapter.resource_target(ctx, report)
     if not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return end
@@ -975,35 +1005,31 @@ function adapter.resource_target(ctx, report)
         local horizontal = math.cos(pitch) * 5000
         local finish = { X = origin.X + horizontal * math.cos(yaw), Y = origin.Y + horizontal * math.sin(yaw),
             Z = origin.Z + 5000 * math.sin(pitch) }
+        local player = pawn:K2_GetActorLocation()
         local hit = {}
-        if not lib:LineTraceSingle(ctx.pawn, origin, finish, 0, false, {}, 0, hit, true,
+        if lib:LineTraceSingle(pawn, origin, finish, 0, false, {}, 0, hit, true,
             trace_color, trace_color, 0) then
-            if report then report("Tool aim: no blocking hit") end
-            return
+            local direct, allow_sweep = classify_hit(hit, player, report, "ray")
+            if not allow_sweep then return direct end
+            finish = hit.ImpactPoint
+        elseif report then
+            report("Tool aim: source=ray no blocking hit")
         end
-        local point = hit.ImpactPoint
-        local in_range = resource.in_range(ctx.pawn:K2_GetActorLocation(), point)
-        if not in_range and not report then return end
-        local comp = hit_object(hit.Component)
-        local actor = hit_object(safe(function() return hit.HitObjectHandle.Actor end))
-            or hit_object(safe(function() return hit.HitObjectHandle.ReferenceObject end))
-            or (comp and safe(function() return comp:GetOwner() end))
-        local actor_class, kind = class_name_of(actor), class_name_of(comp)
-        local foliage = resource.is_foliage(kind)
-        local mesh = comp and safe(function() return comp.StaticMesh end)
-        if foliage and not is_valid(mesh) then
-            mesh = safe(function() return comp:GetStaticMesh() end)
+
+        -- Only forgive near misses on thin trunks, never a direct hit on another nearby object.
+        finish = resource.sweep_end(player, origin, finish)
+        local sweep = {}
+        if lib:SphereTraceSingle(pawn, origin, finish, trunk_margin_cm, 0, false, {}, 0, sweep, true,
+            trace_color, trace_color, 0) then
+            if sweep.bStartPenetrating == true then
+                if report then report("Tool aim: source=sphere initial overlap ignored") end
+                return
+            end
+            local near = classify_hit(sweep, player, report, "sphere")
+            if near and near.role == "axe" then return near end
+        elseif report then
+            report("Tool aim: source=sphere no blocking hit")
         end
-        local name = is_valid(mesh) and to_text(mesh:GetFName()) or ""
-        local role = resource.role(actor_class, kind, name, hit.Item)
-        if report then
-            report("Tool aim: actor=%s component=%s mesh=%s item=%s in_range=%s role=%s",
-                actor_class, kind, name, tostring(hit.Item), tostring(in_range), role or "none")
-        end
-        if not role or not in_range then return end
-        local id = foliage and (comp:GetAddress() .. "/" .. hit.Item) or actor:GetAddress()
-        -- HitResult belongs to the call. Keep only the identity and a copy of the world position.
-        return { role = role, id = id, point = { X = point.X, Y = point.Y, Z = point.Z } }
     end)
     if ok then return target end
     if report then report("Tool aim failed: %s", tostring(target)) end

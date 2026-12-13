@@ -32,8 +32,24 @@ function resource.role(actor, component, mesh, index)
     end
 end
 
+local function distance_squared(a, b)
+    return (a.X - b.X)^2 + (a.Y - b.Y)^2 + (a.Z - b.Z)^2
+end
+
 function resource.in_range(player, hit)
-    return (hit.X - player.X)^2 + (hit.Y - player.Y)^2 + (hit.Z - player.Z)^2 <= reach_cm^2
+    return distance_squared(player, hit) <= reach_cm^2
+end
+
+function resource.sweep_end(player, origin, limit)
+    -- Never sweep beyond the first obstacle or farther than the camera offset plus tool reach.
+    local length = math.sqrt(distance_squared(origin, limit))
+    local max_length = math.sqrt(distance_squared(origin, player)) + reach_cm
+    local scale = length > max_length and max_length / length or 1
+    return {
+        X = origin.X + (limit.X - origin.X) * scale,
+        Y = origin.Y + (limit.Y - origin.Y) * scale,
+        Z = origin.Z + (limit.Z - origin.Z) * scale,
+    }
 end
 
 function resource.can_draw(state, role)

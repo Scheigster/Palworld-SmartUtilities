@@ -22,6 +22,18 @@ def setup_aim(lua, tmp_path):
         rock=widget("BP_MapObject_DamagableRock0012_C")
         traces=0
         local system=obj({})
+        sweeps=0
+        function system:SphereTraceSingle(owner,start,finish,radius,channel,complex,ignore,draw,hit,selfIgnore)
+            sweeps=sweeps+1
+            sweep_end=finish.X
+            if owner~=pc.Pawn or not selfIgnore or not edge or edge.gap>radius or edge.depth>finish.X then return false end
+            hit.ImpactPoint={X=edge.depth,Y=edge.gap,Z=130}
+            hit.HitObjectHandle={Actor={Get=function() return edge.actor end}}
+            hit.Component={Get=function() return edge.actor==tree and trunk or nil end}
+            hit.Item=instance or 0
+            hit.bStartPenetrating=edge.overlap
+            return true
+        end
         function system:LineTraceSingle(owner,start,finish,channel,complex,ignore,draw,hit,selfIgnore)
             traces=traces+1
             if owner~=pc.Pawn or not selfIgnore or start.X~=-350 or finish.X<300 then return false end
@@ -61,7 +73,7 @@ def test_alt_draws_once_and_switches_from_tree_to_ore_without_mounting(lua, tmp_
     """)
 
 
-def test_prompt_projects_fixed_anchor_reuses_widget_and_hides_on_loss(lua, tmp_path):
+def setup_prompt(lua, tmp_path):
     setup_aim(lua, tmp_path)
     lua.execute("""
         trunk=widget("PalFoliageISMComponentBase")
@@ -76,11 +88,11 @@ def test_prompt_projects_fixed_anchor_reuses_widget_and_hides_on_loss(lua, tmp_p
             projected=point.X
             if nested then out.ScreenPosition={X=screenX,Y=360}
             else out.X,out.Y=screenX or 640,360 end
-            return not behind
+            return not behind and point.X~=behindX
         end
         local lib=find("/Script/UMG.Default__WidgetBlueprintLibrary")
         local create=lib.Create
-        local labels,roots={},0
+        labels,roots={},0
         function lib:Create(...)
             local root=create(self,...)
             function root:AddToViewport() roots=roots+1 overlay=self end
@@ -110,6 +122,12 @@ def test_prompt_projects_fixed_anchor_reuses_widget_and_hides_on_loss(lua, tmp_p
             return w
         end
         function frames() for i=1,20 do sample() end end
+    """)
+
+
+def test_prompt_projects_fixed_anchor_reuses_widget_and_hides_on_loss(lua, tmp_path):
+    setup_prompt(lua, tmp_path)
+    lua.execute("""
         target=tree frames()
         assert(roots==1 and overlay.visibility==3 and labels.Alt and labels["Equip axe"])
         assert(projected==210)
@@ -144,6 +162,67 @@ def test_prompt_projects_fixed_anchor_reuses_widget_and_hides_on_loss(lua, tmp_p
     """)
 
 
+def test_prompt_reanchors_when_first_impact_moves_behind_camera(lua, tmp_path):
+    setup_prompt(lua, tmp_path)
+    lua.execute("""
+        target=tree frames()
+        distance=280 frames()
+        assert(projected==210)
+        behindX=210 frames()
+        assert(projected==280 and overlay.visibility==3 and roots==1)
+    """)
+
+
+def test_tree_prompt_survives_grazing_angles_and_alt_release(lua, tmp_path):
+    setup_prompt(lua, tmp_path)
+    lua.execute("""
+        trunk.StaticMesh.GetFName=function() return "S_Dead_Tree_qlEtl_lod3" end
+        instance=0
+        edge={actor=tree,depth=210,gap=15}
+        target=tree frames()
+        assert(overlay.visibility==3 and labels["Equip axe"])
+        local ground=widget("LandscapeStreamingProxy")
+        target=ground distance=900 frames()
+        assert(overlay.visibility==3, "lost the trunk when the center ray hit distant terrain")
+        target=nil frames()
+        assert(overlay.visibility==3, "lost the trunk against the sky")
+        keys.LeftAlt=true sample()
+        target=ground distance=350 frames()
+        assert(overlay.visibility==3, "lost the trunk against nearby terrain")
+        keys.LeftAlt=false sample() settle()
+        assert(loadout:Get(index).item==axe and not timers[300])
+    """)
+
+
+def test_trunk_margin_respects_range_obstacles_and_direct_targets(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        local adapter=require("UtilitySlots.ue4ss_adapter")
+        local ctx=adapter.get_context()
+        edge={actor=tree,depth=210,gap=15}
+        target=rock
+        assert(adapter.resource_target(ctx).role=="pickaxe")
+        target=widget("BP_MapObject_DestroyableWall_Rock01_C")
+        assert(not adapter.resource_target(ctx) and sweeps==0)
+        target=widget("LandscapeStreamingProxy") distance=100
+        assert(not adapter.resource_target(ctx) and sweep_end==100)
+        target=nil
+        edge.depth=600
+        assert(not adapter.resource_target(ctx) and sweep_end<=510)
+        edge.depth=210 edge.gap=30
+        assert(not adapter.resource_target(ctx))
+        edge.gap=15 edge.actor=rock
+        assert(not adapter.resource_target(ctx))
+        edge.actor=tree edge.overlap=true
+        assert(not adapter.resource_target(ctx))
+        edge.overlap=false
+        assert(adapter.resource_target(ctx).role=="axe")
+        edge=nil
+        press("LeftAlt")
+        assert(timers[300] and exchanges==0)
+    """)
+
+
 def test_disabled_setting_skips_traces_and_preserves_mount_and_chords(lua, tmp_path):
     lua.execute('require("config").context_tools=false')
     setup_aim(lua, tmp_path)
@@ -151,7 +230,7 @@ def test_disabled_setting_skips_traces_and_preserves_mount_and_chords(lua, tmp_p
         target=tree
         for i=1,20 do sample() end
         press("LeftAlt") timers[300]() timers[350]()
-        assert(riding and active==5 and traces==0)
+        assert(riding and active==5 and traces==0 and sweeps==0)
         press("LeftAlt")
         press("Two","LeftAlt") settle()
         assert(loadout:Get(index).item==pick and traces==0)

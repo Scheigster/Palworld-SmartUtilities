@@ -63,6 +63,13 @@ function prompt.reset()
     ui, retry, warned = nil, nil, nil
 end
 
+local function project(lib, pc, point, w, h)
+    local pos = {}
+    if not lib:ProjectWorldLocationToWidgetPosition(pc, point, pos, true) then return end
+    pos = pos.ScreenPosition or pos
+    if pos.X >= 0 and pos.Y >= 0 and pos.X <= w and pos.Y <= h then return pos end
+end
+
 function prompt.show(pc, target, lang, log)
     if retry and retry > 0 then
         retry = retry - 1
@@ -74,13 +81,17 @@ function prompt.show(pc, target, lang, log)
         if not ui or not valid(ui.layout) or not valid(ui.slot) or not valid(ui.label) then
             error("UMG widget unavailable")
         end
-        local lib, pos = ui.layout, {}
-        if not lib:ProjectWorldLocationToWidgetPosition(pc, target.point, pos, true) then return end
-        pos = pos.ScreenPosition or pos
         -- ProjectWorldLocationToWidgetPosition already removed DPI from the point.
-        local size, dpi = lib:GetViewportSize(pc), lib:GetViewportScale(pc)
+        local size, dpi = ui.layout:GetViewportSize(pc), ui.layout:GetViewportScale(pc)
         local w, h = size.X / dpi, size.Y / dpi
-        if pos.X < 0 or pos.Y < 0 or pos.X > w or pos.Y > h then return end
+        -- Keep the first impact stable until it leaves the view while the same target is still hit.
+        if ui.target ~= target then ui.target, ui.point = target, target.point end
+        local pos = project(ui.layout, pc, ui.point, w, h)
+        if not pos and ui.point ~= target.point then
+            ui.point = target.point
+            pos = project(ui.layout, pc, ui.point, w, h)
+        end
+        if not pos then return end
         local x = pos.X + 44
         if x + width > w then x = pos.X - width - 44 end
         ui.slot:SetPosition({ X = math.max(0, x), Y = math.max(0, math.min(h - height, pos.Y - height / 2)) })
