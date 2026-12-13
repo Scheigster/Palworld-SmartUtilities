@@ -471,8 +471,8 @@ def setup_shoulder(lua, tmp_path):
             boxes=boxes+1
             if not selfIgnore or owner~=pc.Pawn or start.X>210 or finish.X<210 then return false end
             local y=start.Y+(finish.Y-start.Y)*(210-start.X)/(finish.X-start.X)
-            if math.abs(y)>half.Y then return false end
-            hit.ImpactPoint={X=210,Y=0,Z=130}
+            if math.abs(y-(trunk_y or 0))>half.Y then return false end
+            hit.ImpactPoint={X=210,Y=trunk_y or 0,Z=130}
             hit.HitObjectHandle={Actor={Get=function() return shoulder_actor end}}
             hit.Component={Get=function() return shoulder_actor==tree and trunk or nil end}
             hit.Item=instance
@@ -489,6 +489,21 @@ def test_shoulder_camera_finds_visible_trunk_in_front_of_player(lua, tmp_path):
         assert(projected==210)
         press("LeftAlt") settle()
         assert(loadout:Get(index).item==axe and active==-1 and not timers[300])
+    """)
+
+
+def test_camera_overlap_still_finds_visible_trunk_but_not_through_wall(lua, tmp_path):
+    setup_shoulder(lua, tmp_path)
+    lua.execute("""
+        edge={actor=rock,depth=-350,gap=10,overlap=true}
+        frames()
+        assert(overlay and overlay.visibility==3 and labels["Equip axe"] and projected==210)
+        obstruction=widget("StaticMeshActor")
+        frames()
+        assert(overlay.visibility==1)
+        obstruction=nil
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==axe)
     """)
 
 
@@ -513,6 +528,18 @@ def test_shoulder_target_respects_obstacles_direct_aim_and_release(lua, tmp_path
     """)
 
 
+def test_thin_trunk_just_outside_reticle_on_camera_side(lua, tmp_path):
+    setup_shoulder(lua, tmp_path)
+    lua.execute("""
+        trunk_y=105
+        frames()
+        assert(overlay and overlay.visibility==3 and labels["Equip axe"])
+        trunk_y=115
+        frames()
+        assert(overlay.visibility==1)
+    """)
+
+
 def test_shoulder_sweep_tracks_yaw_pitch_and_camera_side(lua):
     lua.execute("""
         local resource=require("SmartUtility.resource_target")
@@ -520,13 +547,13 @@ def test_shoulder_sweep_tracks_yaw_pitch_and_camera_side(lua):
         for _,side in ipairs({-1,1}) do
             local camera={X=100+side*60,Y=-100,Z=200}
             local limit={X=camera.X,Y=500,Z=100}
-            local box=resource.shoulder_sweep(player,camera,limit,math.pi/2,20)
+            local box=resource.shoulder_sweep(player,camera,limit,math.pi/2,20,30)
             assert(math.abs(box.start.Y-200)<0.001 and math.abs(box.start.Z-150)<0.001)
             assert(math.abs(box.finish.Y-500)<0.001 and box.finish.Z==100)
-            assert(math.abs(box.start.X-(100+side*20))<0.001)
-            assert(math.abs(box.half.Y-40)<0.001)
+            assert(math.abs(box.start.X-(100+side*35))<0.001)
+            assert(math.abs(box.half.Y-55)<0.001)
             limit.Y=175
-            assert(not resource.shoulder_sweep(player,camera,limit,math.pi/2,20))
+            assert(not resource.shoulder_sweep(player,camera,limit,math.pi/2,20,30))
         end
     """)
 
@@ -680,7 +707,7 @@ def test_foliage_base_rejects_debris_and_missing_instances(lua, tmp_path):
         target=tree
         local adapter=require("SmartUtility.ue4ss_adapter")
         local ctx=adapter.get_context()
-        for _, name in ipairs({"BrokenTree01", "SM_pal_b00_tree_ConiferForestPack_Branch", "Palm_Yucca_Seedling"}) do
+        for _, name in ipairs({"BrokenTree01_Branch", "SM_pal_b00_tree_ConiferForestPack_Branch", "Palm_Yucca_Seedling"}) do
             trunk.StaticMesh=obj({GetFName=function() return name end})
             assert(not adapter.resource_target(ctx), name)
         end
@@ -710,6 +737,7 @@ def test_meteor_bone_and_crystal_nodes_show_prompt_and_equip_pickaxe(lua, tmp_pa
 
 
 @pytest.mark.parametrize("mesh", [
+    "BrokenTree01",
     "SM_pal_b02_Mushroom_LargeA_Gradation",
     "SM_pal_b02_Mushroom_Clusters_001_A_Gradation_Blue",
     "SM_pal_b08_BigMashroom_01",

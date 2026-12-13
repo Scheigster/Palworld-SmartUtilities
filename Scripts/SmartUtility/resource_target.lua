@@ -33,6 +33,7 @@ function resource.role(actor, component, mesh, index)
     end
     if resource.is_foliage(component) and index and index >= 0 then
         local name = mesh:lower()
+        if name == "brokentree01" then return "axe" end
         if name:find("unbreak") or name:find("stump") or name:find("fallen")
             or name:find("branch") or name:find("brokentree")
             or name:find("grass") or name:find("ground_root") then return end
@@ -77,7 +78,7 @@ function resource.sweep_end(player, origin, limit)
     }
 end
 
-function resource.shoulder_sweep(player, origin, limit, yaw, margin)
+function resource.shoulder_sweep(player, origin, limit, yaw, margin, camera_margin)
     local fx, fy = math.cos(yaw), math.sin(yaw)
     local dx, dy = player.X - origin.X, player.Y - origin.Y
     local depth = dx * fx + dy * fy
@@ -85,13 +86,14 @@ function resource.shoulder_sweep(player, origin, limit, yaw, margin)
     local length = (limit.X - origin.X) * fx + (limit.Y - origin.Y) * fy
     if depth < 0 or length <= depth or math.abs(offset) < 1 then return end
 
-    -- Cover only the player side of the reticle, starting at the pawn's depth.
-    local shift = (offset + (offset < 0 and -margin or margin)) / 2
+    -- Span both aim lines, with extra room beyond the reticle for thin trunks.
+    local direction = offset < 0 and -1 or 1
+    local shift = (offset + direction * (margin - camera_margin)) / 2
     local x, y = origin.X - fy * shift, origin.Y + fx * shift
     return {
         start = { X = x + fx * depth, Y = y + fy * depth, Z = origin.Z + (limit.Z - origin.Z) * depth / length },
         finish = { X = x + fx * length, Y = y + fy * length, Z = limit.Z },
-        half = { X = 1, Y = math.abs(shift), Z = margin },
+        half = { X = 1, Y = (math.abs(offset) + margin + camera_margin) / 2, Z = margin },
         offset = offset,
     }
 end

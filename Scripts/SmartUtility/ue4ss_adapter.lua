@@ -992,6 +992,7 @@ end
 
 local trace_color = { R = 0, G = 0, B = 0, A = 0 }
 local trunk_margin_cm = 20
+local camera_margin_cm = 30
 
 local function hit_actor(hit, comp)
     return hit_object(safe(function() return hit.HitObjectHandle.Actor end))
@@ -1027,13 +1028,17 @@ local function classify_hit(hit, player, report, source)
 end
 
 local function shoulder_target(lib, pawn, player, origin, limit, yaw, report)
-    local box = resource.shoulder_sweep(player, origin, limit, math.rad(yaw), trunk_margin_cm)
+    local box = resource.shoulder_sweep(player, origin, limit, math.rad(yaw), trunk_margin_cm, camera_margin_cm)
     if not box then return end
     local hit, orientation = {}, { Pitch = 0, Yaw = yaw, Roll = 0 }
     if report then report("Tool aim: shoulder offset=%.1f cm", box.offset) end
     if not lib:BoxTraceSingle(pawn, box.start, box.finish, box.half, orientation, 0, false, {}, 0, hit,
-        true, trace_color, trace_color, 0) or hit.bStartPenetrating == true then
-        if report then report("Tool aim: source=shoulder no clear hit") end
+        true, trace_color, trace_color, 0) then
+        if report then report("Tool aim: source=shoulder no blocking hit") end
+        return
+    end
+    if hit.bStartPenetrating == true then
+        if report then report("Tool aim: source=shoulder initial overlap ignored") end
         return
     end
     local candidate = classify_hit(hit, player, report, "shoulder")
@@ -1183,10 +1188,10 @@ function adapter.resource_target(ctx, report, pressed)
             trace_color, trace_color, 0) then
             if sweep.bStartPenetrating == true then
                 if report then report("Tool aim: source=sphere initial overlap ignored") end
-                return fishing_target(ctx, player, origin, lib, hit, report)
+            else
+                local near = classify_hit(sweep, player, report, "sphere")
+                if near and near.role == "axe" then return near end
             end
-            local near = classify_hit(sweep, player, report, "sphere")
-            if near and near.role == "axe" then return near end
         elseif report then
             report("Tool aim: source=sphere no blocking hit")
         end
