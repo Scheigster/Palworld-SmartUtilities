@@ -161,13 +161,14 @@ local function party_header(ui, title)
         rect(ui, edge, 0, 1, 1, h - 2, 1)
         rect(ui, edge, width - 1, 1, 1, h - 2, 1)
     end
-    local inset, y, thickness = ui.team and 10 or 2, ui.team and 40 or 34, ui.team and 2 or 3
+    local inset, thickness = ui.team and 10 or 2, ui.team and 2 or 3
     local dash = ui.team and rgb(255, 255, 255) or rgb(242, 242, 241, 0.3)
     for _, x in ipairs({ 0, width - 2 }) do
         rect(ui, corner, x, 0, 2, 2, 2)
         rect(ui, corner, x, h - 2, 2, 2, 2)
         local dx = x == 0 and inset or width - inset - 6
-        rect(ui, dash, dx, y, 6, thickness, 1)
+        -- The party menu already draws ListDot_2 and ListDot_3 below this header.
+        if not ui.team then rect(ui, dash, dx, 34, 6, thickness, 1) end
         rect(ui, dash, dx, height - thickness, 6, thickness, 1)
     end
     party_title(ui, title, child_named(head, ui.team and "Text_OtomoPalTitle" or "BP_PalTextBlock_C_115"), width, h)

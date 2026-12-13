@@ -1285,7 +1285,9 @@ def test_utility_header_matches_the_native_party_column(lua, tmp_path, party_men
         assert(text.alignment.Y==0.5 and text.auto_size)
         assert(edge and edge.size.Y==(party_menu and 32 or 28) and edge.color.A==frame.ColorAndOpacity.A)
         if party_menu then
-            for _,key in ipairs({"10,40","444,40","10,150","444,150"}) do
+            -- The bottom of the native party list already marks the top of the utility row.
+            for _,mark in pairs(marks) do assert(mark.position.Y==150) end
+            for _,key in ipairs({"10,150","444,150"}) do
                 local mark=assert(marks[key])
                 assert(mark.size.Y==2 and mark.color.R==1 and mark.color.G==1 and mark.color.B==1 and mark.color.A==1)
             end
@@ -1406,6 +1408,11 @@ def test_team_utility_slots_preview_and_open_read_only_details(lua, tmp_path, fu
         timers[16]()
         timers[16]()
         assert(status.calls==1 and status.model==mount and not status.drop)
+        for w in pairs(panel.children) do
+            if w.visibility==3 and w.color then
+                assert(not (w.color.R==0 and w.color.B>0.8), "extra blue outline over native focus")
+            end
+        end
         local pending
         function ExecuteInGameThread(fn) pending=fn end
         click(hovered)

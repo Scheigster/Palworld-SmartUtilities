@@ -16,7 +16,7 @@ local TEAM = { width = 460, height = 152, first = 21, pitch = 110, top = 44 }
 local BADGE_X, BADGE_Y, BADGE_SIZE = 53, 2, 32
 local accent, white, muted = rgb(0, 194, 248), rgb(240, 246, 247), rgb(172, 190, 195)
 local label, portrait, rect = style.label, style.portrait, style.rect
-local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64), focus = accent }
+local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64) }
 
 local function remove_panel(ui)
     picker.clear(ui)
@@ -352,8 +352,7 @@ function palbox.sample()
         if not ui.drag and cell.row.pal and widgets.hovered(cell.button) then choice = cell end
         saddle_hint(ui, cell, cell == choice)
         local state = cell == hovered and status or nil
-        if ui.team and cell == choice then state = "focus" end
-        if state ~= cell.highlight then
+        if cell.corners and state ~= cell.highlight then
             cell.highlight = state
             for _, part in ipairs(cell.corners) do
                 if valid(part) then
@@ -400,7 +399,7 @@ local function role(ui, row, x, y)
     end
     if valid(button) then
         local cell = ui.cells[address(button)]
-        cell.corners = corners(ui, x, y)
+        if not ui.team then cell.corners = corners(ui, x, y) end
         if row.missing_saddle then
             cell.badge = style.saddle(ui, row.missing_saddle, x + BADGE_X, y + BADGE_Y, BADGE_SIZE)
         end
