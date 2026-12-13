@@ -13,7 +13,7 @@ local MENU = "/Game/Pal/Blueprint/UI/PalStorage/WBP_PalStorageMenu.WBP_PalStorag
 local SCREEN = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/WBP_IngameMenu_PalBox.WBP_IngameMenu_PalBox_C"
 local BOX = { width = 370, height = 140, first = 9, pitch = 88, top = 34 }
 local TEAM = { width = 460, height = 152, first = 21, pitch = 110, top = 44 }
-local BADGE_X, BADGE_Y, BADGE_SIZE = 53, 2, 32
+local BADGE_X, BADGE_Y, BADGE_SIZE = 4, 2, 24
 local accent, white, muted = rgb(0, 194, 248), rgb(240, 246, 247), rgb(172, 190, 195)
 local label, portrait, rect = style.label, style.portrait, style.rect
 local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64) }
@@ -401,7 +401,7 @@ local function role(ui, row, x, y)
         local cell = ui.cells[address(button)]
         if not ui.team then cell.corners = corners(ui, x, y) end
         if row.missing_saddle then
-            cell.badge = style.saddle(ui, row.missing_saddle, x + BADGE_X, y + BADGE_Y, BADGE_SIZE)
+            cell.badge = style.saddle(ui, x + BADGE_X, y + BADGE_Y, BADGE_SIZE)
         end
     end
 end
@@ -518,6 +518,10 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
     end
     ui.state, ui.busy, ui.recovery = state, busy, recovery
     refresh(ui)
+    for _, cell in pairs(ui.cells) do
+        local index = adapter.favorite_index(cell.row.pal)
+        style.favorite(ui, cell, index, cell.x + cell.w - BADGE_X - BADGE_SIZE, cell.y + BADGE_Y, BADGE_SIZE)
+    end
 end
 
 return palbox

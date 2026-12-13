@@ -33,7 +33,7 @@ local function press(ui, widget, event)
     if ui.drag and not ui.drag.released then ui.drag = nil return end
     ui.drag = nil
     local key = adapter.pointer_button(event)
-    if key == "RightMouseButton" and cell.row.pal then
+    if key == "RightMouseButton" and cell.row.pal and not ui.party_hover then
         defer(ui, cell, function() ui.submit("return", cell.row) end)
     elseif key == "LeftMouseButton" then
         ui.pressed = cell

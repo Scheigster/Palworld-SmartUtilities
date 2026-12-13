@@ -4,7 +4,9 @@ local rgb = require("SmartUtility.slot_manager").srgb_to_linear
 local valid, safe, add = widgets.valid, widgets.safe, widgets.add
 local line, cap = rgb(166, 189, 195, 0.38), rgb(204, 221, 226, 0.72)
 local white = rgb(240, 246, 247)
-local RECIPE = "/Game/Pal/Blueprint/UI/CovertItemMenu/WBP_PalConvertItemMenu_RecipeSlotButton"
+local SADDLE = "/Game/Others/InventoryItemIcon/Texture/T_itemicon_Essential_SkillUnlock_Saddle"
+local LOCK = "/Game/Pal/Texture/UI/Main_Menu/T_icon_PalLock"
+local FAVORITES = { LOCK, LOCK .. "_2", LOCK .. "_3" }
 
 local function label(ui, value, x, y, width, height, size, color, left)
     local text = widgets.text(ui.tree, value, size, color, true)
@@ -41,50 +43,46 @@ local function rect(ui, color, x, y, w, h, z, circular)
     return border
 end
 
-local function portrait(ui, pal, x, y, size)
-    local id = classifier.species(pal)
-    local name = "T_" .. id .. "_icon_normal"
-    local path = "/Game/Pal/Texture/PalIcon/Normal/" .. name .. "." .. name
+local function image_for(ui, asset, tint)
+    local path = asset .. "." .. asset:match("[^/]+$")
     local texture = safe(function() return StaticFindObject(path) end)
     if not valid(texture) then
         pcall(function() LoadAsset(path) end)
         texture = safe(function() return StaticFindObject(path) end)
     end
-    if not valid(texture) then return false end
+    if not valid(texture) then return end
     local image = widgets.construct(ui.tree, "/Script/UMG.Image")
-    if not valid(image) then return false end
+    if not valid(image) then return end
     local ok = pcall(function()
         image:SetBrushFromTexture(texture, false)
+        if tint then image:SetColorAndOpacity(tint) end
         image:SetVisibility(3)
     end)
-    if ok then
-        round(image, "Brush")
-        add(ui.panel, image, x, y, size, size, 3)
-    end
-    return ok
+    if ok then return image end
 end
 
-local function saddle(ui, gear, x, y, size)
-    local path = RECIPE .. ".WBP_PalConvertItemMenu_RecipeSlotButton_C"
-    if not valid(safe(function() return StaticFindObject(path) end)) then pcall(function() LoadAsset(path) end) end
-    local badge = widgets.blueprint(ui.pc, RECIPE)
-    if not valid(badge) then return end
-    -- UpdateSufficient normally computes this style from the recipe's ingredients.
-    -- Keep the native 96x96 layout and Pal inset without subscribing to recipe updates.
-    local ok = pcall(function()
-        local item = FName(gear)
-        local icon = badge.WBP_PalInGameMenuItemIcon
-        icon:Setup(item)
-        badge:SetPalGearIcon(item)
-        icon:SetColorAndOpacity({ R = 0.4, G = 0.24, B = 0.24, A = 1 })
-        badge.Image_Disable:SetVisibility(3)
-        badge.CanvasPanelRarety:SetVisibility(1)
-        badge.CanvasPanel_Num:SetVisibility(1)
-        badge:SetVisibility(3)
-        badge:SetRenderTransformPivot({ X = 0, Y = 0 })
-        badge:SetRenderScale({ X = size / 96, Y = size / 96 })
-    end)
-    if ok and valid(add(ui.panel, badge, x, y, 96, 96, 4)) then return badge end
+local function portrait(ui, pal, x, y, size)
+    local image = image_for(ui, "/Game/Pal/Texture/PalIcon/Normal/T_" .. classifier.species(pal) .. "_icon_normal")
+    if not image then return false end
+    round(image, "Brush")
+    return valid(add(ui.panel, image, x, y, size, size, 3))
+end
+
+local function saddle(ui, x, y, size)
+    local badge = image_for(ui, SADDLE, rgb(255, 48, 48))
+    if badge and valid(add(ui.panel, badge, x, y, size, size, 4)) then return badge end
+end
+
+local function favorite(ui, cell, index, x, y, size)
+    local asset = FAVORITES[index]
+    if asset == cell.favorite_asset then return end
+    if valid(cell.lock) then pcall(function() cell.lock:RemoveFromParent() end) end
+    cell.lock, cell.favorite_asset = nil, nil
+    if not asset then return end
+    local lock = image_for(ui, asset, rgb(255, 225, 33))
+    if lock and valid(add(ui.panel, lock, x, y, size, size, 4)) then
+        cell.lock, cell.favorite_asset = lock, asset
+    end
 end
 
 local function hit_area(ui, title, tooltip, x, y, width, height, click)
@@ -188,4 +186,4 @@ local function header(ui, title, width, height, title_width)
 end
 
 return { label = label, rect = rect, portrait = portrait, hit_area = hit_area, header = header,
-    party_head = party_head, party_header = party_header, saddle = saddle }
+    party_head = party_head, party_header = party_header, saddle = saddle, favorite = favorite }

@@ -973,6 +973,12 @@ function adapter.box_cell(ctx, button)
     return pal
 end
 
+function adapter.favorite_index(pal)
+    if not pal or not is_valid(pal.handle) then return end
+    local param = safe(function() return pal.handle:TryGetIndividualParameter() end)
+    if is_valid(param) then return safe(function() return param:GetFavoriteIndex() end) end
+end
+
 function adapter.party_preview(origin, pal)
     if not pal then return end
     local ctx = adapter.get_context()

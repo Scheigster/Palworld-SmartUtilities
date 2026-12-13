@@ -269,6 +269,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             function w:SetBrushColor(value) self.color=value end
             function w:SetPercent(value) self.percent=value end
             function w:SetBrushFromTexture(value) self.texture=value end
+            function w:GetCachedGeometry() return self end
             function w:SetVisibility(value) self.visibility=value end
             function w:SetRenderTransformPivot(value) self.pivot=value end
             function w:SetRenderScale(value) self.scale=value end
@@ -277,7 +278,9 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
         end
         local lib=StaticFindObject("WidgetBlueprintLibrary")
         local lookup = StaticFindObject
-        local teamClass, windowClass, recipeClass = obj({}), obj({}), obj({})
+        local teamClass, windowClass = obj({}), obj({})
+        local saddle="T_itemicon_Essential_SkillUnlock_Saddle"
+        saddle_texture=obj({})
         local layout=obj({GetMousePositionOnPlatform=function() return {X=1,Y=1} end})
         local slate=obj({IsUnderLocation=function(_,geometry) return geometry==under_mouse end})
         local teamName = "WBP_IngameMenu_PalBox_PalList"
@@ -285,7 +288,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
         boxPath = "/Game/Pal/Blueprint/UI/Thumbnails/Character/Base/WBP_PalCharacterSlotButtonBase.WBP_PalCharacterSlotButtonBase_C:"
         function StaticFindObject(path)
             if path..":"==teamPath then return teamClass end
-            if path:find("WBP_PalConvertItemMenu_RecipeSlotButton_C") then return recipeClass end
+            if path=="/Game/Others/InventoryItemIcon/Texture/"..saddle.."."..saddle then return saddle_texture end
             if path:find("SlateBlueprintLibrary") then return slate end
             if path:find("WidgetLayoutLibrary") then return layout end
             if path=="/Game/Pal/Texture/UI/Main_Menu/T_btn_close.T_btn_close" then return close_texture end
@@ -302,18 +305,6 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
         function lib:GetDragDroppingContent() return operation end
         local create=lib.Create
         function lib:Create(_,cls)
-            if cls==recipeClass then
-                local recipe=StaticConstructObject()
-                recipe.WBP_PalInGameMenuItemIcon=StaticConstructObject()
-                recipe.Image_Disable=StaticConstructObject()
-                recipe.CanvasPanelRarety=StaticConstructObject()
-                recipe.CanvasPanel_Num=StaticConstructObject()
-                function recipe.WBP_PalInGameMenuItemIcon:Setup(id) self.item=id end
-                function recipe.WBP_PalInGameMenuItemIcon:SetColorAndOpacity(color) self.tint=color end
-                function recipe:SetPalGearIcon(id) self.gear=id end
-                function recipe:GetCachedGeometry() return self end
-                return recipe
-            end
             if cls==teamClass then
                 local w=widget(teamName.."_C")
                 function w:SetEnableDragDrop(enabled) self.bEnableDragDrop=enabled end
@@ -356,6 +347,16 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             detail.displays=detail.displays+1
             local hook=hooks[teamPath:gsub("_PalList","").."Display Pal Detail"]
             if hook then hook(self,slot,kind) end
+        end
+        function screen:OnHoveredPartySlot_Internal(slot)
+            menu.CachedLastHoveredSlot=slot
+            menu.enters=(menu.enters or 0)+1
+            self["Display Pal Detail"](self,slot,0)
+        end
+        function screen:OnUnhoveredPartySlot_Internal()
+            menu.CachedLastHoveredSlot=nil
+            menu.exits=(menu.exits or 0)+1
+            detail:SetEmpty()
         end
         screen.GetOuter=function() return tree end
         screen.WidgetTree=obj({RootWidget=root})
@@ -444,11 +445,40 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
     lua.execute("timers[900](); open_box()")
 
 
-def test_palbox_native_right_click_returns_directly_without_opening_a_picker(lua, tmp_path):
+def test_palbox_utility_hover_delegates_actions_to_party_slot_until_exit(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
         party:Get(5).pal,box:Get(1).pal=alpaca,nil
         timers[300]()
+        hovered=team[5]
+        timers[16]()
+        timers[16]()
+        assert(menu.CachedLastHoveredSlot==party:Get(5) and menu.enters==1)
+        assert(detail.handle==alpaca and detail.displays==1)
+        press_role(5,"RightMouseButton")
+        assert(not timers[400] and party:Get(5).pal==alpaca,"duplicate move outside vanilla")
+        hovered=team[6]
+        timers[16]()
+        assert(not menu.CachedLastHoveredSlot and menu.exits==1 and detail.clears==1)
+        hovered=team[5]
+        timers[16]()
+        screen:OnHoveredPartySlot_Internal(party:Get(0))
+        hovered=nil
+        timers[16]()
+        assert(menu.CachedLastHoveredSlot==party:Get(0) and menu.exits==1 and detail.handle==combat)
+        close_box()
+    """)
+
+
+def test_palbox_preserves_preview_and_right_click_if_party_event_has_no_listener(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        function screen:OnHoveredPartySlot_Internal() end
+        party:Get(5).pal,box:Get(1).pal=alpaca,nil
+        timers[300]()
+        hovered=team[5]
+        timers[16]()
+        assert(detail.handle==alpaca and not menu.CachedLastHoveredSlot)
         press_role(5,"RightMouseButton")
         assert(not window and not buttons.Return)
         timers[400]()
@@ -1012,7 +1042,7 @@ def test_palbox_roles_and_choices_share_native_preview_without_tooltips(lua, tmp
         local labels, portrait={},nil
         for widget in pairs(panel.children) do
             if widget.text then labels[widget.text]=widget end
-            if widget.texture then portrait=widget end
+            if widget.texture and widget.texture~=saddle_texture then portrait=widget end
         end
         assert(labels["Utility Pals"] and labels.Ground and labels.Glider)
         local title=labels["Utility Pals"]
@@ -1047,7 +1077,46 @@ def test_palbox_roles_and_choices_share_native_preview_without_tooltips(lua, tmp
     """)
 
 
-def test_palbox_missing_saddle_uses_disabled_recipe_for_exact_variant(lua, tmp_path):
+def test_palbox_favorite_tracks_native_icon_without_interrupting_hover(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local find,locks=StaticFindObject,{}
+        for i=1,3 do
+            local name="T_icon_PalLock"..(i==1 and "" or "_"..i)
+            locks["/Game/Pal/Texture/UI/Main_Menu/"..name.."."..name]=obj({index=i})
+        end
+        function StaticFindObject(path) return locks[path] or find(path) end
+        local index=1
+        local param=wolf:TryGetIndividualParameter()
+        function param:GetFavoriteIndex() return index end
+        function wolf:TryGetIndividualParameter() return param end
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        timers[300]()
+        hovered=team[5]
+        timers[16]()
+        for _,value in ipairs({1,2,3,0}) do
+            index=value
+            timers[300]()
+            timers[16]()
+            local lock,saddle
+            for w in pairs(next(root.children).children) do
+                if w.texture and w.texture.index then assert(not lock) lock=w end
+                if w.texture==saddle_texture then saddle=w end
+            end
+            assert((lock and lock.texture.index or 0)==index,"wrong favorite mark")
+            assert(saddle and hovered==team[5] and menu.enters==1 and not menu.exits)
+            if lock then
+                assert(lock.visibility==3 and lock.tint.R==1 and lock.tint.G>0.7 and lock.tint.B<0.05)
+                assert(lock.position.X==69 and lock.position.Y==36 and lock.size.X==24)
+                assert(lock.position.X>saddle.position.X+saddle.size.X)
+            end
+        end
+        close_box()
+        assert(menu.exits==1 and not menu.CachedLastHoveredSlot)
+    """)
+
+
+def test_palbox_missing_saddle_uses_red_generic_icon_until_exact_variant_is_owned(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
         local gear="SkillUnlock_IceHorse"
@@ -1064,15 +1133,13 @@ def test_palbox_missing_saddle_uses_disabled_recipe_for_exact_variant(lua, tmp_p
         local function badge()
             local found
             for w in pairs(next(root.children).children) do
-                if w.gear then assert(not found) found=w end
+                if w.texture==saddle_texture then assert(not found) found=w end
             end
             return found
         end
         local icon=assert(badge(),"missing saddle badge")
-        assert(icon.gear=="SkillUnlock_IceHorse_Dark" and icon.visibility==3)
-        local item=icon.WBP_PalInGameMenuItemIcon
-        assert(item.item==icon.gear and icon.Image_Disable.visibility==3)
-        assert(item.tint.R==0.4 and item.tint.G==0.24 and item.tint.B==0.24)
+        assert(icon.visibility==3 and icon.tint.R>=1 and icon.tint.G<0.1 and icon.tint.B<0.1)
+        assert(icon.position.X==189 and icon.position.Y==36 and icon.size.X==24)
         hovered=team[7]
         timers[16]()
         assert(not hovered.tooltip and detail.handle==party:Get(7).pal)
@@ -1084,13 +1151,13 @@ def test_palbox_missing_saddle_uses_disabled_recipe_for_exact_variant(lua, tmp_p
         assert(hovered.tooltip=="" and detail.displays==1)
         local layout=StaticFindObject("WidgetLayoutLibrary")
         layout.GetMousePositionOnPlatform=nil
-        layout.GetMousePositionOnViewport=function() return {X=450,Y=770} end
+        layout.GetMousePositionOnViewport=function() return {X=400,Y=765} end
         timers[16]()
         assert(hovered.tooltip=="Missing saddle")
         layout.GetMousePositionOnViewport=function() return {X=425,Y=790} end
         timers[16]()
         assert(hovered.tooltip=="")
-        gear=icon.gear
+        gear="SkillUnlock_IceHorse_Dark"
         timers[300]()
         assert(not badge())
         close_box()
@@ -1359,7 +1426,7 @@ def test_team_empty_slots_are_inert_and_closed_status_cannot_reopen(lua, tmp_pat
         local roles={}
         for w in pairs(panel.children) do
             if w.text then roles[w.text]=w end
-            assert(not w.gear)
+            assert(w.texture~=saddle_texture)
         end
         local title=assert(roles["Utility Pals"])
         assert(title.Font.Size==14 and title.Font.LetterSpacing==120 and title.Font.TypefaceFontName=="Medium")
@@ -1426,12 +1493,12 @@ def test_team_utility_slots_preview_and_open_read_only_details(lua, tmp_path, fu
         assert(#status.displayHandles==(full_team and 5 or 1))
         local panel=assert(next(root.children),"missing team panel")
         local badge
-        for w in pairs(panel.children) do if w.gear then badge=w end end
-        assert(badge and badge.gear=="SkillUnlock_Garm")
+        for w in pairs(panel.children) do if w.texture==saddle_texture then badge=w end end
+        assert(badge and badge.visibility==3)
         assert(root.position.X==148 and root.position.Y==(full_team and 800 or 320))
         assert(root.size.X==460 and panel.scale.X==1)
         assert(buttons.Ground.position.X==21 and buttons.Ground.position.Y==44)
-        assert(badge.position.X==74 and badge.position.Y==46)
+        assert(badge.position.X==25 and badge.position.Y==46)
         hovered=assert(buttons.Ground)
         timers[16]()
         timers[16]()

@@ -83,15 +83,17 @@ En copie, `-PreserveConfig` conserve le fichier local. Les anciennes options du 
 
 Ouvre **Pals dans l’équipe** avec **P** par défaut. Sous **Relâcher le Pal**, survole un portrait de la section **Pals utilitaires** pour voir le modèle 3D et la compétence partenaire. Clique pour ouvrir la fiche en lecture seule. Pour changer les affectations, ouvre la Palbox.
 
-Dans les deux menus, une icône rougeâtre en haut à droite du portrait indique qu’il manque la selle de cette variante. Survole l’icône pour afficher **Selle manquante**.
+Dans les deux menus, le cadenas de favori apparaît en haut à droite du portrait. Une selle rouge en haut à gauche indique qu’il manque la selle de cette variante. Survole la selle pour afficher **Selle manquante**.
 
 ### Dans la Palbox
 
-Sous **Préréglage d’équipe**, survole un Pal utilitaire pour afficher sa fiche dans le panneau de droite. Les cases **Terre**, **Eau**, **Air** et **Planeur** acceptent les gestes suivants.
+Sous **Préréglage d’équipe**, survole un Pal utilitaire pour afficher sa fiche à droite. Comme pour un Pal de l’équipe, la Palbox affiche ses raccourcis en bas à droite pour voir les compétences actives, déplacer le Pal, consulter les détails et changer son statut de favori.
+
+Les cases **Terre**, **Eau**, **Air** et **Planeur** acceptent les gestes suivants.
 
 - **Glisser-déposer** entre la Palbox et une case utilitaire dans les deux sens. Les coins passent au vert si le dépôt est autorisé, au rouge s’il est refusé. Dépose le Pal sur une case vide pour le déplacer ou sur un autre Pal pour échanger leurs places, même si la Palbox est pleine. Entre deux rôles, chaque Pal doit être compatible avec sa destination.
 - **Clic gauche** sur une case débloquée pour afficher les Pals compatibles de toutes les pages. Survole une ligne pour voir la fiche du Pal à droite, puis clique pour le choisir. Recherche par nom, espèce ou identifiant interne sans perdre le classement. En cas d’alerte de récupération sous les portraits, vérifie les occupants et renvoie les Pals concernés avant de les réassigner. La croix rouge ou un second clic sur la case ferme le sélecteur et laisse la Palbox ouverte.
-- **Clic droit** sur un Pal utilitaire pour le renvoyer à la première place libre dans la Palbox. Le renvoi reste possible si le rôle a été reverrouillé. Si la Palbox est pleine, le Pal reste en place.
+- **Déplacer** (clic droit par défaut) renvoie le Pal utilitaire en Palbox. Le renvoi reste possible si le rôle a été reverrouillé. Si la Palbox est pleine, le Pal reste en place.
 
 Le sélecteur classe les montures par vitesse de sprint, ou de nage rapide pour **Eau**, puis par endurance. Pour **Planeur**, il utilise la vitesse de vol plané au rang actuel, puis le rang de la compétence. Les jauges comparent les valeurs de base de toute la liste, hors bonus passifs. Le rang est sur cinq et un tiret indique une valeur indisponible.
 

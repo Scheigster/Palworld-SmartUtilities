@@ -40,9 +40,20 @@ local function option(panel, title, tooltip, x, y, w, h, action, background, pal
         id = pal and pal.stable_id, index = pal and pal.slot_index }
 end
 
+local function hovered_slot(ui)
+    if valid(ui.menu) then return widgets.address(safe(function() return ui.menu.CachedLastHoveredSlot end)) end
+end
+
 function picker.clear(ui)
-    local preview = ui.preview
-    ui.preview, ui.hovered_choice = nil, nil
+    local preview, party_hover = ui.preview, ui.party_hover
+    ui.preview, ui.party_hover, ui.hovered_choice = nil, nil, nil
+    if party_hover then
+        -- Only release our bindings if another native slot hasn't taken them over.
+        if valid(ui.screen) and hovered_slot(ui) == party_hover then
+            pcall(function() ui.screen:OnUnhoveredPartySlot_Internal() end)
+        end
+        return
+    end
     if not preview or not valid(preview.detail) then return end
     -- A native hover may have taken over between two samples.
     local handle = safe(function()
@@ -57,8 +68,6 @@ end
 
 local function show_detail(ui, item)
     if not valid(ui.screen) then return end
-    local detail = safe(function() return ui.screen.WBP_IngameMenu_PalBox_PalDetail end)
-    if not valid(detail) then return end
     local slot, handle, kind
     if item.row then
         slot, handle = adapter.party_preview(ui.ctx, item.row.pal)
@@ -71,6 +80,17 @@ local function show_detail(ui, item)
     end
     local id = widgets.address(handle)
     if not id or not valid(slot) then return end
+    -- The party event also registers the PalStorageMenu actions and the bottom-right key guide.
+    if item.row then
+        local target = widgets.address(slot)
+        if target and pcall(function() ui.screen:OnHoveredPartySlot_Internal(slot) end)
+            and hovered_slot(ui) == target then
+            ui.party_hover = target
+            return
+        end
+    end
+    local detail = safe(function() return ui.screen.WBP_IngameMenu_PalBox_PalDetail end)
+    if not valid(detail) then return end
     local ok = pcall(function() ui.screen["Display Pal Detail"](ui.screen, slot, kind) end)
     if not ok then ok = pcall(function() detail:BindFromHandle(handle) end) end
     if ok then ui.preview = { detail = detail, handle = id } end
