@@ -1,0 +1,45 @@
+local slots = require("UtilitySlots.tool_slots")
+local hold = {}
+
+function hold.plan(state, movement)
+    if not state or movement.swimming or state.riding ~= false or state.grappling ~= false
+        or slots.blocked(state) or state.held ~= state.selected then return end
+    local current = slots.role(state.items[state.index].name)
+    if current == "grapple" then
+        return { id = state.held, ready = true }
+    end
+    local item = state.items[slots.by_key.grapple.home]
+    if state.size ~= 10 or not item or not item.id or slots.role(item.name) ~= "grapple" then return end
+    return {
+        id = item.id, address = state.address, container = state.id, borrowed = true,
+        previous = state.selected, previous_role = current,
+    }
+end
+
+-- A click can precede both the cable actor and character movement. An
+-- unconfirmed shot (miss or cooldown) must still allow release to cancel.
+function hold.update(state, left, active, later)
+    if active == nil then
+        if not state.unreadable then
+            local ticket = {}
+            state.unreadable = ticket
+            later(500, function() ticket.expired = true end)
+        end
+        if not state.unreadable.expired then return true end
+        state.cancelled = true
+        return false
+    end
+    state.unreadable = nil
+    if left and not state.left and not state.fired then
+        local ticket = {}
+        state.launch = ticket
+        later(500, function()
+            if state.launch == ticket then state.launch = nil end
+        end)
+    end
+    state.left = left
+    if active then state.fired, state.launch = true, nil end
+    return active or left or state.launch ~= nil
+end
+
+return hold

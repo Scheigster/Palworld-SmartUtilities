@@ -9,6 +9,7 @@ return {
     context_tools = true,
     block_in_arena = true,
     double_tap_ms = 300,
+    grapple_hold_ms = 350,
     toast_duration_frames = 300,
     tool_keys = { grapple = "One", pickaxe = "Two", axe = "Three", rod = "Four" },
     hotkeys = {

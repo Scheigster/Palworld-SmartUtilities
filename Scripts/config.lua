@@ -11,6 +11,7 @@ config.debug_unlock_all = true   -- Ignore purchases and tower milestones. Saddl
 -- config.context_tools = false   -- Disable the world prompt and Left Alt tool selection.
 -- config.block_in_arena = true
 -- config.double_tap_ms = 300
+-- config.grapple_hold_ms = 350  -- Hold Left Alt to aim. Set false to disable.
 -- config.toast_duration_frames = 300
 -- config.debug = false
 

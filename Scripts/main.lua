@@ -14,6 +14,7 @@ local window = require("UtilitySlots.utility_ui")
 local palbox = require("UtilitySlots.palbox_ui")
 local t = require("UtilitySlots.i18n").t
 local tools = require("UtilitySlots.tools")
+local hold = require("UtilitySlots.grapple_hold")
 local inventory = require("UtilitySlots.inventory_ui")
 local resource = require("UtilitySlots.resource_target")
 local prompt = require("UtilitySlots.resource_prompt")
@@ -26,8 +27,9 @@ local lang = "en"
 local session, operation, pending, paused
 local epoch = 0
 local input_pc, alt_pressed, alt_unavailable
-local grapple_probe, probe_down, released_probe
+local grapple
 local smart_alt = cfg.hotkeys.smart and cfg.hotkeys.smart[1] == "LEFT_ALT" and #cfg.hotkeys.smart == 1
+local hold_ms = smart_alt and math.tointeger(cfg.grapple_hold_ms)
 local context_tools = smart_alt and cfg.context_tools
 local aim_ctx, anchor, aim_skip = nil, nil, 0
 
@@ -61,9 +63,8 @@ local function later(ms, fn)
 end
 
 local function cancel()
-    if grapple_probe then adapter.end_grapple_probe(grapple_probe, log) end
-    grapple_probe, released_probe = nil, nil
-    adapter.flush_grapple_events(nil)
+    if grapple then adapter.end_grapple_aim(grapple.aim, log) end
+    grapple = nil
     epoch, pending, operation = epoch + 1, nil, nil
     aim_ctx, anchor, aim_skip = nil, nil, 0
     prompt.reset()
@@ -226,10 +227,10 @@ local function mount(ctx, key, switching, expected)
     end
 end
 
-local function smart(ctx)
+local function smart(ctx, double)
     local state = adapter.snapshot(ctx, false)
     if not state then return notify("invalid") end
-    local key = manager.smart(adapter.movement(ctx), manager.find(state.party, slots.index("ground_mount", base)), pending ~= nil)
+    local key = manager.smart(adapter.movement(ctx), manager.find(state.party, slots.index("ground_mount", base)), double or pending ~= nil)
     pending = nil
     if key ~= "ground_mount" then return mount(ctx, key) end
     -- Wait only on the ground, so the first press cannot mount and consume the second as a dismount.
@@ -263,7 +264,7 @@ local function handle(action, press)
             return tools.run("tool_" .. target.role, ctx, root, adapter, notify, log, delayed, { draw_only = true })
         end
     end
-    if action == "smart" then return smart(ctx) end
+    if action == "smart" then return smart(ctx, press and press.double) end
     pending = nil
     if action:match("^tool_") then
         local warning
@@ -417,7 +418,7 @@ end
 
 local function sample_prompt()
     local ctx = aim_ctx
-    if not ctx or not session or session.paused or operation or window.is_open() or inventory.active() or palbox.active() then
+    if not ctx or not session or session.paused or operation or grapple or window.is_open() or inventory.active() or palbox.active() then
         anchor, aim_skip = nil, 0
         return prompt.hide()
     end
@@ -440,6 +441,74 @@ local function sample_prompt()
         aim_skip = aim_skip - 1
     end
     if anchor and anchor.ready then prompt.show(ctx.pc, anchor, lang, log) else prompt.hide() end
+end
+
+local function begin_grapple(press)
+    if alt_pressed ~= press or not press.allowed or press.used or press.physical or grapple then return end
+    local down, chord = adapter.left_alt(input_pc, cfg.tool_keys, true)
+    if not down or chord then return end
+    local ctx = adapter.get_context()
+    if shortcut_block(ctx) or session.paused or session.conflict then
+        press.used = true
+        return
+    end
+    local state = hold.plan(adapter.tool_snapshot(ctx), adapter.movement(ctx))
+    if not state then return end
+    pending, press.used, state.press = nil, true, press
+    if state.borrowed then
+        tools.run("tool_grapple", ctx, root, adapter, notify, log, delayed, { draw_only = true, grapple = state })
+        if not operation then return end
+    end
+    grapple = state
+end
+
+local function sample_grapple()
+    local state = grapple
+    if not state or operation then return end
+    if state.cancelled and not state.aim then
+        state.skip = (state.skip + 1) % 8
+        if state.skip ~= 0 then return end
+    end
+    local released = state.press ~= alt_pressed or not state.press.allowed or state.override
+    if state.aim then
+        local left, active = adapter.grapple_activity(state.aim, input_pc)
+        if hold.update(state, left, active, later) then return end
+        if not adapter.same_grapple(state.aim, input_pc) then
+            state.override, state.cancelled = nil, true
+        end
+        released = released or state.fired or state.cancelled
+        if not released then
+            state.skip = (state.skip + 1) % 8
+            if state.skip ~= 0 then return end
+        end
+    end
+    local ctx = adapter.get_context()
+    local reason = shortcut_context_block(ctx)
+    if reason or session.paused or session.conflict then
+        adapter.end_grapple_aim(state.aim, log)
+        state.aim, state.cancelled, state.skip, state.override = nil, true, 0, nil
+        return
+    end
+    if not released and not state.cancelled and state.ready and adapter.movement(ctx).riding == false then
+        if state.aim then return end
+        local aim, issue = adapter.start_grapple_aim(ctx, state.id)
+        if aim then
+            state.aim, state.skip = aim, 0
+            log("Grapple aim started: borrowed=%s module=%s", tostring(state.borrowed == true), tostring(aim.module ~= nil))
+            return
+        end
+        log("Grapple aim unavailable: %s", tostring(issue))
+    end
+    adapter.end_grapple_aim(state.aim, log)
+    grapple = nil
+    if state.override and state.ready then
+        if state.borrowed and state.override == "grapple" then return end
+        handle("tool_" .. state.override)
+        if operation then return end
+    end
+    if state.borrowed then
+        tools.run("tool_return_grapple", ctx, root, adapter, notify, log, delayed, { grapple = state })
+    end
 end
 
 -- UE4SS normally treats Alt as a modifier. Observe LeftAlt on the game thread
@@ -465,10 +534,15 @@ local function sample_alt(physical)
     if down and not alt_pressed then
         local ctx = adapter.get_context()
         local reason = shortcut_context_block(ctx)
-        alt_pressed = { allowed = not reason and not operation }
+        alt_pressed = { allowed = not reason and not operation and not grapple }
         if context_tools and alt_pressed.allowed and not chord then
             alt_pressed.target = adapter.resource_target(ctx)
             if alt_pressed.target then pending = nil end
+        end
+        if hold_ms and hold_ms > 0 and alt_pressed.allowed and not chord then
+            local press = alt_pressed
+            press.double, pending = pending ~= nil, nil
+            later(hold_ms, function() begin_grapple(press) end)
         end
         -- Even a repeated chord during a transfer must not open the wheel.
         if not reason and chord ~= true then adapter.guard_orders(input_pc, log) end
@@ -481,7 +555,8 @@ local function sample_alt(physical)
         if chord == true then press.allowed = false end
         if press.allowed and press.chord ~= chord then
             log("Tool shortcut: %s (%s)", chord, physical and "UE4SS" or "Unreal")
-            handle("tool_" .. chord)
+            if grapple and grapple.press == press then grapple.override = chord
+            else handle("tool_" .. chord) end
         end
     end
     press.chord = chord
@@ -489,58 +564,6 @@ local function sample_alt(physical)
         alt_pressed = nil
         if press.allowed and not press.used and smart_alt then handle("smart", press) end
     end
-end
-
-local function stop_probe(reason)
-    local probe = grapple_probe
-    grapple_probe = nil
-    if not reason then adapter.read_grapple_aim(probe, "end of hold", log) end
-    adapter.end_grapple_probe(probe, log)
-    if reason then return log("Grapple aim %s cancelled: %s", probe.source, reason) end
-    released_probe = probe
-    later(200, function()
-        if released_probe ~= probe then return end
-        released_probe = nil
-        local fresh = adapter.get_context()
-        if current(fresh) and adapter.same_grapple(probe, fresh.pc) then
-            adapter.read_grapple_aim(probe, "released", log)
-        end
-    end)
-end
-
-local function sample_grapple_probe()
-    local down = adapter.grapple_probe_input(input_pc)
-    local started = down and not probe_down
-    probe_down = down
-    if grapple_probe then
-        if down and down ~= grapple_probe.source then return stop_probe("input changed") end
-        if not adapter.same_grapple(grapple_probe, input_pc) then return stop_probe("equipment changed") end
-        if not down then return stop_probe() end
-    end
-    if not started then return end
-    if down == "RMB" and (inventory.active() or not adapter.holds_grapple(input_pc)) then return end
-    local ctx = adapter.get_context()
-    local reason = shortcut_block(ctx)
-    if reason or session.paused or session.conflict then return log("Grapple aim ignored: %s", reason or "inactive") end
-    released_probe = nil
-    local probe, err = adapter.begin_grapple_probe(ctx, down, log)
-    if not probe then return log("Grapple aim ignored: %s", tostring(err)) end
-    grapple_probe = probe
-    local samples = 0
-    local function check()
-        if grapple_probe ~= probe then return end
-        local fresh = adapter.get_context()
-        local block = shortcut_block(fresh)
-        if block then return stop_probe(block) end
-        if adapter.movement(fresh).riding ~= false then return stop_probe("not on foot") end
-        if not adapter.same_grapple(probe, fresh.pc) then return stop_probe("equipment changed") end
-        if adapter.grapple_probe_input(fresh.pc) ~= probe.source then return stop_probe() end
-        samples = samples + 1
-        if samples == 1 then adapter.read_grapple_aim(probe, "held", log) end
-        if samples == 3 then adapter.read_grapple_aim(probe, "settled", log) end
-        later(200, check)
-    end
-    later(200, check)
 end
 
 local function bind_alt()
@@ -568,12 +591,11 @@ local function bind_alt()
     end
     local function sample()
         guarded(function()
-            sample_grapple_probe()
-            adapter.flush_grapple_events(grapple_probe or released_probe, log)
             inventory.sample(input_pc)
             sample_alt()
+            sample_grapple()
             if context_tools then sample_prompt() end
-            if not operation and not inventory.active() and tools.selection_changed(input_pc, adapter) then
+            if not grapple and not operation and not inventory.active() and tools.selection_changed(input_pc, adapter) then
                 local ctx = adapter.get_context()
                 if not shortcut_block(ctx) and not session.paused and not session.conflict then
                     tools.run("tool_auto_stow", ctx, root, adapter, notify, log, delayed)
@@ -612,7 +634,6 @@ local debug_log = cfg.debug and log or nil
 adapter.install_startup_otomo_size_hook(cfg, debug_log)
 adapter.install_party_menu_guard(cfg, debug_log, log)
 adapter.install_combat_cycle_guard(cfg, debug_log)
-adapter.install_grapple_hooks(log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
 bind_alt()

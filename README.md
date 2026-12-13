@@ -29,6 +29,14 @@ Si la confirmation du rangement a été interrompue mais que l’outil est reven
 
 Le glisser-déposer depuis le sac et le retrait par clic droit ont été validés en jeu pour la pioche et la hache, ainsi qu’Alt gauche + 2 pour la pioche. Consulte le [guide des outils](TOOL_SLOTS.md) pour les conflits de touches, la reprise de l’ancien PoC et les essais restants.
 
+### Viser au grappin avec Alt
+
+Place le grappin dans sa case dédiée. À pied ou en chute, maintiens **Alt gauche** pendant **350 ms** pour le sortir. Attends le réticule, puis fais un **clic gauche** pour lancer le grappin. Tu peux relâcher Alt dès le lancer. Le mod reprend l’objet précédent après la traction.
+
+Relâche Alt sans cliquer pour annuler et ranger le grappin. **Alt gauche + 1** reste disponible pour le garder en main. Si tu le tenais déjà, le maintien contrôle uniquement la visée.
+
+Dans [config.lua](Scripts/config.lua), règle `config.grapple_hold_ms` en millisecondes ou mets `false` pour désactiver le maintien. Redémarre le jeu après une modification. Voir les [priorités et cas particuliers](TOOL_SLOTS.md#grappin-au-maintien).
+
 ### Sortir la hache, la pioche ou la canne en visant
 
 À pied, vise un arbre ou un gisement à moins de 5 m. Si l’outil est dans sa case dédiée, **[Alt] Sortir la hache** ou **[Alt] Sortir la pioche** apparaît près de la ressource. Relâche **Alt gauche** pour l’équiper. Un nouvel appui sur la même ressource garde l’outil en main. Pour monter, détourne d’abord la visée.
@@ -72,7 +80,8 @@ Clique à nouveau sur le rôle pour annuler. La fermeture de la Palbox annule au
 | Touche par défaut | Action |
 | --- | --- |
 | Num 0 | Ouvrir ou fermer la gestion des slots |
-| Alt gauche | Au sol, la ressource visée a priorité. Sinon, Smart Mount sélectionne Terre ou Air si Terre est vide. Dans l’eau, Eau. En chute, Air. En selle, descendre et rappeler. |
+| Alt gauche bref | Au sol, la ressource visée a priorité. Sinon, Smart Mount sélectionne Terre ou Air si Terre est vide. Dans l’eau, Eau. En chute, Air. En selle, descendre et rappeler. |
+| Alt gauche maintenu | Viser avec le grappin assigné ou déjà en main. Clic gauche pour lancer, relâchement sans clic pour annuler. |
 | Alt gauche deux fois au sol | Air dans les 300 ms |
 | Num 1, Num 2, Num 3 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
 | Ctrl + Alt + Num 0 | Tout renvoyer en Palbox et réduire l’équipe (Safe-Shrink) |

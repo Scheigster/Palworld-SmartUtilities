@@ -154,6 +154,11 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             or saved.home ~= loan.home or saved.index ~= loan.index or saved.displaced ~= loan.displaced then return end
     end
     if not s then return fail(why) end
+    local returning = action == "tool_return_grapple"
+    local hold = choice and choice.grapple
+    if hold and (s.address ~= hold.address or s.id ~= hold.container or s.size ~= 10) then
+        return notify("tool_recovery")
+    end
     local pending = rec and rec.swap
     local pair = slots.pair(s, pending)
     if not with_bag and (pair == "vacant" or pair == "reused") then
@@ -217,6 +222,8 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     if rec.legacy and action ~= "tool_remove" then return notify("tool_legacy") end
     if action == "tool_prepare" then return notify("tool_ready") end
     local swap = rec.swap
+    if returning and (not hold or not swap or swap.tool ~= hold.id or swap.home ~= slots.by_key.grapple.home
+        or slots.pair(s, swap) ~= "out") then return end
     if not swap then equipped = nil end
     if not editing and s.held ~= s.selected and not (swap and s.selected == swap.tool and not s.held) then
         return notify("tool_no_selection")
@@ -341,6 +348,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     local function borrow(state, owner)
         local home = role.home
         local item = state.items[home]
+        if hold and item.id ~= (returning and hold.previous or hold.id) then return notify("tool_recovery") end
         local target = slots.borrow(state)
         if not target then return notify("tool_borrow_full") end
         swap = { home = home, tool = item.id, previous = state.selected,
@@ -349,7 +357,8 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         if not store.save(path, rec) then return fail("Cannot journal borrow") end
         transfer(state, owner, home, target, function(after)
             select_item(after, target, swap.tool, function(selected)
-                notify("tool_selected", selected.items[target].name, target + 1)
+                if hold then hold.ready = true
+                else notify("tool_selected", selected.items[target].name, target + 1) end
             end, function(failed, fresh)
                 if failed.index ~= target and slots.pair(failed, swap) == "out" then return end
                 if failed.index == target and failed.selected == swap.tool and not failed.held then
@@ -367,7 +376,17 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         if swap then return stow(s, ctx, function() notify("tool_stowed") end) end
         return evacuate(s, ctx)
     end
+    if returning then
+        -- A previous utility tool went home before the grapple borrowed its slot.
+        local previous = slots.by_key[hold.previous_role]
+        if s.selected == hold.id and previous and s.items[previous.home].id == hold.previous then
+            role = previous
+            return stow(s, ctx, borrow)
+        end
+        return stow(s, ctx, function() log("Grapple returned") end)
+    end
     if not role then return end
+    if hold and (s.selected ~= hold.previous or s.items[role.home].id ~= hold.id) then return notify("tool_recovery") end
     if choice and choice.draw_only and (s.held ~= s.selected or slots.role(s.items[s.index].name) == role.key
         or (swap and role.home == swap.home)) then return end
     if swap and role.home == swap.home then return stow(s, ctx, function() notify("tool_stowed") end) end
