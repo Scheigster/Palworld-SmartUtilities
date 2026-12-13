@@ -1,6 +1,8 @@
 local slots = require("UtilitySlots.tool_slots")
 local resource = {}
 local reach_cm = 500
+-- Provisional shore range until the rod's native cast limit is confirmed in game.
+local fishing_reach_cm = 1500
 
 function resource.is_foliage(component)
     return component == "PalFoliageISMComponentBase" or component == "PalFoliageISMComponent"
@@ -38,6 +40,17 @@ end
 
 function resource.in_range(player, hit)
     return distance_squared(player, hit) <= reach_cm^2
+end
+
+function resource.fishing_range(player, point)
+    local distance = math.sqrt(distance_squared(player, point))
+    return distance <= fishing_reach_cm, distance
+end
+
+function resource.reticle_distance(pos, width, height)
+    if width <= 0 or height <= 0 then return end
+    local offset = math.sqrt((pos.X - width / 2)^2 + (pos.Y - height / 2)^2)
+    if offset <= math.min(width, height) * 0.05 then return offset end
 end
 
 function resource.sweep_end(player, origin, limit)

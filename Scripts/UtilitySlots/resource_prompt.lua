@@ -85,7 +85,7 @@ function prompt.show(pc, target, lang, log)
         local size, dpi = ui.layout:GetViewportSize(pc), ui.layout:GetViewportScale(pc)
         local w, h = size.X / dpi, size.Y / dpi
         -- Keep the first impact stable until it leaves the view while the same target is still hit.
-        if ui.target ~= target then ui.target, ui.point = target, target.point end
+        if ui.target ~= target or target.role == "rod" then ui.target, ui.point = target, target.point end
         local pos = project(ui.layout, pc, ui.point, w, h)
         if not pos and ui.point ~= target.point then
             ui.point = target.point

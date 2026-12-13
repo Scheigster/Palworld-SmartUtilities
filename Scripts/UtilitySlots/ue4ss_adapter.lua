@@ -401,11 +401,16 @@ local function inspect_bag(inv, state, seen)
     end
 end
 
-local function fishing_active(ctx)
+local function fishing_component(ctx)
     local fishing = safe(function() return ctx.pawn.FishingComponent end)
     if not is_valid(fishing) then fishing = component(ctx.pawn, "PalFishingComponent") end
     if not is_valid(fishing) then fishing = component(ctx.pc, "PalFishingComponent") end
-    if is_valid(fishing) then
+    if is_valid(fishing) then return fishing end
+end
+
+local function fishing_active(ctx)
+    local fishing = fishing_component(ctx)
+    if fishing then
         return safe(function() return fishing:IsFishing() or fishing:IsAiming() or fishing:IsCatchBattle() end)
     end
 end
@@ -960,14 +965,18 @@ end
 local trace_color = { R = 0, G = 0, B = 0, A = 0 }
 local trunk_margin_cm = 20
 
+local function hit_actor(hit, comp)
+    return hit_object(safe(function() return hit.HitObjectHandle.Actor end))
+        or hit_object(safe(function() return hit.HitObjectHandle.ReferenceObject end))
+        or (comp and safe(function() return comp:GetOwner() end))
+end
+
 local function classify_hit(hit, player, report, source)
     local point = hit.ImpactPoint
     local in_range = resource.in_range(player, point)
     if not in_range and not report then return nil, true end
     local comp = hit_object(hit.Component)
-    local actor = hit_object(safe(function() return hit.HitObjectHandle.Actor end))
-        or hit_object(safe(function() return hit.HitObjectHandle.ReferenceObject end))
-        or (comp and safe(function() return comp:GetOwner() end))
+    local actor = hit_actor(hit, comp)
     local actor_class, kind = class_name_of(actor), class_name_of(comp)
     local foliage = resource.is_foliage(kind)
     local mesh = comp and safe(function() return comp.StaticMesh end)
@@ -1012,8 +1021,93 @@ local function shoulder_target(lib, pawn, player, origin, limit, yaw, report)
     return candidate
 end
 
-function adapter.resource_target(ctx, report)
+local fish_cache
+local function fish_shadows(ctx, refresh)
+    -- FindAllOf walks the global object array. Cache discovery only, never visibility or position.
+    local now = os.clock()
+    if refresh or not fish_cache or fish_cache.pawn ~= ctx.pawn_id or fish_cache.token ~= ctx.token
+        or now >= fish_cache.expires then
+        fish_cache = { pawn = ctx.pawn_id, token = ctx.token, expires = now + 1,
+            actors = safe(function() return FindAllOf("PalFishShadow") end) or {} }
+    end
+    return fish_cache.actors
+end
+
+local function report_fishing(ctx, count, report)
+    local fishing = fishing_component(ctx)
+    local rod = fishing and safe(function() return fishing:GetFishingRodModule() end)
+    local native = is_valid(rod) and safe(function() return rod:GetTargetFishShadow() end)
+    report("Fishing aim: shadows=%d component=%s module=%s native=%s", count, tostring(fishing ~= nil),
+        tostring(is_valid(rod)), tostring(is_valid(native) and native:GetAddress() or "none"))
+end
+
+local function fishing_target(ctx, player, origin, lib, report)
+    local shadows = fish_shadows(ctx, report)
+    if report then report_fishing(ctx, #shadows, report) end
+    if #shadows == 0 then return end
+    local world = ctx.pawn:GetWorld()
+    if not is_valid(world) then return end
+    local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
+    if not is_valid(layout) then return end
+    local size, dpi = layout:GetViewportSize(ctx.pc), layout:GetViewportScale(ctx.pc)
+    if not dpi or dpi <= 0 then return end
+    local world_id, width, height = world:GetAddress(), size.X / dpi, size.Y / dpi
+    local best, nearest, failure
+    local function consider(actor)
+        local loc = actor:K2_GetActorLocation()
+        local in_range, distance = resource.fishing_range(player, loc)
+        if not in_range and not report then return end
+        local owner = actor:GetWorld()
+        if not is_valid(owner) or owner:GetAddress() ~= world_id then return end
+        if not in_range then return distance, "out of range" end
+        if actor.bHidden ~= false or actor:IsActorBeingDestroyed() ~= false then
+            return distance, "hidden or despawning"
+        end
+        local point = { X = loc.X, Y = loc.Y, Z = loc.Z }
+        local pos = {}
+        if not layout:ProjectWorldLocationToWidgetPosition(ctx.pc, point, pos, true) then
+            return distance, "projection failed"
+        end
+        local offset = resource.reticle_distance(pos.ScreenPosition or pos, width, height)
+        if not offset then return distance, "off reticle" end
+        if best and offset >= best.offset then return end
+        local sight = {}
+        local blocked = lib:LineTraceSingle(ctx.pawn, origin, point, 0, false, {}, 0, sight, true,
+            trace_color, trace_color, 0)
+        if blocked ~= false then
+            local obstacle = hit_actor(sight, hit_object(sight.Component))
+            if not is_valid(obstacle) or obstacle:GetAddress() ~= actor:GetAddress() then
+                if report then return distance, "blocked=" .. class_name_of(obstacle) end
+                return
+            end
+        end
+        best = { role = "rod", id = actor:GetAddress(), point = point, offset = offset, distance = distance }
+    end
+    for _, actor in ipairs(shadows) do
+        if is_valid(actor) then
+            local ok, distance, reason = pcall(consider, actor)
+            if not ok then
+                failure = distance
+            elseif report and distance and (not nearest or distance < nearest.distance) then
+                nearest = { distance = distance, reason = reason }
+            end
+        end
+    end
+    if report then
+        if failure then report("Fishing aim failed: %s", tostring(failure)) end
+        if best then
+            report("Fishing aim: role=rod id=%s distance=%.0f cm offset=%.1f", tostring(best.id), best.distance, best.offset)
+        elseif nearest then
+            report("Fishing aim: nearest=%.0f cm %s", nearest.distance, nearest.reason)
+        end
+    end
+    return best
+end
+
+function adapter.resource_target(ctx, report, pressed)
     if not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return end
+    -- A shadow can leave the actor list before its cached UObject becomes invalid.
+    if pressed and pressed.role == "rod" then fish_cache = nil end
     local ok, target = pcall(function()
         local pawn = ctx.pc.Pawn
         if not is_valid(pawn) or pawn:GetAddress() ~= ctx.pawn_id then return end
@@ -1033,7 +1127,8 @@ function adapter.resource_target(ctx, report)
         if lib:LineTraceSingle(pawn, origin, finish, 0, false, {}, 0, hit, true,
             trace_color, trace_color, 0) then
             local direct, allow_sweep = classify_hit(hit, player, report, "ray")
-            if not allow_sweep then return direct end
+            if direct then return direct end
+            if not allow_sweep then return fishing_target(ctx, player, origin, lib, report) end
             finish = hit.ImpactPoint
         elseif report then
             report("Tool aim: source=ray no blocking hit")
@@ -1046,7 +1141,7 @@ function adapter.resource_target(ctx, report)
             trace_color, trace_color, 0) then
             if sweep.bStartPenetrating == true then
                 if report then report("Tool aim: source=sphere initial overlap ignored") end
-                return
+                return fishing_target(ctx, player, origin, lib, report)
             end
             local near = classify_hit(sweep, player, report, "sphere")
             if near and near.role == "axe" then return near end
@@ -1054,6 +1149,7 @@ function adapter.resource_target(ctx, report)
             report("Tool aim: source=sphere no blocking hit")
         end
         return shoulder_target(lib, pawn, player, origin, finish, rotation.Yaw, report)
+            or fishing_target(ctx, player, origin, lib, report)
     end)
     if ok then return target end
     if report then report("Tool aim failed: %s", tostring(target)) end

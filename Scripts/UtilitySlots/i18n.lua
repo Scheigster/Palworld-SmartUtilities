@@ -5,6 +5,7 @@ local strings = {
     axe = { "Hache", "Axe" },
     draw_axe = { "Sortir la hache", "Equip axe" },
     draw_pickaxe = { "Sortir la pioche", "Equip pickaxe" },
+    draw_rod = { "Sortir la canne", "Equip fishing rod" },
     rod = { "Canne à pêche", "Fishing rod" },
     tool_empty = { "Aucun outil assigné.", "No tool assigned." },
     tool_status = { "Outils · %d cases, %d débloquées · sélection %d · %s%s", "Tools · %d slots, %d unlocked · selected %d · %s%s" },

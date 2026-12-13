@@ -29,11 +29,13 @@ Si la confirmation du rangement a été interrompue mais que l’outil est reven
 
 Le glisser-déposer depuis le sac et le retrait par clic droit ont été validés en jeu pour la pioche et la hache, ainsi qu’Alt gauche + 2 pour la pioche. Consulte le [guide des outils](TOOL_SLOTS.md) pour les conflits de touches, la reprise de l’ancien PoC et les essais restants.
 
-### Sortir la hache ou la pioche en visant
+### Sortir la hache, la pioche ou la canne en visant
 
 À pied, vise un arbre ou un gisement à moins de 5 m. Si l’outil est dans sa case dédiée, **[Alt] Sortir la hache** ou **[Alt] Sortir la pioche** apparaît près de la ressource. Relâche **Alt gauche** pour l’équiper. Un nouvel appui sur la même ressource garde l’outil en main. Pour monter, détourne d’abord la visée.
 
-Pour désactiver à la fois la détection et l’affichage, décommente `config.context_tools = false` dans [config.lua](Scripts/config.lua), puis redémarre le jeu. Les raccourcis manuels restent disponibles. La [validation en jeu](CONTEXT_TOOLS.md#validation) reste à faire.
+Depuis la rive, vise une ombre de poisson visible. Si **[Alt] Sortir la canne** apparaît, relâche **Alt gauche** pour équiper la canne assignée. Le lancer et le mini-jeu restent manuels. La [détection des ombres](CONTEXT_TOOLS.md#canne-à-pêche) et sa limite provisoire de 15 m restent à valider en jeu.
+
+Pour désactiver à la fois la détection et l’affichage, décommente `config.context_tools = false` dans [config.lua](Scripts/config.lua), puis redémarre le jeu. Les raccourcis manuels restent disponibles.
 
 ## Installation
 

@@ -125,6 +125,167 @@ def setup_prompt(lua, tmp_path):
     """)
 
 
+def setup_fishing(lua, tmp_path):
+    setup_prompt(lua, tmp_path)
+    lua.execute("""
+        rod=item("FishingRod_02_1",404)
+        loadout:Get(4).item=rod
+        choose(9,4)
+        loadout:Get(4).item=item("Other",666)
+        world=obj({})
+        function pc.Pawn:GetWorld() return world end
+        function shadow(x,y)
+            local fish=widget("BP_FishShadow_C")
+            fish.point={X=x,Y=y,Z=0}
+            fish.bHidden=false
+            function fish:GetWorld() return world end
+            function fish:IsActorBeingDestroyed() return false end
+            function fish:K2_GetActorLocation() return self.point end
+            return fish
+        end
+        fish=shadow(1100,0)
+        shadows={fish}
+        scans,now=0,0
+        function os.clock() return now end
+        local find=FindAllOf
+        function FindAllOf(name)
+            if name=="PalFishShadow" then scans=scans+1 return shadows end
+            return find(name)
+        end
+    """)
+
+
+def test_fishing_prompt_before_draw_and_alt_release_equip_once(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        frames()
+        assert(overlay and overlay.visibility==3 and labels.Alt and labels["Equip fishing rod"])
+        assert(projected==1100 and loadout:Get(9).item==rod)
+        assert(require("UtilitySlots.i18n").t("fr","draw_rod")=="Sortir la canne")
+        keys.LeftAlt=true sample()
+        assert(index==1 and exchanges==0)
+        keys.LeftAlt=false sample() settle() frames()
+        assert(loadout:Get(index).item==rod and exchanges==1 and overlay.visibility==1)
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==rod and exchanges==1 and not timers[300])
+    """)
+
+
+def test_fishing_preserves_manual_chords_and_blocks_switch_during_cast(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        press("Two","LeftAlt") settle()
+        assert(loadout:Get(index).item==pick and exchanges==1)
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==rod and loadout:Get(7).item==pick and exchanges==3)
+        aiming=true
+        target=tree frames()
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==rod and exchanges==3)
+        aiming=false fishing=true
+        press("Four","LeftAlt") settle()
+        assert(loadout:Get(index).item==rod and exchanges==3)
+        fishing=false target=nil
+        keys.LeftAlt=true sample()
+        bindings["52:1"]()
+        keys.LeftAlt=false sample() settle()
+        assert(index==1 and loadout:Get(9).item==rod and exchanges==4 and not timers[300])
+    """)
+
+
+def test_fishing_requires_visible_in_range_shadow_near_reticle(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        local adapter=require("UtilitySlots.ue4ss_adapter")
+        local ctx=adapter.get_context()
+        local function aim() return adapter.resource_target(ctx) end
+        assert(aim().role=="rod")
+        fish.point.X=1600
+        assert(not aim(), "distant shadow")
+        fish.point.X=1100
+        screenX=750
+        assert(not aim(), "off reticle")
+        screenX=640 behind=true
+        assert(not aim(), "projection failed")
+        behind=false fish.bHidden=true
+        assert(not aim(), "hidden")
+        fish.bHidden=false
+        function fish:GetWorld() return obj({}) end
+        assert(not aim(), "other world")
+        fish.GetWorld=pc.Pawn.GetWorld
+        target=widget("LandscapeStreamingProxy") distance=750
+        assert(not aim(), "bank blocks line of sight")
+        target=fish
+        assert(aim().role=="rod", "direct hit on shadow")
+        target=rock distance=210
+        assert(aim().role=="pickaxe")
+        target=nil
+        function fish:IsActorBeingDestroyed() return true end
+        frames()
+        press("LeftAlt")
+        assert(timers[300] and exchanges==0 and not overlay)
+        assert(scans==1, "discovery ran again during input sampling")
+    """)
+
+
+def test_fishing_tracks_closest_shadow_and_cancels_on_change_or_loss(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        local other=shadow(800,24)
+        shadows={other,fish}
+        local layout=StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
+        function layout:ProjectWorldLocationToWidgetPosition(owner,point,out,relative)
+            out.ScreenPosition={X=640+point.Y,Y=360}
+            return true
+        end
+        frames()
+        local row=overlay.WidgetTree.RootWidget.first
+        assert(row.position.X==684, "nearest to reticle should win")
+        fish.point.Y=-10 frames()
+        assert(row.position.X==674, "prompt should follow a moving shadow")
+        keys.LeftAlt=true sample()
+        other.point.Y=0
+        keys.LeftAlt=false sample() settle()
+        assert(not timers[300] and exchanges==0, "switched to another shadow")
+        keys.LeftAlt=true sample()
+        shadows={}
+        keys.LeftAlt=false sample() settle() frames()
+        assert(overlay.visibility==1 and not timers[300] and exchanges==0, "despawn within cache lifetime")
+        press("LeftAlt")
+        local pending=assert(timers[300])
+        shadows={fish} now=2
+        keys.LeftAlt=true sample()
+        pending()
+        fish.IsValid=function() return false end
+        keys.LeftAlt=false sample() settle()
+        assert(active==-1 and exchanges==0)
+    """)
+
+
+def test_fishing_report_compares_shadow_with_native_rod_without_equipping(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        local lines={}
+        function print(line) lines[#lines+1]=line end
+        report()
+        local log=table.concat(lines)
+        assert(log:find("Fishing aim: shadows=1") and log:find("module=false"))
+        assert(log:find("role=rod") and log:find("distance=1103"))
+        lines={}
+        local module=obj({GetTargetFishShadow=function() return fish end})
+        function pc.Pawn.FishingComponent:GetFishingRodModule() return module end
+        target=widget("LandscapeStreamingProxy") distance=750
+        report()
+        log=table.concat(lines)
+        assert(log:find("module=true") and log:find("native="..fish:GetAddress()))
+        assert(log:find("blocked=LandscapeStreamingProxy"))
+        shadows={} lines={}
+        report()
+        assert(table.concat(lines):find("Fishing aim: shadows=0"))
+        assert(exchanges==0 and index==1 and not timers[300])
+    """)
+
+
 def test_prompt_projects_fixed_anchor_reuses_widget_and_hides_on_loss(lua, tmp_path):
     setup_prompt(lua, tmp_path)
     lua.execute("""
@@ -344,7 +505,7 @@ def test_lost_target_changed_instance_empty_slot_and_menu_consume_alt(lua, tmp_p
     """)
 
 
-def test_pickups_walls_fish_distant_rocks_and_decor_preserve_smart_mount(lua, tmp_path):
+def test_pickups_walls_unverified_fish_hits_distant_rocks_and_decor_preserve_smart_mount(lua, tmp_path):
     setup_aim(lua, tmp_path)
     lua.execute("""
         function check_mount(actor)

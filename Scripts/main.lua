@@ -238,7 +238,7 @@ local function handle(action, press)
     if paused == ctx.token then return notify("paused") end
     if session.conflict then return notify("conflict") end
     if action == "smart" and press and context_tools then
-        local target = adapter.resource_target(ctx)
+        local target = adapter.resource_target(ctx, nil, press.target)
         if press.target and (not target or press.target.id ~= target.id or press.target.role ~= target.role) then return end
         if target then
             pending = nil
