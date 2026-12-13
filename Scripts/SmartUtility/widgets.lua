@@ -64,6 +64,13 @@ function widgets.blueprint(pc, asset)
     if is_valid(cls) then return safe(function() return lib:Create(pc, cls, pc) end) end
 end
 
+function widgets.hovered(button)
+    if not is_valid(button) then return false end
+    if safe(function() return button:IsHovered() end) then return true end
+    local inner = safe(function() return button.WBP_PalInvisibleButton end)
+    return is_valid(inner) and safe(function() return inner:IsHovered() end) == true
+end
+
 function widgets.button(ui, label, on_click)
     local btn = widgets.blueprint(ui.pc, SMALL_BTN_ASSET)
     if not is_valid(btn) then

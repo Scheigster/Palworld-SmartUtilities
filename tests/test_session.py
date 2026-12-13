@@ -270,6 +270,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
         boxPath = "/Game/Pal/Blueprint/UI/Thumbnails/Character/Base/WBP_PalCharacterSlotButtonBase.WBP_PalCharacterSlotButtonBase_C:"
         function StaticFindObject(path)
             if path..":"==teamPath then return teamClass end
+            if path=="/Game/Pal/Texture/UI/Main_Menu/T_btn_close.T_btn_close" then return close_texture end
             if path:find("WBP_PalCommonWindow_C") then return windowClass end
             if path:find("KismetInputLibrary") then
                 return obj({PointerEvent_GetEffectingButton=function(_,event) return {KeyName=event.key} end})
@@ -299,6 +300,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
                 return window
             end
             local w=create()
+            function w:IsHovered() return self==hovered end
             w.Text_Main.SetText=function(_,text)
                 if text=="Assign" then assign_count=assign_count+1 end
                 buttons[text]=w
@@ -312,6 +314,18 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
         root,grid=canvas(),canvas()
         local tree=obj({GetOuter=function() return menu end})
         screen=widget("WBP_IngameMenu_PalBox_C")
+        close_texture=obj({})
+        detail=obj({displays=0,clears=0})
+        function detail:GetBindedHandle(out) out.targetHandle=self.handle end
+        function detail:SetEmpty() self.handle=nil self.clears=self.clears+1 end
+        screen.WBP_IngameMenu_PalBox_PalDetail=detail
+        screen["Display Pal Detail"]=function(self,slot,kind)
+            assert(self==screen and kind==1)
+            detail.handle=slot:GetHandle()
+            detail.displays=detail.displays+1
+            local hook=hooks[teamPath:gsub("_PalList","").."Display Pal Detail"]
+            if hook then hook(self,slot,kind) end
+        end
         screen.GetOuter=function() return tree end
         screen.WidgetTree=obj({RootWidget=root})
         screen.IsVisible=function() return true end
@@ -376,7 +390,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             hooks[teamPath.."OnDrop"](w,{},left,operation)
             operation=nil
         end
-        function corners(index)
+        function corners(index, expected)
             hovered=team[index]
             timers[16]()
             local count, color=0,nil
@@ -385,7 +399,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
                     count,color=count+1,w.color
                 end
             end
-            assert(count==8,"expected only four lit corners, got "..count.." strokes")
+            assert(count==(expected or 8),"unexpected number of Lua corner strokes: "..count)
             return color
         end
         function choose_ground()
@@ -459,8 +473,7 @@ def test_palbox_drag_feedback_matches_drop_and_only_swaps_compatible_pals(lua, t
         local old=pal(22,"Garm")
         party:Get(5).pal=old
         timers[300]()
-        local blue=corners(5)
-        assert(blue.B>blue.G and blue.B>blue.R)
+        corners(5,0) -- The native team button already shows blue focus corners.
         drag_box()
         local green=corners(5)
         assert(green.G>green.R and green.G>green.B)
@@ -474,6 +487,82 @@ def test_palbox_drag_feedback_matches_drop_and_only_swaps_compatible_pals(lua, t
         timers[400]()
         assert(party:Get(5).pal==alpaca and box:Get(1).pal==old and box:Get(0).pal==wolf)
         assert(not window)
+        close_box()
+    """)
+
+
+def test_palbox_drag_feedback_without_slate_hover_or_cached_geometry(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local lookup = StaticFindObject
+        local pointer={X=250,Y=785}
+        local layout=obj({GetMousePositionOnViewport=function() return pointer end,
+            GetViewportSize=function() return {X=1920,Y=1080} end,
+            GetViewportScale=function() return 1 end})
+        function StaticFindObject(path)
+            if path:find("WidgetLayoutLibrary") then return layout end
+            return lookup(path)
+        end
+        timers[300]()
+        drag_box()
+        local green=corners(nil)
+        assert(green.G>green.R and green.G>green.B)
+        pointer.X=426
+        local red=corners(5) -- A stale Slate hover must not win over the cursor.
+        assert(red.R>red.G and red.R>red.B)
+        pointer.Y=900
+        corners(5,0)
+        assert(not timers[400] and party:Get(5):IsEmpty())
+        close_box()
+    """)
+
+
+def test_palbox_drag_converts_controller_pixels_to_scaled_canvas(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local lookup = StaticFindObject
+        local layout=obj({GetMousePositionOnViewport=function() return {X=0/0,Y=math.huge} end,
+            GetViewportSize=function() return {X=1440,Y=810} end,
+            GetViewportScale=function() return 1.5 end,
+            GetViewportWidgetGeometry=function() return {} end})
+        local slate=obj({LocalToAbsolute=function(_,_,p) return {X=p.X+100,Y=p.Y+200} end,
+            AbsoluteToLocal=function(_,_,p) return {X=p.X-300,Y=p.Y-200} end})
+        function root:GetCachedGeometry() return {} end
+        function StaticFindObject(path)
+            if path:find("WidgetLayoutLibrary") then return layout end
+            if path:find("SlateBlueprintLibrary") then return slate end
+            return lookup(path)
+        end
+        function pc:GetMousePosition(x,y) x.LocationX,y.LocationY=490,590 return true end
+        timers[300]()
+        drag_box()
+        local green=corners(nil)
+        assert(green.G>green.R)
+        function slate:AbsoluteToLocal() return {X=0/0,Y=0/0} end
+        function pc:GetMousePosition(x,y) x.LocationX,y.LocationY=320,590 return true end
+        local red=corners(nil)
+        assert(red.R>red.G)
+        operation=nil
+        corners(nil,0)
+        close_box()
+    """)
+
+
+def test_palbox_drag_tracks_live_operation_when_drag_flag_flickers(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local lib=StaticFindObject("WidgetBlueprintLibrary")
+        drag_box()
+        function lib:IsDragDropping() return false end
+        local green=corners(5)
+        assert(green.G>green.R)
+        function lib:IsDragDropping() return true end
+        local red=corners(7)
+        assert(red.R>red.G)
+        bindings[27]()
+        corners(5,0)
+        drop_role(5)
+        assert(party:Get(5):IsEmpty())
         close_box()
     """)
 
@@ -584,6 +673,94 @@ def test_palbox_cancelled_or_stale_drag_never_starts_a_transfer(lua, tmp_path, c
     """)
 
 
+def test_palbox_picker_previews_live_slot_after_sort_and_yields_to_native_hover(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local choice=choose_ground()
+        box:Get(0).pal,box:Get(1).pal=alpaca,wolf
+        assert(visual.TargetSlot:GetHandle()==wolf)
+        local get, reads=box.Get,0
+        function box:Get(i) reads=reads+1 return get(self,i) end
+        hovered=choice
+        timers[16]()
+        assert(detail.handle==alpaca and detail.displays==1)
+        local initial=reads
+        for i=1,20 do timers[16]() end
+        assert(reads==initial and detail.displays==1)
+        hovered=nil
+        timers[16]()
+        assert(not detail.handle and detail.clears==1)
+        hovered=buttons.Garm
+        timers[16]()
+        assert(detail.handle==wolf)
+        detail.handle=alpaca -- Another widget may bind the detail panel directly.
+        hovered=cell
+        timers[16]()
+        assert(detail.handle==alpaca and detail.clears==1)
+        box:Get(1).pal=pal(123,"Garm")
+        hovered=buttons.Garm
+        timers[16]()
+        assert(detail.handle==alpaca and detail.displays==2)
+        close_box()
+    """)
+
+
+def test_palbox_native_hover_of_same_pal_retains_detail_on_picker_exit(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        hovered=choose_ground()
+        timers[16]()
+        assert(detail.handle==alpaca)
+        hovered=cell
+        screen["Display Pal Detail"](screen,box:Get(1),1)
+        timers[16]()
+        assert(detail.handle==alpaca and detail.clears==0)
+        close_box()
+    """)
+
+
+def test_palbox_picker_uses_inner_button_and_direct_binding_when_needed(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        screen["Display Pal Detail"]=nil
+        function detail:BindFromHandle(pal) self.handle=pal end
+        local choice=choose_ground()
+        choice.WBP_PalInvisibleButton=obj({IsHovered=function() return true end})
+        timers[16]()
+        assert(detail.handle==alpaca)
+        close_box()
+        assert(not detail.handle)
+    """)
+
+
+@pytest.mark.parametrize("native_brush", [False, True])
+def test_palbox_picker_close_icon_only_dismisses_picker(lua, tmp_path, native_brush):
+    setup_palbox(lua, tmp_path)
+    lua.globals().native_brush = native_brush
+    lua.execute("""
+        if native_brush then
+            screen.Close=obj({Brush={ResourceObject=close_texture}})
+        end
+        local choice=choose_ground()
+        local popup=window:GetParent()
+        local icon
+        for w in pairs(popup.children) do
+            assert(w.text~="Close","unexpected text caption")
+            if w.texture==close_texture or (native_brush and w.brush==screen.Close.Brush) then icon=w end
+        end
+        assert(icon and icon.visibility==3 and buttons.Close.tooltip=="Close")
+        hovered=choice
+        timers[16]()
+        assert(detail.handle==alpaca)
+        click(buttons.Close)
+        assert(not detail.handle and next(root.children) and pc.bShowMouseCursor)
+        click(choice)
+        assert(party:Get(5):IsEmpty() and box:Get(1).pal==alpaca)
+        assert(choose_ground()~=choice)
+        close_box()
+    """)
+
+
 def test_palbox_picker_lists_the_whole_box_and_selects_by_identity(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
@@ -625,10 +802,20 @@ def test_palbox_picker_pages_retire_choices_and_exclude_other_roles(lua, tmp_pat
         press_role(5)
         assert(buttons["Wolf 5"] and not buttons["Wolf 6"] and not buttons.Eagle)
         local first=buttons["Wolf 0"]
+        hovered=first
+        timers[16]()
+        assert(detail.handle==box:Get(0).pal)
         click(buttons[">"])
+        assert(not detail.handle)
         click(first)
         assert(party:Get(5):IsEmpty() and buttons["<"])
         local last=box:Get(6).pal
+        hovered=buttons["Wolf 6"]
+        timers[16]()
+        assert(detail.handle==last)
+        hovered=buttons["<"]
+        timers[16]()
+        assert(not detail.handle)
         click(buttons["Wolf 6"])
         assert(party:Get(5).pal==last and box:Get(6):IsEmpty())
         close_box()
@@ -853,9 +1040,12 @@ def test_palbox_recovers_after_temporary_menu_hide(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
         local previous=choose_ground()
+        hovered=previous
+        timers[16]()
+        assert(detail.handle==alpaca)
         menu.IsVisible=function() return false end
         timers[300]()
-        assert(not next(grid.children))
+        assert(not next(grid.children) and not detail.handle)
         menu.IsVisible=function() return true end
         timers[300]()
         assert(next(root.children))

@@ -963,6 +963,21 @@ function adapter.box_cell(ctx, button)
     return pal
 end
 
+function adapter.box_preview(ctx, index, id)
+    local box = ctx.palbox_container
+    if not id or not is_valid(box) then return end
+    local slot, pal = inspect(box, index)
+    if pal and pal.stable_id == id then return slot, pal.handle, index end
+    -- Sorting can move a choice outside the visible page and the current search.
+    local count = safe(function() return box:Num() end) or 0
+    for i = 0, count - 1 do
+        if i ~= index then
+            slot, pal = inspect(box, i)
+            if pal and pal.stable_id == id then return slot, pal.handle, i end
+        end
+    end
+end
+
 local function glider_speed(id, rank)
     local family = id:match("^[^_]+")
     if not family or not rank or rank < 1 or rank > 5 then return end

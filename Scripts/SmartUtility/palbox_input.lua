@@ -1,4 +1,5 @@
 local widgets = require("SmartUtility.widgets")
+local ue = require("SmartUtility.ue4ss_read")
 local adapter = require("SmartUtility.ue4ss_adapter")
 local slots = require("SmartUtility.slot_definitions")
 local manager = require("SmartUtility.slot_manager")
@@ -74,8 +75,7 @@ local function start(ui, widget, _, operation)
 end
 
 -- UE4SS can expose the out parameter only after Slate has started the operation.
-local function bind_pending(ui, drag)
-    local operation = safe(function() return ui.widget_lib:GetDragDroppingContent() end)
+local function bind_pending(ui, drag, operation)
     if not valid(operation) then return end
     if drag.outgoing then
         local visual = safe(function() return operation.DefaultDragVisual end)
@@ -135,29 +135,64 @@ local function drop(ui, widget, _, operation)
     end)
 end
 
-function input.hover(ui)
-    local lib = ui.widget_lib
-    local dragging = valid(lib) and safe(function() return lib:IsDragDropping() end)
-    if dragging == false then ui.drag = nil end
-    if dragging and ui.drag and not ui.drag.id then bind_pending(ui, ui.drag) end
-    local point
-    if dragging and valid(ui.layout_lib) and valid(ui.slate) then
-        point = safe(function() return ui.layout_lib:GetMousePositionOnPlatform() end)
-    end
-    local hovered
-    for _, cell in pairs(ui.cells) do
-        local button = cell.button
-        if valid(button) then
-            local hit = point and safe(function()
-                return ui.slate:IsUnderLocation(button:GetCachedGeometry(), point)
-            end)
-            if hit then hovered = cell break end
-            if safe(function() return button:IsHovered() end) then hovered = cell end
+local function drag_target(ui)
+    local lib, slate = ui.layout_lib, ui.slate
+    local point = valid(lib) and valid(slate) and safe(function()
+        return ue.point(lib:GetMousePositionOnPlatform())
+    end)
+    if point then
+        for _, cell in pairs(ui.cells) do
+            if valid(cell.button) and safe(function()
+                return slate:IsUnderLocation(cell.button:GetCachedGeometry(), point)
+            end) then return cell, "platform" end
         end
     end
-    if not hovered then return end
-    if not dragging then return hovered, "normal" end
-    return hovered, accepts_drag(ui, hovered, ui.drag) and "allow" or "deny"
+
+    -- Slate capture can suppress hover and leave the button geometry unusable.
+    local mouse, origin = ue.viewport_mouse(lib, ui.pc)
+    local pos = ue.canvas_point(lib, ui.pc, slate, ui.canvas, mouse)
+    local bounds = ui.bounds
+    if pos then origin = "canvas"
+    elseif bounds and bounds.source == "viewport" then pos = mouse end
+    if pos and bounds then
+        local x = (pos.X - bounds.x) / bounds.scale
+        local y = (pos.Y - bounds.y) / bounds.scale
+        for _, cell in pairs(ui.cells) do
+            if valid(cell.button) and x >= cell.x and x < cell.x + cell.w
+                and y >= cell.y and y < cell.y + cell.h then return cell, origin, x, y end
+        end
+        return nil, origin, x, y
+    end
+    for _, cell in pairs(ui.cells) do
+        if widgets.hovered(cell.button) then return cell, "hover" end
+    end
+    return nil, "unavailable"
+end
+
+function input.hover(ui)
+    local lib, drag = ui.widget_lib, ui.drag
+    if not drag or not valid(lib) then return end
+    local dragging = safe(function() return lib:IsDragDropping() end)
+    local operation = safe(function() return lib:GetDragDroppingContent() end)
+    local id = address(operation)
+    if (dragging == false and not id) or (id and drag.id and id ~= drag.id) then
+        ui.drag = nil
+        return
+    end
+    if drag.cancelled or drag.released or not (dragging or id) then return end
+    if not drag.id then bind_pending(ui, drag, operation) end
+    local cell, origin, x, y = drag_target(ui)
+    local status = cell and (accepts_drag(ui, cell, drag) and "allow" or "deny")
+    if ui.cfg.debug then
+        local state = ("%s bound=%s flag=%s %s %s"):format(origin, tostring(drag.id ~= nil),
+            tostring(dragging), cell and cell.row.role.key or "-", status or "-")
+        if drag.trace ~= state then
+            drag.trace = state
+            local pos = x and (" local=%.1f,%.1f"):format(x, y) or ""
+            print("[SmartUtility] Palbox drag " .. state .. pos .. "\n")
+        end
+    end
+    return cell, status
 end
 
 local function click(ui, widget)
@@ -190,7 +225,7 @@ function input.install(current)
             .. "K2Node_ComponentBoundEvent_3_CommonButtonBaseClicked__DelegateSignature", click)
 end
 
-function input.button(ui, row)
+function input.button(ui, row, x, y, w, h)
     local party = ui.ctx.otomo_container
     if not valid(party) then return end
     local slot = safe(function() return party:Get(slots.index(row.role.key, ui.cfg.base_party_size)) end)
@@ -208,7 +243,8 @@ function input.button(ui, row)
     end)
     local id = ok and address(button)
     if not id then return end
-    ui.cells[id] = { button = button, row = row }
+    widgets.add(ui.panel, button, x, y, w, h, 5)
+    ui.cells[id] = { button = button, row = row, x = x, y = y, w = w, h = h }
     return button
 end
 

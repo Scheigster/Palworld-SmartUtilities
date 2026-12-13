@@ -8,15 +8,16 @@ local t = require("SmartUtility.i18n").t
 local rgb = require("SmartUtility.slot_manager").srgb_to_linear
 local valid, safe, address, add = widgets.valid, widgets.safe, widgets.address, widgets.add
 local palbox = {}
-local active
+local active, detail_hook
 local MENU = "/Game/Pal/Blueprint/UI/PalStorage/WBP_PalStorageMenu.WBP_PalStorageMenu_C"
 local SCREEN = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/WBP_IngameMenu_PalBox.WBP_IngameMenu_PalBox_C"
 local WIDTH, HEIGHT = 370, 140
 local accent, white, muted = rgb(0, 194, 248), rgb(240, 246, 247), rgb(172, 190, 195)
 local label, portrait, rect = style.label, style.portrait, style.rect
-local colors = { normal = accent, allow = rgb(49, 231, 110), deny = rgb(255, 67, 64) }
+local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64) }
 
 local function remove_panel(ui)
+    picker.clear(ui)
     widgets.release(ui)
     ui.cells, ui.pressed, ui.drag, ui.options = {}, nil, nil, nil
     if valid(ui.panel) then pcall(function() ui.panel:RemoveFromParent() end) end
@@ -312,9 +313,8 @@ local function role(ui, row, x)
     end
     label(ui, title, x, 110, 88, 23, 13, selected and accent or row.unlocked and white or muted)
     if ui.busy then return end
-    local button = ui.native and input.button(ui, row)
+    local button = ui.native and input.button(ui, row, x, 34, 88, 100)
     if valid(button) then
-        add(ui.panel, button, x, 34, 88, 100, 5)
         ui.cells[address(button)].corners = corners(ui, x)
     elseif row.unlocked then
         style.hit_area(ui, title, row.name .. "\n" .. row.detail, x, 34, 88, 100, function() ui.open(row) end)
@@ -396,6 +396,15 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy)
         ui.current = palbox.current
         ui.open = function(row) open_picker(ui, row) end
         ui.submit = function(action, row, pal) submit(ui, action, row, pal) end
+    end
+    if not detail_hook then
+        -- A native hover can reclaim the very same handle before the next sample.
+        -- The picker records ownership only after its own display call returns.
+        detail_hook = pcall(RegisterHook, SCREEN .. ":Display Pal Detail", function(param)
+            if active and active.preview and address(widgets.unwrap(param)) == address(active.screen) then
+                active.preview = nil
+            end
+        end)
     end
     if not ui.native then ui.native = input.install(function() return active end) end
     ui.state, ui.busy = state, busy

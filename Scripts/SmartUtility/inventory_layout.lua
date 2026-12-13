@@ -1,3 +1,4 @@
+local ue = require("SmartUtility.ue4ss_read")
 local widgets = require("SmartUtility.widgets")
 local adapter = require("SmartUtility.ue4ss_adapter")
 local safe, valid, address = widgets.safe, widgets.valid, widgets.address
@@ -160,43 +161,14 @@ function layout.open(ui)
     if not valid(ui.canvas) then return "no canvas under " .. ui.root_class end
 end
 
-local function finite(n)
-    return type(n) == "number" and n > -math.huge and n < math.huge
-end
-
-local function point(vector)
-    if not vector then return end
-    local x, y = tonumber(vector.X), tonumber(vector.Y)
-    if finite(x) and finite(y) then return { X = x, Y = y } end
-end
-
-local function viewport_mouse(ui)
-    local mouse = safe(function() return point(ui.lib:GetMousePositionOnViewport(ui.pc)) end)
-    if mouse then return mouse, "viewport" end
-    -- PlayerController gives physical pixels. Convert only that source.
-    local scaled = safe(function()
-        local x, y = {}, {}
-        if ui.pc:GetMousePosition(x, y) ~= true then return end
-        local dpi = ui.lib:GetViewportScale(ui.pc)
-        if not finite(dpi) or dpi <= 0 then return end
-        return point({ X = x.LocationX / dpi, Y = y.LocationY / dpi })
-    end)
-    return scaled, "controller"
-end
-
 local function canvas_position(ui)
     if not valid(ui.lib) or not valid(ui.pc) or not valid(ui.canvas) then return end
-    local mouse, origin = viewport_mouse(ui)
+    local mouse, origin = ue.viewport_mouse(ui.lib, ui.pc)
     if not mouse then return end
     -- In viewport mode the cells and mouse already use the same DPI-scaled
     -- coordinates. Round-tripping through Slate can yield NaN during a drag.
     if ui.attached == "viewport" then return mouse, origin end
-    if not valid(ui.slate) then return end
-    local pos = safe(function()
-        local absolute = point(ui.slate:LocalToAbsolute(ui.lib:GetViewportWidgetGeometry(ui.pc), mouse))
-        if absolute then return point(ui.slate:AbsoluteToLocal(ui.canvas:GetCachedGeometry(), absolute)) end
-    end)
-    return pos, "canvas"
+    return ue.canvas_point(ui.lib, ui.pc, ui.slate, ui.canvas, mouse), "canvas"
 end
 
 function layout.target(ui, dragged_role)
@@ -220,7 +192,7 @@ function layout.target(ui, dragged_role)
         return nil, ("outside %s x=%.1f y=%.1f"):format(origin, pos.X, pos.Y)
     end
     if valid(ui.lib) and valid(ui.slate) then
-        local mouse = safe(function() return point(ui.lib:GetMousePositionOnPlatform()) end)
+        local mouse = safe(function() return ue.point(ui.lib:GetMousePositionOnPlatform()) end)
         for _, c in ipairs(ui.cells) do
             if mouse and valid(c.btn) and safe(function()
                 return ui.slate:IsUnderLocation(c.btn:GetCachedGeometry(), mouse)

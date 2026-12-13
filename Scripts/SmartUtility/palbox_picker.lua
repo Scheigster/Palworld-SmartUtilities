@@ -1,4 +1,5 @@
 local widgets = require("SmartUtility.widgets")
+local adapter = require("SmartUtility.ue4ss_adapter")
 local style = require("SmartUtility.palbox_style")
 local view = require("SmartUtility.view_model")
 local t = require("SmartUtility.i18n").t
@@ -8,6 +9,8 @@ local rect, label = style.rect, style.label
 local picker = {}
 local WINDOW = "/Game/Pal/Blueprint/UI/UserInterface/Common/WBP_PalCommonWindow"
 local WIDTH, HEIGHT, PAGE = 520, 540, 6
+local BOX_SLOT = 1 -- WBP_PalStorageMenu.OnHoveredBoxSlot
+local CLOSE_TEXTURE = "/Game/Pal/Texture/UI/Main_Menu/T_btn_close.T_btn_close"
 local white, muted = rgb(240, 246, 247), rgb(184, 199, 205)
 local edge, focus = rgb(118, 135, 142, 0.6), rgb(0, 194, 248)
 local speed, reserve = rgb(66, 195, 91), rgb(225, 125, 53)
@@ -23,7 +26,7 @@ local function gauge(panel, source, x, y, value, fraction, color)
     add(panel.panel, bar, x, y + 30, 108, 8, 3)
 end
 
-local function option(panel, title, tooltip, x, y, w, h, action, background)
+local function option(panel, title, tooltip, x, y, w, h, action, background, pal)
     local frame = rect(panel, edge, x, y, w, h, 1)
     local fill = rect(panel, rgb(29, 38, 44), x + 1, y + 1, w - 2, h - 2, 2)
     if valid(fill) and valid(background) then
@@ -33,18 +36,77 @@ local function option(panel, title, tooltip, x, y, w, h, action, background)
         end)
     end
     local button = style.hit_area(panel, title, tooltip, x, y, w, h, action)
-    panel.options[#panel.options + 1] = { frame = frame, button = button }
+    panel.options[#panel.options + 1] = { frame = frame, button = button,
+        id = pal and pal.stable_id, index = pal and pal.slot_index }
+end
+
+function picker.clear(ui)
+    local preview = ui.preview
+    ui.preview, ui.hovered_choice = nil, nil
+    if not preview or not valid(preview.detail) then return end
+    -- A native hover may have taken over between two samples.
+    local handle = safe(function()
+        local out = {}
+        local result = preview.detail:GetBindedHandle(out)
+        return out.targetHandle or out.TargetHandle or result
+    end)
+    if widgets.address(handle) == preview.handle then
+        pcall(function() preview.detail:SetEmpty() end)
+    end
+end
+
+local function show_detail(ui, item)
+    if not valid(ui.screen) then return end
+    local detail = safe(function() return ui.screen.WBP_IngameMenu_PalBox_PalDetail end)
+    if not valid(detail) then return end
+    local slot, handle, index = adapter.box_preview(ui.ctx, item.index, item.id)
+    local id = widgets.address(handle)
+    if not id or not valid(slot) then return end
+    item.index = index
+    local ok = pcall(function() ui.screen["Display Pal Detail"](ui.screen, slot, BOX_SLOT) end)
+    if not ok then ok = pcall(function() detail:BindFromHandle(handle) end) end
+    if ok then ui.preview = { detail = detail, handle = id } end
 end
 
 function picker.hover(ui)
     if not ui.options then return end
+    local choice
     for _, item in ipairs(ui.options) do
-        local hover = valid(item.button) and safe(function() return item.button:IsHovered() end) == true
+        local hover = widgets.hovered(item.button)
+        if hover and item.id then choice = item end
         if hover ~= item.hover and valid(item.frame) then
             item.hover = hover
             pcall(function() item.frame:SetBrushColor(hover and focus or edge) end)
         end
     end
+    if choice == ui.hovered_choice then return end
+    picker.clear(ui)
+    ui.hovered_choice = choice
+    if choice then show_detail(ui, choice) end
+end
+
+local function close_button(ui, panel, refresh)
+    local x, size = WIDTH - 28, 28
+    rect(panel, edge, x, 0, size, size, 1)
+    rect(panel, rgb(136, 49, 49), x + 1, 1, size - 2, size - 2, 2)
+    local icon = widgets.construct(ui.tree, "/Script/UMG.Image")
+    local source = valid(ui.screen) and safe(function() return ui.screen.Close end)
+    local painted = valid(icon) and valid(source) and pcall(function() icon:SetBrush(source.Brush) end)
+    if valid(icon) and not painted then
+        local texture = safe(function() return StaticFindObject(CLOSE_TEXTURE) end)
+        painted = valid(texture) and pcall(function() icon:SetBrushFromTexture(texture, false) end)
+    end
+    if painted then
+        pcall(function() icon:SetVisibility(3) end)
+        add(panel.panel, icon, x + 2, 2, 24, 24, 3)
+    else
+        label(panel, "×", x, 0, size, size, 18, white)
+    end
+    local close = t(ui.lang, "close")
+    style.hit_area(panel, close, close, x, 0, size, size, function()
+        ui.pick = nil
+        refresh(ui)
+    end)
 end
 
 function picker.draw(ui, refresh)
@@ -64,12 +126,7 @@ function picker.draw(ui, refresh)
         rect(panel, rgb(7, 17, 25, 0.96), -8, -6, WIDTH + 16, HEIGHT + 14, -2)
     end
     style.header(panel, t(lang, "box_pick", t(lang, key)), WIDTH, HEIGHT, WIDTH - 130)
-    local close = t(lang, "close")
-    option(panel, close, close, WIDTH - 100, 0, 100, 28, function()
-        ui.pick = nil
-        refresh(ui)
-    end)
-    label(panel, close, WIDTH - 100, 2, 100, 26, 14, white)
+    close_button(ui, panel, refresh)
     local speed_key = key == "water_mount" and "box_swim" or key == "glider" and "box_glide" or "box_speed"
     label(panel, t(lang, "box_base"), 20, 36, 200, 22, 12, muted, true)
     label(panel, t(lang, speed_key), 264, 36, 108, 22, 12, muted)
@@ -85,7 +142,7 @@ function picker.draw(ui, refresh)
         local name, info = view.describe(ui.cfg, ui.state, lang, pal, pick.role)
         option(panel, pal.display_name, name .. "\n" .. info, 12, y, WIDTH - 24, 64, function()
             ui.submit("assign", pick, pal)
-        end, background)
+        end, background, pal)
         style.portrait(panel, pal, 18, y + 5, 54)
         label(panel, pal.display_name, 82, y + 7, 172, 25, 15, white, true)
         local detail = t(lang, "level", pal.level) .. "  ·  #" .. (pal.slot_index + 1)
