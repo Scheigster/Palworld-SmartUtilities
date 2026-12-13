@@ -3,7 +3,7 @@ local classifier = require("SmartUtility.pal_classifier")
 local policy = require("SmartUtility.unlock_policy")
 local manager = {}
 
-function manager.validate(key, pal, cfg, state, summon)
+function manager.validate(key, pal, cfg, state, summon, moving_from)
     local role = slots.by_key[key]
     if state.arena and cfg.block_in_arena then return "arena" end
     if not role or not policy.unlocked(role, cfg.progression, state) then return "locked" end
@@ -12,8 +12,9 @@ function manager.validate(key, pal, cfg, state, summon)
     if summon and pal.dead then return "ko" end
     if (summon and not role.mount) or not classifier.accepts(pal, key, cfg) then return "incompatible" end
     if role.mount and cfg.require_saddle and not classifier.saddled(pal, state.owned, cfg) then return "saddle" end
+    local origin = summon and slots.index(key, cfg.base_party_size) or moving_from
     for _, other in ipairs(state.party or {}) do
-        if other.stable_id == pal.stable_id and (not summon or other.slot_index ~= slots.index(key, cfg.base_party_size)) then
+        if other.stable_id == pal.stable_id and (origin == nil or other.slot_index ~= origin) then
             return "duplicate"
         end
     end
@@ -116,6 +117,34 @@ end
 
 function manager.assignment(cfg, state, key, chosen, previous_id)
     return assignment_by_id(cfg, state, key, chosen.stable_id, previous_id)
+end
+
+-- A drag pins the physical box cell. The picker can follow an InstanceId across a sort.
+function manager.drop(cfg, state, key, cell, previous_id)
+    local index = math.tointeger(cell.slot_index)
+    if not index or index < 0 or index >= state.capacity then return end
+    if cell.stable_id then
+        local step = manager.assignment(cfg, state, key, cell, previous_id)
+        if step and step.box == index then return step end
+        return
+    end
+    local party = slots.index(key, cfg.base_party_size)
+    local old = manager.find(state.party, party)
+    if old and old.stable_id == previous_id and not state.occupied[index] then
+        return { party = party, outgoing = previous_id, box = index }
+    end
+end
+
+function manager.reorder(cfg, state, key, source, previous_id)
+    local base, from = cfg.base_party_size, source.slot_index
+    local role = slots.list[from - base + 1]
+    if not role or role.key == key then return end
+    local index = slots.index(key, base)
+    local incoming, old = manager.find(state.party, from), manager.find(state.party, index)
+    if not incoming or incoming.stable_id ~= source.stable_id or (old and old.stable_id) ~= previous_id then return end
+    if manager.validate(key, incoming, cfg, state, false, from) then return end
+    if old and manager.validate(role.key, old, cfg, state, false, index) then return end
+    return { party = index, other_party = from, incoming = source.stable_id, outgoing = previous_id }
 end
 
 function manager.assignments(cfg, party)

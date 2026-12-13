@@ -4,6 +4,38 @@ from conftest import SCRIPTS_DIR
 from test_session import setup_host
 
 
+def test_picker_reads_swim_dash_and_rank_specific_glider_speed(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local adapter = require("SmartUtility.ue4ss_adapter")
+        local view = require("SmartUtility.view_model")
+        local cfg = {base_party_size=5, progression="free", require_saddle=false}
+        local ctx, find = adapter.get_context(), StaticFindObject
+        box:Get(0).pal=pal(9, "Serpent")
+        local bird=pal(10, "BOSS_Eagle")
+        bird.TryGetIndividualParameter=function()
+            return obj({SaveParameter={CharacterID="BOSS_Eagle", Rank=4}})
+        end
+        box:Get(1).pal=bird
+        function StaticFindObject(path)
+            if path:find("DT_PalMonsterParameter_Common") then
+                return obj({FindRow=function(_, id)
+                    if id=="Serpent" then return {SwimDashSpeed=910, RideSprintSpeed=510, Stamina=120} end
+                end})
+            end
+            if path:find("Default__BP_Glider_Eagle_Tier3_C") then return obj({GliderMaxSpeed=1500}) end
+            return find(path)
+        end
+        local function choice(key)
+            return view.choices(cfg, adapter.snapshot(ctx,true,key), key)[1]
+        end
+        local water=choice("water_mount")
+        assert(water.speed==910 and water.reserve==120)
+        local glide=choice("glider")
+        assert(glide.speed==1500 and glide.reserve==4 and glide.reserve_fraction==0.8)
+    """)
+
+
 def test_rejected_second_swap_rolls_back_and_never_truncates_party(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""

@@ -1,0 +1,215 @@
+local widgets = require("SmartUtility.widgets")
+local adapter = require("SmartUtility.ue4ss_adapter")
+local slots = require("SmartUtility.slot_definitions")
+local manager = require("SmartUtility.slot_manager")
+local valid, safe, address, unwrap = widgets.valid, widgets.safe, widgets.address, widgets.unwrap
+local input = {}
+local TEAM = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/WBP_IngameMenu_PalBox_PalList"
+local TEAM_FN = TEAM .. ".WBP_IngameMenu_PalBox_PalList_C:"
+local BOX_FN = "/Game/Pal/Blueprint/UI/Thumbnails/Character/Base/WBP_PalCharacterSlotButtonBase."
+    .. "WBP_PalCharacterSlotButtonBase_C:"
+local installed = {}
+
+local function defer(ui, cell, action)
+    ExecuteInGameThread(function()
+        if not ui.current(ui) or ui.busy or ui.cells[address(cell.button)] ~= cell then return end
+        local ok, err = pcall(action)
+        if not ok then print("[SmartUtility] Palbox action failed: " .. tostring(err) .. "\n") end
+    end)
+end
+
+local function release(ui)
+    local cell = ui.pressed
+    ui.pressed = nil
+    if cell and valid(cell.button) then pcall(function() cell.button:SetEnableDragDrop(false) end) end
+    return cell
+end
+
+local function press(ui, widget, event)
+    release(ui)
+    local cell = ui.cells[address(widget)]
+    if not cell then return end
+    if ui.drag and not ui.drag.released then ui.drag = nil return end
+    ui.drag = nil
+    local key = adapter.pointer_button(event)
+    if key == "RightMouseButton" and cell.row.pal then
+        defer(ui, cell, function() ui.submit("return", cell.row) end)
+    elseif key == "LeftMouseButton" then
+        ui.pressed = cell
+        -- PalList always calls DetectDragIfPressed. Arm only the source until OnDragDetected.
+        -- Leaving this enabled on a receiver would let vanilla select both Pals before our hook.
+        if cell.row.pal then widget:SetEnableDragDrop(true) end
+    end
+end
+
+local function payload(operation)
+    if valid(operation) then return safe(function() return address(operation.Payload) end) end
+end
+
+local function bind(ui, drag, operation)
+    if not valid(operation) then return end
+    if drag.outgoing then
+        if not valid(ui.panel) then return end
+        -- OnDrop in the box casts Payload to a slot button to trigger two native clicks.
+        -- Preserve DefaultDragVisual but reserve the exchange for the validated swap.
+        operation.Payload = ui.panel
+        if payload(operation) ~= address(ui.panel) then return end
+    elseif not address(drag.source) or payload(operation) ~= address(drag.source) then
+        return
+    end
+    drag.id = address(operation)
+end
+
+local function start(ui, widget, _, operation)
+    local pressed = release(ui)
+    local cell = ui.cells[address(widget)]
+    ui.drag = nil
+    if cell and cell == pressed and cell.row.pal then
+        ui.drag = { outgoing = cell }
+    elseif not cell then
+        local pal = adapter.box_cell(ui.ctx, widget)
+        if pal and pal.stable_id then ui.drag = { source = widget, pal = pal } end
+    end
+    if ui.drag then bind(ui, ui.drag, operation) end
+end
+
+-- UE4SS can expose the out parameter only after Slate has started the operation.
+local function bind_pending(ui, drag)
+    local operation = safe(function() return ui.widget_lib:GetDragDroppingContent() end)
+    if not valid(operation) then return end
+    if drag.outgoing then
+        local visual = safe(function() return operation.DefaultDragVisual end)
+        if not valid(visual) or payload(operation) ~= address(visual) then return end
+        local icon = safe(function() return visual.WBP_PalCommonCharacterSlot end)
+        local button = drag.outgoing.button
+        if not valid(icon) or not valid(button) then return end
+        local slot = safe(function() return address(icon.TargetSlot) end)
+        if not slot or slot ~= safe(function() return address(button.TargetSlot) end) then return end
+    end
+    bind(ui, drag, operation)
+end
+
+local function accepts(ui, cell, pal)
+    return pal and not manager.validate(cell.row.role.key, pal, ui.cfg, ui.state, false)
+end
+
+local function accepts_drag(ui, cell, drag)
+    if not drag or not drag.id or drag.cancelled or drag.released then return false end
+    if drag.outgoing then
+        local row = cell.row
+        return manager.reorder(ui.cfg, ui.state, row.role.key, drag.outgoing.row.pal,
+            row.pal and row.pal.stable_id) ~= nil
+    end
+    return accepts(ui, cell, drag.pal)
+end
+
+local function drop(ui, widget, _, operation)
+    local drag = ui.drag
+    if not drag or drag.released or drag.cancelled then return end
+    if drag.source and not drag.id then bind(ui, drag, operation) end
+    if not drag.id or drag.id ~= address(operation) then return end
+    if adapter.cancelled_drag(ui.pc) then return end
+    local receiver = ui.cells[address(widget)]
+    local cell = drag.outgoing or receiver
+    local source = drag.source or widget
+    local expected = address(drag.outgoing and ui.panel or source)
+    if not cell or not expected or payload(operation) ~= expected then return end
+    local allowed = not receiver or accepts_drag(ui, receiver, drag)
+    drag.released = true
+    if not allowed then return end
+    if receiver and drag.outgoing then
+        return defer(ui, receiver, function()
+            if not drag.cancelled and not adapter.cancelled_drag(ui.pc) then
+                ui.submit("reorder", receiver.row, cell.row.pal)
+            end
+        end)
+    end
+    local target = drag.pal or adapter.box_cell(ui.ctx, source)
+    if not target or (drag.outgoing and target.stable_id and not accepts(ui, cell, target)) then return end
+    defer(ui, cell, function()
+        if drag.cancelled or adapter.cancelled_drag(ui.pc) then return end
+        local current = adapter.box_cell(ui.ctx, source)
+        if current and current.slot_index == target.slot_index and current.stable_id == target.stable_id then
+            ui.submit("drop", cell.row, current)
+        end
+    end)
+end
+
+function input.hover(ui)
+    local lib = ui.widget_lib
+    local dragging = valid(lib) and safe(function() return lib:IsDragDropping() end)
+    if dragging == false then ui.drag = nil end
+    if dragging and ui.drag and not ui.drag.id then bind_pending(ui, ui.drag) end
+    local point
+    if dragging and valid(ui.layout_lib) and valid(ui.slate) then
+        point = safe(function() return ui.layout_lib:GetMousePositionOnPlatform() end)
+    end
+    local hovered
+    for _, cell in pairs(ui.cells) do
+        local button = cell.button
+        if valid(button) then
+            local hit = point and safe(function()
+                return ui.slate:IsUnderLocation(button:GetCachedGeometry(), point)
+            end)
+            if hit then hovered = cell break end
+            if safe(function() return button:IsHovered() end) then hovered = cell end
+        end
+    end
+    if not hovered then return end
+    if not dragging then return hovered, "normal" end
+    return hovered, accepts_drag(ui, hovered, ui.drag) and "allow" or "deny"
+end
+
+local function click(ui, widget)
+    local cell = ui.cells[address(widget)]
+    if not cell or cell ~= ui.pressed then return end
+    release(ui)
+    if cell.row.unlocked then defer(ui, cell, function() ui.open(cell.row) end) end
+end
+
+function input.install(current)
+    local function hook(path, handler)
+        if installed[path] then return true end
+        local ok, err = pcall(RegisterHook, path, function(self, _, event, operation)
+            local ui = current()
+            if not ui or ui.busy or not ui.panel or not ui.current(ui) then return end
+            local success, issue = pcall(handler, ui, unwrap(self), event, unwrap(operation))
+            if not success then print("[SmartUtility] Palbox input failed: " .. tostring(issue) .. "\n") end
+        end)
+        if not ok then print("[SmartUtility] Palbox input hook failed: " .. tostring(err) .. "\n") end
+        installed[path] = ok
+        return ok
+    end
+    return hook(TEAM_FN .. "OnPreviewMouseButtonDown", press)
+        and hook(BOX_FN .. "OnDragDetected", start)
+        and hook(TEAM_FN .. "OnDragDetected", start)
+        and hook(TEAM_FN .. "OnDrop", drop)
+        and hook(BOX_FN .. "OnDrop", drop)
+        and hook(TEAM_FN .. "OnMouseButtonUp", click)
+        and hook(TEAM_FN .. "BndEvt__WBP_IngameMenu_PalBox_PalList_WBP_PalInvisibleButton_"
+            .. "K2Node_ComponentBoundEvent_3_CommonButtonBaseClicked__DelegateSignature", click)
+end
+
+function input.button(ui, row)
+    local party = ui.ctx.otomo_container
+    if not valid(party) then return end
+    local slot = safe(function() return party:Get(slots.index(row.role.key, ui.cfg.base_party_size)) end)
+    if not valid(slot) then return end
+    local button = widgets.blueprint(ui.pc, TEAM)
+    if not valid(button) then return end
+    pcall(function() button:SetVisibility(0) end)
+    pcall(function() button:SetClipping(1) end)
+    -- Bind just the input target. Setup would also subscribe a second party HUD to this Pal.
+    local ok = pcall(function()
+        button.TargetSlot = slot
+        button:SetEnableDragDrop(false)
+        button:SetRenderOpacity(0.001)
+        button:SetToolTipText(FText(row.name .. "\n" .. row.detail))
+    end)
+    local id = ok and address(button)
+    if not id then return end
+    ui.cells[id] = { button = button, row = row }
+    return button
+end
+
+return input

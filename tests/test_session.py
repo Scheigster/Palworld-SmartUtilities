@@ -25,6 +25,7 @@ def setup_host(lua, tmp_path):
             local array = native_array()
             for i=1,count do
                 array[i]=obj({
+                    GetSlotIndex=function() return i-1 end,
                     GetHandle=function(s) return s.pal end,
                     IsEmpty=function(s) return s.pal==nil end,
                     GetSlotId=function(s) return s end
@@ -114,7 +115,7 @@ def setup_host(lua, tmp_path):
         buttons,bindings,timers,hooks={},{},{},{}
         assign_count=0
         function RegisterHook(path,fn,post)
-            if path:find("DelegateSignature") then click=fn end
+            if path:find("WBP_MenuESC_Button") then click=fn end
             hooks[path]=post or fn
         end
         function RegisterLoadMapPreHook(fn) before_load_map=fn end
@@ -252,6 +253,8 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
                 self.Font={FontObject=value.FontObject, Size=value.Size, TypefaceFontName=value.TypefaceFontName}
             end
             function w:SetBrush(value) self.brush=value end
+            function w:SetBrushColor(value) self.color=value end
+            function w:SetPercent(value) self.percent=value end
             function w:SetBrushFromTexture(value) self.texture=value end
             function w:SetVisibility(value) self.visibility=value end
             function w:SetRenderTransformPivot(value) self.pivot=value end
@@ -260,8 +263,41 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             return w
         end
         local lib=StaticFindObject("WidgetBlueprintLibrary")
+        local lookup = StaticFindObject
+        local teamClass, windowClass = obj({}), obj({})
+        local teamName = "WBP_IngameMenu_PalBox_PalList"
+        teamPath = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/"..teamName.."."..teamName.."_C:"
+        boxPath = "/Game/Pal/Blueprint/UI/Thumbnails/Character/Base/WBP_PalCharacterSlotButtonBase.WBP_PalCharacterSlotButtonBase_C:"
+        function StaticFindObject(path)
+            if path..":"==teamPath then return teamClass end
+            if path:find("WBP_PalCommonWindow_C") then return windowClass end
+            if path:find("KismetInputLibrary") then
+                return obj({PointerEvent_GetEffectingButton=function(_,event) return {KeyName=event.key} end})
+            end
+            return lookup(path)
+        end
+        team={}
+        Key.ESCAPE=27
+        left={key="LeftMouseButton"}
+        function lib:IsDragDropping() return operation~=nil end
+        function lib:GetDragDroppingContent() return operation end
         local create=lib.Create
-        function lib:Create()
+        function lib:Create(_,cls)
+            if cls==teamClass then
+                local w=widget(teamName.."_C")
+                function w:SetEnableDragDrop(enabled) self.bEnableDragDrop=enabled end
+                function w:IsHovered() return self==hovered end
+                function w:SetRenderOpacity(v) self.opacity=v end
+                function w:SetToolTipText(v)
+                    self.tooltip=v
+                    team[self.TargetSlot:GetSlotIndex()]=self
+                end
+                return w
+            end
+            if cls==windowClass then
+                window=widget("WBP_PalCommonWindow_C")
+                return window
+            end
             local w=create()
             w.Text_Main.SetText=function(_,text)
                 if text=="Assign" then assign_count=assign_count+1 end
@@ -310,41 +346,292 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             hooks[storage.."Destruct"](menu)
             assert(not next(root.children) and not next(grid.children))
         end
+        function press_role(index,key)
+            local w=assert(team[index], "missing utility slot")
+            local event={key=key or "LeftMouseButton"}
+            hooks[teamPath.."OnPreviewMouseButtonDown"](w,{},event)
+            hooks[teamPath.."OnMouseButtonUp"](w,{},event)
+        end
+        function drag_box()
+            operation=obj({Payload=cell,DefaultDragVisual=obj({})})
+            hooks[boxPath.."OnDragDetected"](cell,{},left,operation)
+        end
+        function drag_role(index)
+            local w=assert(team[index])
+            hooks[teamPath.."OnPreviewMouseButtonDown"](w,{}, {key="LeftMouseButton"})
+            assert(w.bEnableDragDrop and not w.TargetSlot:IsEmpty())
+            local icon=widget("WBP_PalCommonCharacterSlotButton_C")
+            operation=obj({Payload=icon,DefaultDragVisual=icon})
+            hooks[teamPath.."OnDragDetected"](w,{},left,operation)
+            assert(operation.Payload~=icon and operation.DefaultDragVisual==icon)
+        end
+        function drop_box(target)
+            visual.TargetSlot=target
+            hooks[boxPath.."OnDrop"](cell,{},left,operation)
+            operation=nil
+        end
+        function drop_role(index)
+            local w=assert(team[index])
+            assert(w.bEnableDragDrop==false,"vanilla would also click both slots")
+            hooks[teamPath.."OnDrop"](w,{},left,operation)
+            operation=nil
+        end
+        function corners(index)
+            hovered=team[index]
+            timers[16]()
+            local count, color=0,nil
+            for w in pairs(next(root.children).children) do
+                if w.visibility==3 and w.color and math.max(w.color.R,w.color.G,w.color.B)>0.6 and w.color.A==1 then
+                    count,color=count+1,w.color
+                end
+            end
+            assert(count==8,"expected only four lit corners, got "..count.." strokes")
+            return color
+        end
         function choose_ground()
-            buttons["+"]=nil
-            click(buttons.Ground)
-            assert(buttons["+"] and next(grid.children))
-            return buttons["+"]
+            buttons.Alpaca=nil
+            press_role(5)
+            assert(window and buttons.Alpaca and not next(grid.children) and not buttons["+"])
+            return buttons.Alpaca
         end
     """)
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
     lua.execute("timers[900](); open_box()")
 
 
-def test_palbox_click_rechecks_filtered_target_and_returns_pal(lua, tmp_path):
+def test_palbox_native_right_click_returns_directly_without_opening_a_picker(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        party:Get(5).pal,box:Get(1).pal=alpaca,nil
+        timers[300]()
+        press_role(5,"RightMouseButton")
+        assert(not window and not buttons.Return)
+        timers[400]()
+        assert(party:Get(5):IsEmpty() and box:Get(1).pal==alpaca and box:Get(0).pal==wolf)
+        close_box()
+    """)
+
+
+def test_palbox_full_right_click_and_incompatible_reverse_drop_do_not_recall(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local old=pal(18,"Garm")
+        party:Get(5).pal,box:Get(1).pal,active=old,pal(20,"Eagle"),5
+        timers[300]()
+        press_role(5,"RightMouseButton")
+        assert(not timers[400] and active==5 and party:Get(5).pal==old)
+        timers[300]()
+        drag_role(5)
+        drop_box(box:Get(1))
+        assert(not timers[400] and active==5 and party:Get(5).pal==old)
+        close_box()
+    """)
+
+
+def test_palbox_rechecks_native_target_after_dispatch_and_before_swap(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        party:Get(5).pal,box:Get(1).pal=alpaca,nil
+        timers[300]()
+        local dispatch,queued=ExecuteInGameThread,{}
+        function ExecuteInGameThread(fn) queued[#queued+1]=fn end
+        drag_role(5)
+        drop_box(box:Get(1))
+        visual.TargetSlot=box:Get(0)
+        assert(#queued==1)
+        queued[1]()
+        assert(not timers[400] and party:Get(5).pal==alpaca)
+        ExecuteInGameThread=dispatch
+        timers[16]()
+        drag_role(5)
+        drop_box(box:Get(1))
+        local other=pal(18,"Garm")
+        box:Get(1).pal=other
+        timers[400]()
+        assert(party:Get(5).pal==alpaca and box:Get(1).pal==other)
+        close_box()
+    """)
+
+
+def test_palbox_drag_feedback_matches_drop_and_only_swaps_compatible_pals(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local old=pal(22,"Garm")
+        party:Get(5).pal=old
+        timers[300]()
+        local blue=corners(5)
+        assert(blue.B>blue.G and blue.B>blue.R)
+        drag_box()
+        local green=corners(5)
+        assert(green.G>green.R and green.G>green.B)
+        local red=corners(7)
+        assert(red.R>red.G and red.R>red.B)
+        drop_role(7)
+        assert(not timers[400] and party:Get(7):IsEmpty() and box:Get(1).pal==alpaca)
+        drag_box()
+        drop_role(5)
+        assert(timers[400] and party:Get(5).pal==old)
+        timers[400]()
+        assert(party:Get(5).pal==alpaca and box:Get(1).pal==old and box:Get(0).pal==wolf)
+        assert(not window)
+        close_box()
+    """)
+
+
+def test_palbox_slate_payload_and_geometry_when_drag_out_parameter_is_missing(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local lookup = StaticFindObject
+        local layout = obj({GetMousePositionOnPlatform=function() return {X=310,Y=570} end})
+        local slate = obj({IsUnderLocation=function(_,g,point)
+            return g==team[5] and point.X==310 and point.Y==570
+        end})
+        function StaticFindObject(path)
+            if path:find("SlateBlueprintLibrary") then return slate end
+            if path:find("WidgetLayoutLibrary") then return layout end
+            return lookup(path)
+        end
+        timers[300]()
+        for _,w in pairs(team) do function w:GetCachedGeometry() return self end end
+        operation=obj({Payload=cell,DefaultDragVisual=obj({})})
+        hooks[boxPath.."OnDragDetected"](cell,{},left,nil)
+        local color=corners(nil)
+        assert(color.G>color.R and color.G>color.B)
+        drop_role(5)
+        assert(party:Get(5).pal==alpaca and box:Get(1):IsEmpty())
+        timers[300]()
+        local w=team[5]
+        hooks[teamPath.."OnPreviewMouseButtonDown"](w,{}, {key="LeftMouseButton"})
+        local visual=obj({WBP_PalCommonCharacterSlot=obj({TargetSlot=party:Get(5)})})
+        operation=obj({Payload=visual,DefaultDragVisual=visual})
+        hooks[teamPath.."OnDragDetected"](w,{},left,nil)
+        timers[16]()
+        assert(operation.Payload~=visual and operation.DefaultDragVisual==visual)
+        drop_box(box:Get(1))
+        timers[400]()
+        assert(box:Get(1).pal==alpaca)
+        close_box()
+    """)
+
+
+def test_palbox_hybrid_swap_validates_both_roles_and_updates_both_slots(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local hybrid,flyer=pal(15,"IceHorse"),pal(16,"HawkBird")
+        party:Get(5).pal,party:Get(7).pal=hybrid,flyer
+        timers[300]()
+        drag_role(5)
+        local red=corners(7)
+        assert(red.R>red.G)
+        drop_role(7)
+        assert(not timers[400] and party:Get(5).pal==hybrid and party:Get(7).pal==flyer)
+        local second=pal(17,"BlackGriffon")
+        party:Get(7).pal=second
+        timers[300]()
+        drag_role(5)
+        local green=corners(7)
+        assert(green.G>green.R)
+        drop_role(7)
+        timers[400]()
+        assert(party:Get(5).pal==second and party:Get(7).pal==hybrid)
+        assert(party:Get(0).pal==combat and box:Get(1).pal==alpaca and box:Get(0).pal==wolf)
+        close_box()
+    """)
+    saved = next(iter(json.loads((tmp_path / "state_store.json").read_text()).values()))
+    assert next(iter(saved.values()))["slots"] == {"ground_mount": "17-1-2-3", "flying_mount": "15-1-2-3"}
+
+
+def test_palbox_drag_from_utility_swaps_or_returns_to_the_exact_box_cell(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local old=pal(11,"Garm")
+        party:Get(5).pal=old
+        box:Get(0).pal=nil
+        timers[300]()
+        drag_role(5)
+        drop_box(box:Get(1))
+        timers[400]()
+        assert(party:Get(5).pal==alpaca and box:Get(1).pal==old)
+        box:Get(1).pal=nil
+        timers[300]()
+        drag_role(5)
+        drop_box(box:Get(1))
+        timers[400]()
+        assert(party:Get(5):IsEmpty() and box:Get(1).pal==alpaca and box:Get(0):IsEmpty())
+        assert(not window)
+        close_box()
+    """)
+
+
+@pytest.mark.parametrize("cancel", ["escape", "rebound", "unknown", "outside", "reopen", "different_op"])
+def test_palbox_cancelled_or_stale_drag_never_starts_a_transfer(lua, tmp_path, cancel):
+    setup_palbox(lua, tmp_path)
+    lua.globals().cancel = cancel
+    lua.execute("""
+        drag_box()
+        if cancel=="escape" then bindings[27]()
+        elseif cancel=="rebound" then visual.TargetSlot=box:Get(0)
+        elseif cancel=="unknown" then box:Get(1).IsEmpty=function() error("unknown") end
+        elseif cancel=="outside" then
+            local old=operation
+            operation=nil timers[16]() operation=old
+        elseif cancel=="reopen" then close_box() open_box()
+        elseif cancel=="different_op" then operation=obj({Payload=cell}) end
+        drop_role(5)
+        assert(party:Get(5):IsEmpty() and box:Get(0).pal==wolf and box:Get(1).pal==alpaca)
+        assert(not timers[400])
+        close_box()
+    """)
+
+
+def test_palbox_picker_lists_the_whole_box_and_selects_by_identity(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
         bindings[96]()
         assert(assign_count==0)
-        click(buttons.Glider)
-        assert(not next(grid.children))
-        local stale=choose_ground()
-        visual.TargetSlot=box:Get(0)
-        click(stale)
-        assert(party:Get(5):IsEmpty())
-        visual.TargetSlot=box:Get(1)
-        timers[300]()
-        if not next(grid.children) then choose_ground() end
-        click(buttons["+"])
-        assert(party:Get(5).pal==alpaca and box:Get(0).pal==wolf and box:Get(1):IsEmpty())
+        local choice=choose_ground()
+        assert(buttons.Garm and buttons.Close and not buttons.Return)
+        local popup=window:GetParent()
+        assert(popup.visibility==0)
+        local labels,bars={},0
+        for w in pairs(popup.children) do
+            if w.text then labels[w.text]=w end
+            if w.percent then bars=bars+1 end
+        end
+        assert(labels.Speed and labels.Stamina and not labels.Attack and bars==4)
+        assert(labels.Stamina.Font.TypefaceFontName=="Palbox")
+        box:Get(0).pal,box:Get(1).pal=alpaca,wolf
+        click(choice)
+        assert(party:Get(5).pal==alpaca and box:Get(1).pal==wolf and box:Get(0):IsEmpty())
         assert(not next(grid.children) and pc.bShowMouseCursor)
-        timers[300]()
-        click(buttons.Ground)
-        click(buttons.Return)
-        timers[400]()
-        assert(box:Get(1).pal==alpaca and party:Get(5):IsEmpty())
         close_box()
         assert(pc.bShowMouseCursor)
+    """)
+
+
+def test_palbox_picker_pages_retire_choices_and_exclude_other_roles(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        box=container(8)
+        for i=0,6 do
+            local p=pal(100+i,"Garm")
+            function p:TryGetIndividualParameter()
+                return obj({SaveParameter={CharacterID="Garm",NickName="Wolf "..i,Level=50}})
+            end
+            box:Get(i).pal=p
+        end
+        box:Get(7).pal=pal(111,"Eagle")
+        timers[300]()
+        press_role(5)
+        assert(buttons["Wolf 5"] and not buttons["Wolf 6"] and not buttons.Eagle)
+        local first=buttons["Wolf 0"]
+        click(buttons[">"])
+        click(first)
+        assert(party:Get(5):IsEmpty() and buttons["<"])
+        local last=box:Get(6).pal
+        click(buttons["Wolf 6"])
+        assert(party:Get(5).pal==last and box:Get(6):IsEmpty())
+        close_box()
     """)
 
 
@@ -352,10 +639,13 @@ def test_palbox_locked_slots_only_allow_return(lua, tmp_path):
     setup_palbox(lua, tmp_path, unlocked=False)
     lua.execute("""
         assert(not buttons.Ground and not buttons.Glider and not next(grid.children))
-        party:Get(5).pal=pal(12,"Garm")
+        party:Get(5).pal,box:Get(1).pal=alpaca,nil
         timers[300]()
-        click(buttons.Ground)
-        assert(buttons.Return and not next(grid.children))
+        press_role(5)
+        assert(not window and not buttons.Return)
+        press_role(5,"RightMouseButton")
+        timers[400]()
+        assert(box:Get(1).pal==alpaca and party:Get(5):IsEmpty())
         close_box()
     """)
 
@@ -363,9 +653,15 @@ def test_palbox_locked_slots_only_allow_return(lua, tmp_path):
 def test_palbox_debug_unlock_keeps_saddle_check(lua, tmp_path):
     setup_palbox(lua, tmp_path, require_saddle=True)
     lua.execute("""
-        assert(buttons.Ground and buttons.Glider)
-        click(buttons.Ground)
+        press_role(5)
+        assert(window and buttons.Close and not buttons.Garm and not buttons.Alpaca)
         assert(not next(grid.children))
+        click(buttons.Close)
+        drag_box()
+        local red=corners(5)
+        assert(red.R>red.G and red.R>red.B)
+        drop_role(5)
+        assert(party:Get(5):IsEmpty() and box:Get(1).pal==alpaca)
         close_box()
     """)
 
@@ -396,16 +692,12 @@ def test_palbox_paging_cancellation_and_changed_party(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
         local previous=choose_ground()
-        visual.TargetSlot=box:Get(0)
-        timers[300]()
-        assert(buttons["+"]~=previous)
+        click(buttons.Close)
         click(previous)
         assert(party:Get(5):IsEmpty())
-        click(buttons.Ground)
-        assert(not next(grid.children))
-        local plus=choose_ground()
+        local choice=choose_ground()
         party:Get(5).pal=pal(14,"Garm")
-        click(plus)
+        click(choice)
         assert(not timers[400] and box:Get(0).pal==wolf)
         timers[300]()
         choose_ground()
@@ -488,10 +780,10 @@ def test_palbox_uses_native_title_font_round_portraits_and_role_tooltips(lua, tm
         assert(labels["Utility Pals"] and labels.Ground and labels.Glider)
         assert(labels.Ground.Font.TypefaceFontName=="Palbox" and native_title.Font.Size==14)
         assert(portrait and portrait.brush.DrawAs==4 and portrait.visibility==3)
-        assert(not labels.Garm and buttons.Ground.tooltip:find("Garm"))
-        assert(buttons.Ground.opacity<0.004)
+        assert(not labels.Garm and team[5].tooltip:find("Garm"))
+        assert(team[5].opacity<0.004)
         choose_ground()
-        assert(buttons.Return)
+        assert(not buttons.Return)
         close_box()
     """)
 
@@ -528,11 +820,11 @@ def test_palbox_uses_render_translation_if_canvas_stays_at_origin(lua, tmp_path)
         root.position={X=0,Y=0}
         panel.Slot.SetPosition=function() end
         timers[300]()
-        assert(next(root.children)==panel and next(grid.children))
+        assert(next(root.children)==panel and not next(grid.children))
         assert(panel.translation.X==200 and panel.translation.Y==716)
         timers[300]()
         assert(next(root.children)==panel)
-        click(buttons["+"])
+        click(buttons.Alpaca)
         assert(party:Get(5).pal==alpaca)
         close_box()
     """)

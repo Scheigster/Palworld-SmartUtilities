@@ -138,8 +138,8 @@ end
 
 local function mutate(ctx, action, key, chosen, previous, origin)
     if operation or blocked(ctx) or session.paused then return end
-    if origin and not palbox.current(origin) then return end
-    local state = adapter.snapshot(ctx, true)
+    if origin and (not palbox.current(origin) or ctx.box_id ~= origin.ctx.box_id) then return end
+    local state = adapter.snapshot(ctx, action ~= "reorder")
     if not state then return notify("invalid") end
     local shrink = action == "shrink"
     if shrink and not tools.ready_for_shrink(root, ctx, adapter) then return notify("tool_first") end
@@ -154,6 +154,10 @@ local function mutate(ctx, action, key, chosen, previous, origin)
             steps[#steps + 1] = { party = move.from_otomo_slot, box = move.to_palbox_slot, outgoing = move.stable_id }
         end
         if #steps > 0 then mirror(ctx, state.party) end
+    elseif action == "drop" or action == "reorder" then
+        local plan = action == "drop" and manager.drop or manager.reorder
+        steps[1] = plan(cfg, state, key, chosen, previous and previous.stable_id)
+        if not steps[1] then return end
     elseif action == "assign" then
         local step, reason = manager.assignment(cfg, state, key, chosen, previous and previous.stable_id)
         if not step then return notify(reason) end
@@ -191,7 +195,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
             notify("updated")
         end
     end
-    if shrink or steps[1].outgoing or motion.spawned >= base then
+    if shrink or steps[1].outgoing or steps[1].other_party or motion.spawned >= base then
         adapter.recall(ctx, base, shrink, motion.spawned)
         delayed(400, finish, origin)
     else
@@ -607,6 +611,7 @@ local function bind_alt()
     local function sample()
         guarded(function()
             inventory.sample(input_pc)
+            palbox.sample()
             sample_alt()
             sample_grapple()
             if context_tools then sample_prompt() end
@@ -654,11 +659,15 @@ for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
 bind_alt()
 if Key.ESCAPE then
     -- Clear only the Lua gesture. The menu may consume Escape before the controller sees it.
-    local ok, err = pcall(RegisterKeyBind, Key.ESCAPE, inventory.cancel_drag)
+    local ok, err = pcall(RegisterKeyBind, Key.ESCAPE, function()
+        inventory.cancel_drag()
+        palbox.cancel_drag()
+    end)
     if not ok then log("Inventory Escape binding unavailable: %s", tostring(err)) end
 end
 if Key.RIGHT_MOUSE_BUTTON then
     local ok, err = pcall(RegisterKeyBind, Key.RIGHT_MOUSE_BUTTON, function()
+        palbox.cancel_drag()
         local page = inventory.active_page()
         if page then ExecuteInGameThread(function() guarded(function() inventory.right_click(page, "UE4SS") end) end) end
     end)

@@ -52,20 +52,20 @@ local function set_button_text(btn, text)
     end)
 end
 
-function widgets.button(ui, label, on_click)
+function widgets.blueprint(pc, asset)
     local lib = safe(function() return StaticFindObject(WIDGET_LIB_PATH) end)
-    if not is_valid(lib) or not is_valid(ui.pc) then
-        return nil
-    end
-    local cls = safe(function() return StaticFindObject(SMALL_BTN_CLASS) end)
+    if not is_valid(lib) or not is_valid(pc) then return end
+    local path = asset .. "." .. asset:match("[^/]+$") .. "_C"
+    local cls = safe(function() return StaticFindObject(path) end)
     if not is_valid(cls) then
-        pcall(function() LoadAsset(SMALL_BTN_ASSET) end)
-        cls = safe(function() return StaticFindObject(SMALL_BTN_CLASS) end)
+        pcall(function() LoadAsset(asset) end)
+        cls = safe(function() return StaticFindObject(path) end)
     end
-    if not is_valid(cls) then
-        return nil
-    end
-    local btn = safe(function() return lib:Create(ui.pc, cls, ui.pc) end)
+    if is_valid(cls) then return safe(function() return lib:Create(pc, cls, pc) end) end
+end
+
+function widgets.button(ui, label, on_click)
+    local btn = widgets.blueprint(ui.pc, SMALL_BTN_ASSET)
     if not is_valid(btn) then
         return nil
     end

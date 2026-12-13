@@ -28,11 +28,16 @@ register("flying_mount", [[
 register("flying_mount", "BlackGriffon IceHorse", true, false, true)
 register("flying_mount", "KingWhale FairyDragon_Water Suzaku_Water BlueSkyDragon", false, true, true)
 
-local function identity(pal, cfg)
+function classifier.species(pal)
     local id = pal.species_id or ""
     for _, prefix in ipairs({ "BOSS_", "PREDATOR_", "GYM_", "RAID_" }) do
         id = id:gsub("^" .. prefix, "")
     end
+    return id
+end
+
+local function identity(pal, cfg)
+    local id = classifier.species(pal)
     local family = id:match("^[^_]+") or id
     local custom = cfg.species or {}
     return id, custom[id] or profiles[id] or custom[family] or profiles[family] or profiles[pal.family] or {}

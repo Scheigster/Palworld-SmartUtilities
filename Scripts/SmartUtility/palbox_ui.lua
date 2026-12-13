@@ -1,5 +1,7 @@
 local adapter = require("SmartUtility.ue4ss_adapter")
-local grid = require("SmartUtility.palbox_grid")
+local style = require("SmartUtility.palbox_style")
+local picker = require("SmartUtility.palbox_picker")
+local input = require("SmartUtility.palbox_input")
 local widgets = require("SmartUtility.widgets")
 local view = require("SmartUtility.view_model")
 local t = require("SmartUtility.i18n").t
@@ -11,10 +13,12 @@ local MENU = "/Game/Pal/Blueprint/UI/PalStorage/WBP_PalStorageMenu.WBP_PalStorag
 local SCREEN = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/WBP_IngameMenu_PalBox.WBP_IngameMenu_PalBox_C"
 local WIDTH, HEIGHT = 370, 140
 local accent, white, muted = rgb(0, 194, 248), rgb(240, 246, 247), rgb(172, 190, 195)
-local line, cap = rgb(166, 189, 195, 0.38), rgb(204, 221, 226, 0.72)
+local label, portrait, rect = style.label, style.portrait, style.rect
+local colors = { normal = accent, allow = rgb(49, 231, 110), deny = rgb(255, 67, 64) }
 
 local function remove_panel(ui)
     widgets.release(ui)
+    ui.cells, ui.pressed, ui.drag, ui.options = {}, nil, nil, nil
     if valid(ui.panel) then pcall(function() ui.panel:RemoveFromParent() end) end
     ui.panel, ui.layout, ui.signature, ui.bounds, ui.translated = nil, nil, nil, nil, nil
 end
@@ -24,7 +28,6 @@ function palbox.close()
     active = nil
     if ui then
         ExecuteInGameThread(function()
-            grid.clear(ui)
             remove_panel(ui)
         end)
     end
@@ -32,6 +35,10 @@ end
 
 function palbox.active()
     return active ~= nil
+end
+
+function palbox.cancel_drag()
+    if active and active.drag then active.drag.cancelled = true end
 end
 
 local function visible(widget)
@@ -51,7 +58,6 @@ local function suspend(ui)
     -- Invalidate callbacks from the old view, but keep polling the same live menu.
     active = new_view(ui.menu, ui.owner)
     active.was_open = ui.was_open
-    grid.clear(ui)
     remove_panel(ui)
 end
 
@@ -124,7 +130,7 @@ local function finite(n)
 end
 
 local function measured_bounds(ui)
-    local slate = safe(function() return StaticFindObject("/Script/UMG.Default__SlateBlueprintLibrary") end)
+    local slate = ui.slate
     if not valid(slate) or not valid(ui.last) or not valid(ui.canvas) then return end
     return safe(function()
         local row, parent = ui.last:GetCachedGeometry(), ui.canvas:GetCachedGeometry()
@@ -146,7 +152,7 @@ end
 local function fallback_bounds(ui)
     -- The Palbox is centered in a 1920 x 1080 design area. Use explicit local offsets:
     -- a nested FAnchors table can leave both anchors at the origin in UE4SS.
-    local lib = safe(function() return StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary") end)
+    local lib = ui.layout_lib
     local viewport = valid(lib) and valid(ui.pc) and safe(function()
         local size = lib:GetViewportSize(ui.pc)
         local dpi = lib:GetViewportScale(ui.pc)
@@ -227,81 +233,66 @@ local function place(ui)
     ui.bounds = bounds
 end
 
-local function label(ui, value, x, y, width, height, size, color, left)
-    local text = widgets.text(ui.tree, value, size, color, true)
-    if valid(text) then
-        if valid(ui.font_source) then
-            pcall(function()
-                text:SetFont(ui.font_source.Font)
-                local font = text.Font
-                font.Size = size
-                text:SetFont(font)
-            end)
-        end
-        pcall(function() text:SetJustification(left and 0 or 1) end)
-        pcall(function() text:SetClipping(1) end)
-        pcall(function() text:SetTextOverflowPolicy(1) end)
-        add(ui.panel, text, x, y, width, height, 4)
-    end
-end
-
-local function round(widget, property)
-    if not valid(widget) then return end
-    pcall(function()
-        local brush = widget[property]
-        brush.DrawAs = 4 -- RoundedBox
-        brush.OutlineSettings.RoundingType = 1 -- HalfHeightRadius
-        widget:SetBrush(brush)
-    end)
-end
-
-local function rect(ui, color, x, y, w, h, z, circular)
-    local border = widgets.border(ui.tree, color, true)
-    if circular then round(border, "Background") end
-    add(ui.panel, border, x, y, w, h, z)
-end
-
-local function portrait(ui, pal, x)
-    local id = pal.species_id:gsub("^BOSS_", ""):gsub("^GYM_", ""):gsub("^PREDATOR_", ""):gsub("^RAID_", "")
-    local name = "T_" .. id .. "_icon_normal"
-    local path = "/Game/Pal/Texture/PalIcon/Normal/" .. name .. "." .. name
-    local texture = safe(function() return StaticFindObject(path) end)
-    if not valid(texture) then
-        pcall(function() LoadAsset(path) end)
-        texture = safe(function() return StaticFindObject(path) end)
-    end
-    if not valid(texture) then return false end
-    local image = widgets.construct(ui.tree, "/Script/UMG.Image")
-    if not valid(image) then return false end
-    local ok = pcall(function()
-        image:SetBrushFromTexture(texture, false)
-        image:SetVisibility(3)
-    end)
-    if ok then
-        round(image, "Brush")
-        add(ui.panel, image, x + 11, 40, 66, 66, 3)
-    end
-    return ok
-end
-
 local refresh
 
-local function submit(ui, action, pal)
-    if not palbox.current(ui) or not ui.pick or ui.busy then return end
-    local row = ui.pick
+local function submit(ui, action, row, pal)
+    if not palbox.current(ui) or ui.busy then return end
     ui.pick, ui.busy = nil, true
-    grid.clear(ui)
     refresh(ui)
-    ui.submit(action, row.role.key, pal, row.pal, ui)
+    ui.mutate(action, row.role.key, pal, row.pal, ui)
 end
 
-local function hit_area(ui, title, tooltip, x, y, width, height, click)
-    local button = widgets.button(ui, title, click)
-    if not valid(button) then return end
-    -- Keep CommonUI hit testing active without painting a second caption over the portrait.
-    pcall(function() button:SetRenderOpacity(0.001) end)
-    pcall(function() button:SetToolTipText(FText(tooltip)) end)
-    add(ui.panel, button, x, y, width, height, 5)
+local function open_picker(ui, row)
+    if not palbox.current(ui) or ui.busy or not row.unlocked then return end
+    local key = row.role.key
+    if ui.pick and ui.pick.role.key == key then
+        ui.pick = nil
+    else
+        local state = adapter.snapshot(ui.ctx, true, key)
+        if not state then return end
+        ui.state = state
+        ui.pick = { role = row.role, pal = row.pal, unlocked = row.unlocked,
+            choices = view.choices(ui.cfg, state, key), page = 1 }
+    end
+    refresh(ui)
+end
+
+local function corners(ui, x)
+    local strokes = {}
+    local function stroke(left, top, w, h)
+        local part = rect(ui, accent, left, top, w, h, 6)
+        if not valid(part) then return end
+        pcall(function() part:SetVisibility(1) end)
+        strokes[#strokes + 1] = part
+    end
+    for _, dx in ipairs({ 0, 1 }) do
+        for _, dy in ipairs({ 0, 1 }) do
+            stroke(x + dx * 77, 34 + dy * 97, 11, 3)
+            stroke(x + dx * 85, 34 + dy * 89, 3, 11)
+        end
+    end
+    return strokes
+end
+
+function palbox.sample()
+    local ui = active
+    if not ui or not ui.panel or ui.busy or not palbox.current(ui) then return end
+    local hovered, status = input.hover(ui)
+    for _, cell in pairs(ui.cells) do
+        local state = cell == hovered and status or nil
+        if state ~= cell.highlight then
+            cell.highlight = state
+            for _, part in ipairs(cell.corners) do
+                if valid(part) then
+                    pcall(function()
+                        if state then part:SetBrushColor(colors[state]) end
+                        part:SetVisibility(state and 3 or 1)
+                    end)
+                end
+            end
+        end
+    end
+    picker.hover(ui)
 end
 
 local function role(ui, row, x)
@@ -311,7 +302,7 @@ local function role(ui, row, x)
     rect(ui, rgb(24, 34, 40), x + 10, 39, 68, 68, 2, true)
     local title = t(ui.lang, row.role.key)
     if row.pal then
-        if not portrait(ui, row.pal, x) then
+        if not portrait(ui, row.pal, x + 11, 40, 66) then
             label(ui, row.pal.display_name, x + 4, 63, 80, 23, 11, white)
         end
     elseif row.unlocked then
@@ -320,14 +311,14 @@ local function role(ui, row, x)
         label(ui, t(ui.lang, "locked"), x, 64, 88, 23, 10, muted)
     end
     label(ui, title, x, 110, 88, 23, 13, selected and accent or row.unlocked and white or muted)
-    if ui.busy or not (row.unlocked or row.pal) then return end
-    hit_area(ui, title, row.name .. "\n" .. row.detail, x, 34, 88, 100, function()
-        if not palbox.current(ui) then return end
-        grid.clear(ui)
-        ui.pick = nil
-        if not selected then ui.pick = row end
-        refresh(ui)
-    end)
+    if ui.busy then return end
+    local button = ui.native and input.button(ui, row)
+    if valid(button) then
+        add(ui.panel, button, x, 34, 88, 100, 5)
+        ui.cells[address(button)].corners = corners(ui, x)
+    elseif row.unlocked then
+        style.hit_area(ui, title, row.name .. "\n" .. row.detail, x, 34, 88, 100, function() ui.open(row) end)
+    end
 end
 
 local function draw_panel(ui, hint)
@@ -341,45 +332,23 @@ local function draw_panel(ui, hint)
         add(ui.panel, blur, -8, -5, WIDTH + 16, HEIGHT + 10, -2)
     end
     rect(ui, rgb(7, 17, 25, 0.85), -8, -5, WIDTH + 16, HEIGHT + 10, -1)
-    rect(ui, rgb(56, 68, 70), 0, 0, WIDTH, 28, 0)
-    rect(ui, line, 0, 0, WIDTH, 1, 1)
-    rect(ui, line, 0, 27, WIDTH, 1, 1)
-    for _, x in ipairs({ 0, WIDTH - 2 }) do
-        rect(ui, cap, x, 0, 2, 2, 2)
-        rect(ui, cap, x, 26, 2, 2, 2)
-        rect(ui, line, x == 0 and 0 or WIDTH - 6, 34, 6, 3, 1)
-        rect(ui, line, x == 0 and 0 or WIDTH - 6, HEIGHT - 3, 6, 3, 1)
-    end
-    local can_return = ui.pick and ui.pick.pal
-    label(ui, t(ui.lang, hint), 14, 2, can_return and 236 or WIDTH - 24, 26, 14, white, true)
-    if can_return then
-        local title = t(ui.lang, "return_pal")
-        rect(ui, rgb(85, 95, 101), 256, 0, 114, 28, 1)
-        rect(ui, cap, 256, 0, 1, 28, 2)
-        label(ui, title, 256, 2, 114, 26, 14, white)
-        hit_area(ui, title, title, 256, 0, 114, 28, function() submit(ui, "return") end)
-    end
+    style.header(ui, t(ui.lang, hint), WIDTH, HEIGHT)
 end
 
 refresh = function(ui)
     local rows = view.rows(ui.cfg, ui.state, ui.lang)
-    local parts = { tostring(ui.busy) }
+    local parts = { tostring(ui.busy), tostring(ui.native) }
     for _, row in ipairs(rows) do
         local id = row.pal and row.pal.stable_id
         if ui.pick and ui.pick.role.key == row.role.key then
             if (ui.pick.pal and ui.pick.pal.stable_id) ~= id or ui.pick.unlocked ~= row.unlocked then
-                grid.clear(ui)
                 ui.pick = nil
             end
         end
         parts[#parts + 1] = tostring(id) .. row.name .. row.detail .. tostring(row.unlocked)
     end
     local hint = ui.busy and "box_wait" or "box_title"
-    if ui.pick then
-        parts[#parts + 1] = ui.pick.role.key
-        local count = ui.pick.unlocked and grid.refresh(ui, ui.pick, function(pal) submit(ui, "assign", pal) end) or 0
-        hint = not ui.pick.unlocked and "locked" or count > 0 and "box_pick" or "box_none"
-    end
+    if ui.pick then parts[#parts + 1] = ui.pick.role.key .. ui.pick.page end
     local signature = table.concat(parts, "|") .. hint
     if ui.signature == signature and valid(ui.panel) then return place(ui) end
     remove_panel(ui)
@@ -387,6 +356,7 @@ refresh = function(ui)
     if not valid(ui.layout) then return end
     draw_panel(ui, hint)
     for i, row in ipairs(rows) do role(ui, row, 9 + (i - 1) * 88) end
+    if ui.pick then picker.draw(ui, refresh) end
     ui.signature = signature
 end
 
@@ -394,7 +364,7 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy)
     local ui = active
     if not ui then return end
     if not valid(ui.menu) then return palbox.close() end
-    if detached(ui) then
+    if detached(ui) or (ui.ctx and ui.ctx.box_id ~= ctx.box_id) then
         suspend(ui)
         ui = active
     end
@@ -418,7 +388,16 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy)
     if not widgets.install() then return end
     local state = adapter.snapshot(ctx, false)
     if not state then return suspend(ui) end
-    ui.pc, ui.cfg, ui.lang, ui.submit = ctx.pc, cfg, lang, submit_action
+    ui.ctx, ui.pc, ui.cfg, ui.lang, ui.mutate = ctx, ctx.pc, cfg, lang, submit_action
+    ui.widget_lib = safe(function() return StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary") end)
+    ui.layout_lib = safe(function() return StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary") end)
+    ui.slate = safe(function() return StaticFindObject("/Script/UMG.Default__SlateBlueprintLibrary") end)
+    if not ui.current then
+        ui.current = palbox.current
+        ui.open = function(row) open_picker(ui, row) end
+        ui.submit = function(action, row, pal) submit(ui, action, row, pal) end
+    end
+    if not ui.native then ui.native = input.install(function() return active end) end
     ui.state, ui.busy = state, busy
     refresh(ui)
 end

@@ -49,4 +49,37 @@ function view.search(cfg, state, key, query)
     return found
 end
 
+local function positive(value)
+    if type(value) == "number" and value > 0 and value < math.huge then return value end
+end
+
+function view.choices(cfg, state, key)
+    local rows, fastest, largest = {}, 1, key == "glider" and 5 or 1
+    local counts = {}
+    for _, pal in ipairs(state.box) do
+        local id = pal.stable_id
+        if id then counts[id] = (counts[id] or 0) + 1 end
+    end
+    for _, pal in ipairs(state.box) do
+        if counts[pal.stable_id] == 1 and not manager.validate(key, pal, cfg, state, false) then
+            local speed = positive(pal.sprint)
+            if key == "water_mount" then speed = positive(pal.swim_dash) end
+            local reserve = positive(pal.stamina)
+            if key == "glider" then speed, reserve = positive(pal.glide), positive(pal.rank) end
+            fastest, largest = math.max(fastest, speed or 0), math.max(largest, reserve or 0)
+            rows[#rows + 1] = { pal = pal, speed = speed, reserve = reserve }
+        end
+    end
+    for _, row in ipairs(rows) do
+        row.speed_fraction = (row.speed or 0) / fastest
+        row.reserve_fraction = (row.reserve or 0) / largest
+    end
+    table.sort(rows, function(a, b)
+        if a.speed ~= b.speed then return (a.speed or 0) > (b.speed or 0) end
+        if a.reserve ~= b.reserve then return (a.reserve or 0) > (b.reserve or 0) end
+        return a.pal.slot_index < b.pal.slot_index
+    end)
+    return rows
+end
+
 return view

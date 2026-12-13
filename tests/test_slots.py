@@ -152,3 +152,56 @@ def test_palbox_assignment_uses_unique_instance_not_filtered_position(lua):
     assert manager.assignment(cfg, state, "ground_mount", shown, "new").outgoing == "new"
     state.owned = lua.table()
     assert manager.assignment(cfg, state, "ground_mount", shown, "new") == (None, "saddle")
+
+
+def test_drop_preserves_both_positions_even_when_the_box_is_sorted(lua):
+    lua.execute("""
+        local manager = require("SmartUtility.slot_manager")
+        local cfg = {base_party_size=5, progression="free", require_saddle=false}
+        local pal = {slot_index=23, stable_id="wolf", species_id="Garm"}
+        local state = {capacity=30, occupied={[23]=true}, box={pal},
+            party={{slot_index=5, stable_id="old"}}}
+        local function drop(index, id)
+            return manager.drop(cfg, state, "ground_mount", {slot_index=index, stable_id=id}, "old")
+        end
+        local swap = drop(23, "wolf")
+        assert(swap.box==23 and swap.party==5 and swap.incoming=="wolf" and swap.outgoing=="old")
+        assert(drop(0).box==0 and drop(18).box==18)
+        assert(not drop(23) and not drop(30) and not drop(-1))
+        state.occupied[18]=true  -- unreadable
+        assert(not drop(18))
+        pal.slot_index, state.occupied = 20, {[20]=true}
+        assert(not drop(23, "wolf"))
+        pal.species_id="Eagle"
+        assert(not drop(20, "wolf"))
+        state.party[1].stable_id="changed"
+        assert(not drop(0))
+    """)
+
+
+def test_picker_ranks_eligible_mounts_by_role_speed_then_stamina(lua):
+    lua.execute("""
+        local view = require("SmartUtility.view_model")
+        local cfg = {base_party_size=5, progression="free", require_saddle=true, allow_hybrid_mounts=true}
+        local state = {party={}, owned={SkillUnlock_WeaselDragon=true}, box={}}
+        local function add(id, species, sprint, swim, stamina)
+            table.insert(state.box, {slot_index=#state.box, stable_id=id, species_id=species,
+                display_name=id, sprint=sprint, swim_dash=swim, stamina=stamina})
+        end
+        add("a", "WeaselDragon", 500, 300, 150)
+        add("b", "WeaselDragon", 1000, 100, 100)
+        add("c", "WeaselDragon", 500, 300, 200)
+        add("unknown", "WeaselDragon", -1, nil, nil)
+        add("no saddle", "IceHorse", 2000, 800, 350)
+        add("wrong role", "Eagle", 2100, 900, 400)
+        add("duplicate", "WeaselDragon", 2300, 950, 410)
+        add("duplicate", "WeaselDragon", 2300, 950, 410)
+        local ground = view.choices(cfg, state, "ground_mount")
+        assert(#ground==4 and ground[1].pal.stable_id=="b" and ground[2].pal.stable_id=="c")
+        assert(ground[1].speed==1000 and ground[1].speed_fraction==1)
+        assert(ground[2].speed_fraction==0.5 and ground[2].reserve_fraction==1)
+        assert(not ground[4].speed and ground[4].speed_fraction==0)
+        local water = view.choices(cfg, state, "water_mount")
+        assert(water[1].pal.stable_id=="c" and water[1].speed==300)
+        assert(state.box[1].stable_id=="a")
+    """)

@@ -1,4 +1,5 @@
 local logic = require("SmartUtility.slot_manager")
+local classifier = require("SmartUtility.pal_classifier")
 local slots = require("SmartUtility.slot_definitions")
 local resource = require("SmartUtility.resource_target")
 local scanner = require("SmartUtility.resource_scanner")
@@ -200,7 +201,7 @@ local function read_slot_entry(slot, idx)
     if hp and type(hp) ~= "number" then hp = safe(function() return hp.Value end) end
     return {
         slot_index = idx, handle = handle, species_id = species_id, display_name = display_name,
-        stable_id = stable_id, level = level,
+        stable_id = stable_id, level = level, rank = tonumber(safe(function() return save_param.Rank end)),
         dead = safe(function() return param:IsDead() end) == true or (hp ~= nil and hp <= 0),
     }
 end
@@ -351,32 +352,45 @@ local function shrink_empty(ctx, base)
     return true
 end
 
+local function other_endpoint(ctx, step)
+    if step.other_party then return ctx.otomo_container, step.other_party end
+    return ctx.palbox_container, step.box
+end
+
+local function updated(holder, slot, index, old)
+    if not is_valid(holder) or not is_valid(slot) then return end
+    local handle = old and old.handle
+    pcall(function() holder:OnUpdateSlot(slot, handle) end)
+    pcall(function() holder:UpdateSlotInServer(index, handle) end)
+    pcall(function() holder:UpdateSlot(index, handle) end)
+end
+
 local function swap(ctx, step)
-    local party, box = ctx.otomo_container, ctx.palbox_container
-    if not matches(party, step.party, step.outgoing) or not matches(box, step.box, step.incoming) then return false end
-    local target, old = inspect(party, step.party)
-    local source = inspect(box, step.box)
+    local other, index = other_endpoint(ctx, step)
+    local target, old = inspect(ctx.otomo_container, step.party)
+    local source, incoming = inspect(other, index)
+    if not target or not source or (old and old.stable_id) ~= step.outgoing
+        or (incoming and incoming.stable_id) ~= step.incoming then return false end
     local a = safe(function() return target:GetSlotId() end)
     local b = safe(function() return source:GetSlotId() end)
     if not a or not b or not is_valid(ctx.net_container) then return false end
     local from, to = a, b
     if step.incoming then from, to = b, a end
     pcall(function() ctx.net_container:RequestSwap_ToServer_Rep(from, to) end)
-    if not matches(party, step.party, step.incoming) or not matches(box, step.box, step.outgoing) then return false end
-    local handle = old and old.handle
-    if is_valid(ctx.holder) then
-        pcall(function() ctx.holder:OnUpdateSlot(target, handle) end)
-        pcall(function() ctx.holder:UpdateSlotInServer(step.party, handle) end)
-        pcall(function() ctx.holder:UpdateSlot(step.party, handle) end)
-    end
+    if not matches(ctx.otomo_container, step.party, step.incoming)
+        or not matches(other, index, step.outgoing) then return false end
+    updated(ctx.holder, target, step.party, old)
+    if step.other_party then updated(ctx.holder, source, index, incoming) end
     return true
 end
 
 function adapter.apply(ctx, steps, base, shrink)
     if menu_stash then return false end
     for _, step in ipairs(steps) do
+        local other, index = other_endpoint(ctx, step)
+        if step.other_party and (index < base or step.party == index or shrink or #steps ~= 1) then return false end
         if step.party < base or not matches(ctx.otomo_container, step.party, step.outgoing)
-            or not matches(ctx.palbox_container, step.box, step.incoming) then return false end
+            or not matches(other, index, step.incoming) then return false end
     end
     for i, step in ipairs(steps) do
         if not swap(ctx, step) then
@@ -679,13 +693,17 @@ function adapter.install_tool_input(handlers)
         .. "WBP_InventoryEquipment_C:ToggleQuickStackPanel", handlers.panel_changed)
 end
 
-function adapter.right_button_event(event)
+function adapter.pointer_button(event)
     return safe(function()
         local lib = StaticFindObject("/Script/Engine.Default__KismetInputLibrary")
         if not is_valid(lib) then return false end
         local key = lib:PointerEvent_GetEffectingButton(unwrap(event))
-        return to_text(key.KeyName) == "RightMouseButton"
+        return to_text(key.KeyName)
     end)
+end
+
+function adapter.right_button_event(event)
+    return adapter.pointer_button(event) == "RightMouseButton"
 end
 
 -- The HUD model also handles click-to-place without a Slate drag.
@@ -927,17 +945,79 @@ local function describer()
     return function(pal) describe(pal, db, names, parameters) end
 end
 
-function adapter.palbox_reader()
+-- Filtered cells can be rebound without changing their widget or display index.
+function adapter.box_cell(ctx, button)
+    if not is_valid(button) then return end
+    local visual = safe(function() return button.WBP_PalCommonCharacterSlot end)
+    if not is_valid(visual) then return end
+    local target = safe(function() return visual.TargetSlot end)
+    if not is_valid(target) then return end
+    local index = math.tointeger(safe(function() return target:GetSlotIndex() end))
+    if not index then return end
+    local slot, pal = inspect(ctx.palbox_container, index)
+    local address = ue.address(slot)
+    if not address or address ~= ue.address(target) then return end
+    if not pal then return { slot_index = index } end
     local enrich = describer()
-    return function(slot)
-        if not is_valid(slot) or safe(function() return slot:IsEmpty() end) ~= false then return end
-        local pal = read_slot_entry(slot, safe(function() return slot:GetSlotIndex() end))
-        if pal then enrich(pal) end
-        return pal
+    enrich(pal)
+    return pal
+end
+
+local function glider_speed(id, rank)
+    local family = id:match("^[^_]+")
+    if not family or not rank or rank < 1 or rank > 5 then return end
+    local suffix = id == "WindChimes" and rank == 1 and "_Base" or ("_Tier%d"):format(rank - 1)
+    local name = "BP_Glider_" .. id .. suffix
+    local asset = "/Game/Pal/Blueprint/Equipment/Glider/" .. family .. "/" .. name
+    local path = asset .. ".Default__" .. name .. "_C"
+    local obj = safe(function() return StaticFindObject(path) end)
+    if not is_valid(obj) then
+        pcall(function() LoadAsset(asset .. "." .. name .. "_C") end)
+        obj = safe(function() return StaticFindObject(path) end)
+    end
+    if is_valid(obj) then return safe(function() return obj.GliderMaxSpeed end) end
+end
+
+-- Only the open picker needs movement data. Cache plain numbers per species for this snapshot.
+local function travel_reader(key)
+    local cache, tables = {}, {}
+    if key ~= "glider" then
+        for _, name in ipairs({ "DT_PalMonsterParameter", "DT_PalMonsterParameter_Common" }) do
+            local path = "/Game/Pal/DataTable/Character/" .. name .. "." .. name
+            local data = safe(function() return StaticFindObject(path) end)
+            if is_valid(data) then tables[#tables + 1] = data end
+        end
+    end
+    return function(pal)
+        local id = classifier.species(pal)
+        if key == "glider" then
+            if not classifier.accepts(pal, key, {}) then return end
+            local tag = id .. "/" .. tostring(pal.rank)
+            if cache[tag] == nil then cache[tag] = glider_speed(id, pal.rank) or false end
+            pal.glide = cache[tag] or nil
+            return
+        end
+        local stats = cache[pal.species_id]
+        if not stats then
+            stats = {}
+            for _, data in ipairs(tables) do
+                local row = is_valid(data) and safe(function()
+                    return data:FindRow(pal.species_id) or data:FindRow(id)
+                end)
+                if row then
+                    stats.sprint = safe(function() return row.RideSprintSpeed end)
+                    stats.swim_dash = safe(function() return row.SwimDashSpeed end)
+                    stats.stamina = safe(function() return row.Stamina end)
+                    break
+                end
+            end
+            cache[pal.species_id] = stats
+        end
+        pal.sprint, pal.swim_dash, pal.stamina = stats.sprint, stats.swim_dash, stats.stamina
     end
 end
 
-function adapter.snapshot(ctx, with_box)
+function adapter.snapshot(ctx, with_box, picker_key)
     local state = adapter.progression(ctx)
     local enrich = describer()
     state.arena = adapter.is_in_arena()
@@ -954,12 +1034,14 @@ function adapter.snapshot(ctx, with_box)
         end
     end
     if with_box then
+        local travel = picker_key and travel_reader(picker_key)
         for i = 0, state.capacity - 1 do
             local slot, pal = inspect(ctx.palbox_container, i)
             -- Unreadable Palbox entries are never valid destinations.
             if not slot or pal then state.occupied[i] = true end
             if pal then
                 enrich(pal)
+                if travel then travel(pal) end
                 state.box[#state.box + 1] = pal
             end
         end
