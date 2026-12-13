@@ -47,6 +47,66 @@ def nearby(lua, tmp_path):
     """)
 
 
+def nearby_ore(lua, tmp_path):
+    nearby(lua, tmp_path)
+    lua.execute("""
+        function system:SphereOverlapComponents(owner,center,radius,types,filter,ignore,out)
+            out[1]=stone
+            return true
+        end
+        function rock:GetActorBounds(collision,center,extent)
+            center.X,center.Y,center.Z=164,0,70
+            extent.X,extent.Y,extent.Z=50,50,50
+        end
+    """)
+
+
+def test_ore_overlap_without_contact_immediately_cancels_prompt_and_alt(lua, tmp_path):
+    nearby_ore(lua, tmp_path)
+    lua.execute("""
+        frames()
+        assert(overlay and overlay.visibility==3 and labels["Equip pickaxe"])
+        keys.LeftAlt=true sample()
+        function system:LineTraceSingle() return false end
+        now=0.15 frames()
+        assert(overlay.visibility==1)
+        keys.LeftAlt=false sample() settle()
+        assert(exchanges==0 and not timers[300])
+        report()
+        assert(not toast:find("Equip pickaxe") and not toast:find("blocked"),toast)
+    """)
+
+
+def test_hidden_ore_mesh_with_lingering_collision_is_not_mineable(lua, tmp_path):
+    nearby_ore(lua, tmp_path)
+    lua.execute("""
+        stone.bHiddenInGame=true
+        frames()
+        assert(not overlay or overlay.visibility~=3)
+        press("LeftAlt") settle()
+        assert(exchanges==0 and timers[300])
+    """)
+
+
+def test_f6_identifies_ore_when_only_the_lower_trace_hits(lua, tmp_path):
+    nearby_ore(lua, tmp_path)
+    lua.execute("""
+        local trace,lines=system.LineTraceSingle,{}
+        function system:LineTraceSingle(owner,start,...)
+            if start.Z>player.Z then return false end
+            return trace(self,owner,start,...)
+        end
+        function print(line) lines[#lines+1]=line end
+        report()
+        assert(toast:find("Equip pickaxe"),toast)
+        local log=table.concat(lines)
+        assert(log:find("actor=BP_MapObject_DamagableRock0012_C") and log:find("trace=contact")
+            and log:find("component=StaticMeshComponent"),log)
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==pick)
+    """)
+
+
 def test_standing_against_a_trunk_accepts_only_that_instance(lua, tmp_path):
     nearby(lua, tmp_path)
     lua.execute("""

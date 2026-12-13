@@ -42,12 +42,12 @@ function scanner.collect(lib, pawn, player, class_name, text, report)
     if ok == false then return items, invalid end
     if ok ~= true then error("SphereOverlapComponents unavailable") end
     local inspected = 0
-    local function add(id, role, kind, point, instanced)
+    local function add(id, role, kind, point, instanced, actor_class)
         if not point then invalid[id] = "removed" return end
         if resource.distance(player, point) <= radius then
             -- A removed foliage instance can hand its index to a different tree.
             local key = instanced and string.format("%s@%.0f/%.0f/%.0f", id, point.X, point.Y, point.Z) or id
-            items[#items + 1] = { id = id, key = key, role = role, kind = kind, point = point }
+            items[#items + 1] = { id = id, key = key, role = role, kind = kind, point = point, actor_class = actor_class }
         else
             invalid[id] = "distant"
         end
@@ -73,13 +73,14 @@ function scanner.collect(lib, pawn, player, class_name, text, report)
             local id = ue.address(actor)
             if not id or seen[id] then return end
             seen[id] = true
-            local role = resource.role(class_name(actor), class, "", -1)
+            local actor_class = class_name(actor)
+            local role = resource.role(actor_class, class, "", -1)
             if not role then return end
             if actor.bHidden == true or ue.safe(function() return actor:IsActorBeingDestroyed() end) then
                 invalid[id] = "removed"
                 return
             end
-            add(id, role, role, actor_point(actor, role))
+            add(id, role, role, actor_point(actor, role), false, actor_class)
         end
     end
     local incomplete = false

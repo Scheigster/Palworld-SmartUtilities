@@ -1106,6 +1106,13 @@ local function hit_actor(hit, comp)
         or (comp and safe(function() return comp:GetOwner() end))
 end
 
+local function hidden_ore_mesh(comp, kind)
+    -- Collision-only shapes can be hidden even on a live deposit.
+    return kind == "StaticMeshComponent" and safe(function()
+        return comp.bHiddenInGame == true or comp.bVisible == false
+    end)
+end
+
 local function classify_hit(hit, player, report, aim)
     local point = hit.ImpactPoint
     local distance = resource.distance(player, point)
@@ -1121,6 +1128,7 @@ local function classify_hit(hit, player, report, aim)
     end
     local name = is_valid(mesh) and to_text(mesh:GetFName()) or ""
     local role, detail = resource.role(actor_class, kind, name, hit.Item)
+    if role == "pickaxe" and hidden_ore_mesh(comp, kind) then role = nil end
     if aim then
         aim.distance = distance
         aim.kind = detail or role
@@ -1139,7 +1147,8 @@ local function classify_hit(hit, player, report, aim)
     if not in_range or not role then return end
     local id = foliage and (comp:GetAddress() .. "/" .. hit.Item) or actor:GetAddress()
     -- HitResult belongs to the call. Keep only the identity and a copy of the world position.
-    return { role = role, kind = detail or role, id = id, point = { X = point.X, Y = point.Y, Z = point.Z } }
+    return { role = role, kind = detail or role, id = id, actor_class = actor_class,
+        point = { X = point.X, Y = point.Y, Z = point.Z } }
 end
 
 local fish_cache
@@ -1239,23 +1248,30 @@ local function fishing_target(ctx, player, origin, lib, ray, report)
     return best
 end
 
-local function reachable(lib, pawn, player, item)
+local function reachability(lib, pawn, player, item)
     local point = item.point
+    local result = "blocked"
     for _, height in ipairs({40, 0}) do
         local from = { X = player.X, Y = player.Y, Z = player.Z + height }
         local hit = {}
         local blocked = lib:LineTraceSingle(pawn, from, point, 0, false, {}, 0, hit, true,
             trace_color, trace_color, 0)
-        if blocked == false then return true end
-        -- An initial overlap with this exact instance is safe: its anchor came from the world scan.
-        if blocked then
+        if blocked == false then
+            -- An ore actor can still overlap the scan after its mineable collision is gone.
+            if item.role ~= "pickaxe" then return "clear" end
+            if result == "blocked" then result = "no_contact" end
+        elseif blocked then
             local comp = hit_object(hit.Component)
-            local id = resource.is_foliage(class_name_of(comp)) and (comp:GetAddress() .. "/" .. tostring(hit.Item))
+            local kind = class_name_of(comp)
+            local id = resource.is_foliage(kind) and (comp:GetAddress() .. "/" .. tostring(hit.Item))
                 or ue.address(hit_actor(hit, comp))
-            if id == item.id then return true end
+            if id == item.id then
+                if item.role ~= "pickaxe" or not hidden_ore_mesh(comp, kind) then return "contact", kind end
+                result = "hidden"
+            end
         end
     end
-    return false
+    return result
 end
 
 local function pawn_sweeps(lib, pawn, player, yaw, items, invalid)
@@ -1290,38 +1306,44 @@ local function nearby_target(tracker, lib, ctx, player, origin, rotation, report
         local swept, err = pcall(pawn_sweeps, lib, pawn, player, yaw, items, invalid)
         if not swept and report then report("Nearby sweeps unavailable: %s", tostring(err)) end
     end
-    local visible, blocked = {}, 0
+    local visible, blocked, count = {}, 0, #items
     local layout = #items > 0 and StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
     local width, height
     if is_valid(layout) then width, height = ue.viewport(layout, ctx.pc) end
     for _, item in ipairs(items) do
-        local status = "offscreen"
-        if not reachable(lib, pawn, player, item) then
+        local sight, component = reachability(lib, pawn, player, item)
+        local status = sight
+        if sight == "no_contact" or sight == "hidden" then
+            count = count - 1
+            invalid[item.id] = sight
+        elseif sight == "blocked" then
             blocked = blocked + 1
-            status = "blocked"
-            invalid[item.id] = "blocked"
+            invalid[item.id] = sight
         elseif not width or ue.project(layout, ctx.pc, item.point, width, height) then
             status = "visible"
             visible[#visible + 1] = item
+        else
+            status = "offscreen"
         end
         if report then
-            report("Nearby candidate: id=%s kind=%s distance=%.0f cm status=%s",
-                tostring(item.key or item.id), item.kind, resource.distance(player, item.point), status)
+            report("Nearby candidate: id=%s kind=%s distance=%.0f cm status=%s trace=%s actor=%s component=%s",
+                tostring(item.key or item.id), item.kind, resource.distance(player, item.point), status, sight,
+                item.actor_class or "-", component or "-")
         end
     end
     local now = os.clock()
     local target = tracker:update(now, player, yaw, origin, rotation, visible, invalid)
     if report then
         report("Nearby resources: count=%d visible=%d selected=%s actionable=%s incomplete=%s",
-            #items, #visible, tostring(target and (target.key or target.id)), tostring(target and target.actionable),
+            count, #visible, tostring(target and (target.key or target.id)), tostring(target and target.actionable),
             tostring(incomplete))
     end
     if aim then
-        aim.count = #items
+        aim.count = count
         if target then
             aim.kind, aim.distance, aim.age = target.kind, target.distance, now - target.since
-        elseif #items > 0 and #visible == 0 then
-            aim.reason = blocked == #items and "aim_blocked" or "aim_offscreen"
+        elseif count > 0 and #visible == 0 then
+            aim.reason = blocked == count and "aim_blocked" or "aim_offscreen"
         end
     end
     return target, not incomplete or #items > 0
