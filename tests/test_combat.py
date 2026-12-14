@@ -89,7 +89,101 @@ def test_failed_native_start_keeps_peaceful_order_and_does_not_arm_filters(lua, 
         end
     """)
     start_host(lua, tmp_path)
-    lua.execute("bindings[72]() assert(started==1 and order==2 and active==5)")
+    lua.execute("""
+        bindings[72]()
+        assert(started==1 and order==2 and active==5)
+        for path in pairs(hooks) do assert(not path:find("WBP_PalSkill_KeyGuide")) end
+    """)
+
+
+def start_mounted_hud(lua, tmp_path):
+    lua.execute("package.loadlib=function() return function(v) return v end end")
+    start_host(lua, tmp_path)
+    lua.execute("""
+        function guide(owner)
+            local w=obj({GetOwningPlayer=function() return owner end})
+            for _,key in ipairs({"1","2","3","Aim","RideSkill"}) do
+                w["WBP_PalSkillEntry_"..key]=obj({RenderOpacity=0.75,
+                    SetRenderOpacity=function(s,v) s.RenderOpacity=v end})
+            end
+            return w
+        end
+        hud,other=guide(pc),guide(obj({}))
+        local find=FindAllOf
+        function FindAllOf(name)
+            if name=="WBP_PalSkill_KeyGuide_C" then return {other,hud} end
+            return find(name)
+        end
+        function check(expected)
+            for i=1,3 do
+                assert(hud["WBP_PalSkillEntry_"..i].RenderOpacity==expected,"attack "..i)
+                assert(other["WBP_PalSkillEntry_"..i].RenderOpacity==0.75)
+            end
+            assert(hud.WBP_PalSkillEntry_Aim.RenderOpacity==0.75)
+            assert(hud.WBP_PalSkillEntry_RideSkill.RenderOpacity==0.75)
+        end
+        local mount=holder:TryGetOtomoActorBySlotIndex(5)
+        function holder:TryGetOtomoActorBySlotIndex(i) if i==5 or i==duplicate then return mount end end
+        active=5
+        timers[900]()
+        check(0.75)
+        player=pc.Pawn
+        pc.Pawn,riding=mount,true
+    """)
+
+
+def test_mount_hud_hides_only_local_attack_rows_and_restores_on_switch(lua, tmp_path):
+    start_mounted_hud(lua, tmp_path)
+    lua.execute("""
+        timers[900]()
+        check(0)
+        duplicate=0
+        timers[900]()
+        check(0.75)
+        duplicate=nil
+        timers[900]()
+        check(0)
+        active=0
+        timers[900]()
+        check(0.75)
+        active=5
+        timers[900]()
+        check(0)
+        pc.Pawn,riding=player,false
+        timers[900]()
+        check(0.75)
+    """)
+
+
+def test_mount_hud_reacts_to_ride_events_and_map_changes(lua, tmp_path):
+    start_mounted_hud(lua, tmp_path)
+    lua.execute("""
+        local path="/Game/Pal/Blueprint/UI/UserInterface/InGame/PalGauge/WBP_PalSkill_KeyGuide.WBP_PalSkill_KeyGuide_C:"
+        hooks[path.."OnRide"](hud)
+        check(0)
+        hooks[path.."OnGetoff"](other)
+        check(0)
+        hooks[path.."OnGetoff"](hud)
+        check(0.75)
+        hooks[path.."OnRide"](hud)
+        before_load_map()
+        check(0.75)
+    """)
+
+
+def test_mount_hud_tracks_live_attack_option_independently_of_peace(lua, tmp_path):
+    root = tmp_path / "SmartUtility"
+    root.mkdir()
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    settings = shared / "SmartUtility_user.lua"
+    settings.write_text("return {force_utility_peaceful_order=false}")
+    start_mounted_hud(lua, root)
+    lua.execute("timers[900]() check(0)")
+    settings.write_text("return {block_utility_mount_attacks=false}")
+    lua.execute("timers[900]() check(0.75)")
+    settings.write_text("return {block_utility_mount_attacks=true}")
+    lua.execute("timers[900]() check(0)")
 
 
 def test_orders_restore_on_failed_summon_and_before_map_load(lua, tmp_path):

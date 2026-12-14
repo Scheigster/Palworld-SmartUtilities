@@ -36,6 +36,7 @@ local sync_orders, leave_orders = adapter.utility_orders(cfg, log)
 local update_combat, combat_error = require("SmartUtility.combat").open(root, cfg)
 if combat_error then log("Native combat filters unavailable: %s", combat_error)
 else log("Native combat filters ready") end
+local sync_mount_hud = update_combat and require("SmartUtility.mount_hud").install(cfg, log)
 
 local function recall(ctx, ...)
     adapter.recall(ctx, base, ...)
@@ -400,6 +401,7 @@ end
 
 local function tick()
     local ctx = adapter.get_context()
+    if sync_mount_hud then sync_mount_hud(ctx) end
     aim_ctx = nil
     input_pc = ctx and ctx.pc
     if not ctx then
@@ -731,7 +733,10 @@ adapter.install_party_menu_guard(cfg, debug_log, log, later, function(status, ct
     if not current(ctx) or session.paused or session.conflict then return end
     palbox.open_team(status)
     tick()
-end, palbox.close_team, leave_orders)
+end, palbox.close_team, function()
+    if sync_mount_hud then sync_mount_hud(nil) end
+    leave_orders()
+end)
 adapter.install_combat_cycle_guard(cfg, debug_log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end

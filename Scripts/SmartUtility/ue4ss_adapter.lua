@@ -1156,6 +1156,23 @@ local function spawned_slot(holder)
     return nil
 end
 
+function adapter.on_utility_mount(ctx, base)
+    local index = spawned_slot(ctx.holder)
+    local role = index and slots.list[index - base + 1]
+    if not role or not role.mount or not ctx.pawn_id or adapter.party_size(ctx) ~= base + #slots.list
+        or adapter.combat_size(ctx) ~= base then return false end
+    return safe(function()
+        local function controlled(i)
+            return ue.address(ctx.holder:TryGetOtomoActorBySlotIndex(i)) == ctx.pawn_id
+        end
+        if not controlled(index) then return false end
+        for i = 0, base - 1 do
+            if controlled(i) then return false end
+        end
+        return true
+    end)
+end
+
 function adapter.report_combat(ctx, base, log)
     local player = safe(function() return ctx.pc:GetDefaultPlayerCharacter() end)
     local param = safe(function() return player:GetCharacterParameterComponent():GetIndividualParameter() end)

@@ -66,8 +66,8 @@ local function schema(lang, warnings)
         tr("Rappelle les Pals utilitaires et bloque les raccourcis en Arène.",
             "Recall utility Pals and disable shortcuts in the Arena."))
     add("block_utility_mount_attacks", tr("Bloquer les attaques en selle", "Block mounted attacks"), "bool", nil,
-        tr("Désactive les trois attaques des montures utilitaires.",
-            "Disable all three attacks on utility mounts."))
+        tr("Désactive les trois attaques des montures utilitaires et masque leurs raccourcis à l’écran.",
+            "Disable all three attacks on utility mounts and hide their HUD prompts."))
     add("force_utility_peaceful_order", tr("Imposer l’ordre pacifique", "Force peaceful orders"), "bool", nil,
         tr("Garde le Pal utilitaire pacifique jusqu’au rappel, puis rétablit l’ordre de l’équipe.",
             "Keep the utility Pal peaceful until recalled, then restore the party order."))
