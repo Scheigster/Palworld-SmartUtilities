@@ -733,7 +733,8 @@ local function sample_sphere()
         sphere_skip = sphere_skip - 1
     end
     if sphere_anchor and sphere_anchor.visible and not sphere_jump then
-        sphere_prompt.show(ctx.pc, sphere_anchor.target, sphere_anchor.choice, lang, log, sphere_binding.caption)
+        sphere_prompt.show(ctx.pc, sphere_anchor.target, sphere_anchor.choice, lang, log,
+            sphere_binding.caption, adapter.sphere_texture)
     else
         sphere_prompt.hide()
     end

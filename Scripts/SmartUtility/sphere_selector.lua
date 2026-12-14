@@ -1,5 +1,5 @@
 local spheres = {
-    reach_cm = 3500,
+    reach_cm = 12000,
     list = {
         { id = "PalSphere", key = "sphere_pal", power = 7 },
         { id = "PalSphere_Mega", key = "sphere_mega", power = 14 },

@@ -5,7 +5,7 @@ local t = require("SmartUtility.i18n").t
 local valid = widgets.valid
 local prompt = {}
 local ui, retry, warned
-local width, height = 256, 40
+local width, height = 122, 28
 local collapsed, passive = 1, 3
 
 local function build(pc, caption)
@@ -29,29 +29,39 @@ local function build(pc, caption)
     end
     local blur = widgets.construct(tree, "/Script/UMG.BackgroundBlur")
     if blur then
-        pcall(function() blur:SetBlurStrength(6) end)
+        pcall(function() blur:SetBlurStrength(5) end)
         widgets.add(row, blur, 0, 0, width, height, 0)
     end
     rect(srgb(24, 34, 48, 0.62), 0, 0, width, height, 1)
     local white, teal = srgb(229, 251, 255), srgb(9, 130, 148)
     rect(white, 0, 0, 2, height, 2)
-    local accents = { rect(teal, 54, 0, 2, height, 2) }
-    for _, y in ipairs({ 0, height - 3 }) do
-        accents[#accents + 1] = rect(teal, 2, y, 6, 3, 2)
-        accents[#accents + 1] = rect(teal, 48, y, 6, 3, 2)
-        rect(white, 54, y, 2, 3, 3)
+    local accents = { rect(teal, 34, 0, 2, height, 2) }
+    for _, y in ipairs({ 0, height - 2 }) do
+        accents[#accents + 1] = rect(teal, 2, y, 4, 2, 2)
+        accents[#accents + 1] = rect(teal, 30, y, 4, 2, 2)
+        rect(white, 34, y, 2, 2, 3)
     end
-    rect(srgb(217, 247, 255), 10, 9, 36, 22, 2)
-    local key = widgets.text(tree, caption, 12, srgb(57, 65, 66), true)
-    local label = widgets.text(tree, "", 14, srgb(248, 251, 255), true)
+    rect(srgb(217, 247, 255), 6, 5, 22, 18, 2)
+    local key = widgets.text(tree, caption, 10, srgb(57, 65, 66), true)
+    local icon = widgets.construct(tree, "/Script/UMG.Image")
+    local label = widgets.text(tree, "", 12, srgb(248, 251, 255), true)
     if not key or not label then return end
     pcall(function() key:SetJustification(1) end)
     pcall(function() label:SetShadowOffset({ X = 1, Y = 1 }) end)
-    if not valid(widgets.add(row, key, 10, 10, 36, 22, 3))
-        or not valid(widgets.add(row, label, 66, 8, width - 70, 28, 3)) then return end
+    if not valid(widgets.add(row, key, 6, 6, 22, 18, 3)) then return end
+    local icon_slot
+    if valid(icon) then
+        pcall(function() icon:SetVisibility(collapsed) end)
+        icon_slot = widgets.add(row, icon, 40, 3, 22, 22, 3)
+    end
+    local label_slot = widgets.add(row, label, 66, 5, width - 70, 20, 3)
+    if not valid(label_slot) then return end
     root:SetVisibility(collapsed)
     root:AddToViewport(15)
-    return { root = root, slot = slot, label = label, key = key, layout = layout, accents = accents }
+    return {
+        root = root, slot = slot, label = label, label_slot = label_slot,
+        key = key, icon = icon_slot and icon or nil, layout = layout, accents = accents,
+    }
 end
 
 local function set_accent(ui_state, low)
@@ -75,7 +85,7 @@ function prompt.reset()
     ui, retry, warned = nil, nil, nil
 end
 
-function prompt.show(pc, target, choice, lang, log, caption)
+function prompt.show(pc, target, choice, lang, log, caption, load_texture)
     if retry and retry > 0 then
         retry = retry - 1
         return
@@ -90,12 +100,33 @@ function prompt.show(pc, target, choice, lang, log, caption)
         if not w then return end
         local pos = ue.project(ui.layout, pc, target.point, w, h)
         if not pos then return end
-        local x = pos.X + 44
-        if x + width > w then x = pos.X - width - 44 end
-        ui.slot:SetPosition({ X = math.max(0, x), Y = math.max(0, math.min(h - height, pos.Y - height / 2)) })
+        -- Anchor centered just beneath the Pal so its name, HP bar and IV block stay unobstructed.
+        local x = math.max(0, math.min(w - width, pos.X - width / 2))
+        local y = math.max(0, math.min(h - height, pos.Y + 6))
+        ui.slot:SetPosition({ X = x, Y = y })
+        if ui.sphere_id ~= choice.id then
+            ui.sphere_id = choice.id
+            ui.has_icon = false
+            if ui.icon and valid(ui.icon) and type(load_texture) == "function" then
+                ui.has_icon = load_texture(ui.icon, choice.id) == true
+                pcall(function() ui.icon:SetVisibility(ui.has_icon and passive or collapsed) end)
+            end
+            if valid(ui.label_slot) then
+                pcall(function()
+                    if ui.has_icon then
+                        ui.label_slot:SetPosition({ X = 66, Y = 5 })
+                        ui.label_slot:SetSize({ X = width - 70, Y = 20 })
+                    else
+                        ui.label_slot:SetPosition({ X = 42, Y = 5 })
+                        ui.label_slot:SetSize({ X = width - 46, Y = 20 })
+                    end
+                end)
+            end
+        end
         local pct = math.max(1, math.min(100, math.floor((choice.rate or 0) * 100 + 0.5)))
         local key_text = caption or "2"
-        local text = t(lang, "sphere_prompt", t(lang, choice.key), choice.count or 0, pct)
+        local text = ui.has_icon and t(lang, "sphere_rate", pct)
+            or t(lang, "sphere_prompt", t(lang, choice.key), pct)
         if ui.text ~= text then
             ui.label:SetText(FText(text))
             ui.text = text

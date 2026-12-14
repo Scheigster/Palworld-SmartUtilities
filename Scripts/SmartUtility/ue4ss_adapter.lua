@@ -2528,7 +2528,7 @@ local sphere_rate_probe
 local sphere_bonuses_cache
 local sphere_inv_cache
 local sphere_sweep_objects = { 2, 3, 6, 7, 8, 9, 10 }
-local cached_kismet, cached_layout, cached_pal_util, cached_pal_class
+local cached_kismet, cached_layout, cached_pal_util, cached_pal_class, cached_item_mgr
 
 local function get_kismet()
     if not is_valid(cached_kismet) then
@@ -2568,7 +2568,19 @@ end
 
 function adapter.clear_sphere_cache()
     sphere_bonuses_cache, sphere_inv_cache = nil, nil
-    cached_kismet, cached_layout, cached_pal_util, cached_pal_class = nil, nil, nil, nil
+    cached_kismet, cached_layout, cached_pal_util, cached_pal_class, cached_item_mgr = nil, nil, nil, nil, nil
+end
+
+function adapter.sphere_texture(image, item_id)
+    if not is_valid(image) or type(item_id) ~= "string" then return false end
+    if not is_valid(cached_item_mgr) then
+        cached_item_mgr = safe(function() return FindFirstOf("PalItemIDManager") end)
+    end
+    if not is_valid(cached_item_mgr) then return false end
+    local data = safe(function() return cached_item_mgr:GetStaticItemData(FName(item_id)) end)
+    if not is_valid(data) then return false end
+    local ok = pcall(function() image:SetBrushFromSoftTexture(data.IconTexture, false) end)
+    return ok == true
 end
 
 local function read_fixed_point(value)
@@ -2742,14 +2754,15 @@ local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
         or safe(function() return save_param.MaxHP end))
     if hp and hp <= 0 then return nil end
     local hp_ratio = (hp and max_hp and max_hp > 0) and (hp / max_hp) or 1.0
-    local z_offset = 100
+    local z_extent = 70
     local center_out, extent = {}, {}
     if safe(function() actor:GetActorBounds(true, center_out, extent) return true end) then
         local ez = tonumber(safe(function() return extent.Z end))
-        if ez and ez > 10 then z_offset = math.min(ez * 0.75, 160) end
+        if ez and ez > 10 then z_extent = math.min(ez, 180) end
     end
-    local center = { X = loc.X, Y = loc.Y, Z = loc.Z + z_offset * 0.45 }
-    local point = { X = loc.X, Y = loc.Y, Z = loc.Z + z_offset }
+    local center = { X = loc.X, Y = loc.Y, Z = loc.Z + z_extent * 0.3 }
+    -- Anchor near the Pal's feet so the compact prompt sits below the Pal, clear of name and IV HUD.
+    local point = { X = loc.X, Y = loc.Y, Z = loc.Z - z_extent * 0.55 }
     if report and not sphere_rate_probe then
         local setting = safe(function() return FindFirstOf("PalGameSetting") end)
         local has_setting_fn = is_valid(setting) and safe(function() return setting.CalcCaptureRate ~= nil end) == true
@@ -2782,11 +2795,14 @@ end
 local function sweep_pal_target(ctx, lib, player, origin, finish, ignore, report)
     local hits = {}
     local ok, contacted = pcall(function()
-        return lib:SphereTraceMultiForObjects(ctx.pawn, origin, finish, 75, sphere_sweep_objects, false,
+        return lib:SphereTraceMultiForObjects(ctx.pawn, origin, finish, 150, sphere_sweep_objects, false,
             ignore, 0, hits, true, trace_color, trace_color, 0)
     end)
     if not ok or type(contacted) ~= "boolean" then return nil, false, 0 end
     if not contacted then return nil, true, 0 end
+    local layout = get_layout_lib()
+    local width, height
+    if layout then width, height = ue.viewport(layout, ctx.pc) end
     local best, seen, hit_count = nil, {}, 0
     each_ue_array(hits, function(h)
         hit_count = hit_count + 1
@@ -2797,9 +2813,19 @@ local function sweep_pal_target(ctx, lib, player, origin, finish, ignore, report
         seen[id] = true
         local pal = inspect_wild_pal(ctx, actor, h, player, report)
         if not pal then return end
-        if best and pal.distance >= best.distance then return end
+        local offset = pal.distance
+        if layout and width then
+            local pos = {}
+            if layout:ProjectWorldLocationToWidgetPosition(ctx.pc, pal.center, pos, true) then
+                offset = resource.reticle_distance(pos.ScreenPosition or pos, width, height)
+            end
+        end
+        if best and offset >= best.offset then return end
         local clear = has_line_of_sight(lib, ctx.pawn, origin, pal, ignore)
-        if clear then best = pal end
+        if clear then
+            pal.offset = offset
+            best = pal
+        end
     end)
     return best, true, hit_count
 end
