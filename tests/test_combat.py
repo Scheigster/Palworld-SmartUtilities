@@ -24,18 +24,27 @@ def test_three_independent_protections_on_existing_and_new_profiles(lua):
     """)
 
 
-def start_host(lua, tmp_path):
+def start_host(lua, tmp_path, *, with_inventory=False):
     scripts = setup_host(lua, tmp_path)
+    if with_inventory:
+        from test_pickaxe import inventory
+
+        inventory(lua)
     lua.execute("""
         holder=pc.BP_OtomoPalHolderComponent
         order,at_spawn,writes=1,nil,0
         function holder:GetOtomoOrder() return order end
         function holder:RequestSetOtomoOrder(value) order,writes=value,writes+1 end
+        wheel_arg={value=0,get=function(s) return s.value end,set=function(s,v) s.value=v end}
         function pc:ActivateCurrentOtomoNearThePlayer() at_spawn,active=order,selected end
         function wolf:TryGetIndividualActor() return holder:TryGetOtomoActorBySlotIndex(5) end
     """)
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
-    lua.execute("timers[900]() party:Get(5).pal,box:Get(0).pal=wolf,nil")
+    lua.execute("""
+        timers[900]()
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        wheel=hooks["/Script/Pal.PalOtomoHolderComponentBase:RequestSetOtomoOrder"]
+    """)
 
 
 def test_peace_precedes_spawn_and_survives_mount_and_wheel_until_recall(lua, tmp_path):
@@ -47,17 +56,30 @@ def test_peace_precedes_spawn_and_survives_mount_and_wheel_until_recall(lua, tmp
         assert(riding)
         pc.Pawn=obj({GetComponentByClass=pc.Pawn.GetComponentByClass})
         timers[900]()
-        local wheel=hooks["/Script/Pal.PalOtomoHolderComponentBase:RequestSetOtomoOrder"]
-        local arg={value=0,get=function(s) return s.value end,set=function(s,v) s.value=v end}
-        wheel(obj({}),arg)
-        assert(arg.value==0)
-        wheel(holder,arg)
-        assert(arg.value==2)
+        wheel(obj({}),wheel_arg)
+        assert(wheel_arg.value==0)
+        wheel(holder,wheel_arg)
+        assert(wheel_arg.value==2)
         riding=false
         timers[900]()
         assert(order==2 and writes==1)
         bindings[72]()
         assert(order==0 and active==-1)
+    """)
+
+
+def test_wheel_ignores_replaced_party_even_when_holder_and_mount_match(lua, tmp_path):
+    start_host(lua, tmp_path)
+    lua.execute("""
+        bindings[72]()
+        local previous=party
+        party=container(9)
+        party:Get(5).pal=wolf
+        wheel(holder,wheel_arg)
+        assert(wheel_arg.value==0)
+        party=previous
+        before_load_map()
+        assert(order==1)
     """)
 
 
@@ -73,9 +95,14 @@ def test_native_filters_load_before_world_and_only_live_flags_change(lua):
         local update=assert(require("SmartUtility.combat").open("mod",cfg))
         assert(table.concat(calls,",")=="su_start,"..string.rep("su_combat_slot,",6)..
             "su_exclude_bonuses,su_block_attacks,su_force_peace")
-        cfg.block_utility_mount_attacks=false
-        cfg.force_utility_peaceful_order=false
         calls={}
+        cfg.exclude_utility_bonuses=false
+        update()
+        assert(#calls==0)
+        cfg.block_utility_mount_attacks=false
+        update()
+        assert(table.concat(calls,",")=="su_allow_attacks")
+        cfg.force_utility_peaceful_order=false
         update()
         assert(table.concat(calls,",")=="su_allow_attacks,su_allow_combat")
     """)
@@ -171,6 +198,22 @@ def test_mount_hud_reacts_to_ride_events_and_map_changes(lua, tmp_path):
     """)
 
 
+def test_mount_hud_restores_detached_guide_without_overwriting_vanilla_changes(lua, tmp_path):
+    start_mounted_hud(lua, tmp_path)
+    lua.execute("""
+        timers[900]()
+        check(0)
+        hud.WBP_PalSkillEntry_2.RenderOpacity=0.5
+        hud.GetOwningPlayer=function() return nil end
+        timers[900]()
+        assert(hud.WBP_PalSkillEntry_1.RenderOpacity==0.75)
+        assert(hud.WBP_PalSkillEntry_2.RenderOpacity==0.5)
+        hud=guide(pc)
+        timers[900]()
+        check(0)
+    """)
+
+
 def test_mount_hud_tracks_live_attack_option_independently_of_peace(lua, tmp_path):
     root = tmp_path / "SmartUtility"
     root.mkdir()
@@ -211,8 +254,8 @@ def test_order_guard_handles_live_disable_and_unreadable_or_foreign_slots(lua, t
         active=0 sync(ctx) assert(order==1)
         active=5 sync(ctx) assert(order==2)
         active=nil sync(ctx) assert(order==2)
-        active=5 cfg.force_utility_peaceful_order=false sync(ctx) assert(order==1)
-        cfg.force_utility_peaceful_order=true sync(ctx) assert(order==2)
+        cfg.force_utility_peaceful_order=false sync(ctx) assert(order==1)
+        active=5 cfg.force_utility_peaceful_order=true sync(ctx) assert(order==2)
         ctx.world="other"
         active=-1 sync(ctx) assert(order==2)
         active=6 order=1 sync(ctx) assert(order==1)
@@ -247,22 +290,9 @@ def test_diagnostic_reads_player_effects_by_full_granter_id_in_the_saddle(lua, t
 
 
 def test_delayed_recall_restores_order_before_safe_shrink_pauses_session(lua, tmp_path):
-    from test_pickaxe import inventory
-
-    scripts = setup_host(lua, tmp_path)
-    inventory(lua)
+    start_host(lua, tmp_path, with_inventory=True)
     lua.execute("""
-        holder=pc.BP_OtomoPalHolderComponent
-        order=1
-        function holder:GetOtomoOrder() return order end
-        function holder:RequestSetOtomoOrder(value) order=value end
         function holder:SetActivateOtomoID_ToALL() end
-        function wolf:TryGetIndividualActor() return holder:TryGetOtomoActorBySlotIndex(5) end
-    """)
-    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
-    lua.execute("""
-        timers[900]()
-        party:Get(5).pal,box:Get(0).pal=wolf,nil
         bindings[72]()
         timers[350]()
         evacuate()

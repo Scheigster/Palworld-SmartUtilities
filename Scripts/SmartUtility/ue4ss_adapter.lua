@@ -82,6 +82,13 @@ local function component(actor, name)
     if is_valid(actor) and is_valid(cls) then return safe(function() return actor:GetComponentByClass(cls) end) end
 end
 
+local function party_container(holder)
+    if not is_valid(holder) then return end
+    return safe(function() return holder:GetCharacterContainer() end)
+        or safe(function() return holder.CharacterContainer end)
+        or safe(function() return holder.TargetContainer end)
+end
+
 function adapter.get_context()
     local pc
     for _, controller in ipairs(safe(function() return FindAllOf("PalPlayerController") end) or {}) do
@@ -111,12 +118,7 @@ function adapter.get_context()
         end
     end
 
-    local otomo_container = nil
-    if is_valid(holder) then
-        otomo_container = safe(function() return holder:GetCharacterContainer() end)
-            or safe(function() return holder.CharacterContainer end)
-            or safe(function() return holder.TargetContainer end)
-    end
+    local otomo_container = party_container(holder)
 
     local storage = safe(function() return player_state:GetPalStorage() end)
         or safe(function() return player_state.PalStorage end)
@@ -1200,20 +1202,21 @@ end
 function adapter.utility_orders(cfg, log)
     local base, peaceful = cfg.base_party_size, 2
     local saved, writing, warned
-    local function utility(holder, index)
-        if index < base or index >= base + #slots.list then return false end
-        local container = safe(function() return holder:GetCharacterContainer() end)
-            or safe(function() return holder.CharacterContainer end)
-            or safe(function() return holder.TargetContainer end)
+    local function utility(holder, container, index)
+        if not index or not slots.list[index - base + 1] then return false end
         local _, pal = inspect(container, index)
         if not pal then return false end
-        local actor = safe(function() return pal.handle:TryGetIndividualActor() end)
+        local actor = ue.address(safe(function() return pal.handle:TryGetIndividualActor() end))
         local deployed = safe(function() return holder:TryGetOtomoActorBySlotIndex(index) end)
-        return is_valid(actor) and ue.address(actor) == ue.address(deployed)
+        return actor and actor == ue.address(deployed)
+    end
+    local function valid_order(value)
+        return value == 0 or value == 1 or value == peaceful
     end
     local function read(holder)
         local value = safe(function() return holder:GetOtomoOrder() end)
-        if value == 0 or value == 1 or value == peaceful then return value end
+        if valid_order(value) then return value end
+        if not warned then log("Cannot read the Otomo order") warned = true end
     end
     local function request(holder, value)
         writing = true
@@ -1225,51 +1228,50 @@ function adapter.utility_orders(cfg, log)
         return saved and ctx and saved.holder == ue.address(ctx.holder) and saved.token == ctx.token
             and saved.world == ctx.world and saved.player == ctx.player and saved.controller == ue.address(ctx.pc)
     end
+    local function restore(holder)
+        if not saved then return end
+        local order = read(holder)
+        if order == nil then return end
+        if order ~= peaceful or saved.order == peaceful or request(holder, saved.order) then saved = nil end
+    end
     local function sync(ctx, summoning)
         if not same(ctx) then saved = nil end
-        if not ctx or (not saved and not cfg.force_utility_peaceful_order) then return end
+        if not ctx then return end
+        if not cfg.force_utility_peaceful_order then return restore(ctx.holder) end
         local index = spawned_slot(ctx.holder)
-        if not index or index < -1 then return end
-        local protect = cfg.force_utility_peaceful_order and (index >= base or (index == -1 and summoning))
-        if protect and index >= base and not utility(ctx.holder, index) then return end
-        if not protect and not saved then return end
+        if not index then return end
+        if index >= base then
+            if not utility(ctx.holder, ctx.otomo_container, index) then return end
+        elseif index ~= -1 or not summoning then
+            return restore(ctx.holder)
+        end
         local order = read(ctx.holder)
-        if order == nil then
-            if not warned then log("Cannot read the Otomo order") warned = true end
-            return
-        end
-        if not protect then
-            if order ~= peaceful or saved.order == peaceful or request(ctx.holder, saved.order) then saved = nil end
-            return
-        end
+        if order == nil then return end
         if not saved then
             saved = { holder = ue.address(ctx.holder), controller = ue.address(ctx.pc),
                 token = ctx.token, world = ctx.world, player = ctx.player, order = order }
-        end
-        if order ~= peaceful then
+        elseif order ~= peaceful then
             saved.order = order
-            if not request(ctx.holder, peaceful) and not warned then
-                log("Peaceful order not confirmed, retrying after deployment")
-                warned = true
-            end
+        end
+        if order ~= peaceful and not request(ctx.holder, peaceful) and not warned then
+            log("Peaceful order not confirmed, retrying after deployment")
+            warned = true
         end
     end
     local ok = pcall(RegisterHook, "/Script/Pal.PalOtomoHolderComponentBase:RequestSetOtomoOrder",
         function(self, arg)
             if writing or not saved or not cfg.force_utility_peaceful_order then return end
-            local holder = unwrap(self)
-            if ue.address(holder) ~= saved.holder or not utility(holder, spawned_slot(holder) or -1) then return end
-            local value = unwrap(arg)
-            if value ~= 0 and value ~= 1 and value ~= peaceful then return end
+            local holder, value = unwrap(self), unwrap(arg)
+            if ue.address(holder) ~= saved.holder or not valid_order(value) then return end
+            local container = party_container(holder)
+            if ue.address(container) ~= saved.token or not utility(holder, container, spawned_slot(holder)) then return end
             saved.order = value
             if value ~= peaceful then pcall(function() arg:set(peaceful) end) end
         end)
     if not ok then log("Order wheel hook unavailable, using periodic checks") end
     local function leave()
         local ctx = saved and adapter.get_context()
-        if same(ctx) and read(ctx.holder) == peaceful and saved.order ~= peaceful then
-            request(ctx.holder, saved.order)
-        end
+        if same(ctx) then restore(ctx.holder) end
         saved = nil
     end
     return sync, leave

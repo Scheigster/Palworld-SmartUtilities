@@ -1,3 +1,5 @@
+local options = require("SmartUtility.settings").defaults
+
 return {
     language = "auto", -- auto, fr, en
     progression = "auto", -- auto, milestones, palschema, free
@@ -8,9 +10,9 @@ return {
     auto_mount = true,
     context_tools = true,
     block_in_arena = true,
-    block_utility_mount_attacks = true,
-    force_utility_peaceful_order = true,
-    exclude_utility_bonuses = true,
+    block_utility_mount_attacks = options.block_utility_mount_attacks,
+    force_utility_peaceful_order = options.force_utility_peaceful_order,
+    exclude_utility_bonuses = options.exclude_utility_bonuses,
     double_tap_ms = 300,
     grapple_hold_ms = 350,
     toast_duration_frames = 300,

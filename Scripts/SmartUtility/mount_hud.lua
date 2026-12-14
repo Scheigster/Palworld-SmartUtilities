@@ -9,6 +9,12 @@ local function owned(guide, pc)
     return owner and owner == ue.address(pc)
 end
 
+local function find_guide(pc)
+    for _, guide in ipairs(ue.safe(function() return FindAllOf("WBP_PalSkill_KeyGuide_C") end) or {}) do
+        if owned(guide, pc) then return guide end
+    end
+end
+
 function hud.install(cfg, log)
     local current, saved = nil, {}
     local reported
@@ -22,36 +28,38 @@ function hud.install(cfg, log)
         end
         current, saved, reported = nil, {}, nil
     end
+    -- Vanilla controls visibility as skills change. Override only the opacity of attack rows.
+    local function hide_row(i)
+        local row = current["WBP_PalSkillEntry_" .. i]
+        if not ue.valid(row) then return false end
+        local opacity = row.RenderOpacity
+        if opacity == 0 then return true end
+        if type(opacity) ~= "number" then return false end
+        row:SetRenderOpacity(0)
+        saved[i] = { row = row, opacity = opacity }
+        return row.RenderOpacity == 0
+    end
     local function sync(ctx, guide)
         if not ctx or not cfg.block_utility_mount_attacks or not adapter.on_utility_mount(ctx, cfg.base_party_size) then
             if current or reported then restore() end
             return
         end
-        if guide and not owned(guide, ctx.pc) then return end
-        if not guide and owned(current, ctx.pc) then guide = current end
-        if not guide then
-            for _, candidate in ipairs(ue.safe(function() return FindAllOf("WBP_PalSkill_KeyGuide_C") end) or {}) do
-                if owned(candidate, ctx.pc) then guide = candidate break end
-            end
+        if guide then
+            if not owned(guide, ctx.pc) then return end
+            if current and ue.address(current) ~= ue.address(guide) then restore() end
+        elseif current and not owned(current, ctx.pc) then
+            restore()
         end
-        if not guide then
+        current = guide or current or find_guide(ctx.pc)
+        if not current then
             if not reported then log("Mount HUD: waiting for the local skill guide") end
             reported = "waiting"
             return
         end
-        if ue.address(current) ~= ue.address(guide) then restore() end
-        current = guide
-        -- Vanilla updates visibility on skill changes. Leave it in control of which rows are equipped.
         local hidden = 0
         for i = 1, 3 do
-            local row = ue.safe(function() return guide["WBP_PalSkillEntry_" .. i] end)
-            if ue.valid(row) then
-                local opacity = ue.safe(function() return row.RenderOpacity end)
-                if type(opacity) == "number" and opacity > 0 and pcall(function() row:SetRenderOpacity(0) end) then
-                    saved[i] = { row = row, opacity = opacity }
-                end
-                if ue.safe(function() return row.RenderOpacity end) == 0 then hidden = hidden + 1 end
-            end
+            local ok, invisible = pcall(hide_row, i)
+            if ok and invisible then hidden = hidden + 1 end
         end
         if reported ~= hidden then log("Mount HUD: %d/3 attack rows hidden", hidden) end
         reported = hidden

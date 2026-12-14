@@ -12,11 +12,13 @@ local function connect(root, cfg)
     assert(start(true), "unsupported Palworld build or native hook conflict")
     for _ = 1, cfg.base_party_size do slot() end
     if cfg.exclude_utility_bonuses then exclude() end
+    local applied_attacks, applied_orders
     local function update()
         local attacks = cfg.block_utility_mount_attacks and block or allow
         local orders = cfg.force_utility_peaceful_order and peace or fight
-        attacks()
-        orders()
+        if attacks ~= applied_attacks then attacks() end
+        if orders ~= applied_orders then orders() end
+        applied_attacks, applied_orders = attacks, orders
     end
     update()
     return update
