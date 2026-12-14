@@ -108,7 +108,7 @@ def verify_chest(observed, saved, inventory):
             raise ValueError(f"Chest {key} differs between memory and save")
 
 
-def observe(call, world, player, chest=None):
+def observe(call, world, player, chest=None, pair=False):
     script = Path(__file__).with_suffix(".lua").resolve().as_posix()
     scripts = (live.ROOT / "Scripts").as_posix()
     return call(f"""
@@ -121,7 +121,7 @@ def observe(call, world, player, chest=None):
         assert(ok, adapter)
         local driver = assert(loadfile({live.lua_text(script)}))()
         return driver.observe({{world={live.lua_text(world)}, player={live.lua_text(player)},
-            chest={live.lua_text(guid(chest)) if chest else "nil"}}}, adapter.get_context())
+            chest={live.lua_text(guid(chest)) if chest else "nil"}, pair={str(pair).lower()}}}, adapter.get_context())
     """)
 
 
@@ -139,7 +139,7 @@ def run(args):
         (args.artifacts / name).write_text(json.dumps(state, indent=2), encoding="utf-8")
 
     call = live.connect(args)
-    before = observe(call, world.name, player, args.chest)
+    before = observe(call, world.name, player, args.chest, args.pair)
     record("before.json", before)
     reference = live.signature(files)
     deadline = time.monotonic() + args.timeout
@@ -154,7 +154,7 @@ def run(args):
         time.sleep(0.25)
     else:
         raise TimeoutError("No complete fresh autosave")
-    after = observe(call, world.name, player, args.chest)
+    after = observe(call, world.name, player, args.chest, args.pair)
     record("after.json", after)
     level, user, meta = data
     if before["session"] != after["session"] or pouch_save.world_name(meta) != args.copy_name:
@@ -165,6 +165,19 @@ def run(args):
     record("inventory.json", saved)
     for observation in (before, after):
         verify_inventory(observation, saved, instances)
+    if args.pair:
+        from pouch_pair_save import pair, verify_live
+        state = pair(level, world.name, inventory_ids=[entry["id"] for entry in saved.values()])
+        record("pair.json", state)
+        for observation in (before, after):
+            verify_live(observation, state)
+        if before["pair"] != after["pair"]:
+            raise ValueError("Pouch containers changed during observation")
+        print("Matched two distinct Common pouches with 3 and 7 Tera spheres in this snapshot.")
+    if args.removed:
+        from pouch_pair_save import verify_removed
+        verify_removed(level)
+        print("No experimental pouch records or marked children in this world snapshot.")
     if args.chest:
         from pouch_chest_save import chests
         target = chests(level).get(args.chest)
@@ -187,12 +200,16 @@ def run(args):
     occupied = sum(len(c["items"]) for c in saved.values())
     print(f"Matched {occupied} occupied slots in {len(saved)} inventories and {len(after['eggs'])} dynamic eggs.")
     print(f"{hits}/{len(instances)} dynamic records contain a literal key from {len(containers)} containers.")
-    print("Vanilla observation only. Pouch ownership remains unproven.")
+    if not args.pair and not args.removed:
+        print("Vanilla observation only. No pouch ownership check performed.")
 
 
 if __name__ == "__main__":
     parser = live.arguments(__doc__)
     parser.add_argument("--copy-name", required=True, help="Exact world name in LevelMeta.sav")
+    experiment = parser.add_mutually_exclusive_group()
+    experiment.add_argument("--pair", action="store_true", help="Check both experimental pouches carried in Common")
+    experiment.add_argument("--removed", action="store_true", help="Reject leftover experimental pouch records")
     parser.add_argument("--chest", type=str.upper, help="Also resolve this standard chest model GUID")
     parser.add_argument("--previous-save", type=Path, help="Earlier report's save folder for a single Common move")
     args = parser.parse_args()

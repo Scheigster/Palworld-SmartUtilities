@@ -149,3 +149,39 @@ def test_empty_children_keep_their_ids_across_independent_parents(pair_api):
     assert {item["local"]: (item["parent"], item["slot"]) for item in saved["pouches"]} == {
         "1" * 32: ("4" * 32, 0), "2" * 32: ("5" * 32, 0),
     }
+
+
+def test_cleanup_refuses_any_instance_slot_or_marked_child(pair_api):
+    from pouch_pair_save import verify_removed
+    parents, children, items = experiment()
+    empty = [container(PARENT, 10, [])]
+    verify_removed(world(empty, [], []))
+    for data in [(parents, [], []), (empty, children, []), (empty, [], items)]:
+        with pytest.raises(ValueError):
+            verify_removed(world(*data))
+
+
+def test_live_pair_requires_both_original_parents_and_their_exact_contents(pair_api):
+    from pouch_pair_save import verify_live, SPHERES
+    state = pair_api(world(*experiment()), WORLD)
+    observed = {"session": {"world": WORLD}, "inventory": {"Common": {"id": "4" * 32}}, "pair": {}}
+    for item in state["pouches"]:
+        key = item["child"]
+        observed["pair"][key] = {
+            "slot": item["slot"], "permissions": list(SPHERES), "address": key[0],
+            "items": [{"slot": 3, "static": SPHERE, "count": state["children"][key][0][1],
+                       "created": ZERO, "local": ZERO}],
+        }
+    verify_live(observed, state)
+    with pytest.raises(ValueError):
+        verify_live({**observed, "pair": []}, state)
+    a, b = observed["pair"].values()
+    for field in ("items", "slot", "address", "permissions"):
+        previous = a[field]
+        a[field] = [] if field == "permissions" else b[field]
+        with pytest.raises(ValueError):
+            verify_live(observed, state)
+        a[field] = previous
+    state["pouches"][0]["parent"] = "D" * 32
+    with pytest.raises(ValueError):
+        verify_live(observed, state)

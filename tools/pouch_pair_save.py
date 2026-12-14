@@ -3,7 +3,7 @@
 import struct
 
 from pouch_chest_save import _bytes, chests
-from pouch_probe import ZERO, guid
+from pouch_probe import ZERO, guid, ownership
 from pouch_save import _field, _guid, _records, _string, container_records, dynamic_items, saved_item
 
 
@@ -34,12 +34,48 @@ def _marked(raw):
 def pair(level: bytes, world: str, *, inventory_ids=()) -> dict:
     """Resolve the experimental pair, including empty children in intermediate saves."""
     try:
-        return _pair(level, guid(world), {guid(value) for value in inventory_ids})
+        pouches, children = _scan(level)
     except struct.error as exc:
         raise ValueError("Truncated pouch save data") from exc
+    if len(pouches) != 2:
+        raise ValueError("Expected two pouches with matching dynamic records")
+    if children.keys() & ({item["parent"] for item in pouches.values()} | {guid(value) for value in inventory_ids}
+                         | {chest["child"] for chest in chests(level).values()}):
+        raise ValueError("Pouch child collides with another container owner")
+    return {"world": guid(world), "pouches": list(pouches.values()), "children": children}
 
 
-def _pair(level, world, inventory_ids):
+def verify_removed(level: bytes):
+    """Only covers the experimental slot and dynamic record formats on this build."""
+    try:
+        pouches, children = _scan(level)
+    except struct.error as exc:
+        raise ValueError("Truncated pouch save data") from exc
+    if pouches or children or POUCH.encode() in level or POUCH.encode("utf-16-le") in level:
+        raise ValueError("Pouch records still present")
+
+
+def verify_live(observed, saved):
+    """Inventory has already been compared in full. Resolve both children independently."""
+    ownership(saved, SPHERES[TERA_SLOT])
+    live = observed["pair"]
+    if (observed["session"]["world"] != saved["world"] or not isinstance(live, dict)
+            or live.keys() != saved["children"].keys()):
+        raise ValueError("Unexpected live world or child set")
+    addresses = set()
+    for row in saved["pouches"]:
+        key = row["child"]
+        child = live[key]
+        name, count = saved["children"][key][0]
+        expected = {"slot": TERA_SLOT, "static": name, "count": count, "created": ZERO, "local": ZERO}
+        if (row["parent"] != observed["inventory"]["Common"]["id"] or row["slot"] != child["slot"]
+                or child["items"] != [expected] or child["permissions"] != list(SPHERES)
+                or not child["address"] or child["address"] in addresses):
+            raise ValueError("Live pouch parent, child or stack differs from save")
+        addresses.add(child["address"])
+
+
+def _scan(level):
     data, _ = _field(level, "worldSaveData", "Struct", "PalWorldSaveData")
     containers = container_records(data)
     instances, _ = dynamic_items(data, ())
@@ -73,14 +109,11 @@ def _pair(level, world, inventory_ids):
                 raise ValueError("Invalid or duplicate saved pouch identity")
             pouches[identity] = {**saved_item(row), "parent": parent, "child": identity[1]}
 
-    if len(pouches) != 2 or set(pouches) != pouch_instances:
-        raise ValueError("Expected two pouches with matching dynamic records")
+    if set(pouches) != pouch_instances:
+        raise ValueError("Unmatched dynamic pouch record")
     if children.keys() != {item["child"] for item in pouches.values()}:
         raise ValueError("Missing or orphaned marked pouch child")
-    if children.keys() & ({item["parent"] for item in pouches.values()} | inventory_ids
-                         | {chest["child"] for chest in chests(level).values()}):
-        raise ValueError("Pouch child collides with another container owner")
-    return {"world": world, "pouches": list(pouches.values()), "children": children}
+    return pouches, children
 
 
 def _child(capacity, rows):

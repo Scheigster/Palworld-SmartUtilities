@@ -35,14 +35,51 @@ function probe.read_slot(slot, index, container)
     return { slot = index, static = name, count = count, created = created, ["local"] = key }
 end
 
-local function chest(ctx, manager, model_id)
-    local maps = StaticFindObject("/Script/Pal.Default__PalUtility"):GetMapObjectManager(ctx.pc)
+local function read_container(manager, c, child, minimum)
+    assert(c:IsValid() and guid(c:GetId().ID) == child and child ~= zero, "Wrong container")
+    local resolved = manager:GetContainer(c:GetId())
+    assert(resolved:IsValid() and resolved:GetAddress() == c:GetAddress(), "Unresolved container")
+    local size, items = math.tointeger(c:Num()), {}
+    assert(size and size >= minimum and size <= 1024, "Invalid container size")
+    for i = 0, size - 1 do
+        local item = probe.read_slot(c:Get(i), i, child)
+        if item then items[#items + 1] = item end
+    end
+    return size, items
+end
+
+local function words(model_id)
     local id = {}
     for i, key in ipairs({ "A", "B", "C", "D" }) do
         local word = tonumber(model_id:sub(8 * i - 7, 8 * i), 16)
         id[key] = word >= 0x80000000 and word - 0x100000000 or word
     end
-    local model = maps:FindModel(id)
+    return id
+end
+
+local function read_pair(manager, common)
+    local children = {}
+    for _, item in ipairs(common.items) do
+        if item.static == "SmartUtility_SpherePouch" then
+            local id = item["local"]
+            assert(item.created == zero and id ~= zero and not children[id], "Invalid pouch identity")
+            local c = manager:GetContainer({ ID = words(id) })
+            local size, items = read_container(manager, c, id, 10)
+            assert(size == 10 and guid(c.OwnerMapObjectInstanceId) == zero
+                and guid(c.BelongInfo.GroupId) == zero, "Unexpected child owner or size")
+            local permission, names = c.Permission, {}
+            assert(#permission.PermissionTypeA == 0 and #permission.PermissionTypeB == 0
+                and #permission.PermissionItemStaticIds == 10, "Invalid child permission")
+            for i = 1, 10 do names[i] = permission.PermissionItemStaticIds[i]:ToString() end
+            children[id] = { slot = item.slot, address = tostring(c:GetAddress()), items = items, permissions = names }
+        end
+    end
+    return children
+end
+
+local function chest(ctx, manager, model_id)
+    local maps = StaticFindObject("/Script/Pal.Default__PalUtility"):GetMapObjectManager(ctx.pc)
+    local model = maps:FindModel(words(model_id))
     assert(model:IsValid() and guid(model.InstanceId) == model_id, "Missing map object")
     local concrete = maps:FindConcreteModel(model.ConcreteModelInstanceId)
     assert(concrete:IsValid() and concrete.bDisposed == false
@@ -51,14 +88,7 @@ local function chest(ctx, manager, model_id)
     local module = concrete:GetItemContainerModule()
     local c = module:GetContainer()
     local child = guid(module:GetContainerId().ID)
-    assert(c:IsValid() and guid(c:GetId().ID) == child and child ~= zero
-        and manager:GetContainer(c:GetId()):GetAddress() == c:GetAddress(), "Unresolved chest")
-    local size, items = math.tointeger(c:Num()), {}
-    assert(size and size > 0 and size <= 1024, "Invalid chest size")
-    for i = 0, size - 1 do
-        local item = probe.read_slot(c:Get(i), i, child)
-        if item then items[#items + 1] = item end
-    end
+    local size, items = read_container(manager, c, child, 1)
     return { model = model_id, concrete = guid(concrete:GetInstanceId()), child = child,
         static = model.MapObjectMasterDataId:ToString(), builder = guid(model.BuildPlayerUId),
         owner = guid(c.OwnerMapObjectInstanceId), capacity = size, items = items,
@@ -85,15 +115,7 @@ function probe.observe(request, ctx)
         local c = result == true and out.OutContainer or result
         assert(c and c:IsValid(), "Missing " .. name)
         local id = guid(c:GetId().ID)
-        local resolved = manager:GetContainer(c:GetId())
-        assert(id ~= zero and resolved:IsValid() and resolved:GetAddress() == c:GetAddress(),
-            "Unresolved " .. name)
-        local size, items = math.tointeger(c:Num()), {}
-        assert(size and size >= 0 and size <= 1024, "Invalid inventory size")
-        for i = 0, size - 1 do
-            local item = probe.read_slot(c:Get(i), i, id)
-            if item then items[#items + 1] = item end
-        end
+        local size, items = read_container(manager, c, id, 0)
         addresses[name] = tostring(c:GetAddress())
         inventory[name] = { id = id, capacity = size, items = items }
     end
@@ -107,6 +129,7 @@ function probe.observe(request, ctx)
         classes[name] = reflected(name)
     end
     return { inventory = inventory, eggs = eggs, classes = classes, time = os.time(),
+        pair = request.pair and read_pair(manager, inventory.Common) or nil,
         chest = request.chest and chest(ctx, manager, request.chest),
         session = { world = ctx.world, player = ctx.player, pawn = tostring(assert(ctx.pawn_id)),
             controller = tostring(assert(ctx.controller_id)), containers = addresses } }
