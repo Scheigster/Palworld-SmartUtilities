@@ -330,3 +330,91 @@ def test_main_loop_shows_3d_prompt_jumps_directly_and_respects_manual_cycle(lua,
         assert(not prompt_visible, "Manual override should suppress re-prompting on the same Pal")
     """)
 
+
+def test_reticle_scan_finds_wild_pal_when_ray_passes_through_to_cliff(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local adapter = require("SmartUtility.ue4ss_adapter")
+        local cliff = obj({ GetClass = function() return obj({ GetFName = function() return "StaticMeshActor" end }) end })
+        local function make_wild(x, species)
+            return obj({
+                bHidden = false,
+                IsActorBeingDestroyed = function() return false end,
+                IsPlayerControlled = function() return false end,
+                K2_GetActorLocation = function() return { X = x, Y = 0, Z = 0 } end,
+                GetActorBounds = function(_, _, _, extent) extent.Z = 100 end,
+                GetCharacterParameterComponent = function()
+                    return obj({
+                        IsDead = function() return false end,
+                        IsOtomo = function() return false end,
+                        IsBaseCampPal = function() return false end,
+                        GetIndividualParameter = function()
+                            return obj({
+                                IsDead = function() return false end,
+                                GetHP = function() return { Value = 300 } end,
+                                GetMaxHP = function() return { Value = 1000 } end,
+                                SaveParameter = {
+                                    CharacterID = species, Level = 28,
+                                    OwnerPlayerUId = { A = 0, B = 0, C = 0, D = 0 },
+                                    BaseCampId = { A = 0, B = 0, C = 0, D = 0 },
+                                    IsRarePal = false, IsPlayer = false,
+                                },
+                            })
+                        end,
+                    })
+                end,
+            })
+        end
+
+        local front_pal = make_wild(900, "Kitsunebi")
+        local behind_cliff_pal = make_wild(2400, "Anubis")
+        local all_pals = { front_pal }
+
+        local orig_find_all = FindAllOf
+        function FindAllOf(name)
+            if name == "PalCharacter" then return all_pals end
+            return orig_find_all(name)
+        end
+
+        local cliff_x = 1800
+        local kismet = obj({
+            LineTraceSingle = function(_, _, start, finish, _, _, _, _, hit)
+                if finish.X > cliff_x then
+                    hit.ImpactPoint = { X = cliff_x, Y = 0, Z = 50 }
+                    hit.HitObjectHandle = { Actor = cliff }
+                    return true
+                end
+                return false
+            end,
+        })
+        local layout = obj({
+            GetViewportSize = function() return { X = 1920, Y = 1080 } end,
+            GetViewportScale = function() return 1 end,
+            ProjectWorldLocationToWidgetPosition = function(_, _, _, pos)
+                pos.ScreenPosition = { X = 975, Y = 545 }
+                return true
+            end,
+        })
+        local orig_find = StaticFindObject
+        function StaticFindObject(path)
+            if path == "/Script/Engine.Default__KismetSystemLibrary" then return kismet end
+            if path == "/Script/UMG.Default__WidgetLayoutLibrary" then return layout end
+            return orig_find(path)
+        end
+        pc.Pawn.K2_GetActorLocation = function() return { X = 0, Y = 0, Z = 0 } end
+        pc.PlayerCameraManager = obj({
+            GetCameraLocation = function() return { X = 0, Y = 0, Z = 100 } end,
+            GetCameraRotation = function() return { Pitch = 0, Yaw = 0, Roll = 0 } end,
+        })
+
+        local ctx = assert(adapter.get_context())
+        -- 1) Camera ray hits cliff at 18m behind the 9m Pal -> reticle scan finds front_pal.
+        local hit = assert(adapter.sphere_target(ctx))
+        assert(hit.species_id == "Kitsunebi")
+
+        -- 2) Pal located behind the 18m cliff at 24m is rejected as occluded.
+        adapter.clear_resource_cache()
+        all_pals = { behind_cliff_pal }
+        assert(adapter.sphere_target(ctx) == nil)
+    """)
+

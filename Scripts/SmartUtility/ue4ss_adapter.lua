@@ -1539,9 +1539,9 @@ local function classify_hit(hit, player, report, aim)
         point = { X = point.X, Y = point.Y, Z = point.Z } }
 end
 
-local fish_cache
+local fish_cache, pal_cache
 function adapter.clear_resource_cache()
-    fish_cache = nil
+    fish_cache, pal_cache = nil, nil
 end
 
 local function fishing_actors(ctx, refresh, over_water)
@@ -2699,7 +2699,7 @@ local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
         or safe(function() return save_param.MaxHP end))
     if hp and hp <= 0 then return nil end
     local hp_ratio = (hp and max_hp and max_hp > 0) and (hp / max_hp) or 1.0
-    local loc = safe(function() return actor:K2_GetActorLocation() end) or hit.ImpactPoint
+    local loc = safe(function() return actor:K2_GetActorLocation() end) or (hit and hit.ImpactPoint)
     if not loc then return nil end
     local distance = resource.distance(player_loc, loc)
     if distance > spheres.reach_cm then return nil end
@@ -2709,6 +2709,7 @@ local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
         local ez = tonumber(safe(function() return extent.Z end))
         if ez and ez > 10 then z_offset = math.min(ez * 0.75, 160) end
     end
+    local center = { X = loc.X, Y = loc.Y, Z = loc.Z + z_offset * 0.45 }
     local point = { X = loc.X, Y = loc.Y, Z = loc.Z + z_offset }
     if report and not sphere_rate_probe then
         local setting = safe(function() return FindFirstOf("PalGameSetting") end)
@@ -2723,8 +2724,85 @@ local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
         lucky = safe(function() return save_param.IsRarePal end) == true,
         predator = species_id:match("^PREDATOR_") ~= nil,
         bonuses = read_player_bonuses(ctx),
-        point = point, distance = distance,
+        center = center, point = point, distance = distance,
     }
+end
+
+local function wild_pal_actors(ctx, refresh)
+    local now = os.clock()
+    if refresh or not pal_cache or pal_cache.pawn ~= ctx.pawn_id or pal_cache.token ~= ctx.token
+        or now >= pal_cache.expires then
+        pal_cache = {
+            pawn = ctx.pawn_id, token = ctx.token, expires = now + 1,
+            actors = safe(function() return FindAllOf("PalCharacter") end) or {},
+        }
+    end
+    return pal_cache.actors
+end
+
+local function reticle_pal_target(ctx, player, origin, lib, ignore, report)
+    local actors = wild_pal_actors(ctx, report ~= nil)
+    if #actors == 0 then return nil, 0, 0, nil end
+    local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
+    if not is_valid(layout) then return nil, #actors, 0, "no layout" end
+    local width, height = ue.viewport(layout, ctx.pc)
+    if not width then return nil, #actors, 0, "no viewport" end
+    local world = safe(function() return ctx.pawn:GetWorld() end)
+    local world_id = is_valid(world) and ue.address(world) or nil
+    local minor = math.min(width, height)
+    local best, nearest
+    local wild_count = 0
+    for _, actor in ipairs(actors) do
+        if is_valid(actor) then
+            local ok, err = pcall(function()
+                if world_id then
+                    local owner = safe(function() return actor:GetWorld() end)
+                    if is_valid(owner) and ue.address(owner) ~= world_id then return end
+                end
+                if safe(function() return actor.bHidden end) == true
+                    or safe(function() return actor:IsActorBeingDestroyed() end) == true then
+                    return
+                end
+                local pal = inspect_wild_pal(ctx, actor, nil, player, report)
+                if not pal then return end
+                wild_count = wild_count + 1
+                local pos = {}
+                if not layout:ProjectWorldLocationToWidgetPosition(ctx.pc, pal.center, pos, true) then
+                    return
+                end
+                local screen = pos.ScreenPosition or pos
+                local offset = resource.reticle_distance(screen, width, height)
+                local scale = pal.distance < 1000 and 0.13 or 0.08
+                local radius = minor * scale
+                if report and (not nearest or offset < nearest.offset) then
+                    nearest = { species = pal.species_id, distance = pal.distance, offset = offset, radius = radius }
+                end
+                if offset > radius then return end
+                if best and offset >= best.offset then return end
+                local cam_dist = resource.distance(origin, pal.center)
+                local sight = {}
+                local blocked = lib:LineTraceSingle(ctx.pawn, origin, pal.center, 0, false, ignore, 0, sight, true,
+                    trace_color, trace_color, 0)
+                if blocked == true then
+                    local obstacle = hit_actor(sight, hit_object(sight.Component))
+                    local obs_id = ue.address(obstacle)
+                    if obs_id ~= pal.id then
+                        local hit_dist = sight.ImpactPoint and resource.distance(origin, sight.ImpactPoint) or 0
+                        if hit_dist < cam_dist - 120 then
+                            if report and nearest and nearest.species == pal.species_id then
+                                nearest.blocked = class_name_of(obstacle)
+                            end
+                            return
+                        end
+                    end
+                end
+                pal.offset = offset
+                best = pal
+            end)
+            if not ok and report then report("Sphere scan skipped actor: %s", tostring(err)) end
+        end
+    end
+    return best, #actors, wild_count, nearest
 end
 
 function adapter.sphere_target(ctx, report)
@@ -2748,20 +2826,34 @@ function adapter.sphere_target(ctx, report)
         if is_valid(rider) and ue.address(rider) ~= ctx.pawn_id then ignore[#ignore + 1] = rider end
         local contact = lib:LineTraceSingle(ctx.pawn, origin, finish, 0, false, ignore, 0, hit, true,
             trace_color, trace_color, 0)
-        if not contact then
-            if report then report("Sphere aim: no hit within %.0f cm", spheres.reach_cm) end
-            return nil
+        local ray_class = "none"
+        if contact then
+            local comp = hit_object(hit.Component)
+            local actor = hit_actor(hit, comp)
+            ray_class = class_name_of(actor)
+            local direct = inspect_wild_pal(ctx, actor, hit, player, report)
+            if direct then
+                if report then
+                    report("Sphere aim: source=ray pal=%s lv=%d hp=%.0f%% boss=%s lucky=%s dist=%.0f cm probe=(%s)",
+                        direct.species_id, direct.level, direct.hp_ratio * 100, tostring(direct.boss),
+                        tostring(direct.lucky), direct.distance, tostring(sphere_rate_probe or "none"))
+                end
+                return direct
+            end
         end
-        local comp = hit_object(hit.Component)
-        local actor = hit_actor(hit, comp)
-        local pal = inspect_wild_pal(ctx, actor, hit, player, report)
+        local pal, total, wild_count, nearest = reticle_pal_target(ctx, player, origin, lib, ignore, report)
         if report then
             if pal then
-                report("Sphere aim: pal=%s lv=%d hp=%.0f%% boss=%s lucky=%s dist=%.0f cm probe=(%s)",
+                report("Sphere aim: source=reticle pal=%s lv=%d hp=%.0f%% boss=%s lucky=%s dist=%.0f cm offset=%.1f pals=%d wild=%d probe=(%s)",
                     pal.species_id, pal.level, pal.hp_ratio * 100, tostring(pal.boss), tostring(pal.lucky),
-                    pal.distance, tostring(sphere_rate_probe or "none"))
+                    pal.distance, pal.offset or 0, total, wild_count, tostring(sphere_rate_probe or "none"))
+            elseif type(nearest) == "table" then
+                report("Sphere aim: ray=%s pals=%d wild=%d closest=%s dist=%.0f cm offset=%.1f/%.1f blocked=%s",
+                    ray_class, total, wild_count, tostring(nearest.species), nearest.distance, nearest.offset,
+                    nearest.radius, tostring(nearest.blocked or "no"))
             else
-                report("Sphere aim: hit non-capturable actor=%s", class_name_of(actor))
+                report("Sphere aim: ray=%s pals=%d wild=%d note=%s",
+                    ray_class, total, wild_count, tostring(nearest or "none"))
             end
         end
         return pal

@@ -341,9 +341,9 @@ local function select_resource(ctx, report, pressed, aim)
 end
 
 local function report_spheres(ctx)
-    log("Smart spheres: enabled=%s hook=%s key=%s target=%d%% min=%d%%",
+    log("Smart spheres: enabled=%s hook=%s key=%s raw_keys=[%s] target=%d%% min=%d%%",
         tostring(cfg.smart_spheres), tostring(sphere_hook_ok), tostring(sphere_binding.caption),
-        cfg.sphere_target_rate, cfg.sphere_min_rate)
+        table.concat(sphere_binding.keys or {}, ","), cfg.sphere_target_rate, cfg.sphere_min_rate)
     local inv = adapter.sphere_inventory(ctx)
     if not inv then return log("Smart spheres: loadout or inventory unavailable") end
     local parts = {}
