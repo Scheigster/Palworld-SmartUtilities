@@ -1,7 +1,6 @@
 import json
 
 import pytest
-
 from test_pickaxe import ready
 
 

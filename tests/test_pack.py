@@ -1,10 +1,10 @@
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
-
 from conftest import REPO_ROOT, require_mod
 
 PACK = REPO_ROOT / "PalSchema" / "SmartUtility"
@@ -58,3 +58,25 @@ def test_deploy_copy_preserve_and_link(tmp_path):
     assert target.samefile(REPO_ROOT / "Scripts") and companion.samefile(PACK)
     run("-PalSchema")
     assert not target.samefile(REPO_ROOT / "Scripts") and not companion.samefile(PACK)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows deployment")
+def test_distribution_only_copies_runtime_files(tmp_path):
+    source, game = tmp_path / "source", tmp_path / "game"
+    mods = game / "Mods/NativeMods/UE4SS/Mods"
+    (mods / "PalSchema/mods").mkdir(parents=True)
+    for folder in ("Scripts", "PalSchema"):
+        shutil.copytree(REPO_ROOT / folder, source / folder)
+    deploy = shutil.copy(REPO_ROOT / "Deploy-Mod.ps1", source)
+    runtime = {p.relative_to(source / "Scripts") for p in (source / "Scripts").rglob("*") if p.is_file()}
+    pack = {p.relative_to(PACK) for p in PACK.rglob("*") if p.is_file()}
+    for extra in ("Scripts/debug.lua", "Scripts/SmartUtility/test.lua", "Scripts/SmartUtility/Combat.pdb",
+                  "Scripts/SmartUtility/setting.bak", "Scripts/config.lua.tmp", "PalSchema/SmartUtility/raw/dev.json",
+                  "PalSchema/SmartUtility/resources/images/draft.png"):
+        (source / extra).write_text("development only")
+    subprocess.run(["pwsh", "-NoProfile", "-File", str(deploy), "-PalworldDir", str(game), "-PalSchema"], check=True)
+    target = mods / "SmartUtility"
+    companion = mods / "PalSchema/mods/SmartUtility"
+    assert {p.relative_to(target) for p in target.rglob("*") if p.is_file()} == (
+        {Path("Scripts") / name for name in runtime} | {Path("enabled.txt")})
+    assert {p.relative_to(companion) for p in companion.rglob("*") if p.is_file()} == pack

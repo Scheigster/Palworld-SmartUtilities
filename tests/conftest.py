@@ -1,4 +1,5 @@
 from pathlib import Path
+
 import pytest
 from lupa.lua54 import LuaRuntime
 

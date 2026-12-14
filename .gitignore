@@ -3,4 +3,6 @@ __pycache__/
 .pytest_cache/
 *.log
 state_store.json*
-pickaxe-*.json
+pickaxe-*.json*
+tools-*.json*
+.ruff_cache/

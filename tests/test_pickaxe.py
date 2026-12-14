@@ -1,5 +1,4 @@
 import pytest
-
 from test_session import setup_host
 
 

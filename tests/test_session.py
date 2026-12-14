@@ -2,7 +2,6 @@ import json
 import shutil
 
 import pytest
-
 from conftest import SCRIPTS_DIR
 
 
@@ -1921,6 +1920,9 @@ def test_team_menu_keeps_empty_slots_alive_through_unreal_gc(lua, tmp_path, leav
                 pc.PlayerState=nil
                 before_load_map()
                 pc.PlayerState=player
+                bindings["71:1"]()
+                assert(not timers[300], "Wait for a fresh session after a map change")
+                timers[900]()
             else
                 hooks["/Script/CommonUI.CommonActivatableWidget:DeactivateWidget"](page)
             end

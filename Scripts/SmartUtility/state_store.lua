@@ -1,23 +1,20 @@
-local json = require("SmartUtility.json")
+local journal = require("SmartUtility.journal")
+local roles = require("SmartUtility.slot_definitions").by_key
 local store = {}
 
 local function read(path)
-    local file, _, code = io.open(path, "rb")
-    if not file then
-        if code ~= 2 then return nil end
-        file, _, code = io.open(path .. ".bak", "rb")
-        if not file then return code == 2 and {} or nil end
-    end
-    local ok, data = pcall(json.decode, file:read("*a"))
-    file:close()
-    if not ok or type(data) ~= "table" then return nil end
+    local ok, data = pcall(function() return journal.read(path) or journal.read(path .. ".bak") or {} end)
+    if not ok then return nil end
     for world, players in pairs(data) do
         if type(world) ~= "string" or type(players) ~= "table" then return nil end
         for uid, record in pairs(players) do
             if type(uid) ~= "string" or type(record) ~= "table" or type(record.slots) ~= "table"
-                or not math.tointeger(record.base) or record.base < 1 then return nil end
+                or math.type(record.base) ~= "integer" or record.base < 1
+                or (record.evacuated ~= nil and type(record.evacuated) ~= "boolean") then return nil end
+            local seen = {}
             for key, id in pairs(record.slots) do
-                if type(key) ~= "string" or type(id) ~= "string" then return nil end
+                if not roles[key] or type(id) ~= "string" or id == "" or seen[id] then return nil end
+                seen[id] = true
             end
         end
     end
@@ -36,21 +33,7 @@ function store.save(path, world, player, base, slots, evacuated)
     if not data then return false end
     data[world] = data[world] or {}
     data[world][player] = { base = base, slots = slots, evacuated = evacuated == true }
-    local tmp, backup = path .. ".tmp", path .. ".bak"
-    local file = io.open(tmp, "wb")
-    if not file then return false end
-    local wrote = file:write(json.encode(data))
-    if not file:close() or not wrote then return false end
-    -- Windows rename cannot replace a file. Recover the backup if interrupted between renames.
-    local previous = io.open(path, "rb")
-    if previous then
-        previous:close()
-        os.remove(backup)
-        if not os.rename(path, backup) then return false end
-    end
-    if os.rename(tmp, path) then return true end
-    os.rename(backup, path)
-    return false
+    return journal.write(path, data, true)
 end
 
 return store

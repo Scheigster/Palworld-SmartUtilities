@@ -1,17 +1,36 @@
-local json = require("SmartUtility.json")
+local journal = require("SmartUtility.journal")
 local store = {}
 
-local function read(path)
-    local file, err, code = io.open(path, "rb")
-    if not file then
-        if code == 2 then return end
-        error(err)
+local function identity(id)
+    return type(id) == "string" and id ~= ""
+end
+
+local function index(value, low, high)
+    return math.type(value) == "integer" and value >= low and value <= high
+end
+
+local function validate(record)
+    assert(record.version == 1 and identity(record.container) and type(record.slots) == "table"
+        and record.legacy == nil, "Invalid tool journal")
+    local seen = {}
+    for key, id in pairs(record.slots) do
+        assert(type(key) == "string" and key:match("^[6-9]$") and identity(id) and not seen[id], "Invalid tool slot")
+        seen[id] = true
     end
-    local data = file:read("*a")
-    file:close()
-    local value = json.decode(data)
-    assert(type(value) == "table" and type(value.container) == "string", "Invalid tool journal")
-    return value
+    for _, key in ipairs({ "swap", "last_swap" }) do
+        local loan = record[key]
+        if loan ~= nil then
+            assert(type(loan) == "table" and index(loan.home, 6, 9) and index(loan.index, 0, 5)
+                and identity(loan.tool) and loan.tool == record.slots[tostring(loan.home)]
+                and identity(loan.previous) and (loan.displaced == nil or identity(loan.displaced)), "Invalid tool loan")
+        end
+    end
+    local edit = record.edit
+    if edit ~= nil then
+        assert(type(edit) == "table" and index(edit.home, 6, 9) and index(edit.other, -1024, 5)
+            and (edit.other >= 0 or identity(edit.bag)) and edit.before == record.slots[tostring(edit.home)]
+            and edit.before ~= edit.after and (edit.after == nil or identity(edit.after)), "Invalid tool edit")
+    end
 end
 
 local function load(root, ctx)
@@ -19,14 +38,19 @@ local function load(root, ctx)
     local suffix = ctx.world .. "-" .. ctx.player .. ".json"
     local path = root .. "/tools-" .. suffix
     local legacy = root .. "/pickaxe-" .. suffix
-    local mark, swap = read(legacy), read(legacy .. ".swap")
-    local record = read(path)
-    if not record and read(path .. ".bak") then
-        assert(os.rename(path .. ".bak", path))
-        record = read(path)
+    local mark, swap = journal.read(legacy), journal.read(legacy .. ".swap")
+    local record = journal.read(path)
+    if not record then
+        record = journal.read(path .. ".bak")
+        if record then
+            validate(record)
+            assert(os.rename(path .. ".bak", path))
+        end
+    else
+        validate(record)
     end
     if mark or swap then
-        assert(not record and mark and type(mark.pick) == "string", "Conflicting pickaxe markers")
+        assert(not record and mark and identity(mark.container) and identity(mark.pick), "Conflicting pickaxe markers")
         local old = { legacy = true, container = mark.container, slots = {}, pick = mark.pick }
         if swap then
             assert(swap.container == mark.container and swap.pick == mark.pick and type(swap.displaced) == "string")
@@ -35,7 +59,6 @@ local function load(root, ctx)
         end
         return old, legacy
     end
-    if record then assert(record.version == 1 and type(record.slots) == "table", "Invalid tool journal") end
     return record, path
 end
 
@@ -46,23 +69,7 @@ function store.load(root, ctx)
 end
 
 function store.save(path, record)
-    local tmp, backup = path .. ".tmp", path .. ".bak"
-    local file = io.open(tmp, "wb")
-    if not file then return false end
-    local wrote = file:write(json.encode(record))
-    if not file:close() or not wrote then return false end
-    local previous, _, code = io.open(path, "rb")
-    if previous then
-        previous:close()
-        os.remove(backup)
-        if not os.rename(path, backup) then return false end
-    elseif code ~= 2 then return false end
-    if not os.rename(tmp, path) then
-        if previous then os.rename(backup, path) end
-        return false
-    end
-    if previous then os.remove(backup) end
-    return true
+    return journal.write(path, record)
 end
 
 function store.clear(path)

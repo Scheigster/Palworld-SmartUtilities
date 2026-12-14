@@ -1,8 +1,7 @@
 import json
 
 import pytest
-
-from test_pickaxe import start, inventory, ready
+from test_pickaxe import inventory, ready, start
 
 
 def test_new_layout_is_opt_in_empty_and_removable(lua, tmp_path):
@@ -17,6 +16,20 @@ def test_new_layout_is_opt_in_empty_and_removable(lua, tmp_path):
         for i=6,9 do assert(loadout:Get(i):IsEmpty() and loadout:Get(i).SlotIndex==i) end
         remove()
         assert(loadout:Num()==6 and loadout:Get(5)==locked and swaps==0)
+    """)
+
+
+def test_normal_tool_use_keeps_debug_details_out_of_the_log(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        local logs={}
+        print=function(s) logs[#logs+1]=s end
+        press("Two","LeftAlt") settle()
+        local text=table.concat(logs)
+        assert(not text:find("Master shortcut") and not text:find("Tools readback") and not text:find("TryGetSlot"))
+        report()
+        assert(table.concat(logs):find("Tools slot 4: Pickaxe_Steal"))
     """)
 
 
@@ -330,8 +343,8 @@ def test_changed_pair_blocks_selection_return_and_removal(lua, tmp_path, change)
     "os.rename=function() return nil end",
     "loadout:Get(4).IsEmpty=function() return nil end",
     "loadout:Get(7).item=item('Pickaxe_Steal',123)",
-    "local find=FindAllOf; function FindAllOf(n) if n=='EditableTextBox' then "
-    "return {obj({HasKeyboardFocus=function() return true end})} end return find(n) end",
+    ("local find=FindAllOf; function FindAllOf(n) if n=='EditableTextBox' then "
+     "return {obj({HasKeyboardFocus=function() return true end})} end return find(n) end"),
 ])
 def test_unsafe_start_never_moves(lua, tmp_path, change):
     ready(lua, tmp_path)
@@ -419,6 +432,25 @@ def test_corrupt_mirror_is_preserved(lua, tmp_path):
     assert path.read_text() == "invalid"
 
 
+@pytest.mark.parametrize("damage", [
+    {"last_swap": {"home": 10}},
+    {"legacy": True},
+    {"edit": {"home": 7, "other": 8}},
+    {"slots": {"9": ""}},
+    {"swap": False},
+])
+def test_inconsistent_tool_record_blocks_removal_and_is_preserved(lua, tmp_path, damage):
+    ready(lua, tmp_path)
+    path = next(tmp_path.glob("tools-*.json"))
+    data = json.dumps({**json.loads(path.read_text()), **damage})
+    path.write_text(data)
+    lua.execute("remove() settle() assert(loadout:Num()==10 and swaps==0)")
+    assert path.read_text() == data
+    store = lua.eval('require("SmartUtility.tool_store")')
+    record, journal, err = store.load(tmp_path.as_posix(), lua.table(world="a" * 32, player="0-0-0-1"))
+    assert not record and not journal and err
+
+
 @pytest.mark.parametrize("change", [
     "swap_signature={'RequestID','SlotA','PermissionA','SlotB','PermissionB'}",
     """local lookup=StaticFindObject
@@ -441,6 +473,23 @@ def test_native_signature_and_endpoint_checks_precede_swap(lua, tmp_path, change
     lua.execute('choose(7,4) loadout:Get(4).item=item("Other",666)')
     lua.execute(change)
     lua.execute('press("Two","LeftAlt") settle() assert(exchanges==0 and selections==0)')
+
+
+def test_item_manager_read_failure_cancels_the_move(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        local lookup=StaticFindObject
+        function StaticFindObject(path)
+            if path=="/Script/Pal.Default__PalUtility" then
+                return obj({GetItemContainerManager=function()
+                    return obj({TryGetSlot=function() error("unavailable") end})
+                end})
+            end
+            return lookup(path)
+        end
+        choose(7,4)
+        assert(swaps==0 and loadout:Get(4).item==pick and loadout:Get(7):IsEmpty())
+    """)
 
 
 def test_failed_return_keeps_journal_for_manual_retry(lua, tmp_path):

@@ -29,7 +29,7 @@ function slots.blocked(s, action)
     if reason then return reason end
     local editing = action == "tool_edit"
     if editing and s.index == -1 and not s.selected then return end
-    if s.index < 0 or s.index >= s.unlocked or (not editing and not s.selected)
+    if s.index < 0 or s.index >= s.unlocked or not s.items[s.index] or (not editing and not s.selected)
         or (s.selected and s.items[s.index].id ~= s.selected) then
         return "tool_no_selection"
     end

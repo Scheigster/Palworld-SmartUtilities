@@ -43,6 +43,11 @@ local function chord(spec)
 end
 
 function settings.import(config)
+    if config.hotkeys ~= nil and type(config.hotkeys) ~= "table" then return nil, "hotkeys" end
+    if config.tool_keys ~= nil and type(config.tool_keys) ~= "table" then return nil, "tool_keys" end
+    if config.debug_unlock_all ~= nil and type(config.debug_unlock_all) ~= "boolean" then
+        return nil, "debug_unlock_all"
+    end
     local user = {}
     for k, v in pairs(settings.defaults) do
         user[k] = v
@@ -57,12 +62,17 @@ function settings.import(config)
         if a.role then
             local tool = (config.tool_keys or {})[a.role]
             if tool == false then user[mode] = "off"
-            elseif tool then user[key] = tool:upper() end
+            elseif type(tool) == "string" then user[key] = tool:upper()
+            elseif tool ~= nil then return nil, key end
         end
         if spec == false then
             user[mode] = "off"
             if a.id == "smart" then user.gestures = false end
         elseif spec then
+            if type(spec) ~= "table" or #spec < 1 or #spec > 4 then return nil, a.id end
+            for i in pairs(spec) do
+                if math.type(i) ~= "integer" or i < 1 or i > #spec then return nil, a.id end
+            end
             local old = a.old and spec[1] == a.old and #spec == 1
             if a.id == "smart" then
                 old = spec[1] == "LEFT_ALT" or (spec[1] == "F" and spec[2] == "ALT" and #spec == 2)
@@ -84,8 +94,9 @@ settings.enums = {
 settings.bounds = { double_tap_ms = { 1, 2000 }, grapple_hold_ms = { 1, 5000 } }
 
 local function valid_key(key)
-    return type(key) == "string" and (names[key] or key:match("^[A-Z]$") or key:match("^F%d+$")
-        or (Key and Key[key])) and not modifiers[key]
+    if type(key) ~= "string" or modifiers[key] then return false end
+    local fn = tonumber(key:match("^F([1-9]%d?)$"))
+    return names[key] or key:match("^[A-Z]$") or (fn and fn <= 24) or (Key and Key[key])
 end
 
 function settings.resolve(user)
@@ -116,8 +127,16 @@ function settings.resolve(user)
     for _, a in ipairs(settings.actions) do
         local mode, value = cfg["mode_" .. a.id], cfg["key_" .. a.id]
         local key = type(value) == "table" and value.key or value
-        local mods = type(value) == "table" and value.modifiers or {}
+        local mods = {}
+        if type(value) == "table" and value.modifiers ~= nil then mods = value.modifiers end
         if not valid_key(key) or type(mods) ~= "table" then return nil, a.id end
+        local seen, count = {}, 0
+        for i, mod in pairs(mods) do
+            if math.type(i) ~= "integer" or i < 1 or i > 3 or seen[mod]
+                or (mod ~= "ALT" and mod ~= "SHIFT" and mod ~= "CONTROL") then return nil, a.id end
+            seen[mod], count = true, count + 1
+        end
+        for i = 1, count do if not mods[i] then return nil, a.id end end
         local prefix = {}
         if mode == "master" and (a.old or a.role) then
             prefix[1] = cfg.modifier or master
@@ -127,7 +146,6 @@ function settings.resolve(user)
         elseif mode == "custom" then
             local spec, parts = { key }, {}
             for _, mod in ipairs(mods) do
-                if mod ~= "ALT" and mod ~= "SHIFT" and mod ~= "CONTROL" then return nil, a.id end
                 prefix[#prefix + 1] = mod
                 spec[#spec + 1], parts[#parts + 1] = mod, labels[mod]
             end

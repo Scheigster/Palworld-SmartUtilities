@@ -6,6 +6,8 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <memory>
+#include <new>
 #include "combat.hpp"
 
 namespace {
@@ -17,7 +19,7 @@ Play play;
 Grant grant;
 Order order;
 std::atomic<Protection> current{};
-const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+unsigned char* image{};
 
 // Palworld 1.0.5 Steam Win64. Never resolve a game address on an unknown build.
 bool matchesGameFile(const wchar_t* path) {
@@ -43,18 +45,26 @@ bool matchesGameFile(const wchar_t* path) {
     return ok;
 }
 
-bool supportedImage() {
-    const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
-    const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(image + dos->e_lfanew);
-    if (nt->FileHeader.TimeDateStamp != 0x6aa377c1 || nt->OptionalHeader.SizeOfImage != 0xa011000)
+bool supportedImage(const unsigned char* base) {
+    if (!base) return false;
+    const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    // The supported executable stores both headers in the first mapped page (NT offset 0x240).
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew < static_cast<LONG>(sizeof(*dos))
+        || dos->e_lfanew > 4096 - static_cast<LONG>(sizeof(IMAGE_NT_HEADERS64))) return false;
+    const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64
+        || nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC
+        || nt->FileHeader.TimeDateStamp != 0x6aa377c1 || nt->OptionalHeader.SizeOfImage != 0xa011000)
         return false;
-    wchar_t path[32768];
-    const auto size = GetModuleFileNameW(nullptr, path, ARRAYSIZE(path));
-    return size && size < ARRAYSIZE(path) && matchesGameFile(path);
+    constexpr DWORD capacity = 32768;
+    std::unique_ptr<wchar_t[]> path(new (std::nothrow) wchar_t[capacity]);
+    if (!path) return false;
+    const auto size = GetModuleFileNameW(nullptr, path.get(), capacity);
+    return size && size < capacity && matchesGameFile(path.get());
 }
 
 template<class T> T field(Object obj, uintptr_t offset) {
-    return *reinterpret_cast<const T*>(reinterpret_cast<uintptr_t>(obj) + offset);
+    return *reinterpret_cast<const T*>(static_cast<const unsigned char*>(obj) + offset);
 }
 bool valid(Object obj) {
     return obj && !(field<uint32_t>(obj, 8) & 0x60000000);
@@ -123,14 +133,15 @@ void grantSkills(Object component, Object source, const void* skills, bool self,
 }
 
 template<class Fn> bool hook(uintptr_t rva, const char* prefix, Fn callback, Fn& original) {
-    auto entry = reinterpret_cast<void*>(image + rva);
+    auto entry = image + rva;
     return !std::memcmp(entry, prefix, 5)
         && MH_CreateHook(entry, reinterpret_cast<void*>(callback), reinterpret_cast<void**>(&original)) == MH_OK
         && MH_QueueEnableHook(entry) == MH_OK;
 }
 
 bool install() {
-    if (!supportedImage()) return false;
+    image = reinterpret_cast<unsigned char*>(GetModuleHandleW(nullptr));
+    if (!supportedImage(image)) return false;
     // The UE4SS Lua state can be reloaded while native callbacks are still registered.
     HMODULE pinned;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,

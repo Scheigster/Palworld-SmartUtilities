@@ -1,5 +1,4 @@
 import pytest
-
 from test_pickaxe import ready
 
 
@@ -579,6 +578,19 @@ def test_disabled_setting_skips_traces_and_preserves_mount_and_chords(lua, tmp_p
         press("LeftAlt")
         press("Two","LeftAlt") settle()
         assert(loadout:Get(index).item==pick and traces==0)
+    """)
+
+
+def test_open_menu_pauses_world_scans_until_gameplay_resumes(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        pc.bShowMouseCursor=true
+        traces=0
+        for i=1,120 do sample() end
+        assert(traces==0, traces)
+        pc.bShowMouseCursor=false
+        for i=1,10 do sample() end
+        assert(traces>0)
     """)
 
 

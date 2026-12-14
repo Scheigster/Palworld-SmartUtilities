@@ -133,19 +133,6 @@ function widgets.add(canvas, child, x, y, w, h, z)
     return slot
 end
 
-function widgets.fill(canvas, child, z)
-    if not is_valid(canvas) or not is_valid(child) then return nil end
-    local slot = safe(function() return canvas:AddChildToCanvas(child) end)
-    if is_valid(slot) then
-        pcall(function()
-            slot:SetAnchors({ Minimum = { X = 0, Y = 0 }, Maximum = { X = 1, Y = 1 } })
-            slot:SetOffsets({ Left = 0, Top = 0, Right = 0, Bottom = 0 })
-            if z then slot:SetZOrder(z) end
-        end)
-    end
-    return slot
-end
-
 function widgets.release(ui)
     for address, fn in pairs(ui.actions or {}) do
         if actions[address] == fn then actions[address] = nil end

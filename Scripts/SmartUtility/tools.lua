@@ -1,4 +1,6 @@
 local store = require("SmartUtility.tool_store")
+local logging = require("SmartUtility.log")
+local trace = logging.debug
 local slots = require("SmartUtility.tool_slots")
 local t = require("SmartUtility.i18n").t
 local resource = require("SmartUtility.resource_target")
@@ -11,7 +13,7 @@ function tools.ready_for_shrink(root, ctx, adapter)
     local record, _, err = store.load(root, ctx)
     if record or err then return false end
     local state = adapter.tool_snapshot(ctx)
-    return state ~= nil and state.size == 6
+    return state ~= nil and state.size == 6 and state.unlocked >= 1 and state.unlocked <= 6
 end
 
 local function hand(s, index, id)
@@ -27,7 +29,8 @@ function tools.stop_watching()
 end
 
 function tools.resume(root, ctx, adapter)
-    local rec = store.load(root, ctx)
+    local rec, _, err = store.load(root, ctx)
+    if err then logging.write("Tool journal unreadable. Auto-stow disabled: %s", tostring(err)) end
     if not rec or rec.legacy or rec.edit then return true end
     local loan = rec.swap or rec.last_swap
     if not loan then return true end
@@ -171,6 +174,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     local rec, path, err = store.load(root, ctx)
     if automatic and (not equipped or not rec or rec.legacy or rec.edit) then
         equipped = nil
+        if err then return fail(err) end
         return
     end
     if err and action ~= "tool_report" then return fail(err) end
@@ -280,12 +284,13 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
                 or after.unlocked ~= unlocked or after.bag_address ~= bag then return fail(issue or "Inventory changed") end
             local activity = slots.activity_blocked(after, action)
             if activity then return notify(activity) end
-            if not test(after) and attempt < #delays then return confirm(test, done, timeout, attempt + 1) end
-            log("Tools readback: index=%d selected=%s held=%s attempt=%d", after.index,
+            local confirmed = test(after)
+            if not confirmed and attempt < #delays then return confirm(test, done, timeout, attempt + 1) end
+            trace("Tools readback: index=%d selected=%s held=%s attempt=%d", after.index,
                 tostring(after.selected), tostring(after.held), attempt)
             local block = slots.blocked(after, action)
             if block then return notify(block) end
-            if test(after) then return done(after, owner) end
+            if confirmed then return done(after, owner) end
             if timeout then return timeout(after, owner) end
             fail("Unconfirmed request")
         end)
@@ -305,7 +310,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         end
         if not a or (index >= 0 and (source == index or target == index)) or active(a) or active(b)
             or not unchanged(state) then return fail("Unsafe transfer") end
-        local ok, issue = adapter.move_tool(owner, state, source, target, log, editing and choice.lifted)
+        local ok, issue = adapter.move_tool(owner, state, source, target, trace, editing and choice.lifted)
         if not ok then return fail(issue) end
         return confirm(function(after)
             return after.items[source].id == b and after.items[target].id == a and (automatic or unchanged(after))
@@ -413,7 +418,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         end)
     end
     if automatic then
-        if swap then return stow(s, ctx, function() log("Tools auto-stowed after weapon switch") end) end
+        if swap then return stow(s, ctx, function() trace("Tools auto-stowed after weapon switch") end) end
         return
     end
     if action == "tool_remove" then
@@ -427,7 +432,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             role = previous
             return stow(s, ctx, borrow)
         end
-        return stow(s, ctx, function() log("Grapple returned") end)
+        return stow(s, ctx, function() trace("Grapple returned") end)
     end
     if not role then return end
     if hold and (s.selected ~= hold.previous or s.items[role.home].id ~= hold.id) then return notify("tool_recovery") end

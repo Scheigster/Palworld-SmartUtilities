@@ -278,7 +278,7 @@ local function place(ui)
     pcall(function() ui.panel:SetRenderTransformPivot({ X = 0, Y = 0 }) end)
     pcall(function() ui.panel:SetRenderScale({ X = bounds.scale, Y = bounds.scale }) end)
     local source = bounds.source .. "/" .. method
-    if ui.position_source ~= source then
+    if ui.cfg.debug and ui.position_source ~= source then
         ui.position_source = source
         local actual = pos and ("%.1f,%.1f"):format(pos.x, pos.y) or "unavailable"
         print(("[SmartUtility] Utility panel (%s): target=%.1f,%.1f canvas=%s scale=%.3f\n")

@@ -29,9 +29,58 @@ def test_invalid_or_duplicate_bindings_fail_as_a_group(lua):
         assert(not settings.resolve({master_key="custom",custom_master="ONE"}))
         assert(not settings.resolve({key_shrink={key="E", modifiers={"META"}}}))
         assert(not settings.resolve({key_shrink=false}))
+        assert(not settings.resolve({key_shrink={key="E", modifiers=false}}))
+        assert(not settings.resolve({key_shrink={key="E", modifiers={"SHIFT","SHIFT"}}}))
+        assert(not settings.resolve({key_shrink={key="E", modifiers={[2]="CONTROL"}}}))
+        assert(not settings.resolve({key_ground_mount="F9000"}))
         assert(not settings.resolve({double_tap_ms=-1}))
         cfg = assert(settings.resolve({master_key="custom", custom_master="G", key_tool_rod="H"}))
         assert(cfg.master=="G" and cfg.hints.tool_rod=="G+H" and cfg.hints.shrink=="Ctrl+Shift+E")
+    """)
+
+
+def test_invalid_technical_settings_never_resize_or_start_native_hooks(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    lua.globals().main = (scripts / "main.lua").as_posix()
+    lua.execute("""
+        local config=require("config")
+        local logs={}
+        print=function(s) logs[#logs+1]=s end
+        package.loadlib=function() native=true end
+        for _,value in ipairs({0,-1,1.5,10000,"5",false}) do
+            config.base_party_size=value
+            dofile(main)
+            assert(not native and FindAllOf("PalGameSetting")[1].OtomoSlotNum==5)
+            assert(logs[#logs]:find("base_party_size"))
+        end
+    """)
+
+
+def test_broken_bindings_or_optional_menu_cannot_abort_startup(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    writers = tmp_path / "DarnMenu/Scripts"
+    (tmp_path / "SmartUtility").mkdir()
+    writers.mkdir(parents=True)
+    (writers / "writers.lua").write_text('return {readState=function() error("unavailable") end, write=function() end}')
+    lua.globals().main = (scripts / "main.lua").as_posix()
+    lua.execute("""
+        local config=require("config")
+        local open=require("SmartUtility.darn_menu").open
+        for _,bad in ipairs({{hotkeys=1}, {tool_keys={axe=2}}, {hotkeys={shrink=true}},
+            {debug_unlock_all="false"}, {species={MyPal={saddle=1}}}, {toast_duration_frames="300"}}) do
+            local cfg,_,issue=open("missing",bad,print)
+            assert(issue and cfg.progression=="auto" and cfg.toast_duration_frames==300)
+        end
+        local bind=RegisterKeyBind
+        function RegisterKeyBind(k,...)
+            if k==72 then error("key refused") end
+            bind(k,...)
+        end
+        local root=main:match("^(.*)/Scripts/")
+        local cfg=open(root.."/SmartUtility",config,print)
+        assert(cfg.progression=="free")
+        dofile(main)
+        assert(timers[900] and bindings["69:2+4"])
     """)
 
 
@@ -86,8 +135,9 @@ def test_menu_explains_secondary_roles_and_custom_keys_in_both_languages(lua):
 
 def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
     import os
-    from pathlib import Path
     import shutil
+    from pathlib import Path
+
     import pytest
 
     source = Path(os.environ.get("DARN_MENU_SCRIPTS",
@@ -258,8 +308,9 @@ def test_unbound_actions_give_setup_instructions_and_bound_actions_show_real_key
 
 def test_installed_toastlib_registers_consumer_in_isolated_game_tree(lua, tmp_path):
     import os
-    from pathlib import Path
     import shutil
+    from pathlib import Path
+
     import pytest
 
     source = Path(os.environ.get("DARN_TOASTS_SCRIPTS",

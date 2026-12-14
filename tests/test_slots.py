@@ -105,6 +105,20 @@ def test_mirror_is_scoped_and_corruption_is_preserved(lua, tmp_path):
     assert path.read_text() == "{bad"
 
 
+def test_invalid_mirror_records_never_overwrite_another_world(lua, tmp_path):
+    import json
+
+    store = require_mod(lua, "SmartUtility.state_store")
+    path = tmp_path / "state_store.json"
+    for fields in ({"base": "5"}, {"evacuated": "false"}, {"slots": {"glider": ""}},
+                   {"slots": {"glider": "x", "ground_mount": "x"}}):
+        data = json.dumps({"world": {"player": {"base": 5, "slots": {}, **fields}}})
+        path.write_text(data)
+        assert store.load(str(path), "world", "player") is None
+        assert not store.save(str(path), "other", "player", 5, lua.table())
+        assert path.read_text() == data
+
+
 def test_ui_displays_unlock_cost_and_filters_by_localized_name(lua):
     cfg = require_mod(lua, "config")
     ui = require_mod(lua, "SmartUtility.view_model")

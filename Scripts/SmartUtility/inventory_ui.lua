@@ -1,4 +1,5 @@
 local adapter = require("SmartUtility.ue4ss_adapter")
+local trace = require("SmartUtility.log").debug
 local slots = require("SmartUtility.tool_slots")
 local store = require("SmartUtility.tool_store")
 local layout = require("SmartUtility.inventory_layout")
@@ -56,7 +57,7 @@ local function suspend_if_hidden(ui)
         ui.suspended = true
         reset_input(ui)
         clear(ui)
-        print("[SmartUtility] Inventory tools hidden: equipment panel inactive\n")
+        trace("Inventory tools hidden: equipment panel inactive")
     end
     return true
 end
@@ -161,9 +162,6 @@ local function begin_drag(ui, widget, operation)
     end
     local source = adapter.drag_source(widget, ui.state) or adapter.tool_lift(ui.pc, ui.state)
     if not source then
-        if valid(widget) then
-            print("[SmartUtility] Inventory drag: no matching source on " .. adapter.class_name(widget) .. "\n")
-        end
         return
     end
     local item = ui.state.items[source]
@@ -172,15 +170,14 @@ local function begin_drag(ui, widget, operation)
     -- Freeze both identities at pickup, including the previous occupant.
     ui.drag = { source = source, id = item.id, role = role, sender = address(widget),
         assign = choice(ui, role, source, "drag") }
-    print(("[SmartUtility] Inventory drag: source=%d role=%s\n"):format(source, role.key))
+    trace("Inventory drag: source=%d role=%s", source, role.key)
 end
 
 local function drop(ui, role, drag)
     local state = ui.state
     local source, model = adapter.tool_lift(ui.pc, state)
     if drag then
-        print(("[SmartUtility] Inventory release: role=%s source=%d cursor=%s\n")
-            :format(role.key, drag.source, tostring(source)))
+        trace("Inventory release: role=%s source=%d cursor=%s", role.key, drag.source, tostring(source))
         local entry = state.items[drag.source]
         if role ~= drag.role or not entry or entry.id ~= drag.id
             or (source ~= nil and source ~= drag.source) then
@@ -197,7 +194,7 @@ local function drop(ui, role, drag)
         end
         return false
     end
-    print(("[SmartUtility] Inventory drop: role=%s source=%s\n"):format(role.key, tostring(source)))
+    trace("Inventory drop: role=%s source=%s", role.key, tostring(source))
     if not source or slots.role(state.items[source].name) ~= role.key or state.size ~= 10 then
         ui.submit(ui, "tool_edit", { invalid_drop = true })
     else
@@ -461,8 +458,7 @@ local function finish_native(widget)
     local drag = ui.drag
     if drag.outgoing then ui.drag = nil return end
     local c, hit = layout.target(ui, drag.role)
-    print(("[SmartUtility] Inventory handoff: source=%d target=%s (%s)\n")
-        :format(drag.source, c and c.role.key or "-", hit))
+    trace("Inventory handoff: source=%d target=%s (%s)", drag.source, c and c.role.key or "-", hit)
     defer_drop(ui, drag, c)
 end
 
@@ -474,15 +470,14 @@ function inventory.right_click(ui, origin, cell)
     if not inventory.current(ui) or ui.busy or ui.quick or not ui.state or not valid(ui.pc) then return end
     if cell and ui.cells[cell.row] ~= cell then return end
     if ui.drag or ui.dragging then
-        print("[SmartUtility] Inventory right click: drag cancelled\n")
+        trace("Inventory right click: drag cancelled")
         return inventory.cancel_drag()
     end
     local c, hit = cell, "event"
     if not c then c, hit = layout.target(ui) end
     if not c and ui.miss_logged then return end
     if not c then ui.miss_logged = true end
-    print(("[SmartUtility] Inventory right click: %s target=%s (%s)\n")
-        :format(origin or "controller", c and c.role.key or "-", hit))
+    trace("Inventory right click: %s target=%s (%s)", origin or "controller", c and c.role.key or "-", hit)
     if c and c.remove and adapter.tool_lift(ui.pc, ui.state) == nil then c.remove() end
 end
 
@@ -699,8 +694,8 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
     end
     if ui.attached ~= source or ui.native_count ~= native then
         local first = rows[1]
-        print(("[SmartUtility] Inventory tools: source=%s root=%s cells=%d native=%d head=%.1f,%.1f size=%.1f slots=%d\n")
-            :format(source, ui.root_class, #ui.cells, native, first.x, first.y, first.w, state.size))
+        trace("Inventory tools: source=%s root=%s cells=%d native=%d head=%.1f,%.1f size=%.1f slots=%d",
+            source, ui.root_class, #ui.cells, native, first.x, first.y, first.w, state.size)
         ui.attached, ui.native_count = source, native
     end
 end

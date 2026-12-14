@@ -17,14 +17,21 @@ local prompt = require("SmartUtility.resource_prompt")
 
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 local path = root .. "/state_store.json"
-local function log(fmt, ...)
-    print("[SmartUtility] " .. fmt:format(...) .. "\n")
-end
+local logging = require("SmartUtility.log")
+local log, trace = logging.write, logging.debug
 
-local cfg, poll_config, config_issue, refresh_menu = menu.open(root, require("config"), log, adapter.culture)
+local loaded, config = pcall(require, "config")
+if not loaded or type(config) ~= "table" then
+    return log("Smart Utility disabled. Check Scripts/config.lua: %s", tostring(config))
+end
+local base = config.base_party_size
+if base == nil then base = 5 end
+if math.type(base) ~= "integer" or base < 1 or base > 255 - #slots.list then
+    return log("Smart Utility disabled. Invalid base_party_size: %s", tostring(base))
+end
+local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
+logging.verbose = cfg.debug
 local display = hud.connect(root, log)
-local base = assert(math.tointeger(cfg.base_party_size))
-assert(base > 0, "Invalid base_party_size")
 local lang = cfg.language == "fr" and "fr" or "en"
 local session, operation, pending, paused, confirmation
 local epoch = 0
@@ -81,6 +88,7 @@ local function cancel(possession_change)
     epoch, pending = epoch + 1, nil
     if not (possession_change and operation and operation.dismount) then operation = nil end
     aim_ctx, anchor, aim_skip = nil, nil, 0
+    adapter.clear_resource_cache()
     tracker:reset()
     prompt.reset()
     tools.stop_watching()
@@ -93,12 +101,16 @@ end
 
 local function current(ctx)
     return session and ctx and ctx.token == session.token and ctx.pawn_id == session.pawn
+        and ctx.controller_id == session.controller and ctx.holder_id == session.holder
         and ctx.player == session.player and ctx.world == session.world
 end
 
 local function blocked(ctx)
     if not current(ctx) then return "session not ready" end
     if adapter.menu_stashed(ctx) then return "party slots hidden" end
+    if not session.paused and not session.conflict and not adapter.layout_matches(ctx, base) then
+        return "party layout changed"
+    end
     if adapter.in_transition(ctx) then return "player in transition" end
     if cfg.block_in_arena and adapter.is_in_arena() then return "arena" end
 end
@@ -156,6 +168,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     local report = shrink and evacuation_notice or notify
     local state = adapter.snapshot(ctx, action ~= "reorder")
     if not state then return report("invalid") end
+    if manager.ambiguous_party(state) then return report("duplicate") end
     if shrink and not tools.ready_for_shrink(root, ctx, adapter) then return report("tool_first") end
     local box_id = ctx.box_id
     local motion = adapter.movement(ctx)
@@ -259,6 +272,7 @@ local function mount(ctx, key, switching, expected)
     if movement.spawned == nil or movement.riding == nil then return notify("failed") end
     local index = key ~= "recall" and slots.index(key, base)
     if key == "recall" or (not switching and movement.spawned == index) then
+        if expected and not adapter.same_deployed_pal(ctx, index, expected) then return end
         return recall_mount(ctx, movement)
     end
     local state = adapter.snapshot(ctx, false)
@@ -266,11 +280,12 @@ local function mount(ctx, key, switching, expected)
     local pal = manager.find(state.party, index)
     local reason = manager.validate(key, pal, cfg, state, true)
     if reason then return notify(reason) end
-    if expected and pal.stable_id ~= expected then return notify("failed") end
+    local id = pal.stable_id
+    if expected and id ~= expected then return notify("failed") end
     if movement.riding or movement.spawned >= base then
         if switching then return notify("failed") end
         recall(ctx, true)
-        delayed(400, function(fresh) mount(fresh, key, true, pal.stable_id) end)
+        delayed(400, function(fresh) mount(fresh, key, true, id) end)
         return
     end
     sync_orders(ctx, true)
@@ -278,7 +293,7 @@ local function mount(ctx, key, switching, expected)
     sync_orders(ctx, summoned)
     if not summoned then return notify("summon_failed") end
     if cfg.auto_mount then
-        delayed(350, function(fresh) adapter.try_ride(fresh, index, pal.stable_id) end)
+        delayed(350, function(fresh) adapter.try_ride(fresh, index, id) end)
     end
 end
 
@@ -292,16 +307,16 @@ local function smart(ctx, double)
     pending = nil
     if key ~= "ground_mount" then return mount(ctx, key) end
     -- Wait only on the ground, so the first press cannot mount and consume the second as a dismount.
-    local ticket = { recall_id = movement.spawned == index and ground.stable_id }
+    local ticket = { id = ground.stable_id, spawned = movement.spawned }
     pending = ticket
     later(cfg.double_tap_ms, function()
         if pending ~= ticket then return end
         pending = nil
         local fresh = adapter.get_context()
         local reason = shortcut_block(fresh)
-        if reason then return log("Smart Mount cancelled: %s", reason) end
-        if ticket.recall_id and not adapter.same_deployed_pal(fresh, index, ticket.recall_id) then return end
-        mount(fresh, key)
+        if reason then return trace("Smart Mount cancelled: %s", reason) end
+        if adapter.movement(fresh).spawned ~= ticket.spawned then return end
+        mount(fresh, key, false, ticket.id)
     end)
 end
 
@@ -318,7 +333,7 @@ local function handle(action, press)
     if action ~= "shrink" then confirmation = nil end
     local ctx = adapter.get_context()
     local reason = shortcut_block(ctx)
-    if reason then confirmation = nil return log("Shortcut %s ignored: %s", action, reason) end
+    if reason then confirmation = nil return trace("Shortcut %s ignored: %s", action, reason) end
     if session.paused then return notify("paused") end
     if session.conflict then return notify("conflict") end
     if action == "smart" and press and context_tools then
@@ -374,9 +389,10 @@ local function initialize(ctx)
     refresh_bindings()
     local record = store.load(path, ctx.world, ctx.player)
     local size, combat = adapter.party_size(ctx), adapter.combat_size(ctx)
-    if size == 0 or not ctx.token or not ctx.pawn_id then return end
-    if paused and paused.token == ctx.token and (not ctx.world or not ctx.player) then return end
+    if size == 0 or not ctx.token or not ctx.pawn_id or not combat or combat <= 0 then return end
+    if not ctx.controller_id or not ctx.holder_id then return end
     session = { token = ctx.token, pawn = ctx.pawn_id, world = ctx.world, player = ctx.player,
+        controller = ctx.controller_id, holder = ctx.holder_id,
         saved = record and record.slots or {} }
     if paused and paused.token == ctx.token and paused.world == ctx.world and paused.player == ctx.player then
         session.paused = true
@@ -440,6 +456,7 @@ local function tick()
         if session then cancel() session = nil end
         return
     end
+    if not adapter.recover_tools(ctx, log) then return end
     if not adapter.recover_menu(ctx, base, log) then
         if palbox.team_active() and current(ctx) and not session.paused and not session.conflict then
             inventory.close()
@@ -454,6 +471,12 @@ local function tick()
         initialize(ctx)
     end
     if not session or session.conflict or session.paused then return end
+    if not adapter.layout_matches(ctx, base) then
+        leave_orders()
+        cancel()
+        session.conflict = true
+        return notify("conflict")
+    end
     local inactive = adapter.in_transition(ctx) or (cfg.block_in_arena and adapter.is_in_arena())
     if inactive then
         if not session.inactive then
@@ -492,7 +515,7 @@ local function tick()
         pending = nil
         palbox.poll(ctx, cfg, lang, submit_palbox, operation ~= nil, session.recovery)
     elseif not operation then
-        unlocks(adapter.progression(ctx))
+        unlocks(adapter.progression(ctx, cfg.progression))
     end
 end
 
@@ -532,6 +555,11 @@ local function sample_prompt()
     end
     -- Reproject every input sample independently of the slower world scan.
     if aim_skip == 0 then
+        if adapter.cursor_menu_open(ctx) then
+            anchor, aim_skip = nil, 8
+            tracker:reset()
+            return prompt.hide()
+        end
         local hit = select_resource(ctx)
         aim_skip = hit and hit.role == "rod" and 4 or 8
         if anchor and (anchor.refresh or 0) == 0 then
@@ -597,7 +625,7 @@ local function sample_grapple()
         local aim, issue = adapter.start_grapple_aim(ctx, state.id)
         if aim then
             state.aim, state.skip = aim, 0
-            log("Grapple aim started: borrowed=%s module=%s", tostring(state.borrowed == true), tostring(aim.module ~= nil))
+            trace("Grapple aim started: borrowed=%s module=%s", tostring(state.borrowed == true), tostring(aim.module ~= nil))
             return
         end
         log("Grapple aim unavailable: %s", tostring(issue))
@@ -637,7 +665,8 @@ local function sample_master(physical)
     if down and not master_press then
         local ctx = adapter.get_context()
         local reason = shortcut_context_block(ctx)
-        master_press = { allowed = not reason and not operation and not grapple }
+        master_press = { allowed = not reason and not session.paused and not session.conflict
+            and not operation and not grapple }
         if context_tools and master_press.allowed and not chord then
             master_press.target = select_resource(ctx)
             if master_press.target then pending = nil end
@@ -649,7 +678,7 @@ local function sample_master(physical)
         end
         -- Even a repeated chord during a transfer must not open the wheel.
         if not reason and chord ~= true then adapter.guard_orders(input_pc, log) end
-        if reason and not chord then log("Master key ignored: %s", reason) end
+        if reason and not chord then trace("Master key ignored: %s", reason) end
     end
     local press = master_press
     if not press then return end
@@ -657,7 +686,7 @@ local function sample_master(physical)
         pending, press.used = nil, true
         if chord == true then press.allowed = false end
         if press.allowed and press.chord ~= chord then
-            log("Master shortcut: %s (%s)", chord, physical and "UE4SS" or "Unreal")
+            trace("Master shortcut: %s (%s)", chord, physical and "UE4SS" or "Unreal")
             if slots.by_key[chord] then
                 if not grapple then handle(chord) end
             elseif grapple and grapple.press == press then grapple.override = chord
@@ -756,23 +785,31 @@ local function bind(action, spec)
             end)
         end)
     end
-    if #mods > 0 then RegisterKeyBind(key, mods, callback) else RegisterKeyBind(key, callback) end
+    local ok, err
+    if #mods > 0 then ok, err = pcall(RegisterKeyBind, key, mods, callback)
+    else ok, err = pcall(RegisterKeyBind, key, callback) end
+    if not ok then log("Cannot bind %s: %s", action, tostring(err)) end
 end
 
 local debug_log = cfg.debug and log or nil
-adapter.install_startup_otomo_size_hook(cfg, debug_log)
-adapter.install_party_menu_guard(cfg, debug_log, log, later, function(status, ctx)
+if not adapter.install_startup_otomo_size_hook(cfg, debug_log) then
+    log("Party size unavailable at startup. Do not load a save with extended slots.")
+end
+local menu_ok = adapter.install_party_menu_guard(cfg, debug_log, log, later, function(status, ctx)
     if not current(ctx) or session.paused or session.conflict then return end
     palbox.open_team(status)
     tick()
 end, palbox.close_team, function()
-    pending = nil
-    if operation and operation.dismount then operation = nil end
+    session, input_pc = nil, nil
+    cancel()
     if clear_mount_recall then clear_mount_recall() end
     if sync_mount_hud then sync_mount_hud(nil) end
     leave_orders()
 end)
-adapter.install_combat_cycle_guard(cfg, debug_log)
+if not menu_ok then log("Party menu hooks unavailable. Avoid opening the party menu.") end
+if not adapter.install_combat_cycle_guard(cfg, debug_log) then
+    log("Combat cycle hooks incomplete. Utility Pals may enter combat rotation.")
+end
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
 bind_master()
@@ -793,14 +830,16 @@ if Key.RIGHT_MOUSE_BUTTON then
     end)
     if not ok then log("Inventory right click unavailable: %s", tostring(err)) end
 end
-pcall(function()
-    RegisterHook("/Script/Engine.PlayerController:ClientRestart", function()
-        ExecuteInGameThread(function()
-            cancel(true)
-            session, input_pc = nil, nil
-            start_polling()
-        end)
+local restart_ok, restart_err = pcall(RegisterHook, "/Script/Engine.PlayerController:ClientRestart", function(controller)
+    if controller and not adapter.local_controller(controller) then return end
+    local ticket = epoch
+    ExecuteInGameThread(function()
+        if epoch ~= ticket then return end
+        cancel(true)
+        session, input_pc = nil, nil
+        start_polling()
     end)
 end)
+if not restart_ok then log("ClientRestart hook unavailable: %s", tostring(restart_err)) end
 start_polling()
 log("Loaded %d utility slots.", #slots.list)

@@ -1,5 +1,4 @@
 import pytest
-
 from conftest import SCRIPTS_DIR
 from test_session import setup_host
 
@@ -172,6 +171,14 @@ def test_startup_preserves_party_size_and_retires_num8_with_old_configs(lua, old
     assert lua.globals().read_alt is not None
     lua.globals().tick()
 
+
+
+def test_missing_setting_and_notification_api_do_not_report_startup_success(lua):
+    lua.execute("""
+        local adapter = require("SmartUtility.ue4ss_adapter")
+        function FindAllOf() return {} end
+        assert(not adapter.install_startup_otomo_size_hook({base_party_size=5}))
+    """)
 
 
 def test_startup_never_truncates_an_existing_larger_setting(lua):

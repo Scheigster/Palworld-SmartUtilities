@@ -22,6 +22,18 @@ function manager.validate(key, pal, cfg, state, summon, moving_from)
     return nil
 end
 
+function manager.ambiguous_party(state)
+    local seen = {}
+    for _, pal in ipairs(state.party) do
+        if seen[pal.stable_id] then return true end
+        seen[pal.stable_id] = true
+    end
+    for _, pal in ipairs(state.box) do
+        if seen[pal.stable_id] then return true end
+    end
+    return false
+end
+
 function manager.build_evacuation_plan(otomo_entries, palbox_occupied_set, palbox_capacity, base_party_size)
     local base = tonumber(base_party_size) or 5
     local cap = tonumber(palbox_capacity) or 0
@@ -56,8 +68,6 @@ function manager.build_evacuation_plan(otomo_entries, palbox_occupied_set, palbo
                 from_otomo_slot = entry.slot_index,
                 stable_id = entry.stable_id,
                 to_palbox_slot = dest,
-                species_id = entry.species_id or "",
-                display_name = entry.display_name or entry.species_id or ("Slot#" .. tostring(entry.slot_index)),
             }
         else
             missing = missing + 1
@@ -178,6 +188,7 @@ function manager.recovery_needed(cfg, state, saved, log)
 end
 
 function manager.restore(cfg, state, saved)
+    if manager.ambiguous_party(state) then return {}, "duplicate" end
     local plan, used = {}, {}
     for _, role in ipairs(slots.list) do
         local id = saved[role.key]

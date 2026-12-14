@@ -3,6 +3,7 @@ local classifier = require("SmartUtility.pal_classifier")
 local slots = require("SmartUtility.slot_definitions")
 local resource = require("SmartUtility.resource_target")
 local scanner = require("SmartUtility.resource_scanner")
+local report_error = require("SmartUtility.log").write
 local adapter = {}
 
 local menu_stash, stash_referencer
@@ -17,16 +18,15 @@ local function clear_stash()
     menu_stash = nil
 end
 
-local function slot_references()
-    if not is_valid(stash_referencer) then
-        local class = StaticFindObject("/Script/Engine.ObjectReferencer")
-        local outer = StaticFindObject("/Engine/Transient")
-        if not is_valid(class) or not is_valid(outer) then error("Missing slot referencer class or package") end
-        local flags = EObjectFlags.RF_Transient | EObjectFlags.RF_MarkAsRootSet
-        stash_referencer = StaticConstructObject(class, outer, 0, flags)
-        if not is_valid(stash_referencer) then error("Could not construct slot referencer") end
-    end
-    return stash_referencer.ReferencedObjects
+local function slot_referencer(existing)
+    if is_valid(existing) then return existing end
+    local class = StaticFindObject("/Script/Engine.ObjectReferencer")
+    local outer = StaticFindObject("/Engine/Transient")
+    assert(is_valid(class) and is_valid(outer), "Missing slot referencer class or package")
+    local flags = EObjectFlags.RF_Transient | EObjectFlags.RF_MarkAsRootSet
+    local ref = StaticConstructObject(class, outer, 0, flags)
+    assert(is_valid(ref), "Could not construct slot referencer")
+    return ref
 end
 
 local function to_text(value)
@@ -58,7 +58,7 @@ local function guid_to_string(guid)
     local b = safe(function() return target.B end)
     local c = safe(function() return target.C end)
     local d = safe(function() return target.D end)
-    if a == nil or b == nil or c == nil or d == nil then
+    if not math.tointeger(a) or not math.tointeger(b) or not math.tointeger(c) or not math.tointeger(d) then
         return nil
     end
     return string.format("%s-%s-%s-%s", tostring(a), tostring(b), tostring(c), tostring(d))
@@ -89,19 +89,26 @@ local function party_container(holder)
         or safe(function() return holder.TargetContainer end)
 end
 
+function adapter.local_controller(param)
+    local controller = unwrap(param)
+    if not is_valid(controller) then return false end
+    local local_player = safe(function() return controller:IsLocalPlayerController() end)
+    if local_player == nil then local_player = safe(function() return controller:IsLocalController() end) end
+    return local_player == true and safe(function() return controller:HasAuthority() end) == true
+end
+
 function adapter.get_context()
     local pc
     for _, controller in ipairs(safe(function() return FindAllOf("PalPlayerController") end) or {}) do
-        if is_valid(controller) and (safe(function() return controller:IsLocalPlayerController() end)
-            or safe(function() return controller:IsLocalController() end)) then
+        if adapter.local_controller(controller) then
             pc = controller
             break
         end
     end
-    if not pc or safe(function() return pc:HasAuthority() end) ~= true then return nil end
+    if not pc then return nil end
     local player_state = safe(function() return pc.PlayerState end)
     if not is_valid(player_state) then
-        return nil, "PlayerState introuvable"
+        return nil, "Missing PlayerState"
     end
 
     local pawn = safe(function() return pc.Pawn end)
@@ -133,17 +140,21 @@ function adapter.get_context()
     local net = is_valid(transmitter) and safe(function() return transmitter:GetCharacterContainer() end)
     if not is_valid(net) then
         local candidates = safe(function() return FindAllOf("PalNetworkCharacterContainerComponent") end) or {}
-        if #candidates == 1 then net = candidates[1] end
+        if #candidates == 1 and is_valid(candidates[1]) then
+            local owner = ue.address(safe(function() return candidates[1]:GetOwner() end))
+            if owner and owner == ue.address(pc) then net = candidates[1] end
+        end
     end
     if not is_valid(pawn) or not is_valid(otomo_container) or not is_valid(palbox_container)
         or not is_valid(holder) or not is_valid(net) then return nil end
 
     local instance = safe(function() return FindFirstOf("PalGameInstance") end)
     local world = is_valid(instance) and to_text(safe(function() return instance:GetSelectedWorldSaveDirectoryName() end)) or ""
-    world = world:match("(%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x)[/\\]?$")
+    world = world:match("([^/\\]+)[/\\]?$")
+    if not world or #world ~= 32 or not world:match("^%x+$") then return nil end
     local player = guid_to_string(safe(function() return player_state:GetPlayerUId() end)
         or safe(function() return player_state.PlayerUId end))
-    if player == "0-0-0-0" then player = nil end
+    if not player or player == "0-0-0-0" then return nil end
     return {
         pc = pc, pawn = pawn, player_state = player_state, holder = holder,
         otomo_container = otomo_container, palbox_container = palbox_container,
@@ -151,6 +162,8 @@ function adapter.get_context()
         glider_comp = component(pawn, "PalGliderComponent"),
         rider_comp = component(pawn, "PalRiderComponent"),
         token = ue.address(otomo_container),
+        controller_id = ue.address(pc),
+        holder_id = ue.address(holder),
         box_id = ue.address(palbox_container),
         pawn_id = ue.address(pawn),
     }
@@ -233,7 +246,7 @@ end
 local function inspect(container, idx, with_passives)
     if not is_valid(container) or idx < 0 or idx >= (safe(function() return container:Num() end) or 0) then return end
     local slot = safe(function() return container:Get(idx) end)
-    if not is_valid(slot) then return end
+    if not is_valid(slot) or safe(function() return slot:GetSlotIndex() end) ~= idx then return end
     local empty = safe(function() return slot:IsEmpty() end)
     if empty == true then return slot, nil end
     local pal = empty == false and read_slot_entry(slot, idx, with_passives)
@@ -338,7 +351,8 @@ local function reduce_party(ctx, count, base, owner, widget)
     local ok, err = pcall(function()
         assert(is_valid(container) and container:Num() == count, "Party changed before resize")
         local array = assert(container.SlotArray, "Missing party slots")
-        local refs = slot_references()
+        stash_referencer = slot_referencer(stash_referencer)
+        local refs = stash_referencer.ReferencedObjects
         -- Lua wrappers alone cannot keep slots alive after Empty(), including during rollback.
         for i = 1, count do
             local slot = container:Get(i - 1)
@@ -364,14 +378,17 @@ local function reduce_party(ctx, count, base, owner, widget)
     return ok, err
 end
 
+function adapter.layout_matches(ctx, base)
+    return adapter.party_size(ctx) == base + #slots.list and adapter.combat_size(ctx) == base
+end
+
 local function shrink_empty(ctx, base)
     local container = ctx.otomo_container
-    local count = safe(function() return container:Num() end)
-    if not count or count < base then return false end
+    if not adapter.layout_matches(ctx, base) then return false end
     for idx = 0, base - 1 do
         if not inspect(container, idx) then return false end
     end
-    if not reduce_party(ctx, count, base) then return false end
+    if not reduce_party(ctx, base + #slots.list, base) then return false end
     update_size(base, base + #slots.list)
     return true
 end
@@ -400,7 +417,9 @@ local function swap(ctx, step)
     if not a or not b or not is_valid(ctx.net_container) then return false end
     local from, to = a, b
     if step.incoming then from, to = b, a end
-    pcall(function() ctx.net_container:RequestSwap_ToServer_Rep(from, to) end)
+    local sent, err = pcall(function() ctx.net_container:RequestSwap_ToServer_Rep(from, to) end)
+    if not sent then report_error("Party swap failed at slot %d: %s", step.party, tostring(err)) end
+    -- A callback can throw after the native transfer. Always reconcile the actual endpoints.
     if not matches(ctx.otomo_container, step.party, step.incoming)
         or not matches(other, index, step.outgoing) then return false end
     updated(ctx.holder, target, step.party, old)
@@ -409,7 +428,7 @@ local function swap(ctx, step)
 end
 
 function adapter.apply(ctx, steps, base, shrink)
-    if menu_stash then return false end
+    if menu_stash or not adapter.layout_matches(ctx, base) then return false end
     for _, step in ipairs(steps) do
         local other, index = other_endpoint(ctx, step)
         if step.other_party and (index < 0 or step.party == index or shrink or #steps ~= 1) then return false end
@@ -417,10 +436,16 @@ function adapter.apply(ctx, steps, base, shrink)
             or not matches(other, index, step.incoming) then return false end
     end
     for i, step in ipairs(steps) do
+        if not adapter.layout_matches(ctx, base) then return false end
         if not swap(ctx, step) then
             for j = i - 1, 1, -1 do
                 local prev = steps[j]
-                swap(ctx, { party = prev.party, box = prev.box, incoming = prev.outgoing, outgoing = prev.incoming })
+                if not adapter.layout_matches(ctx, base) or not swap(ctx, {
+                    party = prev.party, box = prev.box, incoming = prev.outgoing, outgoing = prev.incoming
+                }) then
+                    report_error("Party rollback incomplete. Check the party and Palbox.")
+                    break
+                end
             end
             refresh_glider(ctx)
             return false
@@ -537,7 +562,8 @@ function adapter.tool_snapshot(ctx, with_bag)
         local size = assert(math.tointeger(container:Num()))
         assert(size >= 1 and size <= 32, "Unexpected loadout size")
         local state = {
-            id = id, address = container:GetAddress(), container = container, selector = selector,
+            id = id, address = assert(ue.address(container)), container = container, selector = selector,
+            world = ctx.world, player = ctx.player, pawn = ctx.pawn_id, token = ctx.token, controller = ctx.controller_id,
             size = size, unlocked = assert(math.tointeger(inv:GetUnlockedWeaponSlotNum())),
             index = assert(math.tointeger(selector:GetNowSelectedIndex(weapon_kind))), items = {},
         }
@@ -579,17 +605,56 @@ function adapter.tool_snapshot(ctx, with_bag)
     return nil, state
 end
 
+local tool_referencer, tool_rollback
+
+local function clear_tool_refs()
+    tool_rollback = nil
+    if is_valid(tool_referencer) then tool_referencer.ReferencedObjects:Empty() end
+end
+
+function adapter.recover_tools(ctx, log)
+    local pending = tool_rollback
+    if not pending then return true end
+    if not ctx or ctx.world ~= pending.world or ctx.player ~= pending.player or ctx.pawn_id ~= pending.pawn
+        or ctx.token ~= pending.token or ctx.controller_id ~= pending.controller or not is_valid(pending.container) then
+        log("Tool rollback lost its owner or container. Check the loadout before saving.")
+        clear_tool_refs()
+        return false
+    end
+    local ok, err = pcall(function()
+        local inv, out = ctx.inv_data, {}
+        assert(is_valid(inv), "Missing inventory")
+        local result = inv:TryGetContainerFromInventoryType(weapon_kind, out)
+        local c = result == true and out.OutContainer or result
+        assert(same_slot(c, pending.container) and guid_to_string(c:GetId()) == pending.id, "Loadout changed")
+        local refs, count = tool_referencer.ReferencedObjects, c:Num()
+        assert(count <= pending.size, "Unexpected loadout size")
+        for i = 1, count do assert(same_slot(c:Get(i - 1), refs[i]), "Loadout slot changed") end
+        write_slots(c, c.ItemSlotArray, refs, pending.size, count + 1)
+        clear_tool_refs()
+    end)
+    if ok then log("Original loadout restored after interrupted resize")
+    elseif not pending.warned then
+        log("Tool rollback pending. Do not save: %s", tostring(err))
+        pending.warned = true
+    end
+    return ok
+end
+
 function adapter.resize_tools(state, size)
-    return pcall(function()
+    if tool_rollback then return false, "Tool rollback pending" end
+    local ok, err = pcall(function()
         local c, n = state.container, state.size
         assert(is_valid(c) and c:Num() == n and state.index < 6)
         assert((n == 6 and size == 10) or (n >= 7 and n <= 10 and size == 6))
-        local refs = {}
+        tool_referencer = slot_referencer(tool_referencer)
+        local refs = tool_referencer.ReferencedObjects
         for i = 0, n - 1 do
             local slot = c:Get(i)
             local entry = inspect_item(slot, i, state.id)
             assert(entry.id == state.items[i].id and (i < 6 or not entry.id), "Slot changed during resize")
             refs[i + 1] = slot
+            assert(same_slot(refs[i + 1], slot), "Unrooted loadout slot")
         end
         if size > n then
             local class, id = refs[1]:GetClass(), c:GetId()
@@ -601,14 +666,21 @@ function adapter.resize_tools(state, size)
                 for _, key in ipairs({ "A", "B", "C", "D" }) do slot.ContainerId.ID[key] = id.ID[key] end
                 assert(not inspect_item(slot, i, state.id).id, "New slot is not empty")
                 refs[i + 1] = slot
+                assert(same_slot(refs[i + 1], slot), "Unrooted new slot")
             end
         end
         local array = c.ItemSlotArray
-        if not pcall(write_slots, c, array, refs, size, size > n and n + 1 or nil) then
+        local written, issue = pcall(write_slots, c, array, refs, size, size > n and n + 1 or nil)
+        if not written then
+            tool_rollback = { container = c, size = n, id = state.id, token = state.token, pawn = state.pawn,
+                controller = state.controller, world = state.world, player = state.player }
             write_slots(c, array, refs, n)
-            error("Could not resize loadout; original layout restored")
+            tool_rollback = nil
+            error("Could not resize loadout; original layout restored: " .. tostring(issue))
         end
     end)
+    if not tool_rollback then clear_tool_refs() end
+    return ok, err
 end
 
 local function resolves_slot(manager, slot)
@@ -709,9 +781,9 @@ function adapter.install_tool_input(handlers)
     local function install(path, callback)
         local ok, err = pcall(RegisterHook, path, function(self, _, event, operation)
             local success, issue = pcall(callback, unwrap(self), event, unwrap(operation))
-            if not success then print("[SmartUtility] Inventory input: " .. tostring(issue) .. "\n") end
+            if not success then report_error("Inventory input: %s", tostring(issue)) end
         end)
-        if not ok then print("[SmartUtility] Inventory hook " .. path .. ": " .. tostring(err) .. "\n") end
+        if not ok then report_error("Inventory hook %s: %s", path, tostring(err)) end
     end
     -- OnDragCancelled is a delegate of UDragDropOperation. The source binds
     -- its exported Blueprint function to that delegate in OnDragDetected.
@@ -796,7 +868,9 @@ function adapter.move_tool(ctx, state, source, target, log, lifted)
         end)
         local from, to = resolves_slot(manager, a), resolves_slot(manager, b)
         log("Tools TryGetSlot: source=%s target=%s", tostring(from), tostring(to))
-        assert(from ~= false and to ~= false, "Item manager could not resolve the same slots")
+        if is_valid(manager) then
+            assert(from and to, "Item manager could not resolve the same slots")
+        end
         if lifted then
             local index, model = adapter.tool_lift(ctx.pc, state)
             -- Only a verified drag can outlive the native cursor. The endpoints
@@ -932,7 +1006,10 @@ local function tower_count(player)
     if is_valid(lib) then return safe(function() return lib:GetRecordData_BoolCount(flags) end) end
 end
 
-function adapter.progression(ctx)
+function adapter.progression(ctx, unlock_only)
+    if unlock_only == "free" then return {} end
+    if unlock_only == "milestones" then return { towers = tower_count(ctx.player_state) } end
+    if unlock_only == "palschema" then return { owned = essential_items(ctx.inv_data) } end
     local data = safe(function() return FindFirstOf("PalItemIDManager") end)
     local pack = is_valid(data)
     for _, role in ipairs(slots.list) do
@@ -940,6 +1017,10 @@ function adapter.progression(ctx)
             pack = false
             break
         end
+    end
+    if unlock_only == "auto" then
+        if pack then return { owned = essential_items(ctx.inv_data), pack = true } end
+        return { towers = tower_count(ctx.player_state), pack = false }
     end
     return { owned = essential_items(ctx.inv_data), towers = tower_count(ctx.player_state), pack = pack }
 end
@@ -1161,8 +1242,7 @@ end
 function adapter.on_utility_mount(ctx, base)
     local index = spawned_slot(ctx.holder)
     local role = index and slots.list[index - base + 1]
-    if not role or not role.mount or not ctx.pawn_id or adapter.party_size(ctx) ~= base + #slots.list
-        or adapter.combat_size(ctx) ~= base then return false end
+    if not role or not role.mount or not ctx.pawn_id or not adapter.layout_matches(ctx, base) then return false end
     return safe(function()
         local function controlled(i)
             return ue.address(ctx.holder:TryGetOtomoActorBySlotIndex(i)) == ctx.pawn_id
@@ -1348,6 +1428,10 @@ local function classify_hit(hit, player, report, aim)
 end
 
 local fish_cache
+function adapter.clear_resource_cache()
+    fish_cache = nil
+end
+
 local function fishing_actors(ctx, refresh, over_water)
     -- FindAllOf walks the global object array. Cache discovery only, never visibility or position.
     local now = os.clock()
@@ -1964,9 +2048,13 @@ function adapter.inventory_input(ctx)
     return is_valid(service) and safe(function() return service:IsAnyOverlayUIActive() end) == true
 end
 
+function adapter.cursor_menu_open(ctx)
+    return not is_valid(ctx.pc) or safe(function() return ctx.pc.bShowMouseCursor end)
+        or safe(function() return ctx.pc.isOpenConstructionMenu end)
+end
+
 local function native_menu_open(ctx)
-    if safe(function() return ctx.pc.bShowMouseCursor end)
-        or safe(function() return ctx.pc.isOpenConstructionMenu end) then return true end
+    if adapter.cursor_menu_open(ctx) then return true end
     local service = safe(function() return FindFirstOf("PalHUDService") end)
     if is_valid(service) and (safe(function() return service:IsAnyOverlayUIActive() end)
         or safe(function() return service:IsAnyFadeWidgetActive() end)) then return true end
@@ -2001,7 +2089,7 @@ function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn
     end
     local cur_num = tonumber(safe(function() return ctx.otomo_container:Num() end)) or 0
     local combat = adapter.combat_size(ctx)
-    if cur_num <= base or cur_num > base + #slots.list or (combat and combat > 0 and combat ~= base) then
+    if cur_num <= base or cur_num > base + #slots.list or combat ~= base then
         return false
     end
     local ok, err = reduce_party(ctx, cur_num, base, owner_class or "UI", widget)
@@ -2019,7 +2107,7 @@ function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn
     return ok
 end
 
-function adapter.restore_utility_slots_after_ui(base_party_size, log_fn, leaving_map)
+function adapter.restore_utility_slots_after_ui(base_party_size, log_fn, leaving_map, error_log)
     local stash = menu_stash
     if not stash then
         return false
@@ -2039,13 +2127,11 @@ function adapter.restore_utility_slots_after_ui(base_party_size, log_fn, leaving
 
     local ok, err = pcall(restore_party, stash, base)
     if ok and ctx then refresh_glider(ctx) end
-    if log_fn then
-        if ok then
-            log_fn("Menu guard [%s]: restored %d utility slot(s) (Otomo Num -> %d)",
-                stash.owner_class, stash.count - base, stash.count)
-        else
-            log_fn("Menu guard restore error: %s", tostring(err))
-        end
+    if ok and log_fn then
+        log_fn("Menu guard [%s]: restored %d utility slot(s) (Otomo Num -> %d)",
+            stash.owner_class, stash.count - base, stash.count)
+    elseif not ok and (error_log or log_fn) then
+        (error_log or log_fn)("Menu guard restore error: %s", tostring(err))
     end
     return ok
 end
@@ -2063,7 +2149,7 @@ local function combat_handles(ctx, displayed, base)
     local count, length = adapter.party_size(ctx), #displayed
     if count < base or count > base + #slots.list or length > count then return end
     local limit = adapter.combat_size(ctx)
-    if limit and limit > 0 and limit ~= base then return end
+    if limit ~= base then return end
     local combat, seen = {}, 0
     for i = 0, count - 1 do
         local slot, pal = inspect(ctx.otomo_container, i)
@@ -2155,7 +2241,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
         end
         local cname = class_name_of(w)
         if menu_stash and (cname == menu_stash.owner_class or cname == "WBP_InGameMainMenu_C") then
-            adapter.restore_utility_slots_after_ui(base, log_fn)
+            adapter.restore_utility_slots_after_ui(base, log_fn, false, error_log)
         end
     end
 
@@ -2192,34 +2278,35 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
     local ok_close = pcall(function()
         RegisterHook("/Script/Pal.PalUserWidgetStackableUI:Close", on_widget_close)
     end)
-    if type(RegisterLoadMapPreHook) == "function" then
-        pcall(function()
-            RegisterLoadMapPreHook(function()
-                if leave then pcall(leave) end
-                adapter.guard_orders(nil, log_fn or error_log)
-                adapter.restore_utility_slots_after_ui(base, log_fn or error_log, true)
-                -- A setting reduced for the previous save can survive a trip to the title screen.
-                local target = base + #slots.list
-                update_size(target, target)
-            end)
-        end)
-    end
+    local map_ok, map_error = pcall(RegisterLoadMapPreHook, function()
+        pending_status = nil
+        if tool_rollback and not adapter.recover_tools(adapter.get_context(), error_log) and tool_rollback then
+            error_log("Leaving map with an incomplete loadout. Restore the save backup before playing.")
+            clear_tool_refs()
+        end
+        if leave then
+            local ok, err = pcall(leave)
+            if not ok then error_log("Map cleanup failed: %s", tostring(err)) end
+        end
+        adapter.guard_orders(nil, log_fn or error_log)
+        adapter.restore_utility_slots_after_ui(base, log_fn, true, error_log)
+        -- A setting reduced for the previous save can survive a trip to the title screen.
+        local target = base + #slots.list
+        update_size(target, target)
+    end)
+    if not map_ok then error_log("Map cleanup hook unavailable: %s", tostring(map_error)) end
 
     -- 2) Native NotifyOnNewObject fires BEFORE Blueprint Construct/OnSetup
-    local ok_notify = pcall(function()
-        if type(NotifyOnNewObject) == "function" then
-            NotifyOnNewObject("/Script/Pal.PalUserWidget", function(obj)
-                if not is_valid(obj) then
-                    return
-                end
-                local cname = class_name_of(obj)
-                if cname == "WBP_PalStatus_C" then bind_status() end
-                if PARTY_MENU_CLASSES[cname] then
-                    hook_bp_class_if_needed(obj, cname)
-                    adapter.stash_utility_slots_for_ui(base, cname, log_fn, obj, error_log)
-                end
-            end)
-        end
+    local ok_notify = type(NotifyOnNewObject) == "function" and pcall(function()
+        NotifyOnNewObject("/Script/Pal.PalUserWidget", function(obj)
+            if not is_valid(obj) then return end
+            local cname = class_name_of(obj)
+            if cname == "WBP_PalStatus_C" then bind_status() end
+            if PARTY_MENU_CLASSES[cname] then
+                hook_bp_class_if_needed(obj, cname)
+                adapter.stash_utility_slots_for_ui(base, cname, log_fn, obj, error_log)
+            end
+        end)
     end)
 
     -- 3) Also bind immediately if any of the widgets are already loaded in memory
@@ -2243,14 +2330,12 @@ function adapter.install_startup_otomo_size_hook(cfg, log_fn)
     local target_size = base + #slots.list
     local applied = update_size(target_size, target_size)
 
-    local ok_notify = pcall(function()
-        if type(NotifyOnNewObject) == "function" then
-            NotifyOnNewObject("/Script/Pal.PalGameSetting", function(obj)
-                if set_size(obj, target_size, target_size) and log_fn then
-                    log_fn("Startup hook: set PalGameSetting.OtomoSlotNum=%d on new instance", target_size)
-                end
-            end)
-        end
+    local ok_notify = type(NotifyOnNewObject) == "function" and pcall(function()
+        NotifyOnNewObject("/Script/Pal.PalGameSetting", function(obj)
+            if set_size(obj, target_size, target_size) and log_fn then
+                log_fn("Startup hook: set PalGameSetting.OtomoSlotNum=%d on new instance", target_size)
+            end
+        end)
     end)
 
     if log_fn then
@@ -2262,14 +2347,12 @@ end
 
 function adapter.install_combat_cycle_guard(cfg, log_fn)
     local base = (cfg and cfg.base_party_size) or 5
-    local hooked = false
     local function clamp_if_needed(direction)
         local ctx = adapter.get_context()
         if not ctx or not is_valid(ctx.holder) then
             return
         end
-        local combat = adapter.combat_size(ctx)
-        if combat and combat > 0 and combat ~= base then return end
+        if not adapter.layout_matches(ctx, base) then return end
         local cur = tonumber(safe(function() return ctx.holder:GetSelectedOtomoID() end))
         if cur ~= nil and (cur >= base or cur < 0) then
             local clamped = logic.next_combat_slot(cur, direction, base)
@@ -2294,8 +2377,7 @@ function adapter.install_combat_cycle_guard(cfg, log_fn)
         log_fn("Combat cycle guard hooks: PC(inc=%s dec=%s) Holder(inc=%s dec=%s)",
             tostring(ok_pc_inc), tostring(ok_pc_dec), tostring(ok_h_inc), tostring(ok_h_dec))
     end
-    hooked = ok_pc_inc or ok_pc_dec or ok_h_inc or ok_h_dec
-    return hooked
+    return (ok_pc_inc or ok_h_inc) and (ok_pc_dec or ok_h_dec)
 end
 
 
@@ -2318,7 +2400,7 @@ function adapter.recover_menu(ctx, base, log_fn)
     end
     stash.quiet_polls = stash.quiet_polls + 1
     if stash.quiet_polls < 2 then return false end
-    return adapter.restore_utility_slots_after_ui(base, stash.quiet_polls == 2 and log_fn or nil)
+    return adapter.restore_utility_slots_after_ui(base, nil, false, stash.quiet_polls == 2 and log_fn or nil)
 end
 
 function adapter.party_size(ctx)

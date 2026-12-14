@@ -61,7 +61,7 @@ function hud.install(cfg, log)
             local ok, invisible = pcall(hide_row, i)
             if ok and invisible then hidden = hidden + 1 end
         end
-        if reported ~= hidden then log("Mount HUD: %d/3 attack rows hidden", hidden) end
+        if reported ~= hidden and (cfg.debug or hidden < 3) then log("Mount HUD: %d/3 attack rows hidden", hidden) end
         reported = hidden
     end
     local mounted, dismounted

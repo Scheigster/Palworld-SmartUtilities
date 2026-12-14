@@ -1,5 +1,4 @@
 import pytest
-
 from test_pickaxe import inventory, ready, start
 
 
@@ -84,6 +83,35 @@ def test_tool_resize_rollback_preserves_native_slots_and_journal(host):
     """)
 
 
+@pytest.mark.parametrize("failures", [0, 2])
+def test_tool_removal_roots_native_items_until_resize_or_rollback_finishes(host, failures):
+    host.globals().failures = failures
+    host.execute("""
+        prepare()
+        local slots=loadout.ItemSlotArray
+        local original={table.unpack(slots)}
+        local empty=slots.Empty
+        function slots:Empty()
+            empty(self)
+            collect_slots(original)
+        end
+        local retry=failures>0
+        setmetatable(slots,{__newindex=function(t,k,v)
+            if k==2 and failures>0 then failures=failures-1 error("interrupted write") end
+            rawset(t,k,v)
+        end})
+        remove()
+        if retry then
+            timers[900]()
+            assert(loadout:Num()==10 and loadout:Get(4).item==pick)
+            remove()
+        end
+        assert(loadout:Num()==6)
+        for i=1,6 do assert(original[i]:IsValid() and original[i]==slots[i]) end
+        assert(loadout:Get(4).item==pick)
+    """)
+
+
 @pytest.mark.parametrize("when", ["before", "after"])
 @pytest.mark.parametrize("fault", ["unreadable_item", "missing_inventory", "short_grid", "journal"])
 def test_safe_shrink_requires_verified_native_tools(host, tmp_path, when, fault):
@@ -140,6 +168,21 @@ def test_unknown_spawned_pal_prevents_evacuation(host):
     """)
 
 
+@pytest.mark.parametrize("when", ["before", "after"])
+@pytest.mark.parametrize("change", [
+    "party.SlotArray[10]=container(1):Get(0)",
+    "pc.BP_OtomoPalHolderComponent.GetMaxOtomoNum=function() return 6 end",
+    "pc.BP_OtomoPalHolderComponent.GetMaxOtomoNum=function() error('unavailable') end",
+])
+def test_evacuation_refuses_a_changed_party_layout(host, when, change):
+    if when == "after":
+        host.execute("evacuate() assert(timers[400])")
+    host.execute(change)
+    host.execute("local n=party:Num(); " + ("timers[400]()" if when == "after" else "shrink()") + """
+        assert(party:Num()==n and party:Get(5).pal==wolf and box:Get(0):IsEmpty())
+    """)
+
+
 def test_safe_shrink_resets_size_before_next_world_load(host):
     host.execute("""
         local setting=FindAllOf("PalGameSetting")[1]
@@ -182,6 +225,117 @@ def test_new_world_can_reuse_evacuated_party_address(host):
     """)
 
 
+def test_map_change_cancels_pending_evacuation_even_when_addresses_are_reused(host):
+    host.execute("""
+        evacuate()
+        local delayed=assert(timers[400])
+        before_load_map()
+        timers[900]()
+        delayed()
+        assert(party:Num()==9 and party:Get(5).pal==wolf and box:Get(0):IsEmpty())
+    """)
+
+
+@pytest.mark.parametrize("change", [
+    "party:Get(0).pal=wolf",
+    "box:Get(1).pal=wolf; party:Get(7).pal=nil",
+    "party:Get(5).GetSlotIndex=function() return 0 end",
+    "box:Get(0).GetSlotIndex=function() return 1 end",
+])
+def test_ambiguous_evacuation_keeps_deployed_mount_and_slots_untouched(host, change):
+    host.execute("active,riding=5,true")
+    host.execute(change)
+    host.execute("""
+        shrink()
+        assert(party:Num()==9 and active==5 and riding)
+        assert(party:Get(5).pal==wolf and box:Get(0):IsEmpty())
+    """)
+
+
+@pytest.mark.parametrize("spawned", [-1, 5])
+def test_delayed_ground_summon_does_not_follow_a_replaced_pal(host, spawned):
+    host.globals().spawned = spawned
+    host.execute("""
+        press("LeftAlt")
+        party:Get(5).pal=pal(77,"Garm")
+        active=spawned
+        timers[300]()
+        assert(active==spawned and not riding)
+    """)
+
+
+@pytest.mark.parametrize("transition", ["world", "pawn", "map"])
+def test_interrupted_tool_resize_does_not_cross_a_session_boundary(host, transition):
+    host.globals().transition = transition
+    host.execute("""
+        prepare()
+        local slots=loadout.ItemSlotArray
+        local original={table.unpack(slots)}
+        local failures=2
+        setmetatable(slots,{__newindex=function(t,k,v)
+            if k==2 and failures>0 then failures=failures-1 error("interrupted write") end
+            rawset(t,k,v)
+        end})
+        remove()
+        assert(#slots==1 and failures==0)
+        if transition=="map" then
+            before_load_map()
+            assert(#slots==10 and loadout:Get(4).item==pick)
+        else
+            if transition=="world" then
+                FindFirstOf("PalGameInstance").GetSelectedWorldSaveDirectoryName=function() return string.rep("b",32) end
+            else
+                pc.Pawn=obj({})
+            end
+            timers[900]()
+            assert(#slots==1)
+            collect_slots(original)
+            assert(not original[10]:IsValid())
+        end
+    """)
+
+
+def test_remote_restart_does_not_cancel_local_transfer(host):
+    host.execute("""
+        evacuate()
+        local delayed=assert(timers[400])
+        hooks["/Script/Engine.PlayerController:ClientRestart"](obj({IsLocalPlayerController=function() return false end}))
+        delayed()
+        assert(party:Num()==5 and box:Get(0).pal==wolf)
+    """)
+
+
+@pytest.mark.parametrize("owner", ["pc", "obj({})", "nil"])
+def test_network_fallback_requires_the_local_controller(host, owner):
+    host.execute(f"""
+        local net=pc.Transmitter:GetCharacterContainer()
+        pc.Transmitter=nil
+        function net:GetOwner() return {owner} end
+        local find=FindAllOf
+        function FindAllOf(name)
+            if name=="PalNetworkCharacterContainerComponent" then return {{net}} end
+            return find(name)
+        end
+    """)
+    assert host.eval('require("SmartUtility.ue4ss_adapter").get_context() ~= nil') == (owner == "pc")
+
+
+@pytest.mark.parametrize("change", [
+    "pc.HasAuthority=function() return false end",
+    "pc.IsLocalPlayerController=function() return false end",
+    "pc.PlayerState.GetPlayerUId=function() return {A=0,B=0,C=0,D=0} end",
+    "FindFirstOf('PalGameInstance').GetSelectedWorldSaveDirectoryName=function() return '' end",
+    "FindFirstOf('PalGameInstance').GetSelectedWorldSaveDirectoryName=function() return string.rep('a',33) end",
+])
+def test_unidentified_player_cannot_start_a_session(host, change):
+    host.execute(change)
+    host.execute("""
+        timers[900]()
+        bindings[72]()
+        assert(active==-1)
+    """)
+
+
 def test_input_error_and_stale_callback_keep_pending_transfer_locked(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""
@@ -207,6 +361,34 @@ def test_input_error_and_stale_callback_keep_pending_transfer_locked(lua, tmp_pa
         press("Two","LeftAlt") settle()
         assert(exchanges==2 and loadout:Get(7).item==pick and index==1)
     """)
+
+
+def test_failed_native_swap_reports_the_engine_error_without_retrying(host):
+    host.execute("""
+        local calls,reported=0,false
+        function print(line) if line:find("transfer rejected") then reported=true end end
+        pc.Transmitter:GetCharacterContainer().RequestSwap_ToServer_Rep=function()
+            calls=calls+1
+            error("transfer rejected")
+        end
+        shrink()
+        assert(calls==1 and party:Get(5).pal==wolf and box:Get(0):IsEmpty())
+        assert(reported)
+    """)
+
+
+def test_unreadable_tool_journal_is_reported_once_on_session_start(host, tmp_path):
+    path = tmp_path / f"tools-{'a' * 32}-0-0-0-1.json"
+    path.write_text("invalid")
+    host.execute("""
+        local errors=0
+        function print(line) if line:find("Tool journal") then errors=errors+1 end end
+        reload()
+        timers[900]()
+        timers[900]()
+        assert(errors==1 and swaps==0)
+    """)
+    assert path.read_text() == "invalid"
 
 
 def test_failed_confirmation_releases_only_its_own_lock(host):
