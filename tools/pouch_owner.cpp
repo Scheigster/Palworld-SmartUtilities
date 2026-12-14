@@ -31,30 +31,29 @@ static_assert(offsetof(Params, belongVtable) == 0x38 && offsetof(Params, initial
 static_assert(sizeof(Params) == 0x68 && sizeof(Spec) == 24);
 
 bool canCreate(Identity id, bool occupied, bool loading) {
-    return validKey(id) && !occupied && !loading;
+    return validKey(id) && id.local != equipmentId && !occupied && !loading;
 }
 bool fromLoad(uintptr_t caller) { return caller == 0x2ecfa40; }
 bool matches(Object instance) {
     return valid(instance) && read<Object>(instance, 0) == base + 0x7436618
         && read<Name>(instance, 96) == pouchName;
 }
-bool createChild(Object manager, Identity id) {
-    if (!validKey(id) || !valid(manager) || manager != findFirst(L"PalItemContainerManager")) return false;
+bool createContainer(Object manager, Guid key, Array<Name> names) {
+    if (!valid(manager) || manager != findFirst(L"PalItemContainerManager")) return false;
     auto save = findFirst(L"PalSaveGameManager");
-    if (!valid(save) || !canCreate(id, lookup(manager, id.local) != nullptr,
-        game<bool(*)(Object, int)>(0x3212be0)(save, 2))) return false;
+    if (!valid(save) || lookup(manager, key) || game<bool(*)(Object, int)>(0x3212be0)(save, 2)) return false;
     auto table = read<Object>(manager, 0x78);
     if (!table || read<Object>(table, 0x30) != base + 0x2faf700) return false;
     Params params{};
     if (game<Params*(*)(Params*)>(0x2979e90)(&params) != &params || params.count || params.others
         || params.initial.data || params.typeA.data || params.typeB.data || params.names.data) return false;
     // The native registry copies permission entries and BelongInfo before returning.
-    params.names = {spheres.data(), 10, 10};
-    Spec spec{id.local, 10, {}};
+    params.names = names;
+    Spec spec{key, names.size, {}};
     Object child{};
     using Register = void(*)(Object, const Spec*, const void*, const void*, Object*);
     game<Register>(0x2faf700)(manager + 0x78, &spec, &params.belongVtable, &params.typeA, &child);
-    return marked(child, id.local) && lookup(manager, id.local) == child;
+    return (key == equipmentId ? equipment(child) : marked(child, key)) && lookup(manager, key) == child;
 }
 void onInit(Object obj, const Identity* id, Object data) {
     init(obj, id, data);
@@ -78,12 +77,13 @@ __declspec(noinline) void onSerialize(Object obj, void* archive) {
     if (!matches(obj)) return;
     const auto id = read<Identity>(obj, 64);
     Object save = findFirst(L"PalSaveGameManager");
-    if (!testWorld() || !validKey(id) || count >= restored.size() || (count && restored[0] == id)
+    if (!testWorld() || !validKey(id) || id.local == equipmentId || count >= restored.size() || (count && restored[0] == id)
         || !valid(save) || !game<bool(*)(Object, int)>(0x3212be0)(save, 2)) {
         failed.store(true);
         return;
     }
     // Load ordering is controlled by the engine. Check the registry again once the player is present.
+    if (!count) game<void(*)(Object, const Guid*)>(0x321cd90)(save, &equipmentId);
     restored[count++] = id;
     game<void(*)(Object, const Guid*)>(0x321cd90)(save, &id.local);
 }
@@ -116,6 +116,8 @@ ENTRY(su_owner_ready) {
     if (!currentThread() || !enabled.load() || failed.load()) return 0;
     const auto session = localSession();
     if (!session.manager) return 0;
+    auto c = lookup(session.manager, equipmentId);
+    if (c && !equipment(c)) return 0;
     for (size_t i = 0; i < count; ++i) {
         const auto key = restored[i].local;
         if (!marked(lookup(session.manager, key), key)) return 0;
@@ -128,6 +130,21 @@ ENTRY(su_owner_stop) {
     if (!currentThread() || pending.manager || findFirst(L"PalItemContainerManager")) return 0;
     definition = nullptr;
     return enabled.exchange(false);
+}
+ENTRY(su_owner_create_equipment) {
+    if (!su_owner_ready(nullptr) || pending.manager) return 0;
+    auto session = localSession();
+    return session.manager && createContainer(session.manager, equipmentId, {&pouchName, 1, 1});
+}
+ENTRY(su_owner_remove_equipment) {
+    if (!su_owner_ready(nullptr) || pending.manager) return 0;
+    auto session = localSession();
+    if (!session.manager || !equipment(lookup(session.manager, equipmentId))) return 0;
+    auto slot = resolve(session.manager, {equipmentId, 0});
+    if (!slot || read<int>(slot, 340) || read<Name>(slot, 300) || read<Identity>(slot, 308) != Identity{}
+        || localSession() != session) return 0;
+    game<void(*)(Object, const Guid*)>(0x2fbcbf0)(session.manager, &equipmentId);
+    return lookup(session.manager, equipmentId) == nullptr;
 }
 ENTRY(su_owner_begin) {
     if (!su_owner_ready(nullptr) || pending.manager) return 0;
@@ -155,7 +172,8 @@ ENTRY(su_owner_finish) {
     if (!validKey(id) || failed.load() || localSession() != session) return 0;
     Object s = resolve(session.manager, {session.bagId, index});
     if (!s || read<Name>(s, 300) != pouchName || read<int>(s, 340) != 1
-        || read<Identity>(s, 308) != id || !createChild(session.manager, id)) {
+        || read<Identity>(s, 308) != id || !canCreate(id, lookup(session.manager, id.local) != nullptr, false)
+        || !createContainer(session.manager, id.local, {spheres.data(), 10, 10})) {
         failed.store(true);
         return 0;
     }

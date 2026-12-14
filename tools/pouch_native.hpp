@@ -139,4 +139,13 @@ inline bool marked(Object child, Guid id) {
     return ids.size == 10 && ids.capacity >= ids.size && ids.data
         && !std::memcmp(ids.data, spheres.data(), spheres.size() * sizeof(Name));
 }
+// "SUPOUCHEQUIP" plus the last word of the only accepted UID (0-0-0-1).
+constexpr Guid equipmentId{0x5355504f, 0x55434845, 0x51554950, 1};
+
+inline bool equipment(Object c) {
+    if (!valid(c) || read<Guid>(c, 56) != equipmentId || read<Guid>(c, 248) != Guid{}
+        || read<int>(c, 120) != 1 || read<int>(c, 136) || read<int>(c, 152)) return false;
+    const auto ids = read<Array<Name>>(c, 160);
+    return ids.size == 1 && ids.capacity >= 1 && ids.data && ids.data[0] == pouchName;
+}
 }

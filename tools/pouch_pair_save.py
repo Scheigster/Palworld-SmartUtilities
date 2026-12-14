@@ -4,7 +4,7 @@ import struct
 
 from pouch_chest_save import _bytes, chests
 from pouch_probe import ZERO, guid, ownership
-from pouch_save import _field, _guid, _records, _string, container_records, dynamic_items, inventory, saved_item
+from pouch_save import _field, _guid, _name, _records, _string, container_records, dynamic_items, inventory, saved_item
 
 
 POUCH = "SmartUtility_SpherePouch"
@@ -14,6 +14,8 @@ SPHERES = (
 )
 TERA_SLOT = 3
 MARKER_PREFIX = struct.pack("<iii", 0, 0, len(SPHERES))
+SOLO_EQUIPMENT = struct.pack("<4I", 0x5355504F, 0x55434845, 0x51554950, 1)
+EQUIPMENT_PERMISSION = struct.pack("<iii", 0, 0, 1) + _name(POUCH) + bytes(8)
 
 
 def _marked(raw):
@@ -45,13 +47,23 @@ def pair(level: bytes, world: str, *, inventory_ids=()) -> dict:
     return {"world": guid(world), "pouches": list(pouches.values()), "children": children}
 
 
+def solo_equipment(level, inventory_ids):
+    """Return the full equipped identity, or None for a verified empty equipment slot."""
+    key = _guid(SOLO_EQUIPMENT)
+    if key in inventory_ids or any(c["child"] == key for c in chests(level).values()):
+        raise ValueError("Shared equipment key")
+    pouches, _ = _scan(level, require_equipment=True)
+    return next((identity for identity, item in pouches.items() if item["parent"] == key), None)
+
+
 def verify_removed(level: bytes):
     """Only covers the experimental slot and dynamic record formats on this build."""
     try:
         pouches, children = _scan(level)
     except struct.error as exc:
         raise ValueError("Truncated pouch save data") from exc
-    if pouches or children or POUCH.encode() in level or POUCH.encode("utf-16-le") in level:
+    if (pouches or children or POUCH.encode() in level or POUCH.encode("utf-16-le") in level
+            or SOLO_EQUIPMENT in container_records(level)):
         raise ValueError("Pouch records still present")
 
 
@@ -112,9 +124,11 @@ def verify_live(observed, saved):
         addresses.add(child["address"])
 
 
-def _scan(level):
+def _scan(level, *, require_equipment=False):
     data, _ = _field(level, "worldSaveData", "Struct", "PalWorldSaveData")
     containers = container_records(data)
+    if require_equipment and SOLO_EQUIPMENT not in containers:
+        raise ValueError("Missing solo equipment")
     instances, _ = dynamic_items(data, ())
     pouch_instances = {identity for identity, static in instances.items() if static == POUCH}
     pouches, children = {}, {}
@@ -126,6 +140,10 @@ def _scan(level):
         if capacity < 0:
             raise ValueError("Invalid parent container capacity")
         raw, _ = _bytes(entry, "RawData", pos)
+        if key == SOLO_EQUIPMENT or raw == EQUIPMENT_PERMISSION:
+            if (key != SOLO_EQUIPMENT or raw != EQUIPMENT_PERMISSION or capacity != 1
+                    or any(saved_item(row)["static"] != POUCH for row in rows)):
+                raise ValueError("Invalid solo equipment")
         if _marked(raw):
             children[parent] = _child(capacity, rows)
 

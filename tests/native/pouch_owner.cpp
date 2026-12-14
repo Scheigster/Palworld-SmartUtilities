@@ -8,6 +8,9 @@ int wmain(int argc, wchar_t** argv) {
     assert(!su_owner_finish(nullptr));
     assert(!su_owner_stop(nullptr));
     assert(!su_owner_ready(nullptr));
+    assert(!su_owner_create_equipment(nullptr));
+    assert(!su_owner_remove_equipment(nullptr));
+    assert(!canCreate({{}, equipmentId}, false, false));
     const Identity id{{}, {1, 2, 3, 4}};
     assert(canCreate(id, false, false));
     assert(!canCreate(id, true, false));
@@ -35,4 +38,15 @@ int wmain(int argc, wchar_t** argv) {
     child[248] = 0;
     child[120] = 9;
     assert(!marked(child, id.local));
+    pouchName = 13;
+    const Array<Name> onlyPouch{&pouchName, 1, 1};
+    child[120] = 1;
+    std::memcpy(child + 160, &onlyPouch, sizeof onlyPouch);
+    assert(!equipment(child));
+    std::memcpy(child + 56, &equipmentId, 16);
+    assert(equipment(child));
+    names[0] = 1;
+    const Array<Name> foreign{names.data(), 1, 1};
+    std::memcpy(child + 160, &foreign, sizeof foreign);
+    assert(!equipment(child));
 }

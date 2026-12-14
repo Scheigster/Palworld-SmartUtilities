@@ -161,6 +161,28 @@ def test_cleanup_refuses_any_instance_slot_or_marked_child(pair_api):
             verify_removed(world(*data))
 
 
+def test_solo_equipment_is_a_reserved_single_slot_with_an_exclusive_parent(pair_api):
+    from pouch_pair_save import solo_equipment, verify_removed
+    key = struct.pack("<4I", 0x5355504F, 0x55434845, 0x51554950, 1)
+    permission = struct.pack("<iii", 0, 0, 1) + name(POUCH) + bytes(8)
+    _, children, instances = experiment()
+    common = container(PARENT, 10, [slot(1, 1, POUCH, SECOND)])
+    equipped = slot(0, 1, POUCH, FIRST)
+    equipment = container(key, 1, [equipped], permission)
+    level = world([common, equipment], children, instances)
+    assert solo_equipment(level, ["4" * 32]) == (ZERO, "1" * 32)
+    assert solo_equipment(world([container(key, 1, [], permission)], [], []), []) is None
+    for bad in [container(key, 1, [equipped]), container(key, 2, [equipped], permission),
+                container(key, 1, [slot(0, 1, "Salad")], permission),
+                container(b"\x55" * 16, 1, [equipped], permission)]:
+        with pytest.raises(ValueError):
+            solo_equipment(world([common, bad], children, instances), [])
+    with pytest.raises(ValueError):
+        solo_equipment(level, ["5355504F554348455155495000000001"])
+    with pytest.raises(ValueError):
+        verify_removed(world([container(key, 1, [])], [], []))
+
+
 def test_live_pair_requires_both_original_parents_and_their_exact_contents(pair_api):
     from pouch_pair_save import verify_live, SPHERES
     state = pair_api(world(*experiment()), WORLD)
