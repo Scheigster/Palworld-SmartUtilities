@@ -6,6 +6,7 @@ local t = require("SmartUtility.i18n").t
 local resource = require("SmartUtility.resource_target")
 local tools = {}
 local delays = { 40, 60, 150 }
+local evacuation_hand_delays = { 100, 150, 250, 250 }
 local equipped
 
 function tools.ready_for_shrink(root, ctx, adapter, expected)
@@ -300,9 +301,10 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         return notify("tool_no_selection")
     end
     local size, unlocked, address, bag = s.size, s.unlocked, s.address, s.bag_address
-    local function confirm(test, done, timeout, attempt)
+    local function confirm(test, done, timeout, schedule, attempt)
+        schedule = schedule or delays
         attempt = attempt or 1
-        delayed(delays[attempt], function(owner)
+        delayed(schedule[attempt], function(owner)
             local after, issue = adapter.tool_snapshot(owner, with_bag)
             if not after or after.address ~= address or after.id ~= rec.container or after.size ~= size
                 or after.unlocked ~= unlocked or after.bag_address ~= bag or after.bag_id ~= s.bag_id then
@@ -311,14 +313,13 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             local activity = slots.activity_blocked(after, action)
             if activity then return notify(activity) end
             local confirmed = test(after)
-            if not confirmed and attempt < #delays then return confirm(test, done, timeout, attempt + 1) end
+            if not confirmed and attempt < #schedule then return confirm(test, done, timeout, schedule, attempt + 1) end
             trace("Tools readback: index=%d selected=%s held=%s attempt=%d", after.index,
                 tostring(after.selected), tostring(after.held), attempt)
             local block = slots.blocked(after, action)
             if block then return notify(block) end
             if confirmed then return done(after, owner) end
-            if timeout then return timeout(after, owner) end
-            fail("Unconfirmed request")
+            return timeout(after, owner)
         end)
     end
     local function transfer(state, owner, source, target, done)
@@ -343,7 +344,11 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         if not ok then return fail(issue) end
         return confirm(function(after)
             return after.items[source].id == b and after.items[target].id == a and (automatic or unchanged(after))
-        end, done)
+        end, done, function(after)
+            fail(string.format("Unconfirmed transfer: action=%s from=%d to=%d before=%s/%s after=%s/%s index=%d selected=%s held=%s",
+                action, source, target, tostring(a), tostring(b), tostring(after.items[source].id),
+                tostring(after.items[target].id), after.index, tostring(after.selected), tostring(after.held)))
+        end)
     end
     local function edit(state, owner, home, other, incoming, done)
         local outgoing = state.items[home].id
@@ -410,8 +415,24 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         -- The transfer is confirmed. A scroll can supersede selection
         -- before the first readback or interrupt it by opening a menu.
         if expected == swap.tool then watch(state, swap) end
-        return confirm(function(after) return hand(after, target, expected) and slots.pair(after, swap) == "out" end,
-            done, timeout)
+        -- Before swapping two occupied slots during evacuation, verify the
+        -- restored hand and both loan endpoints on two consecutive reads.
+        local settle_hand = removing and swap.displaced ~= nil
+        local matched = false
+        local function selected(after)
+            local ready = hand(after, target, expected) and slots.pair(after, swap) == "out"
+            local stable = ready and (not settle_hand or matched)
+            matched = ready
+            return stable
+        end
+        local function unconfirmed(after)
+            local pair = slots.pair(after, swap)
+            if pair == "out" and hand(after, swap.index, swap.tool) then watch(after, swap) end
+            fail(string.format("Unconfirmed selection: action=%s target=%d expected=%s index=%d selected=%s held=%s pair=%s",
+                action, target, expected, after.index, tostring(after.selected), tostring(after.held or after.hand_actor),
+                tostring(pair)))
+        end
+        return confirm(selected, done, timeout or unconfirmed, settle_hand and evacuation_hand_delays or delays)
     end
     local function stow(state, owner, done)
         if slots.pair(state, swap) ~= "out" then return notify("tool_recovery") end

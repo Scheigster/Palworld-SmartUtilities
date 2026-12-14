@@ -537,6 +537,97 @@ def test_item_manager_read_failure_cancels_the_move(lua, tmp_path):
     """)
 
 
+def borrow_pickaxe_on_full_grid(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        for i,name in ipairs({"GrapplingGun4","Pickaxe_Steal","Axe_Steal","FishingRod_03_1"}) do
+            bag:Get(i-1).item=item(name,800+i)
+            choose(5+i,-i)
+        end
+        loadout:Get(4).item=item("Other",666)
+        index=4
+        previous=loadout:Get(4).item
+        displaced=loadout:Get(3).item
+        borrowed=loadout:Get(7).item
+        press("Two","LeftAlt") settle()
+        assert(index==3 and exchanges==1 and swaps==4 and loadout:Get(3).item==borrowed)
+        active=5
+    """)
+
+
+def test_full_grid_evacuation_waits_for_stable_hand_before_swap(lua, tmp_path):
+    borrow_pickaxe_on_full_grid(lua, tmp_path)
+    lua.execute("""
+        local shooter=pc.Pawn.ShooterComponent
+        local get=shooter.GetHasWeapon
+        local stale=obj({GetItemId=function() return borrowed end})
+        elapsed=0
+        function shooter:GetHasWeapon()
+            if elapsed<=250 then return stale end
+            return get(self)
+        end
+        evacuate()
+        while elapsed<=250 do assert(step()) end
+        assert(index==4 and selections==2 and exchanges==1 and not timers[400])
+        settle()
+        assert(exchanges==2 and selections==2 and loadout:Get(3).item==displaced)
+        assert(loadout:Num()==6 and swaps==8 and bag:Get(1).item==borrowed)
+        timers[400]()
+        assert(party:Num()==5)
+    """)
+
+
+def test_full_grid_evacuation_rechecks_displaced_item_while_waiting(lua, tmp_path):
+    borrow_pickaxe_on_full_grid(lua, tmp_path)
+    lua.execute("""
+        evacuate()
+        assert(step() and index==4 and exchanges==1)
+        local replacement=item("Other",777)
+        loadout:Get(7).item=replacement
+        settle()
+        assert(exchanges==1 and selections==2 and swaps==4 and not timers[400])
+        assert(loadout:Get(7).item==replacement and loadout:Get(3).item==borrowed and active==5)
+    """)
+    assert "swap" in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+
+
+@pytest.mark.parametrize("failure", ["selection", "transfer"])
+def test_full_grid_evacuation_stops_at_unconfirmed_stow(lua, tmp_path, failure):
+    borrow_pickaxe_on_full_grid(lua, tmp_path)
+    lua.globals().failure = failure
+    lua.execute("""
+        local logs={}
+        print=function(s) logs[#logs+1]=s end
+        requests=0
+        if failure=="selection" then
+            function selector:SetWeaponLoadoutIndex(i) assert(i==4) requests=requests+1 end
+        else
+            function net:RequestSwap_ToServer() requests=requests+1 end
+        end
+        evacuate() settle()
+        assert(requests==1 and exchanges==1 and swaps==4 and not timers[400])
+        assert(active==5 and party:Num()==9 and loadout:Num()==10 and loadout:Get(4).item==previous)
+        assert(loadout:Get(3).item==borrowed and loadout:Get(7).item==displaced)
+        output=table.concat(logs)
+    """)
+    journal = next(tmp_path.glob("tools-*.json"))
+    record = json.loads(journal.read_text())
+    assert record["swap"]["index"] == 3 and "edit" not in record
+    assert f"Unconfirmed {failure}" in lua.globals().output
+    lua.execute("""
+        index=2
+        for i=1,40 do sample() settle() end
+        assert(requests==1 and swaps==4 and active==5 and not timers[400])
+        if failure=="selection" then
+            assert(exchanges==2 and loadout:Get(3).item==displaced and loadout:Get(7).item==borrowed)
+        else
+            assert(exchanges==1 and loadout:Get(3).item==borrowed and loadout:Get(7).item==displaced)
+        end
+    """)
+    assert ("swap" in json.loads(journal.read_text())) == (failure == "transfer")
+
+
 def test_failed_return_keeps_journal_for_manual_retry(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""
