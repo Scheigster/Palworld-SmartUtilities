@@ -11,10 +11,11 @@ import tomllib
 import uuid
 
 import live_autosave as bridge
+import live_scenarios as scenarios
 from pouch_save import world_name
 
 
-SOLO_UID = "0" * 31 + "1"
+SOLO_UID = scenarios.UID
 BUILD = "e590b5e7bfaa3fea40fab1a02cc72c8fc5fd6f8631ef2308e95ac56c25195837"
 
 
@@ -67,7 +68,7 @@ def wait_for(read, phase, timeout=60):
     raise TimeoutError(f"Timed out waiting for {phase}")
 
 
-def navigate(config, step, command, targets, restart=None):
+def navigate(config, step, command, targets, restart=None, *, expected_session=None):
     aliases = {world["guid"]: alias for alias, world in config.worlds.items()}
 
     def run(action, alias=None, session=""):
@@ -96,6 +97,8 @@ def navigate(config, step, command, targets, restart=None):
         return dict(result, alias=alias)
 
     state = wait_for(observe, "initial session")
+    if expected_session and state.get("session") != expected_session:
+        raise ValueError("Session changed before navigation")
     if command in ("doctor", "status"):
         return state
     if command == "load" and not state.get("title"):
@@ -159,8 +162,14 @@ class Driver:
         self.game = game
         self.phase = "connect"
         self.config.game_pid = game.pid
-        self.call = bridge.connect(self.config, timeout=30)
+        self.request = bridge.connect(self.config, timeout=30)
         self.record("connected", pid=game.pid)
+
+    def call(self, code):
+        if not self.game.is_running():
+            raise ValueError("Palworld process changed")
+        self.calls += 1
+        return self.request(code)
 
     def verify_exit(self, alias, files, baseline):
         previous = None
@@ -173,6 +182,7 @@ class Driver:
 
         wait_for(check, "fresh exit save", 20)
         self.config.check_copy(alias)
+        self.exit_stamp = previous
         self.record("exit-save", copy=alias, files=previous)
 
     def step(self, action, alias, session):
@@ -187,9 +197,6 @@ class Driver:
                 (bridge.ROOT / "Scripts").as_posix()]
         params = ",".join(map(bridge.lua_text, args))
         script = bridge.lua_text(Path(__file__).with_suffix(".lua").as_posix())
-        if not self.game.is_running():
-            raise ValueError("Palworld process changed")
-        self.calls += 1
         self.phase = action
         ttl = 30 if action == "status" else 5
         result = self.call(f"assert(os.time() < {int(time.time()) + ttl}); return assert(loadfile({script}))({params})")
@@ -227,9 +234,11 @@ class Driver:
         self.attach(game)
 
 
-def execute(config, command, targets, driver):
+def execute(config, args, driver):
     from importlib.metadata import version
 
+    command = args.command
+    targets = getattr(args, "targets", [])
     if version("ue4ss-bridge") != "1.2.0":
         raise ValueError("Install tools/live-test-requirements.txt")
     if not config.steam.is_file() or not (config.ue4ss / "Mods/UEBridge/enabled.txt").is_file():
@@ -244,7 +253,21 @@ def execute(config, command, targets, driver):
         return "offline"
     with bridge.reserve(config.ue4ss):
         driver.attach(game)
-        state = navigate(config, driver.step, command, targets, driver.restart)
+
+        def travel(operation, copies, **kwargs):
+            return navigate(config, driver.step, operation, copies, driver.restart, **kwargs)
+
+        if command in ("snapshot", "wait-save", "run", "diff"):
+            scenario = args.scenario if command == "run" else command
+            if command == "diff":
+                scenario = "snapshot"
+            folder = scenarios.location(config.artifacts, args.label)
+            runner = scenarios.Scenario(driver, travel, folder, scenario)
+            result = runner.run(getattr(args, "other", None))
+            if command == "diff":
+                return scenarios.compare(config, [args.baseline, args.label], driver)
+            return f"{scenario} {args.label} | {result}"
+        state = travel(command, targets)
         return state.get("alias", "title") + (" (menu)" if state.get("menu") else "")
 
 
@@ -259,10 +282,26 @@ def main():
         commands.add_parser(name)
     for name in ("load", "restart", "switch"):
         commands.add_parser(name).add_argument("targets", nargs="+" if name == "switch" else 1)
+    for name in ("snapshot", "wait-save"):
+        commands.add_parser(name).add_argument("label", nargs="?")
+    commands.add_parser("replay").add_argument("label")
+    diff = commands.add_parser("diff")
+    diff.add_argument("baseline")
+    diff.add_argument("comparison", nargs="?")
+    run = commands.add_parser("run")
+    run.add_argument("scenario", choices=scenarios.SCENARIOS)
+    run.add_argument("--other")
+    run.add_argument("--label")
     args = parser.parse_args()
+    if args.command == "run" and bool(args.other) != (args.scenario in scenarios.ISOLATION):
+        parser.error("--other is required only for isolation scenarios")
     targets = getattr(args, "targets", [])
     start = time.monotonic()
     report = dict(command=args.command, targets=targets, events=[])
+    if args.command == "run":
+        report.update(scenario=args.scenario, other=args.other)
+    if args.command == "diff":
+        report.update(baseline=args.baseline, comparison=args.comparison)
     driver = None
     path = None
     try:
@@ -272,7 +311,16 @@ def main():
         if any(target not in config.worlds for target in targets):
             raise ValueError("Unknown copy alias")
         driver = Driver(config, report["events"])
-        report["state"] = execute(config, args.command, targets, driver)
+        if args.command == "replay":
+            report["archive"] = args.label
+            report["state"] = scenarios.replay(scenarios.location(config.artifacts, args.label), config.oodle)
+        elif args.command == "diff" and args.comparison:
+            report["state"] = scenarios.compare(config, [args.baseline, args.comparison], driver)
+        else:
+            if args.command in ("run", "snapshot", "wait-save", "diff"):
+                args.label = getattr(args, "label", None) or path.stem
+                report["archive"] = args.label
+            report["state"] = execute(config, args, driver)
     except Exception as error:
         report["error"] = str(error) or type(error).__name__
         report["phase"] = getattr(driver, "phase", "preflight")

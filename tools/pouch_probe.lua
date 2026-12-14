@@ -57,6 +57,18 @@ local function words(model_id)
     return id
 end
 
+function probe.absent(ctx, world, player, ids)
+    assert(ctx and ctx.world == world and ctx.player == player and ctx.pc:HasAuthority(), "Unexpected host")
+    local manager = StaticFindObject("/Script/Pal.Default__PalUtility"):GetItemContainerManager(ctx.pc)
+    assert(manager:IsValid() and #ids == 2, "Missing manager or children")
+    for _, value in ipairs(ids) do
+        local key = { ID = words(value) }
+        assert(manager:GetContainer(key):IsValid() == false
+            and manager:TryGetContainer(key, {}) == false, "Foreign child resolved")
+    end
+    return ids
+end
+
 local function read_pair(manager, common)
     local children = {}
     for _, item in ipairs(common.items) do

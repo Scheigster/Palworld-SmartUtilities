@@ -77,6 +77,16 @@ if action == "status" then
     return {world=ctx.world, session=key, menu=adapter.menu_open(ctx)}
 end
 assert(ctx.world == guid and key == session, "Session changed")
+if action == "party" then
+    local snapshot = assert(adapter.snapshot(ctx, false), "Unreadable party")
+    assert(snapshot.size == 9 and #snapshot.party == 9, "Expected nine party slots")
+    local ids = {}
+    for i, pal in ipairs(snapshot.party) do
+        assert(pal.slot_index == i - 1, "Unexpected party slot")
+        ids[i] = assert(pal.stable_id)
+    end
+    return {party=ids}
+end
 local function owned(o) return o:GetOwningPlayer():GetAddress() == ctx.controller_id end
 if action == "escape" then
     assert(not adapter.menu_open(ctx), "Close the current menu")

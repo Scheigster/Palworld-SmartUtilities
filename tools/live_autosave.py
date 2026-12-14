@@ -89,7 +89,7 @@ def copy_snapshot(files, folder, oodle, expected_stamp=None):
 
 def snapshot(files, folder, oodle, expected_stamp=None):
     data = copy_snapshot(files, folder, oodle, expected_stamp)
-    return None if data is None else party_ids(*data)
+    return None if data is None else party_ids(*data[:2])
 
 
 def foreground_pid():
@@ -172,13 +172,16 @@ def connect(args, timeout=5):
     return call
 
 
-def run(args):
+def run(args, *, call=None, include_meta=False, emit=print):
     world, player = world_and_player(args)
     files = (world / "Level.sav", world / "Players" / f"{args.uid}.sav")
+    if include_meta:
+        files += (world / "LevelMeta.sav",)
     deadline = time.monotonic() + args.timeout
     lua_deadline = int(time.time()) + args.timeout + 2
     states = []
-    call = connect(args)
+    if call is None:
+        call = connect(args)
     args.artifacts.mkdir(parents=True, exist_ok=False)
     baseline = snapshot(files, args.artifacts / "before", args.oodle)
     if baseline is None:
@@ -200,7 +203,7 @@ def run(args):
             for event in result["events"][len(states):]:
                 states.append(event)
                 state = event["state"]
-                print(state, flush=True)
+                emit(state, flush=True)
                 if state == "failed":
                     raise ValueError(event["data"])
                 if state == "open":
@@ -211,7 +214,7 @@ def run(args):
                     if saved is None:
                         raise ValueError("Menu closed without a verified autosave")
                     verify_party(baseline, current, saved, event["data"])
-                    print("Autosave preserved all nine InstanceIds while the native party menu was open.")
+                    emit("Autosave preserved all nine InstanceIds while the native party menu was open.")
                     return
             if reference is not None and saved is None:
                 stamp = signature(files)
