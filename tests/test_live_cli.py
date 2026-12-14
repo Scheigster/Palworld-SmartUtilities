@@ -197,3 +197,26 @@ def test_title_selection_rechecks_the_active_button_before_start(lua):
     ok, error = run(path, "start")
     assert not ok and "Selection changed" in error
     assert lua.globals().launches == 1
+
+
+@pytest.mark.parametrize("op", ["status", "open"])
+def test_visible_title_behind_loading_screen_is_not_ready(lua, op):
+    lua.execute("""
+        UEB = {streams=function() return {} end}
+        local function yes() return true end
+        local menu = {IsVisible=yes, WBP_Title_MenuButton_StartLocalGame={IsVisible=yes, GetIsEnabled=yes}}
+        function menu:BndEvt__WBP_TitleMenu_WBP_Title_MenuButton_StartLocalGame_K2Node_ComponentBoundEvent_0_OnClicked__DelegateSignature()
+            clicked=true
+        end
+        function FindAllOf(n)
+            if n=="WBP_TitleMenu_C" then return {menu} end
+            if n=="WBP_LoadingScreen_C" and loading then return {{IsVisible=yes}} end
+        end
+        loading=true
+    """)
+    run = lua.eval("function(file, op) return assert(loadfile(file))(op) end")
+    path = (TOOLS / "live.lua").as_posix()
+    assert run(path, op).waiting and not lua.globals().clicked
+    lua.globals().loading = False
+    assert run(path, op).title
+    assert bool(lua.globals().clicked) == (op == "open")

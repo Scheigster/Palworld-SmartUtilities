@@ -19,6 +19,13 @@ local function selected()
     return FindFirstOf("PalGameInstance"):GetSelectedWorldSaveDirectoryName():ToString():match("(%x+)/?$")
 end
 
+-- The title buttons can already be enabled under the outgoing loading screen.
+for _, class in ipairs({"WBP_LoadingScreen_C", "WBP_LoadingScreen_Transition_C"}) do
+    for _, widget in ipairs(FindAllOf(class) or {}) do
+        if visible(widget) then return {waiting=true, loading=true} end
+    end
+end
+
 if action == "select" or action == "start" then
     local menu = unique("WBP_Title_WorldSelect_C", visible)
     if not menu then return {waiting=true} end
