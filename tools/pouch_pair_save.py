@@ -4,7 +4,7 @@ import struct
 
 from pouch_chest_save import _bytes, chests
 from pouch_probe import ZERO, guid, ownership
-from pouch_save import _field, _guid, _records, _string, container_records, dynamic_items, saved_item
+from pouch_save import _field, _guid, _records, _string, container_records, dynamic_items, inventory, saved_item
 
 
 POUCH = "SmartUtility_SpherePouch"
@@ -53,6 +53,43 @@ def verify_removed(level: bytes):
         raise ValueError("Truncated pouch save data") from exc
     if pouches or children or POUCH.encode() in level or POUCH.encode("utf-16-le") in level:
         raise ValueError("Pouch records still present")
+
+
+def _holders(sender, recipient, model, snapshot):
+    world, level, players = snapshot
+    records = container_records(level)
+    if sender not in players or recipient not in players:
+        raise ValueError("Missing player record")
+    bags = [inventory(records, players[uid], uid) for uid in (sender, recipient)]
+    ids = [entry["id"] for bag in bags for entry in bag.values()]
+    storage = chests(level)
+    if (model not in storage or len(set(ids)) != len(ids)
+            or set(ids) & {chest["child"] for chest in storage.values()}):
+        raise ValueError("Missing chest or overlapping inventories")
+    targets = (bags[0]["Common"]["id"], storage[model]["child"], bags[1]["Common"]["id"])
+    state = pair(level, world, inventory_ids=ids)
+    links, locations = ownership(state, SPHERES[TERA_SLOT])
+    by_count = {quantity: locations[identity] for identity, (_, quantity) in links[1].items()}
+    return (targets, links), by_count
+
+
+def verify_handoff(sender, recipient, model, before, stored, taken, reloaded):
+    """Verify saved custody only. Live server authorization requires a separate negative trial."""
+    if guid(sender) == guid(recipient):
+        raise ValueError("Expected distinct player UIDs")
+    baseline, start = _holders(sender, recipient, guid(model), before)
+    host_bag, chest, guest_bag = baseline[0]
+    if any(parent != host_bag for parent, _ in start.values()):
+        raise ValueError("Both pouches must start in the sender's bag")
+    def check(snapshot, expected):
+        current, positions = _holders(sender, recipient, model, snapshot)
+        if current != baseline or positions[3][0] != expected or positions[7][0] != host_bag:
+            raise ValueError("Unexpected holder, world or association during handoff")
+        return positions
+
+    check(stored, chest)
+    if check(taken, guest_bag) != check(reloaded, guest_bag):
+        raise ValueError("Saved locations changed on reload")
 
 
 def verify_live(observed, saved):

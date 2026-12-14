@@ -185,3 +185,50 @@ def test_live_pair_requires_both_original_parents_and_their_exact_contents(pair_
     state["pouches"][0]["parent"] = "D" * 32
     with pytest.raises(ValueError):
         verify_live(observed, state)
+
+
+HOST, GUEST, CHEST = "9" * 32, "8" * 32, "6" * 32
+
+
+def two_players(destination, *, shared=False, exchanged=False):
+    from pouch_save import INVENTORIES
+    _, children, instances = experiment()
+    parents, players = [], {}
+    for uid, start in ((HOST, 64), (GUEST, 80)):
+        info = b""
+        for i, kind in enumerate(INVENTORIES):
+            key = bytes([start + i]) * 16
+            items = []
+            if kind == "Common" and destination == uid:
+                items.append(slot(0, 1, POUCH, SECOND if exchanged else FIRST))
+            if kind == "Common" and uid == HOST:
+                items.append(slot(1, 1, POUCH, FIRST if exchanged else SECOND))
+            parents.append(container(key, 2, items))
+            if shared and uid == GUEST and kind == "Common":
+                key = bytes([64]) * 16
+            info += record(kind + "ContainerId", "PalContainerId", record("ID", "Guid", key) + END)
+        body = record("PlayerUId", "Guid", bytes.fromhex(uid))
+        body += record("InventoryInfo", "PalPlayerDataInventoryInfo", info + END)
+        players[uid] = record("SaveData", "PalWorldPlayerSaveData", body + END)
+    target = b"\x77" * 16
+    parents.append(container(target, 10, [slot(3, 1, POUCH, FIRST)] if destination == CHEST else []))
+    obj = chest(model=bytes.fromhex(CHEST), concrete=b"\x55" * 16, child=target)
+    return WORLD, world(parents, children, instances, [obj]), players
+
+
+def test_handoff_requires_a_chest_and_a_different_registered_holder_after_restart(pair_api):
+    from pouch_pair_save import verify_handoff
+    start, stored, taken = map(two_players, (HOST, CHEST, GUEST))
+    verify_handoff(HOST, GUEST, CHEST, start, stored, taken, two_players(GUEST))
+    for source, target, via, end, reload in [
+        (HOST, HOST, stored, taken, taken),
+        (HOST, GUEST, start, taken, taken),
+        (HOST, GUEST, stored, start, start),
+        (HOST, GUEST, stored, taken, start),
+        (HOST, GUEST, stored, taken, two_players(GUEST, shared=True)),
+        (HOST, GUEST, stored, taken, ("B" * 32, *taken[1:])),
+        (HOST, GUEST, stored, taken, (*taken[:2], {HOST: taken[2][HOST]})),
+        (HOST, GUEST, stored, two_players(GUEST, exchanged=True), two_players(GUEST, exchanged=True)),
+    ]:
+        with pytest.raises(ValueError):
+            verify_handoff(source, target, CHEST, start, via, end, reload)
