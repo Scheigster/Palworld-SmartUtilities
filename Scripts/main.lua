@@ -222,12 +222,14 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     end
 end
 
+local play_mount_recall = adapter.mount_recall(base, later, log)
+
 local function recall_mount(ctx, movement)
     local index = movement.spawned
     local role = slots.list[index - base + 1]
     if not role or not role.mount then return recall(ctx, true) end
     if not movement.riding then
-        if not adapter.play_mount_recall(ctx, index) then recall(ctx, true) end
+        if not play_mount_recall(ctx, index) then recall(ctx, true) end
         return
     end
 
@@ -243,7 +245,7 @@ local function recall_mount(ctx, movement)
             or palbox.active() or inventory.active() or (cfg.block_in_arena and adapter.is_in_arena()) then return end
         local ready = adapter.recall_ready(fresh, ticket)
         if ready == nil then return end
-        if ready and adapter.play_mount_recall(fresh, index) then return end
+        if ready and play_mount_recall(fresh, index) then return end
         attempts = attempts - 1
         if attempts == 0 then return recall(fresh, true) end
         later(50, resume)

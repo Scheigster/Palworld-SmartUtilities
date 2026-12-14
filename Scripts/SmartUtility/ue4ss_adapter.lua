@@ -1657,15 +1657,46 @@ function adapter.recall_ready(ctx, ticket)
     return ctx.pawn_id == ticket.pawn and is_player_riding(ctx) == false
 end
 
-function adapter.play_mount_recall(ctx, index)
-    local actor = mount_actor(ctx, index)
-    local actions = safe(function() return ctx.pawn:GetActionComponent() end)
-    if not is_valid(actor) or not is_valid(actions) then return false end
+function adapter.mount_recall(base, later, log)
     local kind = 68 -- EPalActionType::ReturnOtomoPal in Palworld 1.0.5
-    -- BP_ActionReturnOtomoPal owns the sphere, montage and delayed inactivation.
-    local function active_or_queued() return actions:IsActiveActionType(kind, true) end
-    return safe(active_or_queued) or is_valid(safe(function() return actions:PlayActionByType(actor, kind) end))
-        or safe(active_or_queued)
+    local pending
+    -- OnEndAction calls ThrowPalByOutSide, which summons the selection if it differs
+    -- from PreHandle. Match that argument only for our recall, leaving E and the HUD alone.
+    local installed, err = pcall(RegisterHook, "/Script/Pal.PalPlayerController:ThrowPalByOutSide",
+        function(self, _, previous)
+            if not pending or ue.address(unwrap(self)) ~= pending.controller
+                or ue.address(unwrap(previous)) ~= pending.handle then return end
+            local ticket = pending
+            pending = nil
+            local ctx = adapter.get_context()
+            if not ctx or ctx.token ~= ticket.token or ctx.pawn_id ~= ticket.pawn
+                or ctx.world ~= ticket.world or ctx.player ~= ticket.player then return end
+            local selected = safe(function() return ctx.holder:GetSelectedOtomoID() end)
+            if not selected or selected < 0 or selected >= base then return end
+            local handle = safe(function() return ctx.holder:GetOtomoIndividualHandle(selected) end)
+            if not is_valid(handle) then return end
+            local ok, issue = pcall(function() previous:set(handle) end)
+            if not ok then log("Cannot suppress summon after mount recall: %s", tostring(issue)) end
+        end)
+    if not installed then log("Animated mount recall unavailable: %s", tostring(err)) end
+
+    return function(ctx, index)
+        if not installed then return false end
+        local actor = mount_actor(ctx, index)
+        local actions = safe(function() return ctx.pawn:GetActionComponent() end)
+        if not is_valid(actor) or not is_valid(actions) then return false end
+        local function active_or_queued() return actions:IsActiveActionType(kind, true) end
+        if safe(active_or_queued) then return true end
+        local handle = ue.address(safe(function() return ctx.holder:GetOtomoIndividualHandle(index) end))
+        if not handle then return false end
+        local action = safe(function() return actions:PlayActionByType(actor, kind) end)
+        if not is_valid(action) and not safe(active_or_queued) then return false end
+        local ticket = { controller = ue.address(ctx.pc), pawn = ctx.pawn_id, token = ctx.token,
+            world = ctx.world, player = ctx.player, handle = handle }
+        pending = ticket
+        later(3000, function() if pending == ticket then pending = nil end end)
+        return true
+    end
 end
 
 function adapter.recall(ctx, base, dismount, spawned, recall_combat)

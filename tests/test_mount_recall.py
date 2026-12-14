@@ -23,6 +23,15 @@ def setup_recall(lua, tmp_path):
             return obj({})
         end
         function holder:InactiveActor() forced=true end
+        function holder:GetOtomoIndividualHandle(index) return party:Get(index):GetHandle() end
+        function finish_return(actor,handle,controller)
+            active=-1
+            local previous={get=function() return handle end,set=function(_,value) handle=value end}
+            local hook=hooks["/Script/Pal.PalPlayerController:ThrowPalByOutSide"]
+            if hook then hook(controller or pc,actor,previous) end
+            local current=holder:GetOtomoIndividualHandle(selected)
+            if current and current~=handle then pc:ActivateCurrentOtomoNearThePlayer() end
+        end
         function check_gesture()
             assert(gestures==1 and gesture.kind==68, "missing player recall action")
             assert(gesture.pawn==player and not gesture.riding and gesture.target==mount)
@@ -34,6 +43,8 @@ def setup_recall(lua, tmp_path):
     lua.execute("""
         timers[900]()
         party:Get(5).pal,box:Get(0).pal=wolf,nil
+        anubis=pal(9,"Anubis")
+        party:Get(2).pal=anubis
         gestures,active=0,5
     """)
 
@@ -44,6 +55,34 @@ def test_alt_on_foot_plays_recall_on_the_player_for_the_deployed_mount(lua, tmp_
         tap()
         timers[300]()
         check_gesture()
+        finish_return(mount,wolf)
+        assert(active==-1 and selected==2, "Alt must leave Anubis in the party")
+        finish_return(mount,wolf)
+        assert(active==2, "a later vanilla return must still allow switching Pals")
+    """)
+
+
+def test_only_the_local_utility_recall_skips_the_follow_up_summon(lua, tmp_path):
+    setup_recall(lua, tmp_path)
+    lua.execute("""
+        tap() timers[300]()
+        finish_return(mount,wolf,obj({}))
+        assert(active==2, "another controller must be unaffected")
+        finish_return(obj({}),combat)
+        assert(active==2, "E must still switch combat Pals")
+        selected=0
+        finish_return(mount,wolf)
+        assert(active==-1 and selected==0, "keep the new selection without summoning it")
+    """)
+
+
+def test_cancelled_gesture_does_not_affect_later_vanilla_returns(lua, tmp_path):
+    setup_recall(lua, tmp_path)
+    lua.execute("""
+        tap() timers[300]()
+        timers[3000]()
+        finish_return(mount,wolf)
+        assert(active==2)
     """)
 
 
@@ -62,6 +101,8 @@ def test_queued_recall_is_not_cut_short_or_restarted(lua, tmp_path):
         check_gesture()
         tap() timers[300]()
         check_gesture()
+        finish_return(mount,wolf)
+        assert(active==-1 and selected==2)
     """)
 
 
@@ -95,6 +136,8 @@ def test_alt_in_saddle_waits_for_the_rider_to_regain_control(lua, tmp_path):
         hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
         advance()
         check_gesture()
+        finish_return(mount,wolf)
+        assert(active==-1 and selected==2, "dismount must not summon Anubis")
     """)
 
 
