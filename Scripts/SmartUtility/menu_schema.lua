@@ -2,6 +2,7 @@ local settings = require("SmartUtility.settings")
 local t = require("SmartUtility.i18n").t
 
 local live = { auto_mount = true, context_tools = true, block_in_arena = true, double_tap_ms = true,
+    block_utility_mount_attacks = true, force_utility_peaceful_order = true,
     grapple_enabled = true, grapple_hold_ms = true, require_saddle = true, allow_hybrid_mounts = true,
     gestures = true, language = true }
 
@@ -27,8 +28,8 @@ local function schema(lang, warnings)
     local function tr(fr, en) return lang == "fr" and fr or en end
     local page = { schemaVersion = 1, tab = "Smart Utility", target = "SmartUtility_user",
         defaults = settings.defaults, live = false, sections = {},
-        note = tr("Les touches et la progression changent au redémarrage.",
-            "Restart the game to apply bindings and progression.") }
+        note = tr("Touches, progression et bonus changent au redémarrage.",
+            "Restart the game to apply bindings, progression and bonuses.") }
     local options, controls = nil, {}
     local function section(title)
         options = {}
@@ -64,6 +65,15 @@ local function schema(lang, warnings)
     add("block_in_arena", tr("Bloquer en Arène", "Block in Arena"), "bool", nil,
         tr("Rappelle les Pals utilitaires et bloque les raccourcis en Arène.",
             "Recall utility Pals and disable shortcuts in the Arena."))
+    add("block_utility_mount_attacks", tr("Bloquer les attaques en selle", "Block mounted attacks"), "bool", nil,
+        tr("Désactive les trois attaques des montures utilitaires.",
+            "Disable all three attacks on utility mounts."))
+    add("force_utility_peaceful_order", tr("Imposer l’ordre pacifique", "Force peaceful orders"), "bool", nil,
+        tr("Garde le Pal utilitaire pacifique jusqu’au rappel, puis rétablit l’ordre de l’équipe.",
+            "Keep the utility Pal peaceful until recalled, then restore the party order."))
+    add("exclude_utility_bonuses", tr("Exclure les bonus utilitaires", "Exclude utility bonuses"), "bool", nil,
+        tr("Empêche les Pals utilitaires de renforcer le joueur et son équipe. Redémarrage requis.",
+            "Prevent utility Pals from buffing the player and party. Restart required."))
     section(tr("Touche principale", "Master key"))
     add("master_key", tr("Touche principale", "Master key"), "enum",
         { tr("Alt gauche", "Left Alt"), tr("Ctrl gauche", "Left Ctrl"), tr("Maj gauche", "Left Shift"), tr("Autre", "Other") },

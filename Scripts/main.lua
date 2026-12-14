@@ -32,6 +32,15 @@ local input_pc, master_press, master_unavailable
 local grapple
 local aim_ctx, anchor, aim_skip = nil, nil, 0
 local context_tools = cfg.gestures and cfg.context_tools
+local sync_orders, leave_orders = adapter.utility_orders(cfg, log)
+local update_combat, combat_error = require("SmartUtility.combat").open(root, cfg)
+if combat_error then log("Native combat filters unavailable: %s", combat_error)
+else log("Native combat filters ready") end
+
+local function recall(ctx, ...)
+    adapter.recall(ctx, base, ...)
+    sync_orders(ctx)
+end
 
 local function refresh_bindings()
     lang = refresh_menu(adapter.native_bindings(cfg.linked, log, cfg.master))
@@ -188,6 +197,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
             or movement.spawned == other or ((shrink or recall_combat) and movement.riding) then
             return report("failed")
         end
+        sync_orders(fresh)
         if not adapter.apply(fresh, steps, base, shrink) then return report("failed") end
         if shrink then
             paused = { token = fresh.token, world = fresh.world, player = fresh.player }
@@ -203,7 +213,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
         end
     end
     if shrink or steps[1].outgoing or steps[1].other_party or motion.spawned >= base then
-        adapter.recall(ctx, base, shrink, motion.spawned, recall_combat)
+        recall(ctx, shrink, motion.spawned, recall_combat)
         delayed(400, finish, origin, report)
     else
         finish(ctx)
@@ -214,12 +224,12 @@ local function mount(ctx, key, switching, expected)
     local movement = adapter.movement(ctx)
     if movement.spawned == nil or movement.riding == nil then return notify("failed") end
     if key == "recall" then
-        adapter.recall(ctx, base, true)
+        recall(ctx, true)
         return
     end
     local index = slots.index(key, base)
     if not switching and movement.spawned == index then
-        adapter.recall(ctx, base, true)
+        recall(ctx, true)
         return
     end
     local state = adapter.snapshot(ctx, false)
@@ -230,11 +240,14 @@ local function mount(ctx, key, switching, expected)
     if expected and pal.stable_id ~= expected then return notify("failed") end
     if movement.riding or movement.spawned >= base then
         if switching then return notify("failed") end
-        adapter.recall(ctx, base, true)
+        recall(ctx, true)
         delayed(400, function(fresh) mount(fresh, key, true, pal.stable_id) end)
         return
     end
-    if not adapter.summon(ctx, index, base) then return notify("summon_failed") end
+    sync_orders(ctx, true)
+    local summoned = adapter.summon(ctx, index, base)
+    sync_orders(ctx, summoned)
+    if not summoned then return notify("summon_failed") end
     if cfg.auto_mount then
         delayed(350, function(fresh) adapter.try_ride(fresh, index, pal.stable_id) end)
     end
@@ -289,6 +302,7 @@ local function handle(action, press)
     if action:match("^tool_") then
         local report
         if action == "tool_report" then
+            adapter.report_combat(ctx, base, log)
             report = { lang = lang, aim = {}, caption = cfg.caption }
             if context_tools then
                 report.target = select_resource(ctx, log, nil, report.aim)
@@ -336,6 +350,10 @@ local function initialize(ctx)
         return
     end
     paused = nil
+    if combat_error and (cfg.block_utility_mount_attacks or cfg.exclude_utility_bonuses or cfg.force_utility_peaceful_order) then
+        notify("combat_unavailable")
+        combat_error = nil
+    end
     if config_issue then notify("settings_error", config_issue) end
     if size < base or manager.layout_conflict(base, combat, size, record) then
         session.conflict = true
@@ -406,7 +424,7 @@ local function tick()
     if inactive then
         if not session.inactive then
             cancel()
-            adapter.recall(ctx, base, false)
+            recall(ctx, false)
         end
         session.inactive = true
         return
@@ -415,6 +433,7 @@ local function tick()
         session.retry_tools = not tools.resume(root, ctx, adapter)
     end
     session.inactive = false
+    sync_orders(ctx)
     if session.check_recovery then
         local state = adapter.snapshot(ctx, false)
         if state then
@@ -454,6 +473,7 @@ local function start_polling()
                 local changed, issue, locale = poll_config()
                 if issue then notify("settings_error", issue) end
                 if changed then
+                    if update_combat then update_combat() end
                     config_issue = nil
                     lang, context_tools = locale, cfg.gestures and cfg.context_tools
                     if session then session.check_recovery = true end
@@ -711,7 +731,7 @@ adapter.install_party_menu_guard(cfg, debug_log, log, later, function(status, ct
     if not current(ctx) or session.paused or session.conflict then return end
     palbox.open_team(status)
     tick()
-end, palbox.close_team)
+end, palbox.close_team, leave_orders)
 adapter.install_combat_cycle_guard(cfg, debug_log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end

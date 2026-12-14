@@ -120,6 +120,10 @@ local strings = {
     box = { "Palbox", "Palbox" },
     no_progress = { "Progression des tours indisponible", "Tower records unavailable" },
     summon_failed = { "Invocation refusée.", "Summon refused." },
+    combat_unavailable = {
+        "Filtres de combat indisponibles. Seul l’ordre pacifique reste configurable. Consulte le journal UE4SS.",
+        "Combat filters unavailable. Only peaceful orders remain available. Check the UE4SS log.",
+    },
 }
 
 local i18n = {}

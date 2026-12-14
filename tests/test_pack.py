@@ -48,6 +48,8 @@ def test_deploy_copy_preserve_and_link(tmp_path):
 
     run()
     assert (target / "main.lua").exists() and not companion.exists()
+    for name in ("Combat.dll", "MinHook-LICENSE.txt"):
+        assert (target / "SmartUtility" / name).read_bytes() == (REPO_ROOT / "Scripts/SmartUtility" / name).read_bytes()
     (target / "config.lua").write_text("return { language='en' }")
     run("-PreserveConfig", "-PalSchema")
     assert "language='en'" in (target / "config.lua").read_text()

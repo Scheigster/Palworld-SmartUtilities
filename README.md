@@ -4,17 +4,27 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **Cible** — Palworld 1.0.5 sous Windows, UE4SS v4.0.0, solo ou joueur hôte en coop. Les clients distants et les serveurs dédiés ne sont pas pris en charge.
 
-**État** — Les mécanismes natifs ont été validés en jeu sur le POC à deux slots. La version à quatre slots a été testée hors jeu. Utilise une copie de sauvegarde pour le premier essai. La [roadmap](ROADMAP.md) distingue les vérifications déjà faites des essais en jeu restants.
+**État** — Les mécanismes natifs ont été validés en jeu sur le POC à deux slots. La version à quatre slots a été testée hors jeu. Utilise une copie de sauvegarde pour le premier essai. La [roadmap](docs/ROADMAP.md) distingue les vérifications déjà faites des essais en jeu restants.
 
 ## Réglages en jeu
 
-Installe [DarnMenu](https://www.nexusmods.com/palworld/mods/4245) et [DarnToasts and Panels](https://www.nexusmods.com/palworld/mods/4255) à côté de Smart Utility dans les mods UE4SS. Ils sont recommandés. La page utilise les contrôles de DarnMenu 1.8.11. Ouvre **Échap → Darn Mod Options → Smart Utility** puis valide avec **Apply**. Redémarre le jeu pour les touches et la progression. Les autres réglages prennent effet en cours de partie, une fois le geste ou le transfert en cours terminé.
+Installe [DarnMenu](https://www.nexusmods.com/palworld/mods/4245) et [DarnToasts and Panels](https://www.nexusmods.com/palworld/mods/4255) à côté de Smart Utility dans les mods UE4SS. Ils sont recommandés. La page utilise les contrôles de DarnMenu 1.8.11. Ouvre **Échap → Darn Mod Options → Smart Utility** puis valide avec **Apply**. Redémarre le jeu pour les touches, la progression et l’exclusion des bonus. Les autres réglages prennent effet en cours de partie, une fois le geste ou le transfert en cours terminé.
 
 **Avant d’utiliser les outils**, dans **Maintenance**, passe **Diagnostic**, **Ajouter les cases** et **Retirer les cases** de **Désactivé** à **Activé** et choisis leurs touches. **Diagnostic** affiche notamment la ressource visée et sa distance quand les outils contextuels sont activés. Ces trois actions n’ont aucun raccourci actif par défaut. Redémarre avant le premier essai.
 
 - Sans DarnMenu, décommente et adapte les lignes `config.hotkeys.tool_report`, `tool_prepare` et `tool_remove` dans [config.lua](Scripts/config.lua).
 - Au premier démarrage avec DarnMenu, les réglages de jeu sont importés une fois dans `Mods/shared/SmartUtility_user.lua`. Ce fichier reste prioritaire si tu retires DarnMenu. Jeu fermé, tu peux y mettre par exemple `mode_tool_report = "custom"` et `key_tool_report = { key = "D", modifiers = { "CONTROL", "SHIFT" } }`. Les paramètres techniques, dont la taille d’équipe et les profils d’espèces, restent dans `config.lua`.
 - DarnToasts gère le style, la durée et le silence dans sa page **Toasts**. Sans lui, Smart Utility affiche les messages avec son propre HUD. Les indications contextuelles restent près de la ressource.
+
+### Pals utilitaires hors combat
+
+Dans **Jeu**, trois options sont activées par défaut, y compris sur un profil existant.
+
+- **Bloquer les attaques en selle** bloque les trois compétences des montures utilitaires. Le jeu peut encore afficher les touches à l’écran.
+- **Imposer l’ordre pacifique** garde le Pal pacifique tant qu’il est sorti et bloque l’ordre d’attaque directe. Le dernier ordre choisi dans la roue est rétabli pour l’équipe au rappel.
+- **Exclure les bonus utilitaires** filtre les passifs transmis au joueur et aux autres Pals, planeur compris. Les effets du Pal sur lui-même sont conservés. Redémarre après un changement de cette option.
+
+Le déploiement inclut `Scripts/SmartUtility/Combat.dll` pour la version Steam Windows 1.0.5 vérifiée. Si la DLL manque, si l’exécutable diffère ou si les hooks échouent, une alerte apparaît. Seul l’ordre pacifique de la roue reste alors pris en charge. Ces protections attendent leur [validation en jeu sur copie](docs/UTILITY_COMBAT.md).
 
 ## Outils dans l’inventaire
 
@@ -63,10 +73,10 @@ Pour désactiver à la fois la détection et l’affichage, désactive **Outils 
 2. Depuis la racine du dépôt, lance une des commandes suivantes sous PowerShell 7.
 
 ```pwsh
-# Mod Lua autonome, progression par tours
+# Mod avec filtres natifs, progression par tours
 pwsh -NoProfile -File .\Deploy-Mod.ps1 -PreserveConfig
 
-# Mod Lua avec le compagnon du Marchand de médailles, si PalSchema est installé
+# Mod avec le compagnon du Marchand de médailles, si PalSchema est installé
 pwsh -NoProfile -File .\Deploy-Mod.ps1 -PalSchema -PreserveConfig
 
 # Développement, avec jonctions NTFS vers les deux dossiers du dépôt

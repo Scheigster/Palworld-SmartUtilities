@@ -1156,6 +1156,108 @@ local function spawned_slot(holder)
     return nil
 end
 
+function adapter.report_combat(ctx, base, log)
+    local player = safe(function() return ctx.pc:GetDefaultPlayerCharacter() end)
+    local param = safe(function() return player:GetCharacterParameterComponent():GetIndividualParameter() end)
+    local buffs = component(player, "PalPassiveSkillComponent")
+    local defense = safe(function() return param:GetDefense_withBuff() end)
+    local attack = safe(function() return param:GetShotAttack_withBuff() end)
+    local order = safe(function() return ctx.holder:GetOtomoOrder() end)
+    log("Combat: spawned=%s order=%s defense=%s attack=%s", spawned_slot(ctx.holder) or "unknown",
+        order or "unknown", defense or "unknown", attack or "unknown")
+    for i = 0, base + #slots.list - 1 do
+        local slot, pal = inspect(ctx.otomo_container, i)
+        if pal then
+            local effects = safe(function()
+                local id = pal.handle:GetIndividualID()
+                return buffs:GetPassiveSkillsByGranterInstanceID(id):GetArrayNum()
+            end)
+            log("Player bonuses: slot=%d pal=%s effects=%s", i, pal.species_id, effects or "unknown")
+        elseif not slot then
+            log("Player bonuses: slot=%d unreadable", i)
+        end
+    end
+end
+
+-- The wheel writes a player-wide order, even while the rider possesses a different pawn.
+function adapter.utility_orders(cfg, log)
+    local base, peaceful = cfg.base_party_size, 2
+    local saved, writing, warned
+    local function utility(holder, index)
+        if index < base or index >= base + #slots.list then return false end
+        local container = safe(function() return holder:GetCharacterContainer() end)
+            or safe(function() return holder.CharacterContainer end)
+            or safe(function() return holder.TargetContainer end)
+        local _, pal = inspect(container, index)
+        if not pal then return false end
+        local actor = safe(function() return pal.handle:TryGetIndividualActor() end)
+        local deployed = safe(function() return holder:TryGetOtomoActorBySlotIndex(index) end)
+        return is_valid(actor) and ue.address(actor) == ue.address(deployed)
+    end
+    local function read(holder)
+        local value = safe(function() return holder:GetOtomoOrder() end)
+        if value == 0 or value == 1 or value == peaceful then return value end
+    end
+    local function request(holder, value)
+        writing = true
+        local ok = pcall(function() holder:RequestSetOtomoOrder(value) end)
+        writing = false
+        return ok and read(holder) == value
+    end
+    local function same(ctx)
+        return saved and ctx and saved.holder == ue.address(ctx.holder) and saved.token == ctx.token
+            and saved.world == ctx.world and saved.player == ctx.player and saved.controller == ue.address(ctx.pc)
+    end
+    local function sync(ctx, summoning)
+        if not same(ctx) then saved = nil end
+        if not ctx or (not saved and not cfg.force_utility_peaceful_order) then return end
+        local index = spawned_slot(ctx.holder)
+        if not index or index < -1 then return end
+        local protect = cfg.force_utility_peaceful_order and (index >= base or (index == -1 and summoning))
+        if protect and index >= base and not utility(ctx.holder, index) then return end
+        if not protect and not saved then return end
+        local order = read(ctx.holder)
+        if order == nil then
+            if not warned then log("Cannot read the Otomo order") warned = true end
+            return
+        end
+        if not protect then
+            if order ~= peaceful or saved.order == peaceful or request(ctx.holder, saved.order) then saved = nil end
+            return
+        end
+        if not saved then
+            saved = { holder = ue.address(ctx.holder), controller = ue.address(ctx.pc),
+                token = ctx.token, world = ctx.world, player = ctx.player, order = order }
+        end
+        if order ~= peaceful then
+            saved.order = order
+            if not request(ctx.holder, peaceful) and not warned then
+                log("Peaceful order not confirmed, retrying after deployment")
+                warned = true
+            end
+        end
+    end
+    local ok = pcall(RegisterHook, "/Script/Pal.PalOtomoHolderComponentBase:RequestSetOtomoOrder",
+        function(self, arg)
+            if writing or not saved or not cfg.force_utility_peaceful_order then return end
+            local holder = unwrap(self)
+            if ue.address(holder) ~= saved.holder or not utility(holder, spawned_slot(holder) or -1) then return end
+            local value = unwrap(arg)
+            if value ~= 0 and value ~= 1 and value ~= peaceful then return end
+            saved.order = value
+            if value ~= peaceful then pcall(function() arg:set(peaceful) end) end
+        end)
+    if not ok then log("Order wheel hook unavailable, using periodic checks") end
+    local function leave()
+        local ctx = saved and adapter.get_context()
+        if same(ctx) and read(ctx.holder) == peaceful and saved.order ~= peaceful then
+            request(ctx.holder, saved.order)
+        end
+        saved = nil
+    end
+    return sync, leave
+end
+
 function adapter.movement(ctx)
     local movement = safe(function() return ctx.pawn.CharacterMovement end)
     return {
@@ -1859,7 +1961,7 @@ end
 
 local hooked_bp_widget_classes = {}
 
-function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team, close_team)
+function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team, close_team, leave)
     local base = (cfg and cfg.base_party_size) or 5
     local status_hooked, updating_status, pending_status
 
@@ -1971,6 +2073,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
     if type(RegisterLoadMapPreHook) == "function" then
         pcall(function()
             RegisterLoadMapPreHook(function()
+                if leave then pcall(leave) end
                 adapter.guard_orders(nil, log_fn or error_log)
                 adapter.restore_utility_slots_after_ui(base, log_fn or error_log, true)
                 -- A setting reduced for the previous save can survive a trip to the title screen.
