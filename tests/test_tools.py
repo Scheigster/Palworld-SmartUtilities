@@ -1075,7 +1075,7 @@ def test_instant_probe_bypasses_reload_and_logs_diagnostics(lua, tmp_path):
         assert(loadout:Num()==10)
         local text=table.concat(logs)
         assert(text:find("Tools probe: reload lock bypassed"))
-        assert(text:find("Tools probe %[after_prepare%]: size=10"))
+        assert(text:find("Tools probe %[after_prepare%]: size=10 unlocked=5 index=1 pinned=4"))
         assert(text:find("Tools probe TryGetSlot %[after_prepare%]:"))
         assert(text:find("Tools probe slot 6 %[after_prepare%]:"))
         -- Without reload(), assigning and borrowing the pickaxe works immediately.
@@ -1094,7 +1094,10 @@ def test_instant_probe_bypasses_reload_and_logs_diagnostics(lua, tmp_path):
         assert(index==1 and loadout:Get(7).item==pick)
         logs={}
         report()
-        assert(table.concat(logs):find("Tools probe %[report%]: size=10"))
+        assert(table.concat(logs):find("Tools probe %[report%]: size=10 unlocked=5 index=1 pinned=4"))
         remove() settle()
         assert(loadout:Num()==6 and loadout:Get(4).item==pick)
+        logs={}
+        report()
+        assert(table.concat(logs):find("Tools probe %[report%]: size=6 unlocked=5 index=1 pinned=0"))
     """)

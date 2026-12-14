@@ -606,11 +606,15 @@ function adapter.tool_snapshot(ctx, with_bag)
     return nil, state
 end
 
-local tool_referencer, tool_rollback
+local tool_referencer, tool_slot_pins, tool_rollback
 
 local function clear_tool_refs()
     tool_rollback = nil
     if is_valid(tool_referencer) then tool_referencer.ReferencedObjects:Empty() end
+end
+
+local function clear_tool_pins()
+    if is_valid(tool_slot_pins) then tool_slot_pins.ReferencedObjects:Empty() end
 end
 
 function adapter.recover_tools(ctx, log)
@@ -620,6 +624,7 @@ function adapter.recover_tools(ctx, log)
         or ctx.token ~= pending.token or ctx.controller_id ~= pending.controller or not is_valid(pending.container) then
         log("Tool rollback lost its owner or container. Check the loadout before saving.")
         clear_tool_refs()
+        clear_tool_pins()
         return false
     end
     local ok, err = pcall(function()
@@ -678,6 +683,19 @@ function adapter.resize_tools(state, size)
             write_slots(c, array, refs, n)
             tool_rollback = nil
             error("Could not resize loadout; original layout restored: " .. tostring(issue))
+        end
+        -- UPalItemContainer belongs to a UE GC cluster, so ItemSlotArray does not
+        -- keep newly constructed slots alive until the container is rebuilt on load.
+        if size > n then
+            tool_slot_pins = slot_referencer(tool_slot_pins)
+            local pins = tool_slot_pins.ReferencedObjects
+            pins:Empty()
+            for i = n + 1, size do
+                pins[i - n] = refs[i]
+                assert(same_slot(pins[i - n], refs[i]), "Could not pin new loadout slot")
+            end
+        else
+            clear_tool_pins()
         end
     end)
     if not tool_rollback then clear_tool_refs() end
@@ -770,10 +788,15 @@ function adapter.probe_tools(ctx, state, log, phase)
     if not state or not is_valid(state.container) or not log then return end
     local c = state.container
     local inv = ctx and ctx.inv_data
-    local weight = safe(function() return inv:GetNowWeight() end)
-    if weight == nil then weight = safe(function() return inv.NowWeight end) end
-    log("Tools probe [%s]: size=%d unlocked=%d index=%d weight=%s",
-        tostring(phase), state.size, state.unlocked, state.index, tostring(weight))
+    local weight = safe(function() return inv.NowWeight end)
+    if weight == nil then
+        local raw = safe(function() return inv:GetNowWeight() end)
+        weight = safe(function() return raw.Value end) or raw
+    end
+    local pinned = is_valid(tool_slot_pins) and (safe(function() return tool_slot_pins.ReferencedObjects:GetArrayNum() end)
+        or safe(function() return #tool_slot_pins.ReferencedObjects end)) or 0
+    log("Tools probe [%s]: size=%d unlocked=%d index=%d pinned=%s weight=%s",
+        tostring(phase), state.size, state.unlocked, state.index, tostring(pinned), tostring(weight))
     dump_class_once("container", c, log)
     local slot0 = safe(function() return c:Get(0) end)
     if is_valid(slot0) then dump_class_once("slot", slot0, log) end
@@ -2396,6 +2419,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
             error_log("Leaving map with an incomplete loadout. Restore the save backup before playing.")
             clear_tool_refs()
         end
+        clear_tool_pins()
         if leave then
             local ok, err = pcall(leave)
             if not ok then error_log("Map cleanup failed: %s", tostring(err)) end
