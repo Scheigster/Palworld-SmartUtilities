@@ -1,0 +1,151 @@
+from pathlib import Path
+import struct
+
+import pytest
+
+from test_pouch_chest_save import END, array, chest, mapping, memory, name, record, tag
+
+
+WORLD = "A" * 32
+ZERO = "0" * 32
+POUCH = "SmartUtility_SpherePouch"
+SPHERE = "PalSphere_Tera"
+PARENT = b"\x44" * 16
+FIRST = b"\x11" * 16
+SECOND = b"\x22" * 16
+MARKER = (
+    struct.pack("<iii", 0, 0, 10)
+    + name("PalSphere")
+    + b"".join(name(f"PalSphere_{kind}") for kind in
+               "Mega Giga Tera Master Legend Ultimate Exotic Ancient_1 Ancient_2".split())
+    + bytes(8)
+)
+
+
+def slot(index, count, static, identity=bytes(16), created=bytes(16), tail=bytes(20)):
+    return struct.pack("<ii", index, count) + name(static) + created + identity + tail
+
+
+def container(child, capacity, rows, marker=bytes(20)):
+    belong = record("GroupId", "Guid", bytes(16)) + name("bControllableOthers") + name("BoolProperty") + bytes(10) + END
+    return (record("ID", "Guid", child) + END
+            + record("BelongInfo", "PalItemContainerBelongInfo", belong)
+            + array("Slots", "PalItemSlotSaveData", [memory(row) for row in rows])
+            + tag("SlotNum", "IntProperty", struct.pack("<i", capacity)) + memory(marker))
+
+
+def dynamic(identity, static=POUCH, created=bytes(16)):
+    return created + identity + name(static)
+
+
+def world(placements, children, dynamic_items, map_objects=()):
+    data = mapping("CharacterSaveParameterMap", "StructProperty", [])
+    data += array("MapObjectSaveData", "PalMapObjectSaveData", map_objects)
+    data += mapping("ItemContainerSaveData", "StructProperty", [*placements, *children])
+    data += array("DynamicItemSaveData", "PalDynamicItemSaveData", [memory(item) for item in dynamic_items])
+    return record("worldSaveData", "PalWorldSaveData", data + END)
+
+
+def experiment(swapped=False):
+    a, b = (SECOND, FIRST) if swapped else (FIRST, SECOND)
+    parents = [container(PARENT, 10, [slot(0, 1, POUCH, a), slot(1, 1, POUCH, b),
+                                     slot(2, 1, "Salad", tail=bytes(30))])]
+    children = [container(FIRST, 10, [slot(3, 3, SPHERE)], MARKER),
+                container(SECOND, 10, [slot(3, 7, SPHERE)], MARKER)]
+    return parents, children, [dynamic(FIRST), dynamic(SECOND)]
+
+
+@pytest.fixture
+def pair_api(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "tools"))
+    from pouch_pair_save import pair
+    return pair
+
+
+def test_saved_pair_supplies_the_ownership_proof_after_swapping(pair_api):
+    from pouch_probe import verify_ownership
+
+    before = pair_api(world(*experiment()), WORLD)
+    transferred = pair_api(world(*experiment(swapped=True)), WORLD)
+    restored = pair_api(world(*experiment(swapped=True)), WORLD)
+    assert before == {
+        "world": WORLD,
+        "pouches": [
+            {"static": POUCH, "count": 1, "created": ZERO, "local": "1" * 32,
+             "parent": "4" * 32, "slot": 0, "child": "1" * 32},
+            {"static": POUCH, "count": 1, "created": ZERO, "local": "2" * 32,
+             "parent": "4" * 32, "slot": 1, "child": "2" * 32},
+        ],
+        "children": {"1" * 32: [(SPHERE, 3)], "2" * 32: [(SPHERE, 7)]},
+    }
+    verify_ownership(before, transferred, restored)
+
+
+@pytest.mark.parametrize("kind", ["duplicate", "missing-dynamic", "orphan-dynamic", "foreign-world", "static-mismatch"])
+def test_ambiguous_pouch_identity_fails(pair_api, kind):
+    parents, children, dynamic_items = experiment()
+    if kind == "duplicate":
+        parents.append(container(b"\x55" * 16, 10, [slot(0, 1, POUCH, FIRST)]))
+    elif kind == "missing-dynamic":
+        dynamic_items.pop()
+    elif kind == "orphan-dynamic":
+        dynamic_items.append(dynamic(b"\x66" * 16))
+    elif kind == "foreign-world":
+        created = b"\x66" * 16
+        parents[0] = container(PARENT, 10, [slot(0, 1, POUCH, FIRST, created), slot(1, 1, POUCH, SECOND)])
+        dynamic_items[0] = dynamic(FIRST, created=created)
+    elif kind == "static-mismatch":
+        dynamic_items[0] = dynamic(FIRST, static="PalEgg_Leaf_02")
+    with pytest.raises(ValueError, match="pouch"):
+        pair_api(world(parents, children, dynamic_items), WORLD)
+
+
+def test_another_static_id_cannot_use_an_existing_pouch_identity(pair_api):
+    parents, children, dynamic_items = experiment()
+    parents.append(container(b"\x55" * 16, 10, [slot(0, 1, "Salad", FIRST, tail=bytes(30))]))
+    with pytest.raises(ValueError, match="pouch identity"):
+        pair_api(world(parents, children, dynamic_items), WORLD)
+
+
+def test_an_incomplete_slot_prefix_invalidates_the_global_scan(pair_api):
+    parents, children, dynamic_items = experiment()
+    parents.append(container(b"\x55" * 16, 10, [slot(0, 1, "PalEgg_Leaf_02", FIRST)[:-21]]))
+    with pytest.raises(ValueError, match="parent container slot"):
+        pair_api(world(parents, children, dynamic_items), WORLD)
+
+
+@pytest.mark.parametrize("kind", ["missing-marker", "orphan-child", "capacity", "slot", "dynamic-sphere"])
+def test_a_child_requires_the_marker_capacity_and_tera_slot(pair_api, kind):
+    parents, children, dynamic_items = experiment()
+    if kind == "missing-marker":
+        children[0] = container(FIRST, 10, [slot(3, 3, SPHERE)], MARKER[:-1] + b"\1")
+    elif kind == "orphan-child":
+        children.append(container(b"\x66" * 16, 10, [], MARKER))
+    else:
+        capacity = 11 if kind == "capacity" else 10
+        index = 2 if kind == "slot" else 3
+        identity = b"\x77" * 16 if kind == "dynamic-sphere" else bytes(16)
+        children[0] = container(FIRST, capacity, [slot(index, 3, SPHERE, identity)], MARKER)
+    with pytest.raises(ValueError, match="pouch child"):
+        pair_api(world(parents, children, dynamic_items), WORLD)
+
+
+def test_a_marked_child_cannot_also_belong_to_a_chest_or_inventory(pair_api):
+    parents, children, dynamic_items = experiment()
+    with pytest.raises(ValueError, match="collides"):
+        pair_api(world(parents, children, dynamic_items, [chest(child=FIRST)]), WORLD)
+    with pytest.raises(ValueError, match="collides"):
+        pair_api(world(parents, children, dynamic_items), WORLD, inventory_ids={"1" * 32})
+
+
+def test_empty_children_keep_their_ids_across_independent_parents(pair_api):
+    _, _, dynamic_items = experiment()
+    another_parent = b"\x55" * 16
+    parents = [container(PARENT, 10, [slot(0, 1, POUCH, FIRST)]),
+               container(another_parent, 1, [slot(0, 1, POUCH, SECOND)])]
+    children = [container(FIRST, 10, [], MARKER), container(SECOND, 10, [], MARKER)]
+    saved = pair_api(world(parents, children, dynamic_items), WORLD, inventory_ids={"4" * 32, "5" * 32})
+    assert saved["children"] == {"1" * 32: [], "2" * 32: []}
+    assert {item["local"]: (item["parent"], item["slot"]) for item in saved["pouches"]} == {
+        "1" * 32: ("4" * 32, 0), "2" * 32: ("5" * 32, 0),
+    }
