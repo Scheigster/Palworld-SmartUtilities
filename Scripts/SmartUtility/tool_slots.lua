@@ -27,6 +27,10 @@ end
 function slots.blocked(s, action)
     local reason = slots.activity_blocked(s, action)
     if reason then return reason end
+    if action == "tool_evacuate" and not s.selected and not s.held and s.hand_actor == "none" then
+        local current = s.items[s.index]
+        if s.index == -1 or (s.index >= 0 and s.index < s.unlocked and current and not current.id) then return end
+    end
     local editing = action == "tool_edit"
     if editing and s.index == -1 and not s.selected then return end
     if s.index < 0 or s.index >= s.unlocked or not s.items[s.index] or (not editing and not s.selected)

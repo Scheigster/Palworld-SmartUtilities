@@ -130,8 +130,6 @@ def inventory(lua, unlocked=6):
             end
             return lookup(path)
         end
-        function prepare() bindings["117:2"]() end
-        function remove() bindings["116:2"]() end
         function report() bindings[117]() end
         elapsed=0
         function step()
@@ -166,7 +164,7 @@ def ready(lua, tmp_path, unlocked=5):
     start(lua, tmp_path)
     inventory(lua, unlocked)
     lua.execute("""
-        prepare() reload()
+        timers[900]()
         pc.Pawn.CharacterMovement=obj({IsGrappling=function() return grappling==true end})
         pc.Pawn.FishingComponent=obj({IsFishing=function() return fishing==true end,
             IsCatchBattle=function() return false end,IsAiming=function() return aiming==true end})

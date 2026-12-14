@@ -34,7 +34,6 @@ if math.type(base) ~= "integer" or base < 1 or base > 255 - #slots.list then
 end
 local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
 logging.verbose = cfg.debug
-tools.set_instant_probe(cfg.tool_instant_probe)
 local display = hud.connect(root, log)
 local lang = cfg.language == "fr" and "fr" or "en"
 local session, operation, pending, paused, confirmation
@@ -172,26 +171,28 @@ local function mirror(ctx, party, evacuated)
     return true
 end
 
+local function can_retry_evacuation(ctx, action)
+    return action == "shrink" and adapter.layout_matches(ctx, base)
+end
+
 local function mutate(ctx, action, key, chosen, previous, origin)
-    if operation or blocked(ctx) or session.paused then return end
+    if operation or blocked(ctx) or (session.paused and not can_retry_evacuation(ctx, action)) then return end
     if origin and (not palbox.current(origin) or ctx.box_id ~= origin.ctx.box_id) then return end
     local shrink = action == "shrink"
     local report = shrink and evacuation_notice or notify
     local state = adapter.snapshot(ctx, action ~= "reorder")
     if not state then return report("invalid") end
     if manager.ambiguous_party(state) then return report("duplicate") end
-    if shrink and not tools.ready_for_shrink(root, ctx, adapter) then return report("tool_first") end
     local box_id = ctx.box_id
     local motion = adapter.movement(ctx)
     if not box_id or motion.spawned == nil or motion.riding == nil then return report("failed") end
-    local steps = {}
+    local steps, loadout = {}, nil
     if shrink then
         local plan, missing = manager.build_evacuation_plan(state.party, state.occupied, state.capacity, base)
         if missing > 0 then return report("full", missing) end
         for _, move in ipairs(plan) do
             steps[#steps + 1] = { party = move.from_otomo_slot, box = move.to_palbox_slot, outgoing = move.stable_id }
         end
-        if #steps > 0 then mirror(ctx, state.party) end
     elseif action == "drop" or action == "reorder" then
         local plan = action == "drop" and manager.drop or manager.reorder
         steps[1] = plan(cfg, state, key, chosen, previous and previous.stable_id)
@@ -217,7 +218,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     local recall_combat = other and other < base and motion.spawned == other
     local function finish(fresh)
         if fresh.box_id ~= box_id then return report("failed") end
-        if shrink and not tools.ready_for_shrink(root, fresh, adapter) then return report("tool_first") end
+        if shrink and not tools.ready_for_shrink(root, fresh, adapter, loadout) then return report("tool_layout") end
         local movement = adapter.movement(fresh)
         if movement.spawned == nil or movement.spawned >= base or movement.riding == nil
             or movement.spawned == other or ((shrink or recall_combat) and movement.riding) then
@@ -238,8 +239,39 @@ local function mutate(ctx, action, key, chosen, previous, origin)
             report("updated")
         end
     end
-    if shrink or steps[1].outgoing or steps[1].other_party or motion.spawned >= base then
-        recall(ctx, shrink, motion.spawned, recall_combat)
+    if shrink then
+        local function after_tools(fresh, previous_loadout)
+            session.tools_removed = true
+            loadout = { address = previous_loadout.address, id = previous_loadout.id }
+            if fresh.box_id ~= box_id or not tools.ready_for_shrink(root, fresh, adapter, loadout) then
+                return report("failed")
+            end
+            local latest = adapter.snapshot(fresh, true)
+            if not latest or manager.ambiguous_party(latest) then return report("failed") end
+            local plan, missing = manager.build_evacuation_plan(latest.party, latest.occupied, latest.capacity, base)
+            if missing > 0 then return report("full", missing) end
+            if #plan ~= #steps then return report("failed") end
+            for i, move in ipairs(plan) do
+                if steps[i].party ~= move.from_otomo_slot or steps[i].outgoing ~= move.stable_id then
+                    return report("failed")
+                end
+                steps[i].box = move.to_palbox_slot
+            end
+            local now = adapter.movement(fresh)
+            if now.spawned == nil or now.riding == nil then return report("failed") end
+            if #steps > 0 and not session.paused then mirror(fresh, latest.party) end
+            recall(fresh, true, now.spawned)
+            delayed(400, finish, nil, report)
+        end
+        local function check_transfer(ms, fn)
+            delayed(ms, function(fresh)
+                if fresh.box_id ~= box_id then return report("failed") end
+                fn(fresh)
+            end, nil, report)
+        end
+        tools.run("tool_evacuate", ctx, root, adapter, report, log, check_transfer, { done = after_tools })
+    elseif steps[1].outgoing or steps[1].other_party or motion.spawned >= base then
+        recall(ctx, false, motion.spawned, recall_combat)
         delayed(400, finish, origin, report)
     else
         finish(ctx)
@@ -368,7 +400,7 @@ local function handle(action, press)
     local ctx = adapter.get_context()
     local reason = shortcut_block(ctx)
     if reason then confirmation = nil return trace("Shortcut %s ignored: %s", action, reason) end
-    if session.paused then return notify("paused") end
+    if session.paused and not can_retry_evacuation(ctx, action) then return notify("paused") end
     if session.conflict then return notify("conflict") end
     if action == "smart" and press and context_tools then
         local target = select_resource(ctx, nil, press.target)
@@ -429,8 +461,10 @@ local function initialize(ctx)
     session = { token = ctx.token, pawn = ctx.pawn_id, world = ctx.world, player = ctx.player,
         controller = ctx.controller_id, holder = ctx.holder_id,
         saved = record and record.slots or {} }
-    if paused and paused.token == ctx.token and paused.world == ctx.world and paused.player == ctx.player then
+    if (record and record.evacuated)
+        or (paused and paused.token == ctx.token and paused.world == ctx.world and paused.player == ctx.player) then
         session.paused = true
+        if not adapter.keep_evacuated(ctx, base) then evacuation_notice("recovery") end
         return
     end
     paused = nil
@@ -522,7 +556,9 @@ local function tick()
         return
     end
     if session.inactive ~= false or session.retry_tools then
-        session.retry_tools = not tools.resume(root, ctx, adapter)
+        local expand = cfg.enable_tool_slots and not session.tools_removed
+        session.retry_tools = operation ~= nil or adapter.menu_open(ctx)
+            or not tools.resume(root, ctx, adapter, expand, notify)
     end
     session.inactive = false
     sync_orders(ctx)

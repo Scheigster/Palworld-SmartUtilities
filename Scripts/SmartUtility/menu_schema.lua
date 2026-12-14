@@ -107,22 +107,16 @@ local function schema(lang, warnings)
         tr("Durée d’appui avant de viser au grappin.", "Hold this long to aim the grapple.")).dependsOn = "grapple_enabled"
     local titles = {
         smart = tr("Smart Mount séparé", "Separate Smart Mount"),
-        shrink = tr("Évacuer les Pals", "Evacuate Pals"),
+        shrink = tr("Évacuer les outils et les Pals", "Evacuate tools and Pals"),
         tool_report = tr("Diagnostic", "Diagnostic"),
-        tool_prepare = tr("Ajouter les cases", "Add tool slots"),
-        tool_remove = tr("Retirer les cases", "Remove tool slots"),
     }
     local help = {
         smart = tr("Appelle la monture adaptée sans sélectionner d’outil.",
             "Call the appropriate mount without selecting a tool."),
-        shrink = tr("Renvoie les Pals en Palbox. Relâche puis répète le raccourci sous 5 s.",
-            "Return Pals to the Palbox. Release and repeat within 5 seconds to confirm."),
+        shrink = tr("Range les outils et renvoie les Pals en Palbox. Relâche puis répète sous 5 s.",
+            "Stow tools and return Pals to the Palbox. Release and repeat within 5 seconds."),
         tool_report = tr("Affiche la ressource visée, sa distance et l’état des cases d’outils.",
             "Show the targeted resource, its distance and the status of tool slots."),
-        tool_prepare = tr("Ajoute quatre cases vides. Sauvegarde puis recharge le monde.",
-            "Add four empty slots. Save and reload the world."),
-        tool_remove = tr("Vide les quatre cases d’outils avant de les retirer.",
-            "Empty all four tool slots before removing them."),
     }
     for i, a in ipairs(settings.actions) do
         if i == 1 then section(tr("Outils", "Tools"))

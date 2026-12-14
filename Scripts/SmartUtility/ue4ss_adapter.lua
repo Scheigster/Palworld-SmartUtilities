@@ -394,6 +394,13 @@ local function shrink_empty(ctx, base)
     return true
 end
 
+function adapter.keep_evacuated(ctx, base)
+    if adapter.combat_size(ctx) ~= base then return false end
+    if adapter.party_size(ctx) ~= base then return shrink_empty(ctx, base) end
+    update_size(base, base + #slots.list)
+    return true
+end
+
 local function other_endpoint(ctx, step)
     if step.other_party then return ctx.otomo_container, step.other_party end
     return ctx.palbox_container, step.box
@@ -637,6 +644,7 @@ function adapter.recover_tools(ctx, log)
         assert(count <= pending.size, "Unexpected loadout size")
         for i = 1, count do assert(same_slot(c:Get(i - 1), refs[i]), "Loadout slot changed") end
         write_slots(c, c.ItemSlotArray, refs, pending.size, count + 1)
+        if pending.size == 6 then clear_tool_pins() end
         clear_tool_refs()
     end)
     if ok then log("Original loadout restored after interrupted resize")
@@ -674,6 +682,15 @@ function adapter.resize_tools(state, size)
                 refs[i + 1] = slot
                 assert(same_slot(refs[i + 1], slot), "Unrooted new slot")
             end
+            -- UPalItemContainer belongs to a UE GC cluster, so ItemSlotArray does not
+            -- keep newly constructed slots alive until the container is rebuilt on load.
+            tool_slot_pins = slot_referencer(tool_slot_pins)
+            local pins = tool_slot_pins.ReferencedObjects
+            pins:Empty()
+            for i = n + 1, size do
+                pins[i - n] = refs[i]
+                assert(same_slot(pins[i - n], refs[i]), "Could not pin new loadout slot")
+            end
         end
         local array = c.ItemSlotArray
         local written, issue = pcall(write_slots, c, array, refs, size, size > n and n + 1 or nil)
@@ -684,21 +701,12 @@ function adapter.resize_tools(state, size)
             tool_rollback = nil
             error("Could not resize loadout; original layout restored: " .. tostring(issue))
         end
-        -- UPalItemContainer belongs to a UE GC cluster, so ItemSlotArray does not
-        -- keep newly constructed slots alive until the container is rebuilt on load.
-        if size > n then
-            tool_slot_pins = slot_referencer(tool_slot_pins)
-            local pins = tool_slot_pins.ReferencedObjects
-            pins:Empty()
-            for i = n + 1, size do
-                pins[i - n] = refs[i]
-                assert(same_slot(pins[i - n], refs[i]), "Could not pin new loadout slot")
-            end
-        else
-            clear_tool_pins()
-        end
+        if size < n then clear_tool_pins() end
     end)
-    if not tool_rollback then clear_tool_refs() end
+    if not tool_rollback then
+        if not ok and size > state.size then clear_tool_pins() end
+        clear_tool_refs()
+    end
     return ok, err
 end
 
@@ -711,122 +719,6 @@ local function resolves_slot(manager, slot)
         local resolved = found == true and out.Slot or found
         if is_valid(resolved) then return resolved:GetAddress() == slot:GetAddress() end
     end)
-end
-
-local probe_dumped = {}
-
-local function collect_members(obj, kind)
-    local seen, names = {}, {}
-    local cls = safe(function() return obj:GetClass() end)
-    local depth = 0
-    while is_valid(cls) and depth < 8 do
-        local cname = to_text(safe(function() return cls:GetFName() end))
-        if depth > 0 and not cname:find("Pal", 1, true) then break end
-        pcall(function()
-            local iter = kind == "fn" and cls.ForEachFunction or cls.ForEachProperty
-            if not iter then return end
-            iter(cls, function(member)
-                local name = to_text(safe(function() return member:GetFName() end))
-                if name ~= "" and not seen[name] then
-                    seen[name] = true
-                    names[#names + 1] = name
-                end
-            end)
-        end)
-        cls = safe(function() return cls:GetSuperStruct() end)
-        depth = depth + 1
-    end
-    table.sort(names)
-    return names
-end
-
-local function describe_array(arr)
-    if not arr then return "nil" end
-    local values = {}
-    local ok = pcall(function()
-        if type(arr.ForEach) == "function" then
-            arr:ForEach(function(_, elem)
-                local v = safe(function() return elem:get() end)
-                if v == nil then v = elem end
-                values[#values + 1] = to_text(v)
-            end)
-        else
-            local n = safe(function() return arr:GetArrayNum() end) or #arr
-            for i = 1, n do values[#values + 1] = to_text(arr[i]) end
-        end
-    end)
-    if not ok then return "unreadable" end
-    return #values == 0 and "[]" or ("[" .. table.concat(values, ",") .. "]")
-end
-
-local function describe_permission(slot)
-    local perm = safe(function() return slot.Permission end)
-    if not perm then return "nil" end
-    local parts = {}
-    for _, key in ipairs({ "TypeA", "TypeB", "ItemStaticIds" }) do
-        local v = safe(function() return perm[key] end)
-        if v ~= nil then
-            local rendered = (type(v) == "userdata" or type(v) == "table") and describe_array(v) or tostring(v)
-            parts[#parts + 1] = key .. "=" .. rendered
-        end
-    end
-    if #parts == 0 then return tostring(perm) end
-    return table.concat(parts, " ")
-end
-
-local function dump_class_once(tag, obj, log)
-    local cname = class_name_of(obj)
-    if cname == "" or probe_dumped[tag .. ":" .. cname] then return end
-    probe_dumped[tag .. ":" .. cname] = true
-    local funcs = collect_members(obj, "fn")
-    local props = collect_members(obj, "prop")
-    log("Tools probe %s class=%s funcs=[%s]", tag, cname, table.concat(funcs, ", "))
-    log("Tools probe %s class=%s props=[%s]", tag, cname, table.concat(props, ", "))
-end
-
-function adapter.probe_tools(ctx, state, log, phase)
-    if not state or not is_valid(state.container) or not log then return end
-    local c = state.container
-    local inv = ctx and ctx.inv_data
-    local weight = safe(function() return inv.NowWeight end)
-    if weight == nil then
-        local raw = safe(function() return inv:GetNowWeight() end)
-        weight = safe(function() return raw.Value end) or raw
-    end
-    local pinned = is_valid(tool_slot_pins) and (safe(function() return tool_slot_pins.ReferencedObjects:GetArrayNum() end)
-        or safe(function() return #tool_slot_pins.ReferencedObjects end)) or 0
-    log("Tools probe [%s]: size=%d unlocked=%d index=%d pinned=%s weight=%s",
-        tostring(phase), state.size, state.unlocked, state.index, tostring(pinned), tostring(weight))
-    dump_class_once("container", c, log)
-    local slot0 = safe(function() return c:Get(0) end)
-    if is_valid(slot0) then dump_class_once("slot", slot0, log) end
-    local manager = safe(function()
-        local utility = StaticFindObject("/Script/Pal.Default__PalUtility")
-        if is_valid(utility) then return utility:GetItemContainerManager(ctx.pc) end
-    end)
-    local resolved = {}
-    for i = 0, state.size - 1 do
-        local slot = safe(function() return c:Get(i) end)
-        resolved[#resolved + 1] = string.format("%d=%s", i, tostring(resolves_slot(manager, slot)))
-    end
-    log("Tools probe TryGetSlot [%s]: manager=%s %s", tostring(phase), tostring(is_valid(manager)), table.concat(resolved, " "))
-    local inspect_indices = state.size >= 7 and { 0, 6 } or { 0 }
-    for _, i in ipairs(inspect_indices) do
-        local slot = safe(function() return c:Get(i) end)
-        if is_valid(slot) then
-            local sid = safe(function() return slot:GetSlotId() end)
-            local empty = safe(function() return slot:IsEmpty() end)
-            local count = safe(function() return slot:GetStackCount() end)
-            local item = safe(function() return slot:GetItemId() end)
-            local dyn = safe(function() return slot:TryGetDynamicItemData() end)
-            if dyn == nil then dyn = safe(function() return slot.DynamicItemData end) end
-            log("Tools probe slot %d [%s]: class=%s slot_index=%s cid=%s empty=%s count=%s item=%s dyn=%s perm={%s}",
-                i, tostring(phase), class_name_of(slot),
-                tostring(sid and sid.SlotIndex), tostring(sid and guid_to_string(sid.ContainerId)),
-                tostring(empty), tostring(count), tostring(item and to_text(item.StaticId)),
-                tostring(is_valid(dyn)), describe_permission(slot))
-        end
-    end
 end
 
 local function tool_index(state, slot)

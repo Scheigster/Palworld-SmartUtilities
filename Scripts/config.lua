@@ -1,5 +1,5 @@
 -- DarnMenu imports gameplay settings once into Mods/shared/SmartUtility_user.lua.
--- Technical settings (party size, species, fallback HUD duration, debug) stay here.
+-- Technical settings (party size, automatic tool slots, species, fallback HUD duration, debug) stay here.
 local config = require("SmartUtility.defaults")
 
 -- config.language = "auto"       -- auto, fr, en
@@ -21,7 +21,7 @@ local config = require("SmartUtility.defaults")
 -- config.grapple_hold_ms = 350  -- Hold the master key to aim. Set false to disable.
 -- config.toast_duration_frames = 300
 -- config.debug = false
--- config.tool_instant_probe = false -- Diagnostic: inspect tool slots and allow immediate use without world reload.
+-- config.enable_tool_slots = true -- Automatically extend a native six-slot loadout.
 
 -- Master key: LEFT_ALT, LEFT_CONTROL, LEFT_SHIFT, or a UE4SS letter, digit or function key.
 -- config.master_key = "LEFT_ALT"
@@ -38,10 +38,8 @@ local config = require("SmartUtility.defaults")
 -- config.hotkeys.tool_pickaxe = { "P", "SHIFT" }
 -- config.hotkeys.ground_mount = { "G" }
 -- config.hotkeys.shrink = { "E", "CONTROL", "SHIFT" }
--- Maintenance is unbound until explicitly configured.
+-- The diagnostic shortcut is optional.
 -- config.hotkeys.tool_report = { "D", "CONTROL", "SHIFT" }
--- config.hotkeys.tool_prepare = { "A", "CONTROL", "SHIFT" }
--- config.hotkeys.tool_remove = { "R", "CONTROL", "SHIFT" }
 
 -- config.species.MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }
 return config

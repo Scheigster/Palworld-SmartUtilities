@@ -120,6 +120,8 @@ def test_menu_explains_secondary_roles_and_custom_keys_in_both_languages(lua):
             assert(fields.custom_master.dependsOn=="master_key" and fields.custom_master.dependsValue=="custom")
             assert(fields.custom_master.help:find(lang=="fr" and "lettre" or "letter"))
             assert(fields.mode_shrink.help:find("5"))
+            assert(not fields.mode_tool_prepare and not fields.mode_tool_remove)
+            assert(fields.mode_shrink.help:find(lang=="fr" and "outils" or "tools"))
             local report=fields.mode_tool_report
             assert(report.help:find(lang=="fr" and "ressource visée" or "targeted resource"))
             assert(report.values[1].value=="custom" and report.values[1].label==(lang=="fr" and "Activé" or "On"))
@@ -172,7 +174,7 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
                 if opt.kind=="keychord" then n=n+1 end
             end
         end
-        assert(n>=11)
+        assert(n==10)
         local function controls()
             local page=schemas.loadAll(dir,print)[1]
             local indexed={}
@@ -299,9 +301,9 @@ def test_custom_master_reaches_resource_prompt_and_diagnostic(lua, tmp_path):
 def test_unbound_actions_give_setup_instructions_and_bound_actions_show_real_keys(lua):
     lua.execute("""
         local i=require("SmartUtility.i18n")
-        local msg=i.message("en", {}, "tool_first")
+        local msg=i.message("en", {}, "tool_layout")
         assert(msg:find("Darn Mod Options") and msg:find("config.lua") and not msg:find("F5"))
-        msg=i.message("fr", {tool_prepare="Ctrl+K"}, "tool_prepare_first")
+        msg=i.message("fr", {tool_report="Ctrl+K"}, "tool_layout")
         assert(msg:find("Ctrl+K",1,true) and not msg:find("F6"))
     """)
 

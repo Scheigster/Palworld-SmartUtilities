@@ -63,9 +63,25 @@ def test_second_interruption_keeps_slots_alive_until_rollback_can_finish(host):
     """)
 
 
+def test_pin_failure_never_publishes_unrooted_tool_slots(host):
+    host.execute("""
+        local construct, count = StaticConstructObject, 0
+        function StaticConstructObject(...)
+            local result=construct(...)
+            if result.ReferencedObjects then
+                count=count+1
+                if count==2 then return nil end
+            end
+            return result
+        end
+        timers[900]()
+        assert(count==2 and loadout:Num()==6 and loadout:Get(4).item==pick)
+    """)
+
+
 def test_tool_resize_rollback_preserves_native_slots_and_journal(host):
     host.execute("""
-        prepare()
+        timers[900]()
         local slots=loadout.ItemSlotArray
         local original={table.unpack(slots)}
         local fail=true
@@ -73,12 +89,12 @@ def test_tool_resize_rollback_preserves_native_slots_and_journal(host):
             if k==2 and fail then fail=false error("write failed") end
             rawset(t,k,v)
         end})
-        remove()
+        evacuate()
         assert(not fail and loadout:Num()==10)
         for i,slot in ipairs(original) do assert(loadout:Get(i-1)==slot) end
-        remove()
+        evacuate()
         assert(loadout:Num()==6 and loadout:Get(4).item==pick)
-        shrink()
+        timers[400]()
         assert(party:Num()==5)
     """)
 
@@ -87,7 +103,7 @@ def test_tool_resize_rollback_preserves_native_slots_and_journal(host):
 def test_tool_removal_roots_native_items_until_resize_or_rollback_finishes(host, failures):
     host.globals().failures = failures
     host.execute("""
-        prepare()
+        timers[900]()
         local slots=loadout.ItemSlotArray
         local original={table.unpack(slots)}
         local empty=slots.Empty
@@ -100,11 +116,11 @@ def test_tool_removal_roots_native_items_until_resize_or_rollback_finishes(host,
             if k==2 and failures>0 then failures=failures-1 error("interrupted write") end
             rawset(t,k,v)
         end})
-        remove()
+        evacuate()
         if retry then
             timers[900]()
             assert(loadout:Num()==10 and loadout:Get(4).item==pick)
-            remove()
+            evacuate()
         end
         assert(loadout:Num()==6)
         for i=1,6 do assert(original[i]:IsValid() and original[i]==slots[i]) end
@@ -208,6 +224,23 @@ def test_safe_shrink_resets_size_before_next_world_load(host):
     """)
 
 
+@pytest.mark.parametrize("size", [5, 9])
+def test_evacuated_save_stays_native_even_if_game_recreates_empty_party_slots(host, size):
+    host.globals().size = size
+    host.execute("""
+        timers[900]()
+        assert(loadout:Num()==10)
+        shrink()
+        assert(loadout:Num()==6 and party:Num()==5)
+        before_load_map()
+        party=container(size)
+        party:Get(0).pal=combat
+        timers[900]() timers[900]()
+        assert(party:Num()==5 and loadout:Num()==6 and box:Get(0).pal==wolf)
+        assert(FindAllOf("PalGameSetting")[1].OtomoSlotNum==5)
+    """)
+
+
 def test_new_world_can_reuse_evacuated_party_address(host):
     host.execute("""
         shrink()
@@ -268,7 +301,7 @@ def test_delayed_ground_summon_does_not_follow_a_replaced_pal(host, spawned):
 def test_interrupted_tool_resize_does_not_cross_a_session_boundary(host, transition):
     host.globals().transition = transition
     host.execute("""
-        prepare()
+        timers[900]()
         local slots=loadout.ItemSlotArray
         local original={table.unpack(slots)}
         local failures=2
@@ -276,7 +309,7 @@ def test_interrupted_tool_resize_does_not_cross_a_session_boundary(host, transit
             if k==2 and failures>0 then failures=failures-1 error("interrupted write") end
             rawset(t,k,v)
         end})
-        remove()
+        evacuate()
         assert(#slots==1 and failures==0)
         if transition=="map" then
             before_load_map()
@@ -349,13 +382,13 @@ def test_input_error_and_stale_callback_keep_pending_transfer_locked(lua, tmp_pa
         inv.sample=function() error("UI sampling failed") end
         sample()
         inv.sample=original
-        remove()
+        evacuate()
         assert(exchanges==1 and timers[40]==first)
         step()
         local second=timers[40]
         assert(second and second~=first and selections==1)
         first()
-        remove()
+        evacuate()
         assert(selections==1 and exchanges==1 and timers[40]==second)
         settle()
         press("Two","LeftAlt") settle()
@@ -411,9 +444,15 @@ def test_failed_confirmation_releases_only_its_own_lock(host):
     """)
 
 
-def test_restore_duplicate_instance_blocks_entire_plan_and_warns(host):
+def test_restore_duplicate_instance_blocks_entire_plan_and_warns(host, tmp_path):
+    import json
+
+    host.execute("shrink()")
+    path = tmp_path / "state_store.json"
+    data = json.loads(path.read_text())
+    data["a"*32]["0-0-0-1"]["evacuated"] = False
+    path.write_text(json.dumps(data))
     host.execute("""
-        shrink()
         local flyer=box:Get(1).pal
         box=container(3)
         box:Get(0).pal,box:Get(1).pal,box:Get(2).pal=wolf,flyer,pal(8,"Garm")
@@ -423,4 +462,40 @@ def test_restore_duplicate_instance_blocks_entire_plan_and_warns(host):
         assert(message:find("Unrecognized slots"))
         assert(party:Get(5):IsEmpty() and party:Get(7):IsEmpty())
         assert(box:Get(0).pal==wolf and box:Get(1).pal==flyer and box:Get(2).pal)
+    """)
+
+
+@pytest.mark.parametrize("change", ["box=container(2)", "before_load_map()", "pc.Pawn=obj({})"])
+def test_changed_owner_or_palbox_stops_evacuation_before_next_tool(lua, tmp_path, change):
+    ready(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        bag:Get(0).item=item("Axe_Steal",701)
+        choose(8,-1)
+        choose(7,4)
+        active=5
+        evacuate()
+        assert(swaps==3 and active==5 and not timers[400])
+    """)
+    lua.execute(change)
+    lua.execute("""
+        settle()
+        assert(swaps==3 and active==5 and not timers[400])
+        assert(loadout:Num()==10 and loadout:Get(8).item and party:Get(5).pal==wolf)
+    """)
+
+
+def test_evacuated_mirror_allows_retry_if_native_save_predates_pal_returns(host):
+    host.execute("""
+        shrink()
+        before_load_map()
+        party=container(9)
+        party:Get(0).pal=combat
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        timers[900]()
+        assert(party:Num()==9 and party:Get(5).pal==wolf and loadout:Num()==6)
+        assert(box:Get(1).pal and party:Get(7):IsEmpty())
+        timers[400]=nil
+        shrink()
+        assert(party:Num()==5 and box:Get(0).pal==wolf and loadout:Num()==6)
     """)

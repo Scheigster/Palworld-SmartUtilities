@@ -11,8 +11,6 @@ settings.actions = {
     { id = "smart", key = "M", optional = true },
     { id = "shrink", key = "E", modifiers = { "CONTROL", "SHIFT" } },
     { id = "tool_report", key = "D", optional = true },
-    { id = "tool_prepare", key = "A", optional = true },
-    { id = "tool_remove", key = "R", optional = true },
 }
 local modifiers = { LEFT_ALT = "ALT", LEFT_CONTROL = "CONTROL", LEFT_SHIFT = "SHIFT" }
 local names = { LEFT_ALT = "LeftAlt", LEFT_CONTROL = "LeftControl", LEFT_SHIFT = "LeftShift",

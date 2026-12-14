@@ -4,19 +4,41 @@ import pytest
 from test_pickaxe import inventory, ready, start
 
 
-def test_new_layout_is_opt_in_empty_and_removable(lua, tmp_path):
+@pytest.mark.parametrize("backup", [False, True])
+def test_new_layout_is_ready_on_first_inventory_read_even_without_selection(lua, tmp_path, backup):
     start(lua, tmp_path)
     inventory(lua, unlocked=5)
+    path = tmp_path / f"tools-{'a' * 32}-0-0-0-1.json"
+    if backup:
+        path.with_suffix(".json.bak").write_text(json.dumps({"version": 1, "container": "40-1-2-3", "slots": {}}))
     lua.execute("""
-        report()
         local locked=loadout:Get(5)
-        assert(loadout:Num()==6)
-        prepare() prepare()
+        index=-1
+        timers[900]() timers[900]()
         assert(loadout:Num()==10 and swaps==0 and loadout:Get(4).item==pick)
+        assert(loadout:Get(5)==locked and selections==0)
         for i=6,9 do assert(loadout:Get(i):IsEmpty() and loadout:Get(i).SlotIndex==i) end
-        remove()
-        assert(loadout:Num()==6 and loadout:Get(5)==locked and swaps==0)
     """)
+    assert json.loads(path.read_text())["container"] == "40-1-2-3"
+
+
+@pytest.mark.parametrize("record", [
+    {"container": "41-1-2-3", "slots": {}},
+    {"container": "40-1-2-3", "slots": {"7": "10-1-2-3/22-1-2-3"}},
+    {"container": "40-1-2-3", "slots": {}, "edit": {"home": 7, "other": 4, "after": "pick"}},
+])
+def test_auto_creation_preserves_nonempty_or_foreign_journal(lua, tmp_path, record):
+    start(lua, tmp_path)
+    inventory(lua)
+    path = tmp_path / f"tools-{'a' * 32}-0-0-0-1.json"
+    original = json.dumps({"version": 1, **record})
+    path.write_text(original)
+    lua.execute("""
+        timers[900]()
+        evacuate()
+        assert(loadout:Num()==6 and loadout:Get(4).item==pick and swaps==0 and not timers[400])
+    """)
+    assert path.read_text() == original
 
 
 def test_normal_tool_use_keeps_debug_details_out_of_the_log(lua, tmp_path):
@@ -71,10 +93,10 @@ def test_bag_replacement_and_evacuation_reserve_space(lua, tmp_path):
         loadout:Get(4).item=item("Other",703)
         bag:Get(2).item=item("Wood",704)
         bag:Get(3).item=item("Wood",705)
-        remove() settle()
+        evacuate() settle()
         assert(loadout:Num()==10 and loadout:Get(7).item==pick and loadout:Get(8).item==b)
         bag:Get(3).item=nil
-        remove() settle()
+        evacuate() settle()
         assert(loadout:Num()==6 and bag:Get(0).item==pick and bag:Get(3).item==b and bag:Get(1).item==a)
     """)
     assert not list(tmp_path.glob("tools-*"))
@@ -328,7 +350,7 @@ def test_changed_pair_blocks_selection_return_and_removal(lua, tmp_path, change)
     lua.execute(change)
     lua.execute("""
         press("Two","LeftAlt") settle()
-        remove() settle()
+        evacuate() settle()
         assert(exchanges==1 and index==4 and swaps==1 and loadout:Num()>6)
     """)
     assert json.loads(next(tmp_path.glob("tools-*.json")).read_text())["swap"]["home"] == 7
@@ -391,13 +413,13 @@ def test_legacy_marker_can_only_restore_original_pair_then_remove(lua, tmp_path)
         end
         local original=extra.item
         index=4
-        prepare()
+        timers[900]()
         assert(loadout:Num()==7 and index==4)
-        remove() settle()
-        assert(loadout:Get(4).item==original and index==1 and extra.item==pick)
+        evacuate() settle()
+        assert(loadout:Get(4).item==pick and index==4 and extra.item==original)
         loadout:Get(3).item=nil
-        remove() settle()
-        assert(loadout:Num()==6 and loadout:Get(3).item==pick)
+        evacuate() settle()
+        assert(loadout:Num()==6 and loadout:Get(3).item==pick and loadout:Get(4).item==original and index==1)
     """)
     assert not marker.exists() and not swap.exists()
 
@@ -415,20 +437,43 @@ def test_repeat_digit_taps_while_holding_alt_never_mount(lua, tmp_path):
     """)
 
 
-def test_pals_cannot_shrink_during_tool_session(lua, tmp_path):
+@pytest.mark.parametrize("full", [False, True])
+def test_one_confirmation_stows_and_evacuates_tools_before_recalling_pals(lua, tmp_path, full):
     ready(lua, tmp_path)
+    lua.globals().full = full
     lua.execute("""
+        choose(7,4)
+        local old=full and item("Other",666) or nil
+        loadout:Get(4).item=old
+        press("Two","LeftAlt") settle()
+        active=5
+        if full then
+            evacuate() settle()
+            assert(active==5 and index==4 and exchanges==1 and not timers[400])
+            backpack()
+        end
+        box:Get(1).pal=pal(99,"Garm")
+        evacuate() settle()
+        assert(active==5 and index==4 and loadout:Num()==10 and not timers[400])
+        box:Get(1).pal=nil
         evacuate()
-        if timers[400] then timers[400]() end
-        assert(loadout:Num()==10 and party:Num()==9)
+        assert(active==5 and not timers[400])
+        settle()
+        assert(index==1 and loadout:Num()==6 and active==-1)
+        if full then assert(loadout:Get(4).item==old and bag:Get(0).item==pick)
+        else assert(loadout:Get(4).item==pick) end
+        timers[400]()
+        assert(party:Num()==5 and box:Get(0).pal==wolf)
     """)
+    assert not list(tmp_path.glob("tools-*"))
+    assert json.loads((tmp_path / "state_store.json").read_text())["a"*32]["0-0-0-1"]["evacuated"]
 
 
 def test_corrupt_mirror_is_preserved(lua, tmp_path):
     ready(lua, tmp_path)
     path = next(tmp_path.glob("tools-*.json"))
     path.write_text("invalid")
-    lua.execute("remove() prepare() assert(loadout:Num()==10 and swaps==0)")
+    lua.execute("evacuate() timers[900]() assert(loadout:Num()==10 and swaps==0)")
     assert path.read_text() == "invalid"
 
 
@@ -444,7 +489,7 @@ def test_inconsistent_tool_record_blocks_removal_and_is_preserved(lua, tmp_path,
     path = next(tmp_path.glob("tools-*.json"))
     data = json.dumps({**json.loads(path.read_text()), **damage})
     path.write_text(data)
-    lua.execute("remove() settle() assert(loadout:Num()==10 and swaps==0)")
+    lua.execute("evacuate() settle() assert(loadout:Num()==10 and swaps==0)")
     assert path.read_text() == data
     store = lua.eval('require("SmartUtility.tool_store")')
     record, journal, err = store.load(tmp_path.as_posix(), lua.table(world="a" * 32, player="0-0-0-1"))
@@ -852,7 +897,7 @@ def test_manual_return_cannot_abandon_displaced_item(lua, tmp_path):
         loadout:Get(4).item=nil
         bag:Get(0).item=pick
         choose(7,-1)
-        remove() settle()
+        evacuate() settle()
         assert(loadout:Num()==10 and bag:Get(0).item==pick and loadout:Get(7).item==displaced)
         assert(swaps==1 and exchanges==1)
     """)
@@ -1060,44 +1105,44 @@ def test_azerty_order_wheel_does_not_consume_physical_alt_four(lua, tmp_path):
     """)
 
 
-def test_instant_probe_bypasses_reload_and_logs_diagnostics(lua, tmp_path):
-    lua.globals().root = tmp_path.as_posix()
-    lua.execute("require('config').tool_instant_probe=true")
-    start(lua, tmp_path)
-    inventory(lua, unlocked=5)
+def test_tool_slots_remain_rooted_until_evacuation(lua, tmp_path):
+    ready(lua, tmp_path)
     lua.execute("""
-        pc.Pawn.CharacterMovement=obj({IsGrappling=function() return false end})
-        pc.Pawn.FishingComponent=obj({IsFishing=function() return false end,
-            IsCatchBattle=function() return false end,IsAiming=function() return false end})
-        local logs={}
-        print=function(s) logs[#logs+1]=s end
-        prepare()
-        assert(loadout:Num()==10)
-        local text=table.concat(logs)
-        assert(text:find("Tools probe: reload lock bypassed"))
-        assert(text:find("Tools probe %[after_prepare%]: size=10 unlocked=5 index=1 pinned=4"))
-        assert(text:find("Tools probe TryGetSlot %[after_prepare%]:"))
-        assert(text:find("Tools probe slot 6 %[after_prepare%]:"))
-        -- Without reload(), assigning and borrowing the pickaxe works immediately.
-        local adapter=require("SmartUtility.ue4ss_adapter")
-        local owner=adapter.get_context()
-        local state=adapter.tool_snapshot(owner,true)
-        local choice={home=7,source=4,expected=state.items[7].id,id=state.items[4].id,
-            container=state.id,address=state.address,bag=state.bag_id,bag_address=state.bag_address}
-        require("SmartUtility.tools").run("tool_edit",owner,root,adapter,print,print,
-            function(ms,fn) timers[ms]=function() fn(adapter.get_context()) end end,choice)
-        settle()
-        assert(loadout:Get(7).item==pick and loadout:Get(4):IsEmpty())
+        local extra={loadout:Get(6),loadout:Get(7),loadout:Get(8),loadout:Get(9)}
+        collect_slots(extra)
+        for _,cell in ipairs(extra) do assert(cell:IsValid()) end
+        choose(7,4)
         press("Two","LeftAlt") settle()
         assert(index==4 and loadout:Get(4).item==pick)
-        press("Two","LeftAlt") settle()
-        assert(index==1 and loadout:Get(7).item==pick)
-        logs={}
-        report()
-        assert(table.concat(logs):find("Tools probe %[report%]: size=10 unlocked=5 index=1 pinned=4"))
-        remove() settle()
+        evacuate() settle()
         assert(loadout:Num()==6 and loadout:Get(4).item==pick)
-        logs={}
-        report()
-        assert(table.concat(logs):find("Tools probe %[report%]: size=6 unlocked=5 index=1 pinned=0"))
+        collect_slots(extra)
+        for _,cell in ipairs(extra) do assert(not cell:IsValid()) end
+    """)
+
+
+def test_disabling_automatic_creation_keeps_native_slots_and_allows_evacuation(lua, tmp_path):
+    lua.execute('require("config").enable_tool_slots=false')
+    start(lua, tmp_path)
+    inventory(lua)
+    lua.execute("""
+        timers[900]()
+        assert(loadout:Num()==6 and not bindings["117:2"] and not bindings["116:2"])
+        evacuate() timers[400]()
+        assert(party:Num()==5 and loadout:Num()==6)
+    """)
+    assert not list(tmp_path.glob("tools-*"))
+
+
+def test_unarmed_player_can_evacuate_stored_tools_to_bag(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        choose(7,4)
+        index=-1
+        function pc.Pawn.ShooterComponent:GetHasWeapon() return nil end
+        evacuate() settle()
+        assert(loadout:Num()==6 and bag:Get(0).item==pick and selections==0)
+        timers[400]()
+        assert(party:Num()==5)
     """)

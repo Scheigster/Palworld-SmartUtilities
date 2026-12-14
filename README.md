@@ -10,9 +10,9 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 Installe [DarnMenu](https://www.nexusmods.com/palworld/mods/4245) et [DarnToasts and Panels](https://www.nexusmods.com/palworld/mods/4255) à côté de Smart Utility dans les mods UE4SS. Ils sont recommandés. La page utilise les contrôles de DarnMenu 1.8.11. Ouvre **Échap → Darn Mod Options → Smart Utility** puis valide avec **Apply**. Redémarre le jeu pour les touches, la progression et l’exclusion des bonus. Les autres réglages prennent effet en cours de partie, une fois le geste ou le transfert en cours terminé.
 
-**Avant d’utiliser les outils**, dans **Maintenance**, passe **Diagnostic**, **Ajouter les cases** et **Retirer les cases** de **Désactivé** à **Activé** et choisis leurs touches. **Diagnostic** affiche notamment la ressource visée et sa distance quand les outils contextuels sont activés. Ces trois actions n’ont aucun raccourci actif par défaut. Redémarre avant le premier essai.
+Les quatre cases d’outils sont disponibles dès le premier chargement. **Diagnostic** est facultatif. Pour afficher la grille, la ressource visée et sa distance, active-le dans **Maintenance** et choisis un raccourci.
 
-- Sans DarnMenu, décommente et adapte les lignes `config.hotkeys.tool_report`, `tool_prepare` et `tool_remove` dans [config.lua](Scripts/config.lua).
+- Sans DarnMenu, le raccourci de diagnostic se règle avec `config.hotkeys.tool_report` dans [config.lua](Scripts/config.lua).
 - Au premier démarrage avec DarnMenu, les réglages de jeu sont importés une fois dans `Mods/shared/SmartUtility_user.lua`. Ce fichier reste prioritaire si tu retires DarnMenu. Jeu fermé, tu peux y mettre par exemple `mode_tool_report = "custom"` et `key_tool_report = { key = "D", modifiers = { "CONTROL", "SHIFT" } }`. Les paramètres techniques, dont la taille d’équipe et les profils d’espèces, restent dans `config.lua`.
 - DarnToasts gère le style, la durée et le silence dans sa page **Toasts**. Sans lui, Smart Utility affiche les messages avec son propre HUD. Les indications contextuelles restent près de la ressource.
 
@@ -28,7 +28,7 @@ Le déploiement inclut `Scripts/SmartUtility/Combat.dll` pour la version Steam W
 
 ## Outils dans l’inventaire
 
-Sur une **copie de sauvegarde**, hors menu et à pied, **Diagnostic** contrôle la grille. **Ajouter les cases** ajoute quatre cases vides après les six cases natives. Sauvegarde puis recharge le monde avant d’y placer des outils. Si **Diagnostic** indique déjà dix cases, passe directement à l’inventaire.
+Le mod ajoute quatre cases vides après les six cases natives dès que l’inventaire est disponible. Les armes et les cases verrouillées restent en place. Tu peux y déposer tes outils immédiatement. Pour empêcher la création de nouvelles cases, règle `config.enable_tool_slots = false` dans [config.lua](Scripts/config.lua) avant de démarrer. Les cases déjà créées restent utilisables.
 
 Dans le sac, fais un **clic droit** sur un outil pour le placer dans sa case dédiée. Si elle est occupée, l’ancien outil prend la place du nouveau dans le sac. Tu peux aussi glisser un outil du sac ou d’une case d’arme inactive vers la case correspondante, ou cliquer sur cette dernière pour choisir l’exemplaire.
 
@@ -131,7 +131,7 @@ Si le tri change la case visée pendant un glissement, recommence le geste. Ferm
 | Alt gauche maintenu | Viser avec le grappin assigné ou déjà en main. Clic gauche pour lancer, relâchement sans clic pour annuler. |
 | Alt gauche deux fois au sol | Air dans les 300 ms |
 | Alt gauche + 5, 6, 7 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
-| Ctrl + Maj + E, deux fois | Tout renvoyer en Palbox et réduire l’équipe (Safe-Shrink) |
+| Ctrl + Maj + E, deux fois | Évacuer les outils et les Pals utilitaires avant désinstallation (Safe-Shrink) |
 
 **Smart Mount** se déclenche au relâchement d’**Alt gauche**. Maintenir la touche ne répète pas l’action. AltGr reste disponible. Dans DarnMenu, choisis Alt, Ctrl ou Maj gauche, ou **Autre** pour capturer une lettre, un chiffre ou une touche de fonction. Avec **Principale + touche**, les raccourcis suivent ce choix. Par exemple, si tu remplaces Alt par Ctrl, **Alt + 4** devient **Ctrl + 4**. En mode **Personnalisé**, choisis le raccourci complet, par exemple **Maj + R** ou **R** seul. Il reste identique si tu changes la touche principale. **Désactivé** supprime le raccourci direct.
 
@@ -162,15 +162,15 @@ Conserve `base_party_size = 5` pour la cible standard. La limite technique de 1 
 
 ## Sauvegarde et désinstallation
 
-Les Pals restent dans la sauvegarde native. Le fichier `SmartUtility/state_store.json` mémorise uniquement les GUID d’assignation par monde et joueur. Il ne contient pas les données des Pals. Si le mod est toujours présent au prochain chargement, il tente de restaurer les Pals retrouvés dans la Palbox vers leurs slots vides et débloqués. Un miroir illisible ne sera pas écrasé.
+Les Pals restent dans la sauvegarde native. Le fichier `SmartUtility/state_store.json` mémorise les identifiants des Pals et l’état de l’évacuation par monde et joueur. Au chargement, le mod peut restaurer les Pals depuis la Palbox vers leurs cases vides et débloquées. Après une évacuation réussie, le marqueur `evacuated` empêche la restauration et la création de nouvelles cases. Un miroir illisible reste intact.
 
 Les journaux JSON sont limités à 1 Mio chacun. Si un fichier est illisible ou trop volumineux, conserve-le avec sa copie `.bak` et `UE4SS.log`. Interromps les transferts et suis le [guide de reprise](docs/TOOL_SLOTS.md#reprise-et-retrait). En cas de restauration incomplète de l’inventaire, quitte sans sauvegarder si possible et repars d’une copie intacte.
 
 Le menu d’équipe conserve les neuf cases dès qu’une case utilitaire est occupée ou illisible. Le mod vérifie que la liste correspond à l’équipe locale avant de séparer les Pals de combat et les Pals utilitaires à l’écran. Les cases sauvegardées restent intactes. Utilise la Palbox pour gérer tes Pals utilitaires.
 
-1. Pour chaque monde concerné, range les outils et libère assez de places dans le sac ou les armes. Si les cases d’outils sont actives, retire-les avec **Retirer les cases**. Sauvegarde, recharge et confirme les six cases natives avec **Diagnostic**. Libère une place en Palbox par Pal utilitaire occupé.
-2. En monde ouvert, appuie sur **Ctrl + Maj + E**, relâche puis répète dans les **5 secondes**. Un menu ou un changement de session annule la demande. Même si DarnToasts est muet, la demande et le résultat restent visibles. Le mod revérifie les six cases natives, l’absence de journal d’outils, la Palbox et le rappel de la monture avant le premier échange. Attends la confirmation. En cas d’échec, garde le mod installé et contrôle l’équipe et la Palbox. Des Pals peuvent déjà avoir été rendus avant une erreur de réduction.
-3. Vérifie chaque Pal rendu et les cinq Pals de combat, puis sauvegarde et quitte le jeu. Redémarre complètement Palworld entre deux mondes tant que le [passage par le titre](docs/ROADMAP.md#essais-de-stabilisation-sur-copies) reste à valider. Ne rouvre pas un monde déjà évacué avec le mod actif.
+1. Pour chaque monde et personnage concerné, libère une place par outil dans le sac ou les cases d’arme débloquées et inactives, et une place en Palbox par Pal utilitaire. Descends de ta monture si tu as des outils à rendre.
+2. Hors menu, appuie sur **Ctrl + Maj + E**, relâche puis répète dans les **5 secondes**. Un menu ou un changement de session annule la demande. Le mod vérifie la place disponible, range l’outil en main, rend les outils et rétablit les six cases natives. Il revérifie ensuite la Palbox, rappelle la monture, rend les Pals et ramène l’équipe à cinq. Attends la confirmation, visible même si DarnToasts est muet.
+3. Vérifie les outils, chaque Pal rendu et les cinq Pals de combat. En cas d’échec, certains retours peuvent avoir abouti. Garde le mod installé, vérifie les inventaires et corrige le problème avant de répéter la commande. Après confirmation, sauvegarde et quitte le jeu. Si le miroir est indisponible, le mod ne peut pas mémoriser l’évacuation au prochain lancement. Redémarre complètement Palworld entre deux mondes tant que le [passage par le titre](docs/ROADMAP.md#essais-de-stabilisation-sur-copies) reste à valider.
 4. Jeu fermé, retire `SmartUtility` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles. Le compagnon peut rester installé pour conserver les objets achetés. Le retrait des objets personnalisés déjà possédés n’a pas été validé.
 
 **Compatibilité** — BaseMonitor et PalDumper gardent leurs touches. PalWheel et InstantPalboxSearch restent indépendants. L’essai conjoint à quatre slots reste à faire. Avant de modifier `base_party_size` ou d’ajouter un mod de taille d’équipe comme More Pal Slots, fais un Safe-Shrink. Si la taille de combat détectée diffère de la configuration, les actions sont suspendues. Rétablis la configuration précédente, évacue, sauvegarde et quitte avant de changer de taille.

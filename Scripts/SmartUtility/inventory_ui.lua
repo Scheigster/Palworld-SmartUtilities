@@ -12,7 +12,6 @@ local white, cyan = rgb(219, 239, 242), rgb(0, 194, 248)
 local heading = rgb(160, 237, 250)
 local dark, edge = rgb(7, 17, 25, 0.94), rgb(158, 177, 180, 0.34)
 local rarity = { rgb(76, 158, 59), rgb(0, 169, 236), rgb(184, 70, 235), rgb(247, 158, 36) }
-local message = require("SmartUtility.i18n").message
 
 local function restore_equip(ui)
     local press = ui.quick
@@ -274,7 +273,7 @@ local function fallback_button(ui, c, title, item, index)
     else
         local shortcut = ui.keys["tool_" .. role.key]
         hint = title .. (shortcut and ("  ·  " .. shortcut) or "")
-            .. "\n" .. message(ui.lang, ui.keys, ui.state.size == 6 and "tool_prepare_first" or "tool_choose")
+            .. "\n" .. t(ui.lang, "tool_choose")
     end
     return button(ui, c.panel, title, hint, 0, 0, 92, 92, c.click)
 end
@@ -662,8 +661,7 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
     if not widgets.install() then return hide(ui, "click hook unavailable") end
     local state, why = adapter.tool_snapshot(ctx, true)
     local rec, _, err = store.load(root, ctx)
-    if not state or err or (state.size ~= 6 and state.size ~= 10) or (rec and rec.legacy)
-        or (state.size == 10 and (not rec or rec.container ~= state.id)) then
+    if not state or err or state.size ~= 10 or not rec or rec.legacy or rec.container ~= state.id then
         return hide(ui, tostring(why or err or "unrecognized layout"))
     end
     ui.warning = nil

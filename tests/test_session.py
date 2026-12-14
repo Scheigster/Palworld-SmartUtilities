@@ -149,7 +149,7 @@ def setup_host(lua, tmp_path):
 
 
 @pytest.mark.parametrize("debug_unlock_all", [True, False])
-def test_host_rides_and_evacuates_then_restores_on_reload(lua, tmp_path, debug_unlock_all):
+def test_host_rides_and_evacuates_then_restores_from_active_mirror(lua, tmp_path, debug_unlock_all):
     from test_pickaxe import inventory
 
     scripts = setup_host(lua, tmp_path)
@@ -202,7 +202,10 @@ def test_host_rides_and_evacuates_then_restores_on_reload(lua, tmp_path, debug_u
         assert(party:Num()==5)
     """)
     data = json.loads((tmp_path / "state_store.json").read_text())
-    assert data["a"*32]["0-0-0-1"]["slots"]["ground_mount"] == "8-1-2-3"
+    record = data["a"*32]["0-0-0-1"]
+    assert record["slots"]["ground_mount"] == "8-1-2-3" and record["evacuated"]
+    record["evacuated"] = False
+    (tmp_path / "state_store.json").write_text(json.dumps(data))
     lua.execute("""
         party=container(9)
         party:Get(0).pal=combat
