@@ -1,6 +1,7 @@
 """Verify a native Palworld autosave while its party menu stays open."""
 
 import argparse
+from contextlib import contextmanager
 import ctypes
 import json
 import os
@@ -123,7 +124,21 @@ def check_mailbox(data):
         raise ValueError("UEBridge is busy")
 
 
-def connect(args):
+@contextmanager
+def reserve(ue4ss):
+    """Keep cooperating Smart Utility clients out of the same single-request mailbox."""
+    import msvcrt
+
+    with (ue4ss / "bridge/smartutility.lock").open("a+b") as lock:
+        lock.seek(0)
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as error:
+            raise ValueError("UEBridge is reserved by another test") from error
+        yield
+
+
+def connect(args, timeout=5):
     from ue4ss_bridge.server import BridgeError, eval_lua, request
 
     data = args.ue4ss.resolve(strict=True) / "bridge"
@@ -138,7 +153,7 @@ def connect(args):
         background()
         check_mailbox(data)
         try:
-            response = eval_lua(code, timeout=5)
+            response = eval_lua(code, timeout=timeout)
         except BridgeError as error:
             raise ValueError(str(error)) from error
         background()
@@ -230,7 +245,8 @@ def main():
     if not re.fullmatch(r"[A-Fa-f0-9]{32}", args.uid) or args.game_pid <= 0:
         parser.error("Provide a valid player GUID and game PID")
     try:
-        run(args)
+        with reserve(args.ue4ss):
+            run(args)
     except (OSError, ValueError, ImportError) as error:
         parser.exit(1, f"Live test failed: {error}\n")
 

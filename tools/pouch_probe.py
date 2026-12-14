@@ -216,6 +216,7 @@ if __name__ == "__main__":
     if not re.fullmatch("[a-fA-F0-9]{32}", args.uid) or args.uid == ZERO or args.game_pid <= 0:
         parser.error("Provide a valid player GUID and game PID")
     try:
-        run(args)
+        with live.reserve(args.ue4ss):
+            run(args)
     except (OSError, ValueError, ImportError, struct.error) as error:
         parser.exit(1, f"Observation failed: {error}\n")

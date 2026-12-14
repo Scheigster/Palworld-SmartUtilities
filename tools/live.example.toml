@@ -1,0 +1,15 @@
+[game]
+installation = "D:/SteamLibrary/steamapps/common/Palworld"
+ue4ss = "Mods/NativeMods/UE4SS"
+steam = "C:/Program Files (x86)/Steam/steam.exe"
+oodle = "C:/path/to/oo2core_9_win64.dll"
+saves = "%LOCALAPPDATA%/Pal/Saved/SaveGames/STEAM_ID"
+artifacts = "%LOCALAPPDATA%/SmartUtility/live"
+
+[worlds.full]
+name = "SU Palbox Pleine"
+guid = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
+[worlds.secondary]
+name = "SmartUtilityTest"
+guid = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"

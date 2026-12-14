@@ -6,3 +6,5 @@ state_store.json*
 pickaxe-*.json*
 tools-*.json*
 .ruff_cache/
+live.local.toml
+.venv-live/
