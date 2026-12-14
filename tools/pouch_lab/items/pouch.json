@@ -1,0 +1,13 @@
+{
+  "SmartUtility_SpherePouch": {
+    "Type": "Generic",
+    "TypeA": "Material",
+    "TypeB": "None",
+    "Rank": 0,
+    "Rarity": 1,
+    "Weight": 0.1,
+    "MaxStackCount": 1,
+    "Price": 0,
+    "SortID": 101956
+  }
+}

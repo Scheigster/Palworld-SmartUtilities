@@ -2,10 +2,15 @@
 param(
     [Parameter(Mandatory)] [string]$MinHook,
     [Parameter(Mandatory)] [string]$GameExecutable,
-    [Parameter(Mandatory)] [string]$Output
+    [Parameter(Mandatory)] [string]$Output,
+    [ValidateSet('chest_trace', 'pouch_guard', 'pouch_owner')] [string]$Probe = 'chest_trace',
+    [ValidatePattern('^[0-9a-fA-F]{32}$')] [string]$TestWorld
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+if ($Probe -ne 'chest_trace' -and (!$TestWorld -or $TestWorld -eq ('0' * 32))) {
+    throw 'Provide the exact GUID of the isolated solo test world.'
+}
 $MinHook = (Resolve-Path -LiteralPath $MinHook).Path
 $GameExecutable = (Resolve-Path -LiteralPath $GameExecutable).Path
 $Output = [IO.Path]::GetFullPath($Output, $PWD.Path)
@@ -27,11 +32,12 @@ $root = Split-Path $PSScriptRoot
 Push-Location $work
 try {
     $cpp = '/nologo', '/std:c++20', '/EHsc', '/MT', '/O2', '/W4', '/WX', "/I$PSScriptRoot", "/I$root\native", "/I$MinHook\include"
+    if ($TestWorld) { $cpp += "/DSU_TEST_WORLD=$($TestWorld.ToUpperInvariant())" }
     cl.exe /nologo /MT /O2 /c "$MinHook\src\buffer.c" "$MinHook\src\hook.c" "$MinHook\src\trampoline.c" "$MinHook\src\hde\hde64.c"
     $deps = 'buffer.obj', 'hook.obj', 'trampoline.obj', 'hde64.obj', 'bcrypt.lib'
-    cl.exe @cpp "$root\tests\native\chest_trace.cpp" @deps /Fe:chest-trace-test.exe
-    & .\chest-trace-test.exe $GameExecutable
-    cl.exe @cpp /LD "$PSScriptRoot\chest_trace.cpp" @deps /Fe:trace.dll /link /Brepro
+    cl.exe @cpp "$root\tests\native\$Probe.cpp" @deps /Fe:probe-test.exe
+    & .\probe-test.exe $GameExecutable
+    cl.exe @cpp /LD "$PSScriptRoot\$Probe.cpp" @deps /Fe:trace.dll /link /Brepro
     Copy-Item -LiteralPath .\trace.dll -Destination $Output -Force
 } finally {
     Pop-Location
