@@ -91,7 +91,7 @@ Sous **Préréglage d’équipe**, survole un Pal utilitaire pour afficher sa fi
 
 Les cases **Terre**, **Eau**, **Air** et **Planeur** acceptent les gestes suivants.
 
-- **Glisser-déposer** entre la Palbox et une case utilitaire dans les deux sens. Les coins passent au vert si le dépôt est autorisé, au rouge s’il est refusé. Dépose le Pal sur une case vide pour le déplacer ou sur un autre Pal pour échanger leurs places, même si la Palbox est pleine. Entre deux rôles, chaque Pal doit être compatible avec sa destination.
+- **Glisser-déposer** entre une case utilitaire et la Palbox ou les Pals de l’équipe, dans les deux sens. Les coins de la case utilitaire passent au vert si le dépôt est autorisé, au rouge s’il est refusé. Dépose le Pal sur une case vide pour le déplacer ou sur un autre Pal pour échanger leurs places, même si la Palbox est pleine. Chaque Pal qui rejoint une case utilitaire doit être compatible avec son rôle.
 - **Clic gauche** sur une case débloquée pour afficher les Pals compatibles de toutes les pages. Survole une ligne pour voir la fiche du Pal à droite, puis clique pour le choisir. Recherche par nom, espèce ou identifiant interne sans perdre le classement. En cas d’alerte de récupération sous les portraits, vérifie les occupants et renvoie les Pals concernés avant de les réassigner. La croix rouge ou un second clic sur la case ferme le sélecteur et laisse la Palbox ouverte.
 - **Déplacer** (clic droit par défaut) renvoie le Pal utilitaire en Palbox. Le renvoi reste possible si le rôle a été reverrouillé. Si la Palbox est pleine, le Pal reste en place.
 

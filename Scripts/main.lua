@@ -178,12 +178,16 @@ local function mutate(ctx, action, key, chosen, previous, origin)
         steps[1] = step
     end
 
+    local other = steps[1] and steps[1].other_party
+    local recall_combat = other and other < base and motion.spawned == other
     local function finish(fresh)
         if fresh.box_id ~= box_id then return report("failed") end
         if shrink and not tools.ready_for_shrink(root, fresh, adapter) then return report("tool_first") end
         local movement = adapter.movement(fresh)
         if movement.spawned == nil or movement.spawned >= base or movement.riding == nil
-            or (shrink and movement.riding) then return report("failed") end
+            or movement.spawned == other or ((shrink or recall_combat) and movement.riding) then
+            return report("failed")
+        end
         if not adapter.apply(fresh, steps, base, shrink) then return report("failed") end
         if shrink then
             paused = { token = fresh.token, world = fresh.world, player = fresh.player }
@@ -199,7 +203,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
         end
     end
     if shrink or steps[1].outgoing or steps[1].other_party or motion.spawned >= base then
-        adapter.recall(ctx, base, shrink, motion.spawned)
+        adapter.recall(ctx, base, shrink, motion.spawned, recall_combat)
         delayed(400, finish, origin, report)
     else
         finish(ctx)

@@ -410,7 +410,7 @@ function adapter.apply(ctx, steps, base, shrink)
     if menu_stash then return false end
     for _, step in ipairs(steps) do
         local other, index = other_endpoint(ctx, step)
-        if step.other_party and (index < base or step.party == index or shrink or #steps ~= 1) then return false end
+        if step.other_party and (index < 0 or step.party == index or shrink or #steps ~= 1) then return false end
         if step.party < base or not matches(ctx.otomo_container, step.party, step.outgoing)
             or not matches(other, index, step.incoming) then return false end
     end
@@ -978,15 +978,17 @@ local function describer()
 end
 
 -- Filtered cells can be rebound without changing their widget or display index.
-function adapter.box_cell(ctx, button)
+function adapter.palbox_cell(ctx, button, combat, base)
     if not is_valid(button) then return end
-    local visual = safe(function() return button.WBP_PalCommonCharacterSlot end)
+    local visual = combat and button or safe(function() return button.WBP_PalCommonCharacterSlot end)
     if not is_valid(visual) then return end
     local target = safe(function() return visual.TargetSlot end)
     if not is_valid(target) then return end
     local index = math.tointeger(safe(function() return target:GetSlotIndex() end))
-    if not index then return end
-    local slot, pal = inspect(ctx.palbox_container, index)
+    if not index or (combat and index >= base) then return end
+    local container = ctx.palbox_container
+    if combat then container = ctx.otomo_container end
+    local slot, pal = inspect(container, index)
     local address = ue.address(slot)
     if not address or address ~= ue.address(target) then return end
     if not pal then return { slot_index = index } end
@@ -1504,15 +1506,15 @@ function adapter.resource_target(ctx, report, pressed, aim, tracker)
     if report then report("Tool aim failed: %s", tostring(target)) end
 end
 
-function adapter.recall(ctx, base, dismount, spawned)
+function adapter.recall(ctx, base, dismount, spawned, recall_combat)
     local holder, rider = ctx.holder, ctx.rider_comp
     spawned = spawned or spawned_slot(holder)
     local utility = spawned ~= nil and spawned >= base
-    if (dismount or utility) and is_player_riding(ctx) and is_valid(rider) then
+    if (dismount or utility or recall_combat) and is_player_riding(ctx) and is_valid(rider) then
         pcall(function() rider:GetOff(true, false) end)
         if is_player_riding(ctx) then pcall(function() rider:DettachRiderNoAnimation() end) end
     end
-    for i = base, (safe(function() return ctx.otomo_container:Num() end) or 0) - 1 do
+    local function recall_slot(i)
         local _, pal = inspect(ctx.otomo_container, i)
         if pal and is_valid(pal.handle) then
             local actor = safe(function() return holder:TryGetOtomoActorBySlotIndex(i) end)
@@ -1521,7 +1523,11 @@ function adapter.recall(ctx, base, dismount, spawned)
             if is_valid(actor) then pcall(function() holder:InactiveActor(actor, false, {}) end) end
         end
     end
-    if utility then pcall(function() holder:SetActivateOtomoID_ToALL(-1) end) end
+    if recall_combat then recall_slot(spawned) end
+    for i = base, (safe(function() return ctx.otomo_container:Num() end) or 0) - 1 do
+        recall_slot(i)
+    end
+    if utility or recall_combat then pcall(function() holder:SetActivateOtomoID_ToALL(-1) end) end
     if (safe(function() return holder:GetSelectedOtomoID() end) or 0) >= base then
         pcall(function() ctx.pc:SetOtomoSlot(0) end)
     end

@@ -47,6 +47,15 @@ local function payload(operation)
     if valid(operation) then return safe(function() return address(operation.Payload) end) end
 end
 
+local function matches_visual(operation, button)
+    local visual = safe(function() return operation.DefaultDragVisual end)
+    if not valid(visual) or payload(operation) ~= address(visual) then return false end
+    local icon = safe(function() return visual.WBP_PalCommonCharacterSlot end)
+    if not valid(icon) or not valid(button) then return false end
+    local slot = safe(function() return address(icon.TargetSlot) end)
+    return slot and slot == safe(function() return address(button.TargetSlot) end)
+end
+
 local function bind(ui, drag, operation)
     if not valid(operation) then return end
     if drag.outgoing then
@@ -55,21 +64,22 @@ local function bind(ui, drag, operation)
         -- Preserve DefaultDragVisual but reserve the exchange for the validated swap.
         operation.Payload = ui.panel
         if payload(operation) ~= address(ui.panel) then return end
-    elseif not address(drag.source) or payload(operation) ~= address(drag.source) then
-        return
+    elseif payload(operation) ~= address(drag.source) then
+        if not drag.combat or not matches_visual(operation, drag.source) then return end
     end
+    drag.payload = payload(operation)
     drag.id = address(operation)
 end
 
-local function start(ui, widget, _, operation)
+local function start(ui, widget, _, operation, combat)
     local pressed = release(ui)
     local cell = ui.cells[address(widget)]
     ui.drag = nil
     if cell and cell == pressed and cell.row.pal then
         ui.drag = { outgoing = cell }
     elseif not cell then
-        local pal = adapter.box_cell(ui.ctx, widget)
-        if pal and pal.stable_id then ui.drag = { source = widget, pal = pal } end
+        local pal = adapter.palbox_cell(ui.ctx, widget, combat, ui.cfg.base_party_size)
+        if pal and pal.stable_id then ui.drag = { source = widget, pal = pal, combat = combat } end
     end
     if ui.drag then bind(ui, ui.drag, operation) end
 end
@@ -77,15 +87,7 @@ end
 -- UE4SS can expose the out parameter only after Slate has started the operation.
 local function bind_pending(ui, drag, operation)
     if not valid(operation) then return end
-    if drag.outgoing then
-        local visual = safe(function() return operation.DefaultDragVisual end)
-        if not valid(visual) or payload(operation) ~= address(visual) then return end
-        local icon = safe(function() return visual.WBP_PalCommonCharacterSlot end)
-        local button = drag.outgoing.button
-        if not valid(icon) or not valid(button) then return end
-        local slot = safe(function() return address(icon.TargetSlot) end)
-        if not slot or slot ~= safe(function() return address(button.TargetSlot) end) then return end
-    end
+    if drag.outgoing and not matches_visual(operation, drag.outgoing.button) then return end
     bind(ui, drag, operation)
 end
 
@@ -95,15 +97,15 @@ end
 
 local function accepts_drag(ui, cell, drag)
     if not drag or not drag.id or drag.cancelled or drag.released then return false end
-    if drag.outgoing then
+    if drag.outgoing or drag.combat then
         local row = cell.row
-        return manager.reorder(ui.cfg, ui.state, row.role.key, drag.outgoing.row.pal,
+        return manager.reorder(ui.cfg, ui.state, row.role.key, drag.pal or drag.outgoing.row.pal,
             row.pal and row.pal.stable_id) ~= nil
     end
     return accepts(ui, cell, drag.pal)
 end
 
-local function drop(ui, widget, _, operation)
+local function drop(ui, widget, _, operation, combat)
     local drag = ui.drag
     if not drag or drag.released or drag.cancelled then return end
     if drag.source and not drag.id then bind(ui, drag, operation) end
@@ -112,8 +114,7 @@ local function drop(ui, widget, _, operation)
     local receiver = ui.cells[address(widget)]
     local cell = drag.outgoing or receiver
     local source = drag.source or widget
-    local expected = address(drag.outgoing and ui.panel or source)
-    if not cell or not expected or payload(operation) ~= expected then return end
+    if not cell or not drag.payload or payload(operation) ~= drag.payload then return end
     local allowed = not receiver or accepts_drag(ui, receiver, drag)
     drag.released = true
     if not allowed then return end
@@ -124,13 +125,15 @@ local function drop(ui, widget, _, operation)
             end
         end)
     end
-    local target = drag.pal or adapter.box_cell(ui.ctx, source)
-    if not target or (drag.outgoing and target.stable_id and not accepts(ui, cell, target)) then return end
+    local party = drag.combat or (drag.outgoing and combat)
+    local target = drag.pal or adapter.palbox_cell(ui.ctx, source, party, ui.cfg.base_party_size)
+    if not target then return end
+    if drag.outgoing and target.stable_id and not party and not accepts(ui, cell, target) then return end
     defer(ui, cell, function()
         if drag.cancelled or adapter.cancelled_drag(ui.pc) then return end
-        local current = adapter.box_cell(ui.ctx, source)
+        local current = adapter.palbox_cell(ui.ctx, source, party, ui.cfg.base_party_size)
         if current and current.slot_index == target.slot_index and current.stable_id == target.stable_id then
-            ui.submit("drop", cell.row, current)
+            ui.submit(party and "reorder" or "drop", cell.row, current)
         end
     end)
 end
@@ -221,12 +224,12 @@ local function click(ui, widget)
 end
 
 function input.install(current)
-    local function hook(path, handler)
+    local function hook(path, handler, combat)
         if installed[path] then return true end
         local ok, err = pcall(RegisterHook, path, function(self, _, event, operation)
             local ui = current()
             if not ui or ui.busy or not ui.panel or not ui.current(ui) then return end
-            local success, issue = pcall(handler, ui, unwrap(self), event, unwrap(operation))
+            local success, issue = pcall(handler, ui, unwrap(self), event, unwrap(operation), combat)
             if not success then print("[SmartUtility] Palbox input failed: " .. tostring(issue) .. "\n") end
         end)
         if not ok then print("[SmartUtility] Palbox input hook failed: " .. tostring(err) .. "\n") end
@@ -235,8 +238,8 @@ function input.install(current)
     end
     return hook(TEAM_FN .. "OnPreviewMouseButtonDown", press)
         and hook(BOX_FN .. "OnDragDetected", start)
-        and hook(TEAM_FN .. "OnDragDetected", start)
-        and hook(TEAM_FN .. "OnDrop", drop)
+        and hook(TEAM_FN .. "OnDragDetected", start, true)
+        and hook(TEAM_FN .. "OnDrop", drop, true)
         and hook(BOX_FN .. "OnDrop", drop)
         and hook(TEAM_FN .. "OnMouseButtonUp", click)
         and hook(TEAM_FN .. "BndEvt__WBP_IngameMenu_PalBox_PalList_WBP_PalInvisibleButton_"

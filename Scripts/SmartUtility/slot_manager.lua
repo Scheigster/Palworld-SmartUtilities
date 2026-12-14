@@ -139,12 +139,13 @@ end
 function manager.reorder(cfg, state, key, source, previous_id)
     local base, from = cfg.base_party_size, source.slot_index
     local role = slots.list[from - base + 1]
-    if not role or role.key == key then return end
+    if from < 0 or (from >= base and not role) or (role and role.key == key) then return end
     local index = slots.index(key, base)
     local incoming, old = manager.find(state.party, from), manager.find(state.party, index)
-    if not incoming or incoming.stable_id ~= source.stable_id or (old and old.stable_id) ~= previous_id then return end
-    if manager.validate(key, incoming, cfg, state, false, from) then return end
-    if old and manager.validate(role.key, old, cfg, state, false, index) then return end
+    if (incoming and incoming.stable_id) ~= source.stable_id or (old and old.stable_id) ~= previous_id then return end
+    if not incoming and (role or not old) then return end
+    if incoming and manager.validate(key, incoming, cfg, state, false, from) then return end
+    if role and old and manager.validate(role.key, old, cfg, state, false, index) then return end
     return { party = index, other_party = from, incoming = source.stable_id, outgoing = previous_id }
 end
 

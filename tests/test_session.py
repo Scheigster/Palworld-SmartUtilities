@@ -665,6 +665,87 @@ def test_palbox_slate_payload_and_geometry_when_drag_out_parameter_is_missing(lu
     """)
 
 
+def test_palbox_drag_between_combat_and_utility_slots(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local mount=pal(15,"Garm")
+        party:Get(0).pal=mount
+        timers[300]()
+        local row=obj({TargetSlot=party:Get(0)})
+        local icon=obj({WBP_PalCommonCharacterSlot=obj({TargetSlot=row.TargetSlot})})
+        operation=obj({Payload=icon,DefaultDragVisual=icon})
+        hooks[teamPath.."OnDragDetected"](row,{},left,nil)
+        local green=corners(5)
+        assert(green.G>green.R and operation.Payload==icon)
+        drop_role(5)
+        timers[400]()
+        assert(party:Get(0):IsEmpty() and party:Get(5).pal==mount)
+        timers[300]()
+        drag_role(5)
+        hooks[teamPath.."OnDrop"](row,{},left,operation)
+        timers[400]()
+        assert(party:Get(0).pal==mount and party:Get(5):IsEmpty())
+        assert(box:Get(0).pal==wolf and box:Get(1).pal==alpaca)
+        close_box()
+    """)
+
+
+@pytest.mark.parametrize("scenario", ["swap", "wrong_icon", "changed"])
+def test_palbox_drag_from_combat_checks_source_and_payload(lua, tmp_path, scenario):
+    setup_palbox(lua, tmp_path)
+    lua.globals().scenario = scenario
+    lua.execute("""
+        local mount,old=pal(15,"Garm"),pal(16,"Alpaca")
+        party:Get(4).pal,party:Get(5).pal=mount,old
+        timers[300]()
+        local row=obj({TargetSlot=party:Get(4)})
+        local slot=scenario=="wrong_icon" and box:Get(1) or row.TargetSlot
+        local icon=obj({WBP_PalCommonCharacterSlot=obj({TargetSlot=slot})})
+        operation=obj({Payload=icon,DefaultDragVisual=icon})
+        hooks[teamPath.."OnDragDetected"](row,{},left,operation)
+        if scenario=="changed" then row.TargetSlot=party:Get(0) end
+        drop_role(5)
+        if scenario=="swap" then
+            timers[400]()
+            assert(party:Get(4).pal==old and party:Get(5).pal==mount)
+        else
+            assert(not timers[400] and party:Get(4).pal==mount and party:Get(5).pal==old)
+        end
+        close_box()
+    """)
+
+
+@pytest.mark.parametrize("scenario", ["swap", "incompatible", "changed", "respawned"])
+def test_palbox_drop_on_occupied_combat_slot(lua, tmp_path, scenario):
+    setup_palbox(lua, tmp_path)
+    lua.globals().scenario = scenario
+    lua.execute("""
+        local mount,old=pal(15,"Garm"),pal(16,"Alpaca")
+        party:Get(5).pal=old
+        if scenario~="incompatible" then party:Get(0).pal=mount end
+        active,riding=0,true
+        timers[300]()
+        drag_role(5)
+        hooks[teamPath.."OnDrop"](obj({TargetSlot=party:Get(0)}),{},left,operation)
+        if scenario=="incompatible" then
+            assert(not timers[400] and active==0 and riding)
+            assert(party:Get(0).pal==combat and party:Get(5).pal==old)
+        else
+            assert(active==-1 and not riding)
+            if scenario=="changed" then party:Get(0).pal=combat end
+            if scenario=="respawned" then active=0 end
+            timers[400]()
+            if scenario=="swap" then
+                assert(party:Get(0).pal==old and party:Get(5).pal==mount)
+            else
+                assert(party:Get(5).pal==old)
+                assert(party:Get(0).pal==(scenario=="changed" and combat or mount))
+            end
+        end
+        close_box()
+    """)
+
+
 def test_palbox_hybrid_swap_validates_both_roles_and_updates_both_slots(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
