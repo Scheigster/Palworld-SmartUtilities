@@ -98,7 +98,15 @@ def verify_inventory(observed, saved, instances):
         raise ValueError("Dynamic egg instances differ between memory and save")
 
 
-def observe(call, world, player):
+def verify_chest(observed, saved):
+    if not saved or observed.get("owner") != guid(saved["concrete"]):
+        raise ValueError("Missing chest or unexpected container owner")
+    for key in ("model", "concrete", "child", "static", "builder", "capacity", "items"):
+        if observed.get(key) != saved[key]:
+            raise ValueError(f"Chest {key} differs between memory and save")
+
+
+def observe(call, world, player, chest=None):
     script = Path(__file__).with_suffix(".lua").resolve().as_posix()
     scripts = (live.ROOT / "Scripts").as_posix()
     return call(f"""
@@ -110,7 +118,8 @@ def observe(call, world, player):
         package.path = previous
         assert(ok, adapter)
         local driver = assert(loadfile({live.lua_text(script)}))()
-        return driver.observe({{world={live.lua_text(world)}, player={live.lua_text(player)}}}, adapter.get_context())
+        return driver.observe({{world={live.lua_text(world)}, player={live.lua_text(player)},
+            chest={live.lua_text(guid(chest)) if chest else "nil"}}}, adapter.get_context())
     """)
 
 
@@ -128,7 +137,7 @@ def run(args):
         (args.artifacts / name).write_text(json.dumps(state, indent=2), encoding="utf-8")
 
     call = live.connect(args)
-    before = observe(call, world.name, player)
+    before = observe(call, world.name, player, args.chest)
     record("before.json", before)
     reference = live.signature(files)
     deadline = time.monotonic() + args.timeout
@@ -143,7 +152,7 @@ def run(args):
         time.sleep(0.25)
     else:
         raise TimeoutError("No complete fresh autosave")
-    after = observe(call, world.name, player)
+    after = observe(call, world.name, player, args.chest)
     record("after.json", after)
     level, user, meta = data
     if before["session"] != after["session"] or pouch_save.world_name(meta) != args.copy_name:
@@ -154,6 +163,15 @@ def run(args):
     record("inventory.json", saved)
     for observation in (before, after):
         verify_inventory(observation, saved, instances)
+    if args.chest:
+        from pouch_chest_save import chests
+        target = chests(level).get(args.chest)
+        record("chest.json", target)
+        for observation in (before, after):
+            verify_chest(observation["chest"], target)
+        if before["chest"]["address"] != after["chest"]["address"]:
+            raise ValueError("Chest container changed during observation")
+        print(f"Matched {target['static']} with {target['capacity']} slots and {len(target['items'])} stacks.")
     if args.previous_save:
         previous = [live.decompress(args.oodle, (args.previous_save / file.name).read_bytes()) for file in files]
         if pouch_save.world_name(previous[2]) != args.copy_name:
@@ -173,6 +191,7 @@ def run(args):
 if __name__ == "__main__":
     parser = live.arguments(__doc__)
     parser.add_argument("--copy-name", required=True, help="Exact world name in LevelMeta.sav")
+    parser.add_argument("--chest", type=str.upper, help="Also resolve this standard chest model GUID")
     parser.add_argument("--previous-save", type=Path, help="Earlier report's save folder for a single Common move")
     args = parser.parse_args()
     if not re.fullmatch("[a-fA-F0-9]{32}", args.uid) or args.uid == ZERO or args.game_pid <= 0:

@@ -35,6 +35,36 @@ function probe.read_slot(slot, index, container)
     return { slot = index, static = name, count = count, created = created, ["local"] = key }
 end
 
+local function chest(ctx, manager, model_id)
+    local maps = StaticFindObject("/Script/Pal.Default__PalUtility"):GetMapObjectManager(ctx.pc)
+    local id = {}
+    for i, key in ipairs({ "A", "B", "C", "D" }) do
+        local word = tonumber(model_id:sub(8 * i - 7, 8 * i), 16)
+        id[key] = word >= 0x80000000 and word - 0x100000000 or word
+    end
+    local model = maps:FindModel(id)
+    assert(model:IsValid() and guid(model.InstanceId) == model_id, "Missing map object")
+    local concrete = maps:FindConcreteModel(model.ConcreteModelInstanceId)
+    assert(concrete:IsValid() and concrete.bDisposed == false
+        and model.ConcreteModel:GetAddress() == concrete:GetAddress()
+        and guid(concrete:GetModelInstanceId()) == model_id, "Wrong concrete model")
+    local module = concrete:GetItemContainerModule()
+    local c = module:GetContainer()
+    local child = guid(module:GetContainerId().ID)
+    assert(c:IsValid() and guid(c:GetId().ID) == child and child ~= zero
+        and manager:GetContainer(c:GetId()):GetAddress() == c:GetAddress(), "Unresolved chest")
+    local size, items = math.tointeger(c:Num()), {}
+    assert(size and size > 0 and size <= 1024, "Invalid chest size")
+    for i = 0, size - 1 do
+        local item = probe.read_slot(c:Get(i), i, child)
+        if item then items[#items + 1] = item end
+    end
+    return { model = model_id, concrete = guid(concrete:GetInstanceId()), child = child,
+        static = model.MapObjectMasterDataId:ToString(), builder = guid(model.BuildPlayerUId),
+        owner = guid(c.OwnerMapObjectInstanceId), capacity = size, items = items,
+        address = tostring(c:GetAddress()), group = guid(c.BelongInfo.GroupId) }
+end
+
 local function reflected(name)
     local class = StaticFindObject("/Script/Pal." .. name)
     assert(class:IsValid(), "Missing class " .. name)
@@ -77,6 +107,7 @@ function probe.observe(request, ctx)
         classes[name] = reflected(name)
     end
     return { inventory = inventory, eggs = eggs, classes = classes, time = os.time(),
+        chest = request.chest and chest(ctx, manager, request.chest),
         session = { world = ctx.world, player = ctx.player, pawn = tostring(assert(ctx.pawn_id)),
             controller = tostring(assert(ctx.controller_id)), containers = addresses } }
 end

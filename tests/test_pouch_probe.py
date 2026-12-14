@@ -101,6 +101,28 @@ def test_saved_item_reads_both_little_endian_guids_and_rejects_truncation(probe)
         saved_item(raw[:38])
 
 
+def test_standalone_container_requires_an_existing_key_and_valid_capacity(probe):
+    from pouch_save import container
+
+    def name(text):
+        return struct.pack("<i", len(text) + 1) + text.encode() + b"\0"
+
+    def field(key, kind, subtype, payload):
+        return name(key) + name(kind) + struct.pack("<Q", len(payload)) + subtype + b"\0" + payload
+
+    key = bytes(range(16))
+    records = field("Slots", "StructProperty", name("PalItemSlotSaveData") + bytes(16), b"")
+    slots = field("Slots", "ArrayProperty", name("StructProperty"), bytes(4) + records)
+    capacity = field("SlotNum", "IntProperty", b"", struct.pack("<i", 10))
+    assert container({key: slots + capacity}, key) == {
+        "id": "03020100070605040B0A09080F0E0D0C", "capacity": 10, "items": [],
+    }
+    with pytest.raises(ValueError):
+        container({}, key)
+    with pytest.raises(ValueError):
+        container({key: slots + capacity[:-4] + bytes(4)}, key)
+
+
 @pytest.fixture
 def driver(lua):
     return lua.eval("function(p) return assert(loadfile(p))() end")((TOOLS / "pouch_probe.lua").as_posix())
@@ -156,6 +178,17 @@ def test_bridge_refuses_another_clients_pending_response(probe, tmp_path):
     with pytest.raises(ValueError, match="busy"):
         live_autosave.check_mailbox(tmp_path)
     assert pending.read_text() == "pending"
+
+
+@pytest.mark.parametrize("field", ["model", "concrete", "child", "capacity", "static", "items", "owner"])
+def test_chest_requires_both_model_ids_and_the_same_resolved_inventory(probe, field):
+    row = {"model": "1" * 32, "concrete": "2" * 32, "child": "3" * 32, "static": "ItemChest",
+           "capacity": 80, "items": [], "builder": "4" * 32}
+    memory = {**row, "owner": row["concrete"]}
+    probe.verify_chest(memory, row)
+    memory[field] = None
+    with pytest.raises(ValueError):
+        probe.verify_chest(memory, row)
 
 
 def test_native_control_requires_one_dynamic_move_and_no_other_change(probe):

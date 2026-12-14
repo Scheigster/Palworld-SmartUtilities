@@ -98,6 +98,20 @@ def container_records(level):
     return entries
 
 
+def container(containers, raw_id):
+    if raw_id not in containers or not any(raw_id):
+        raise ValueError("Missing container")
+    entry = containers[raw_id]
+    rows, pos = _records(entry, "Slots", "PalItemSlotSaveData")
+    size, _ = _field(entry, "SlotNum", "Int", offset=pos)
+    capacity, = struct.unpack("<i", size)
+    items = sorted(map(saved_item, rows), key=lambda item: item["slot"])
+    indices = {item["slot"] for item in items}
+    if capacity <= 0 or len(indices) != len(items) or max(indices, default=-1) >= capacity:
+        raise ValueError("Invalid container capacity or slot index")
+    return {"id": _guid(raw_id), "capacity": capacity, "items": items}
+
+
 def inventory(containers, player, uid):
     user, _ = _field(player, "SaveData", "Struct", "PalWorldPlayerSaveData")
     saved_uid, _ = _field(user, "PlayerUId", "Struct", "Guid", 0)
@@ -108,17 +122,7 @@ def inventory(containers, player, uid):
     for name in INVENTORIES:
         key, _ = _field(info, name + "ContainerId", "Struct", "PalContainerId")
         raw_id, _ = _field(key, "ID", "Struct", "Guid", 0)
-        if raw_id not in containers:
-            raise ValueError(f"Missing {name} container")
-        entry = containers[raw_id]
-        rows, pos = _records(entry, "Slots", "PalItemSlotSaveData")
-        size, _ = _field(entry, "SlotNum", "Int", offset=pos)
-        capacity, = struct.unpack("<i", size)
-        items = sorted(map(saved_item, rows), key=lambda item: item["slot"])
-        indices = {item["slot"] for item in items}
-        if len(indices) != len(items) or max(indices, default=-1) >= capacity:
-            raise ValueError(f"Duplicate or invalid {name} slot")
-        result[name] = {"id": _guid(raw_id), "capacity": capacity, "items": items}
+        result[name] = container(containers, raw_id)
     return result
 
 
