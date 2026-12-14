@@ -1,0 +1,210 @@
+"""Verify a native Palworld autosave while its party menu stays open."""
+
+import argparse
+import ctypes
+import json
+import os
+from pathlib import Path
+import re
+import struct
+import time
+import uuid
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SLOT_ARRAY = b"Slots\0\x0e\0\0\0ArrayProperty\0"
+GUID = b"Guid\0" + bytes(17)
+SLOT_NUM = b"\x08\0\0\0SlotNum\0\x0c\0\0\0IntProperty\0"
+
+
+def verify_party(*parties):
+    baseline = parties[0]
+    if len(baseline) != 9 or len(set(baseline)) != 9 or "0-0-0-0" in baseline:
+        raise ValueError("Expected nine distinct occupied party slots")
+    if any(party != baseline for party in parties[1:]):
+        raise ValueError("Autosave or live state contains a different party")
+
+
+def decompress(path, raw):
+    size, compressed, header = struct.unpack_from("<II4s", raw)
+    if header != b"PlM1" or not 0 < size < 200_000_000 or compressed != len(raw) - 12:
+        raise ValueError("Invalid PlM1 save header")
+    oodle = ctypes.CDLL(str(path)).OodleLZ_Decompress
+    pointer = ctypes.c_void_p
+    count = ctypes.c_ssize_t
+    oodle.argtypes = [pointer, count, pointer, count, ctypes.c_int, ctypes.c_int,
+                      ctypes.c_int, pointer, count, pointer, pointer, pointer, count, ctypes.c_int]
+    oodle.restype = count
+    out = ctypes.create_string_buffer(size)
+    if oodle(raw[12:], compressed, out, size, 1, 0, 0, None, 0, None, None, None, 0, 3) != size:
+        raise ValueError("Oodle decompression failed")
+    if out.raw[:4] != b"GVAS":
+        raise ValueError("Invalid GVAS payload")
+    return out.raw
+
+
+def party_ids(level, player):
+    field = player.index(b"OtomoCharacterContainerId\0")
+    guid_at = player.index(GUID, field, field + 180) + len(GUID)
+    container = player[guid_at:guid_at + 16]
+    section = level.index(b"CharacterContainerSaveData\0")
+    owner = level.index(container, section)
+    slots = level.index(SLOT_ARRAY, owner, owner + 2048)
+    length = struct.unpack_from("<Q", level, slots + 24)[0]
+    end = slots + 52 + length
+    blob = level[slots + 52:end]
+    if not level.startswith(SLOT_NUM, end) or struct.unpack_from("<i", level, end + 37)[0] != 9:
+        raise ValueError("Expected nine slots in the saved party")
+    if struct.unpack_from("<i", blob)[0] != 9:
+        raise ValueError("Expected nine saved character records")
+    records = {}
+    for match in re.finditer(rb"RawData\x00", blob):
+        pos = match.start()
+        has_index = b"SlotIndex\0" in blob[max(0, pos - 53):pos]
+        index = struct.unpack_from("<i", blob, pos - 8)[0] if has_index else 0
+        if index in records:
+            raise ValueError("Duplicate saved slot index")
+        records[index] = "-".join(map(str, struct.unpack_from("<4i", blob, pos + 72)))
+    if set(records) != set(range(9)):
+        raise ValueError("Missing or unexpected saved slot index")
+    return [records[i] for i in range(9)]
+
+
+def signature(files):
+    return tuple((stat.st_mtime_ns, stat.st_size) for stat in (file.stat() for file in files))
+
+
+def snapshot(files, folder, oodle, expected_stamp=None):
+    stamp = signature(files)
+    if expected_stamp is not None and stamp != expected_stamp:
+        return None
+    contents = [file.read_bytes() for file in files]
+    if stamp != signature(files) or any(len(raw) != meta[1] for raw, meta in zip(contents, stamp)):
+        return None
+    folder.mkdir()
+    for file, raw in zip(files, contents):
+        (folder / file.name).write_bytes(raw)
+    return party_ids(*(decompress(oodle, raw) for raw in contents))
+
+
+def foreground_pid():
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+    pid = ctypes.c_ulong()
+    if not user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(pid)):
+        raise OSError("Could not verify which window has focus")
+    return pid.value
+
+
+def lua_text(value):
+    return json.dumps(value, ensure_ascii=False)
+
+
+def run(args):
+    from ue4ss_bridge.server import BridgeError, eval_lua, request
+
+    world = args.copy.resolve(strict=True)
+    if not re.fullmatch(r"[A-Fa-f0-9]{32}", world.name):
+        raise ValueError("Pass the folder of a dedicated world copy")
+    player_words = [int.from_bytes(bytes.fromhex(args.uid)[i:i + 4], "big", signed=True)
+                    for i in range(0, 16, 4)]
+    player = "-".join(map(str, player_words))
+    data = args.ue4ss.resolve(strict=True) / "bridge"
+    os.environ["UE4SS_BRIDGE_DATA_DIR"] = str(data)
+    os.environ["UE4SS_BRIDGE_GAME_DIR"] = str(args.game_dir.resolve(strict=True))
+    files = (world / "Level.sav", world / "Players" / f"{args.uid}.sav")
+    deadline = time.monotonic() + args.timeout
+    lua_deadline = int(time.time()) + args.timeout + 2
+    states = []
+
+    def background():
+        if foreground_pid() == args.game_pid:
+            raise ValueError("Palworld has focus. Test stopped.")
+
+    def call(code):
+        background()
+        try:
+            response = eval_lua(code, timeout=5)
+        except BridgeError as error:
+            raise ValueError(str(error)) from error
+        background()
+        if response.get("protocol") != 3 or not response["ok"]:
+            raise ValueError(response.get("error") or "Unsupported UEBridge response")
+        return response["result"]
+
+    background()
+    try:
+        ready = request("hello", timeout=5)
+    except BridgeError as error:
+        raise ValueError(str(error)) from error
+    if ready.get("protocol") != 3 or not ready.get("ok"):
+        raise ValueError("UEBridge protocol 3 is required")
+    args.artifacts.mkdir(parents=True, exist_ok=False)
+    baseline = snapshot(files, args.artifacts / "before", args.oodle)
+    if baseline is None:
+        raise ValueError("Reference save changed while copying")
+    verify_party(baseline)
+    script = lua_text(Path(__file__).with_suffix(".lua").resolve().as_posix())
+    code = (
+        "assert(not UEB.smart_utility_test or UEB.smart_utility_test().finished, 'Test already running'); "
+        f"UEB.smart_utility_test = assert(loadfile({script}))("
+        f"{lua_text((ROOT / 'Scripts').as_posix())}, "
+        f"{{ world = {lua_text(world.name)}, player = {lua_text(player)}, expires = {lua_deadline}, "
+        f"expected = {{{','.join(map(lua_text, baseline))}}} }}); return true"
+    )
+    try:
+        call(code)
+        reference = saved = current = None
+        while time.monotonic() < deadline:
+            result = call(f"return UEB.smart_utility_test({'true' if saved else 'false'})")
+            for event in result["events"][len(states):]:
+                states.append(event)
+                state = event["state"]
+                print(state, flush=True)
+                if state == "failed":
+                    raise ValueError(event["data"])
+                if state == "open":
+                    current = event["data"]
+                    verify_party(baseline, current)
+                    reference = signature(files)
+                if state == "complete":
+                    if saved is None:
+                        raise ValueError("Menu closed without a verified autosave")
+                    verify_party(baseline, current, saved, event["data"])
+                    print("Autosave preserved all nine InstanceIds while the native party menu was open.")
+                    return
+            if reference is not None and saved is None:
+                stamp = signature(files)
+                if all(new[0] > old[0] for new, old in zip(stamp, reference)):
+                    time.sleep(0.35)
+                    try:
+                        saved = snapshot(files, args.artifacts / "during", args.oodle, stamp)
+                    except PermissionError:
+                        continue
+                    if saved is not None:
+                        verify_party(baseline, current, saved)
+            time.sleep(0.2)
+        raise TimeoutError("No matching autosave and close confirmation before the deadline")
+    finally:
+        (args.artifacts / "events.json").write_text(json.dumps(states, indent=2), encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("copy", "ue4ss", "game-dir", "oodle", "artifacts"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--game-pid", type=int, required=True)
+    parser.add_argument("--uid", default="00000000000000000000000000000001")
+    parser.add_argument("--timeout", type=int, default=95, choices=range(10, 161), metavar="10..160")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[A-Fa-f0-9]{32}", args.uid) or args.game_pid <= 0:
+        parser.error("Provide a valid player GUID and game PID")
+    try:
+        run(args)
+    except (OSError, ValueError, ImportError) as error:
+        parser.exit(1, f"Live test failed: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

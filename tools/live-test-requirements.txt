@@ -1,0 +1,1 @@
+ue4ss-bridge==1.2.0
