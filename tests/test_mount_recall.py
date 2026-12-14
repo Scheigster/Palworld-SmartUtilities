@@ -3,8 +3,16 @@ import pytest
 from test_session import setup_host
 
 
-def setup_recall(lua, tmp_path):
+def setup_recall(lua, tmp_path, *, hook_available=True):
     scripts = setup_host(lua, tmp_path)
+    if not hook_available:
+        lua.execute("""
+            local register=RegisterHook
+            function RegisterHook(path,...)
+                if path:find("ThrowPalByOutSide") then error("hook unavailable") end
+                return register(path,...)
+            end
+        """)
     lua.execute("""
         function LoopInGameThreadWithDelay(ms,fn) sample=fn end
         function tap()
@@ -76,13 +84,53 @@ def test_only_the_local_utility_recall_skips_the_follow_up_summon(lua, tmp_path)
     """)
 
 
-def test_cancelled_gesture_does_not_affect_later_vanilla_returns(lua, tmp_path):
+def test_old_controller_cannot_consume_the_new_controllers_return(lua, tmp_path):
     setup_recall(lua, tmp_path)
     lua.execute("""
         tap() timers[300]()
-        timers[3000]()
+        local old=pc
+        pc=obj(setmetatable({}, {__index=old}))
+        finish_return(mount,wolf,old)
+        assert(active==2)
+    """)
+
+
+@pytest.mark.parametrize("cancel", ["timers[3000]()", "before_load_map()"])
+def test_cancelled_gesture_does_not_affect_later_vanilla_returns(lua, tmp_path, cancel):
+    setup_recall(lua, tmp_path)
+    lua.execute("tap() timers[300]()")
+    lua.execute(cancel)
+    lua.execute("""
         finish_return(mount,wolf)
         assert(active==2)
+    """)
+
+
+@pytest.mark.parametrize("change", ["before_load_map()", "active=-1", "active=2", 'party:Get(5).pal=pal(10,"Garm")'])
+def test_pending_alt_recall_cannot_summon_or_recall_a_replacement(lua, tmp_path, change):
+    setup_recall(lua, tmp_path)
+    lua.execute("tap()")
+    lua.execute(change)
+    lua.execute("""
+        local before=active
+        timers[300]()
+        assert(gestures==0 and active==before and not forced)
+    """)
+
+
+@pytest.mark.parametrize("selection", ['"unreadable"', "1.5", "0/0"])
+def test_invalid_selection_never_reaches_native_slot_lookup(lua, tmp_path, selection):
+    setup_recall(lua, tmp_path)
+    lua.execute("tap() timers[300]()")
+    lua.execute(f"function holder:GetSelectedOtomoID() return {selection} end")
+    lua.execute("""
+        local lookup=holder.GetOtomoIndividualHandle
+        function holder:GetOtomoIndividualHandle(index)
+            if not math.tointeger(index) then invalid_lookup=true end
+            return lookup(self,index)
+        end
+        finish_return(mount,wolf)
+        assert(not invalid_lookup and active==2)
     """)
 
 
@@ -103,6 +151,34 @@ def test_queued_recall_is_not_cut_short_or_restarted(lua, tmp_path):
         check_gesture()
         finish_return(mount,wolf)
         assert(active==-1 and selected==2)
+    """)
+
+
+def test_missing_hook_uses_the_direct_recall_without_waiting_for_an_animation(lua, tmp_path):
+    setup_recall(lua, tmp_path, hook_available=False)
+    lua.execute("""
+        riding=true
+        function player:GetComponentByClass()
+            return obj({IsRiding=function() return riding end, GetOff=function(_,skip)
+                if skip then riding=false end
+                return true
+            end})
+        end
+        tap()
+        assert(not riding and active==-1 and gestures==0 and not timers[50])
+    """)
+
+
+def test_invalidated_actions_are_not_queried_after_play(lua, tmp_path):
+    setup_recall(lua, tmp_path)
+    lua.execute("""
+        function actions:PlayActionByType() self.IsValid=function() return false end end
+        function actions:IsActiveActionType()
+            if not self:IsValid() then invalid_read=true end
+            return false
+        end
+        tap() timers[300]()
+        assert(not invalid_read and active==-1)
     """)
 
 
@@ -168,9 +244,35 @@ def test_rejected_action_falls_back_without_blocking_shortcuts(lua, tmp_path):
     """)
 
 
+def test_stalled_dismount_never_despawns_the_controlled_pawn(lua, tmp_path):
+    start_dismount(lua, tmp_path)
+    lua.execute("""
+        for i=1,30 do advance() end
+        assert(not timers[50] and active==5 and riding and not forced)
+        tap()
+        assert(timers[50], "the player can retry after a timeout")
+    """)
+
+
+def test_refused_dismount_cannot_force_the_controlled_mount_inactive(lua, tmp_path):
+    setup_recall(lua, tmp_path)
+    lua.execute("""
+        local rider=player:GetComponentByClass()
+        function rider:GetOff() return false end
+        function pc:IsRiding() return riding end
+        pc.Pawn,riding=mount,true
+        timers[900]()
+        tap()
+        assert(active==5 and riding and not forced and gestures==0)
+    """)
+
+
 @pytest.mark.parametrize("change", [
+    "before_load_map()",
     'party:Get(5).pal=pal(9,"Garm")',
     "active=0",
+    "pc.IsRiding=nil player:GetComponentByClass().IsRiding=nil",
+    "mount.IsValid=function() return false end",
     "pc.Pawn=obj({GetComponentByClass=player.GetComponentByClass})",
     "party=container(9) party:Get(5).pal=wolf",
     "pc.bShowMouseCursor=true",

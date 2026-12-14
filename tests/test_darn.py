@@ -385,6 +385,7 @@ def test_repeated_controller_restarts_keep_native_conflicts_out_of_toasts(lua, t
             end
             return find(name)
         end
+        package.loadlib=function() return function(v) return v end end
         messages={}
         require("SmartUtility.hud_toast").show=function(s) table.insert(messages,s) end
     """)

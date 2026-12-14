@@ -222,12 +222,12 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     end
 end
 
-local play_mount_recall = adapter.mount_recall(base, later, log)
+local play_mount_recall, clear_mount_recall = adapter.mount_recall(base, later, log)
 
 local function recall_mount(ctx, movement)
     local index = movement.spawned
     local role = slots.list[index - base + 1]
-    if not role or not role.mount then return recall(ctx, true) end
+    if not play_mount_recall or not role or not role.mount then return recall(ctx, true) end
     if not movement.riding then
         if not play_mount_recall(ctx, index) then recall(ctx, true) end
         return
@@ -236,23 +236,22 @@ local function recall_mount(ctx, movement)
     -- Dismount can transfer possession from the Pal to the original player pawn.
     local ticket = adapter.dismount_for_recall(ctx, index)
     if not ticket then return recall(ctx, true) end
-    local attempts = 30
-    local function resume()
-        if operation ~= ticket then return end
-        operation = nil
-        local fresh = adapter.get_context()
-        if not fresh or adapter.in_transition(fresh) or adapter.menu_open(fresh)
-            or palbox.active() or inventory.active() or (cfg.block_in_arena and adapter.is_in_arena()) then return end
-        local ready = adapter.recall_ready(fresh, ticket)
-        if ready == nil then return end
-        if ready and play_mount_recall(fresh, index) then return end
-        attempts = attempts - 1
-        if attempts == 0 then return recall(fresh, true) end
-        later(50, resume)
+    local function wait_for_rider(attempts)
+        later(50, function()
+            if operation ~= ticket then return end
+            operation = nil
+            local fresh = adapter.get_context()
+            if not fresh or adapter.in_transition(fresh) or adapter.menu_open(fresh)
+                or palbox.active() or inventory.active() or (cfg.block_in_arena and adapter.is_in_arena()) then return end
+            local ready = adapter.recall_ready(fresh, ticket)
+            if ready == nil or (ready and play_mount_recall(fresh, index)) then return end
+            if attempts > 1 then return wait_for_rider(attempts - 1) end
+            if not ready then return notify("failed") end
+            recall(fresh, true)
+        end)
         operation = ticket
     end
-    later(50, resume)
-    operation = ticket
+    wait_for_rider(30)
 end
 
 local function mount(ctx, key, switching, expected)
@@ -286,11 +285,14 @@ end
 local function smart(ctx, double)
     local state = adapter.snapshot(ctx, false)
     if not state then return notify("invalid") end
-    local key = manager.smart(adapter.movement(ctx), manager.find(state.party, slots.index("ground_mount", base)), double or pending ~= nil)
+    local index = slots.index("ground_mount", base)
+    local ground = manager.find(state.party, index)
+    local movement = adapter.movement(ctx)
+    local key = manager.smart(movement, ground, double or pending ~= nil)
     pending = nil
     if key ~= "ground_mount" then return mount(ctx, key) end
     -- Wait only on the ground, so the first press cannot mount and consume the second as a dismount.
-    local ticket = {}
+    local ticket = { recall_id = movement.spawned == index and ground.stable_id }
     pending = ticket
     later(cfg.double_tap_ms, function()
         if pending ~= ticket then return end
@@ -298,6 +300,7 @@ local function smart(ctx, double)
         local fresh = adapter.get_context()
         local reason = shortcut_block(fresh)
         if reason then return log("Smart Mount cancelled: %s", reason) end
+        if ticket.recall_id and not adapter.same_deployed_pal(fresh, index, ticket.recall_id) then return end
         mount(fresh, key)
     end)
 end
@@ -763,6 +766,9 @@ adapter.install_party_menu_guard(cfg, debug_log, log, later, function(status, ct
     palbox.open_team(status)
     tick()
 end, palbox.close_team, function()
+    pending = nil
+    if operation and operation.dismount then operation = nil end
+    if clear_mount_recall then clear_mount_recall() end
     if sync_mount_hud then sync_mount_hud(nil) end
     leave_orders()
 end)
