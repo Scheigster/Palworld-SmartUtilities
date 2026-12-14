@@ -556,19 +556,24 @@ def borrow_pickaxe_on_full_grid(lua, tmp_path):
     """)
 
 
-def test_full_grid_evacuation_waits_for_stable_hand_before_swap(lua, tmp_path):
+@pytest.mark.parametrize("stale_until", [250, 750, 2000])
+def test_full_grid_evacuation_waits_for_stable_hand_before_swap(lua, tmp_path, stale_until):
     borrow_pickaxe_on_full_grid(lua, tmp_path)
+    lua.globals().stale_until = stale_until
     lua.execute("""
         local shooter=pc.Pawn.ShooterComponent
         local get=shooter.GetHasWeapon
         local stale=obj({GetItemId=function() return borrowed end})
         elapsed=0
         function shooter:GetHasWeapon()
-            if elapsed<=250 then return stale end
+            if elapsed<=stale_until then return stale end
             return get(self)
         end
         evacuate()
-        while elapsed<=250 do assert(step()) end
+        while elapsed<=stale_until do
+            assert(step(), "hand confirmation stopped at "..elapsed.." ms")
+            assert(exchanges==1 and swaps==4 and not timers[400])
+        end
         assert(index==4 and selections==2 and exchanges==1 and not timers[400])
         settle()
         assert(exchanges==2 and selections==2 and loadout:Get(3).item==displaced)
@@ -576,6 +581,33 @@ def test_full_grid_evacuation_waits_for_stable_hand_before_swap(lua, tmp_path):
         timers[400]()
         assert(party:Num()==5)
     """)
+
+
+@pytest.mark.parametrize("change", ["stuck", "selection", "displaced", "menu"])
+def test_late_hand_evacuation_aborts_without_retrying_or_moving_items(lua, tmp_path, change):
+    borrow_pickaxe_on_full_grid(lua, tmp_path)
+    lua.globals().change = change
+    lua.execute("""
+        local shooter=pc.Pawn.ShooterComponent
+        local get=shooter.GetHasWeapon
+        local stale=obj({GetItemId=function() return borrowed end})
+        function shooter:GetHasWeapon() return stale end
+        elapsed=0
+        evacuate()
+        while elapsed<750 do assert(step()) end
+        assert(index==4 and exchanges==1 and swaps==4)
+        if change=="selection" then index=2 end
+        if change=="displaced" then loadout:Get(7).item=item("Other",777) end
+        if change=="menu" then pc.bShowMouseCursor=true end
+        if change~="stuck" then shooter.GetHasWeapon=get end
+        settle()
+        if change=="stuck" then assert(elapsed>750 and elapsed<=3500)
+        else assert(elapsed==1000) end
+        assert(selections==2 and exchanges==1 and swaps==4 and not timers[400])
+        assert(active==5 and party:Num()==9 and loadout:Num()==10 and loadout:Get(3).item==borrowed)
+    """)
+    record = json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+    assert record["swap"]["index"] == 3 and "edit" not in record
 
 
 def test_full_grid_evacuation_rechecks_displaced_item_while_waiting(lua, tmp_path):

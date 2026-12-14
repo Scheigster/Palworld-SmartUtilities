@@ -7,6 +7,8 @@ local resource = require("SmartUtility.resource_target")
 local tools = {}
 local delays = { 40, 60, 150 }
 local evacuation_hand_delays = { 100, 150, 250, 250 }
+local hand_poll = { 250 }
+local max_hand_polls = 10
 local equipped
 
 function tools.ready_for_shrink(root, ctx, adapter, expected)
@@ -418,15 +420,26 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         -- Before swapping two occupied slots during evacuation, verify the
         -- restored hand and both loan endpoints on two consecutive reads.
         local settle_hand = removing and swap.displaced ~= nil
-        local matched = false
+        local matched, polls = false, 0
         local function selected(after)
             local ready = hand(after, target, expected) and slots.pair(after, swap) == "out"
             local stable = ready and (not settle_hand or matched)
             matched = ready
+            if stable and polls > 0 then
+                log("Tools: evacuation hand confirmed after %d extra reads, index=%d", polls, target)
+            end
             return stable
         end
         local function unconfirmed(after)
             local pair = slots.pair(after, swap)
+            -- The selector can already point at the previous item while the
+            -- old actor is still in hand. Only poll this specific transition.
+            if settle_hand and polls < max_hand_polls and pair == "out"
+                and after.index == target and after.selected == expected and after.items[target].id == expected
+                and (after.held == swap.tool or after.hand_actor == "none" or matched) then
+                polls = polls + 1
+                return confirm(selected, done, unconfirmed, hand_poll)
+            end
             if pair == "out" and hand(after, swap.index, swap.tool) then watch(after, swap) end
             fail(string.format("Unconfirmed selection: action=%s target=%d expected=%s index=%d selected=%s held=%s pair=%s",
                 action, target, expected, after.index, tostring(after.selected), tostring(after.held or after.hand_actor),
