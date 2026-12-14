@@ -8,7 +8,6 @@ from pathlib import Path
 import re
 import struct
 import time
-import uuid
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,7 +73,7 @@ def signature(files):
     return tuple((stat.st_mtime_ns, stat.st_size) for stat in (file.stat() for file in files))
 
 
-def snapshot(files, folder, oodle, expected_stamp=None):
+def copy_snapshot(files, folder, oodle, expected_stamp=None):
     stamp = signature(files)
     if expected_stamp is not None and stamp != expected_stamp:
         return None
@@ -84,7 +83,12 @@ def snapshot(files, folder, oodle, expected_stamp=None):
     folder.mkdir()
     for file, raw in zip(files, contents):
         (folder / file.name).write_bytes(raw)
-    return party_ids(*(decompress(oodle, raw) for raw in contents))
+    return tuple(decompress(oodle, raw) for raw in contents)
+
+
+def snapshot(files, folder, oodle, expected_stamp=None):
+    data = copy_snapshot(files, folder, oodle, expected_stamp)
+    return None if data is None else party_ids(*data)
 
 
 def foreground_pid():
@@ -101,22 +105,30 @@ def lua_text(value):
     return json.dumps(value, ensure_ascii=False)
 
 
-def run(args):
-    from ue4ss_bridge.server import BridgeError, eval_lua, request
-
+def world_and_player(args):
     world = args.copy.resolve(strict=True)
     if not re.fullmatch(r"[A-Fa-f0-9]{32}", world.name):
         raise ValueError("Pass the folder of a dedicated world copy")
     player_words = [int.from_bytes(bytes.fromhex(args.uid)[i:i + 4], "big", signed=True)
                     for i in range(0, 16, 4)]
-    player = "-".join(map(str, player_words))
+    return world, "-".join(map(str, player_words))
+
+
+def check_mailbox(data):
+    # The bridge client deletes old replies before sending a request.
+    if any((data / name).exists() for name in ("request.json", "request.tmp", "response.json", "response.tmp")):
+        raise ValueError("UEBridge mailbox is busy")
+    trace = data / "lastop.log"
+    if trace.exists() and not trace.read_text(encoding="utf-8").startswith("idle"):
+        raise ValueError("UEBridge is busy")
+
+
+def connect(args):
+    from ue4ss_bridge.server import BridgeError, eval_lua, request
+
     data = args.ue4ss.resolve(strict=True) / "bridge"
     os.environ["UE4SS_BRIDGE_DATA_DIR"] = str(data)
     os.environ["UE4SS_BRIDGE_GAME_DIR"] = str(args.game_dir.resolve(strict=True))
-    files = (world / "Level.sav", world / "Players" / f"{args.uid}.sav")
-    deadline = time.monotonic() + args.timeout
-    lua_deadline = int(time.time()) + args.timeout + 2
-    states = []
 
     def background():
         if foreground_pid() == args.game_pid:
@@ -124,6 +136,7 @@ def run(args):
 
     def call(code):
         background()
+        check_mailbox(data)
         try:
             response = eval_lua(code, timeout=5)
         except BridgeError as error:
@@ -134,12 +147,23 @@ def run(args):
         return response["result"]
 
     background()
+    check_mailbox(data)
     try:
         ready = request("hello", timeout=5)
     except BridgeError as error:
         raise ValueError(str(error)) from error
     if ready.get("protocol") != 3 or not ready.get("ok"):
         raise ValueError("UEBridge protocol 3 is required")
+    return call
+
+
+def run(args):
+    world, player = world_and_player(args)
+    files = (world / "Level.sav", world / "Players" / f"{args.uid}.sav")
+    deadline = time.monotonic() + args.timeout
+    lua_deadline = int(time.time()) + args.timeout + 2
+    states = []
+    call = connect(args)
     args.artifacts.mkdir(parents=True, exist_ok=False)
     baseline = snapshot(files, args.artifacts / "before", args.oodle)
     if baseline is None:
@@ -190,13 +214,18 @@ def run(args):
         (args.artifacts / "events.json").write_text(json.dumps(states, indent=2), encoding="utf-8")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def arguments(description):
+    parser = argparse.ArgumentParser(description=description)
     for name in ("copy", "ue4ss", "game-dir", "oodle", "artifacts"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--game-pid", type=int, required=True)
     parser.add_argument("--uid", default="00000000000000000000000000000001")
     parser.add_argument("--timeout", type=int, default=95, choices=range(10, 161), metavar="10..160")
+    return parser
+
+
+def main():
+    parser = arguments(__doc__)
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Fa-f0-9]{32}", args.uid) or args.game_pid <= 0:
         parser.error("Provide a valid player GUID and game PID")
