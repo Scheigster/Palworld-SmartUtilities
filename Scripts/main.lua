@@ -75,10 +75,11 @@ local function later(ms, fn)
     end
 end
 
-local function cancel()
+local function cancel(possession_change)
     if grapple then adapter.end_grapple_aim(grapple.aim, log) end
     grapple = nil
-    epoch, pending, operation = epoch + 1, nil, nil
+    epoch, pending = epoch + 1, nil
+    if not (possession_change and operation and operation.dismount) then operation = nil end
     aim_ctx, anchor, aim_skip = nil, nil, 0
     tracker:reset()
     prompt.reset()
@@ -221,17 +222,43 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     end
 end
 
+local function recall_mount(ctx, movement)
+    local index = movement.spawned
+    local role = slots.list[index - base + 1]
+    if not role or not role.mount then return recall(ctx, true) end
+    if not movement.riding then
+        if not adapter.play_mount_recall(ctx, index) then recall(ctx, true) end
+        return
+    end
+
+    -- Dismount can transfer possession from the Pal to the original player pawn.
+    local ticket = adapter.dismount_for_recall(ctx, index)
+    if not ticket then return recall(ctx, true) end
+    local attempts = 30
+    local function resume()
+        if operation ~= ticket then return end
+        operation = nil
+        local fresh = adapter.get_context()
+        if not fresh or adapter.in_transition(fresh) or adapter.menu_open(fresh)
+            or palbox.active() or inventory.active() or (cfg.block_in_arena and adapter.is_in_arena()) then return end
+        local ready = adapter.recall_ready(fresh, ticket)
+        if ready == nil then return end
+        if ready and adapter.play_mount_recall(fresh, index) then return end
+        attempts = attempts - 1
+        if attempts == 0 then return recall(fresh, true) end
+        later(50, resume)
+        operation = ticket
+    end
+    later(50, resume)
+    operation = ticket
+end
+
 local function mount(ctx, key, switching, expected)
     local movement = adapter.movement(ctx)
     if movement.spawned == nil or movement.riding == nil then return notify("failed") end
-    if key == "recall" then
-        recall(ctx, true)
-        return
-    end
-    local index = slots.index(key, base)
-    if not switching and movement.spawned == index then
-        recall(ctx, true)
-        return
+    local index = key ~= "recall" and slots.index(key, base)
+    if key == "recall" or (not switching and movement.spawned == index) then
+        return recall_mount(ctx, movement)
     end
     local state = adapter.snapshot(ctx, false)
     if not state then return notify("invalid") end
@@ -416,7 +443,7 @@ local function tick()
         return
     end
     if not current(ctx) then
-        cancel()
+        cancel(true)
         session = nil
         if adapter.in_transition(ctx) or adapter.menu_open(ctx) then return end
         initialize(ctx)
@@ -761,7 +788,7 @@ end
 pcall(function()
     RegisterHook("/Script/Engine.PlayerController:ClientRestart", function()
         ExecuteInGameThread(function()
-            cancel()
+            cancel(true)
             session, input_pc = nil, nil
             start_polling()
         end)

@@ -1627,6 +1627,47 @@ function adapter.resource_target(ctx, report, pressed, aim, tracker)
     if report then report("Tool aim failed: %s", tostring(target)) end
 end
 
+local function mount_actor(ctx, index)
+    return safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(index) end)
+end
+
+function adapter.dismount_for_recall(ctx, index)
+    local player = safe(function() return ctx.pc:GetDefaultPlayerCharacter() end)
+    local rider = component(player, "PalRiderComponent")
+    if not is_valid(rider) or not is_valid(safe(function() return player:GetActionComponent() end)) then return end
+    local _, pal = inspect(ctx.otomo_container, index)
+    local actor = ue.address(mount_actor(ctx, index))
+    local pawn = ue.address(player)
+    if not pal or not actor or not pawn or (ctx.pawn_id ~= actor and ctx.pawn_id ~= pawn) then return end
+    local ticket = {
+        dismount = true, index = index, id = pal.stable_id, actor = actor, pawn = pawn,
+        controller = ue.address(ctx.pc), token = ctx.token, player = ctx.player, world = ctx.world,
+    }
+    if safe(function() return rider:GetOff(false, false) end) then return ticket end
+end
+
+function adapter.recall_ready(ctx, ticket)
+    if ctx.token ~= ticket.token or ctx.world ~= ticket.world or ctx.player ~= ticket.player
+        or ue.address(ctx.pc) ~= ticket.controller or (ctx.pawn_id ~= ticket.pawn and ctx.pawn_id ~= ticket.actor)
+        or ue.address(safe(function() return ctx.pc:GetDefaultPlayerCharacter() end)) ~= ticket.pawn
+        or spawned_slot(ctx.holder) ~= ticket.index or not matches(ctx.otomo_container, ticket.index, ticket.id)
+        or ue.address(mount_actor(ctx, ticket.index)) ~= ticket.actor then
+        return nil
+    end
+    return ctx.pawn_id == ticket.pawn and is_player_riding(ctx) == false
+end
+
+function adapter.play_mount_recall(ctx, index)
+    local actor = mount_actor(ctx, index)
+    local actions = safe(function() return ctx.pawn:GetActionComponent() end)
+    if not is_valid(actor) or not is_valid(actions) then return false end
+    local kind = 68 -- EPalActionType::ReturnOtomoPal in Palworld 1.0.5
+    -- BP_ActionReturnOtomoPal owns the sphere, montage and delayed inactivation.
+    local function active_or_queued() return actions:IsActiveActionType(kind, true) end
+    return safe(active_or_queued) or is_valid(safe(function() return actions:PlayActionByType(actor, kind) end))
+        or safe(active_or_queued)
+end
+
 function adapter.recall(ctx, base, dismount, spawned, recall_combat)
     local holder, rider = ctx.holder, ctx.rider_comp
     spawned = spawned or spawned_slot(holder)
