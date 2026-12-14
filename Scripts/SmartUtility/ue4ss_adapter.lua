@@ -1539,9 +1539,9 @@ local function classify_hit(hit, player, report, aim)
         point = { X = point.X, Y = point.Y, Z = point.Z } }
 end
 
-local fish_cache, pal_cache
+local fish_cache
 function adapter.clear_resource_cache()
-    fish_cache, pal_cache = nil, nil
+    fish_cache = nil
 end
 
 local function fishing_actors(ctx, refresh, over_water)
@@ -2525,6 +2525,51 @@ end
 
 local sphere_cycling = false
 local sphere_rate_probe
+local sphere_bonuses_cache
+local sphere_inv_cache
+local sphere_sweep_objects = { 2, 3, 6, 7, 8, 9, 10 }
+local cached_kismet, cached_layout, cached_pal_util, cached_pal_class
+
+local function get_kismet()
+    if not is_valid(cached_kismet) then
+        cached_kismet = safe(function() return StaticFindObject("/Script/Engine.Default__KismetSystemLibrary") end)
+    end
+    return is_valid(cached_kismet) and cached_kismet or nil
+end
+
+local function get_layout_lib()
+    if not is_valid(cached_layout) then
+        cached_layout = safe(function() return StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary") end)
+    end
+    return is_valid(cached_layout) and cached_layout or nil
+end
+
+local function get_pal_util()
+    if not is_valid(cached_pal_util) then
+        cached_pal_util = safe(function() return StaticFindObject("/Script/Pal.Default__PalUtility") end)
+    end
+    return is_valid(cached_pal_util) and cached_pal_util or nil
+end
+
+local function get_pal_class()
+    if not is_valid(cached_pal_class) then
+        cached_pal_class = safe(function() return StaticFindObject("/Script/Pal.PalCharacter") end)
+    end
+    return is_valid(cached_pal_class) and cached_pal_class or nil
+end
+
+local function each_ue_array(array, visit)
+    if type(array) == "table" and not array.ForEach then
+        for _, value in pairs(array) do visit(unwrap(value)) end
+    elseif array and array.ForEach then
+        array:ForEach(function(_, value) visit(unwrap(value)) end)
+    end
+end
+
+function adapter.clear_sphere_cache()
+    sphere_bonuses_cache, sphere_inv_cache = nil, nil
+    cached_kismet, cached_layout, cached_pal_util, cached_pal_class = nil, nil, nil, nil
+end
 
 local function read_fixed_point(value)
     if type(value) == "number" then return value end
@@ -2578,12 +2623,27 @@ function adapter.sphere_change_binding()
     return { caption = spheres.key_caption(keys[1]), keys = keys }
 end
 
-function adapter.sphere_inventory(ctx)
-    if not ctx or not is_valid(ctx.pc) or not is_valid(ctx.inv_data) then return nil end
+function adapter.current_sphere(ctx)
+    if not ctx or not is_valid(ctx.pc) then return nil end
     local owner = equipment_owner(ctx.pc, ctx.pawn)
     local selector = loadout_selector(ctx.pc, owner)
     if not is_valid(selector) then return nil end
-    local current = spheres.normalize_id(to_text(safe(function() return selector.NowEquipBallItemID end)))
+    return spheres.normalize_id(to_text(safe(function() return selector.NowEquipBallItemID end))),
+        selector, ue.address(selector)
+end
+
+function adapter.sphere_inventory(ctx, refresh)
+    if not ctx or not is_valid(ctx.pc) or not is_valid(ctx.inv_data) then return nil end
+    local current, selector, selector_id = adapter.current_sphere(ctx)
+    if not selector then return nil end
+    local now = os.clock()
+    if not refresh and sphere_inv_cache and sphere_inv_cache.token == ctx.token
+        and sphere_inv_cache.loadout_id == selector_id and now < sphere_inv_cache.expires then
+        return {
+            loadout = selector, loadout_id = selector_id, current = current,
+            counts = sphere_inv_cache.counts, owned = sphere_inv_cache.owned,
+        }
+    end
     local counts, owned = {}, {}
     for _, def in ipairs(spheres.list) do
         local count = tonumber(safe(function() return ctx.inv_data:CountItemNum(FName(def.id)) end)) or 0
@@ -2593,8 +2653,12 @@ function adapter.sphere_inventory(ctx)
             owned[#owned + 1] = def.id
         end
     end
+    sphere_inv_cache = {
+        token = ctx.token, loadout_id = selector_id, expires = now + 0.5,
+        counts = counts, owned = owned,
+    }
     return {
-        loadout = selector, loadout_id = ue.address(selector),
+        loadout = selector, loadout_id = selector_id,
         current = current, counts = counts, owned = owned,
     }
 end
@@ -2613,39 +2677,11 @@ function adapter.step_sphere(loadout, direction)
     return ok
 end
 
-function adapter.install_sphere_change_hook(on_player_change, log_fn)
-    local ok, err = pcall(function()
-        RegisterHook("/Script/Pal.PalLoadoutSelectorComponent:ChangeNextBallLoadout", function() end, function(self_param)
-            if sphere_cycling then return end
-            local target = unwrap(self_param)
-            local ctx = adapter.get_context()
-            if not ctx or not is_valid(ctx.pc) then return end
-            local local_sel = loadout_selector(ctx.pc, equipment_owner(ctx.pc, ctx.pawn))
-            if is_valid(target) and is_valid(local_sel) and ue.address(target) ~= ue.address(local_sel) then
-                return
-            end
-            on_player_change()
-        end)
-    end)
-    if log_fn then
-        if ok then log_fn("Sphere change hook ready")
-        else log_fn("Sphere change hook unavailable (%s), using key fallback", tostring(err)) end
-    end
-    return ok
-end
-
-function adapter.sphere_key_just_pressed(pc, keys)
-    if not is_valid(pc) or type(keys) ~= "table" then return false end
-    for _, name in ipairs(keys) do
-        if not input_keys[name] then input_keys[name] = { KeyName = FName(name) } end
-        if safe(function() return pc:WasInputKeyJustPressed(input_keys[name]) end) == true then
-            return true
-        end
-    end
-    return false
-end
-
 local function read_player_bonuses(ctx)
+    local now = os.clock()
+    if sphere_bonuses_cache and sphere_bonuses_cache.token == ctx.token and now < sphere_bonuses_cache.expires then
+        return sphere_bonuses_cache.value
+    end
     local bonuses = {}
     local record = is_valid(ctx.player_state) and safe(function() return ctx.player_state.RecordData end)
     if is_valid(record) then
@@ -2658,6 +2694,7 @@ local function read_player_bonuses(ctx)
         local rate = tonumber(safe(function() return world_settings.OptionWorldSettings.PalCaptureRate end))
         if rate and rate > 0 then bonuses.world_capture_rate = rate end
     end
+    sphere_bonuses_cache = { token = ctx.token, expires = now + 30, value = bonuses }
     return bonuses
 end
 
@@ -2666,7 +2703,13 @@ local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
     local actor_id = ue.address(actor)
     local owner_pawn = equipment_owner(ctx.pc, ctx.pawn)
     if not actor_id or actor_id == ctx.pawn_id or actor_id == ue.address(owner_pawn) then return nil end
+    if safe(function() return actor.bHidden end) == true
+        or safe(function() return actor:IsActorBeingDestroyed() end) == true then return nil end
     if safe(function() return actor:IsPlayerControlled() end) == true then return nil end
+    local loc = safe(function() return actor:K2_GetActorLocation() end) or (hit and hit.ImpactPoint)
+    if not loc then return nil end
+    local distance = resource.distance(player_loc, loc)
+    if distance > spheres.reach_cm then return nil end
     local param_comp = safe(function() return actor:GetCharacterParameterComponent() end)
     if not is_valid(param_comp) then return nil end
     if safe(function() return param_comp:IsDead() end) == true then return nil end
@@ -2684,8 +2727,8 @@ local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
     if not is_zero_guid(safe(function() return save_param.BaseCampId end)) then return nil end
     local species_id = to_text(safe(function() return save_param.CharacterID end))
     if species_id == "" or species_id == "None" or species_id:match("^GYM_") then return nil end
-    local pal_util = safe(function() return StaticFindObject("/Script/Pal.Default__PalUtility") end)
-    if is_valid(pal_util) then
+    local pal_util = get_pal_util()
+    if pal_util then
         if safe(function() return pal_util:IsOtomo(actor) end) == true
             or safe(function() return pal_util:IsBaseCampPal(actor) end) == true then
             return nil
@@ -2699,10 +2742,6 @@ local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
         or safe(function() return save_param.MaxHP end))
     if hp and hp <= 0 then return nil end
     local hp_ratio = (hp and max_hp and max_hp > 0) and (hp / max_hp) or 1.0
-    local loc = safe(function() return actor:K2_GetActorLocation() end) or (hit and hit.ImpactPoint)
-    if not loc then return nil end
-    local distance = resource.distance(player_loc, loc)
-    if distance > spheres.reach_cm then return nil end
     local z_offset = 100
     local center_out, extent = {}, {}
     if safe(function() actor:GetActorBounds(true, center_out, extent) return true end) then
@@ -2728,90 +2767,95 @@ local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
     }
 end
 
-local function wild_pal_actors(ctx, refresh)
-    local now = os.clock()
-    if refresh or not pal_cache or pal_cache.pawn ~= ctx.pawn_id or pal_cache.token ~= ctx.token
-        or now >= pal_cache.expires then
-        pal_cache = {
-            pawn = ctx.pawn_id, token = ctx.token, expires = now + 1,
-            actors = safe(function() return FindAllOf("PalCharacter") end) or {},
-        }
-    end
-    return pal_cache.actors
+local function has_line_of_sight(lib, pawn, origin, pal, ignore)
+    local cam_dist = resource.distance(origin, pal.center)
+    local sight = {}
+    local blocked = lib:LineTraceSingle(pawn, origin, pal.center, 0, false, ignore, 0, sight, true,
+        trace_color, trace_color, 0)
+    if blocked ~= true then return true end
+    local obstacle = hit_actor(sight, hit_object(sight.Component))
+    if ue.address(obstacle) == pal.id then return true end
+    local hit_dist = sight.ImpactPoint and resource.distance(origin, sight.ImpactPoint) or 0
+    return hit_dist >= cam_dist - 120, class_name_of(obstacle)
 end
 
-local function reticle_pal_target(ctx, player, origin, lib, ignore, report)
-    local actors = wild_pal_actors(ctx, report ~= nil)
-    if #actors == 0 then return nil, 0, 0, nil end
-    local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
-    if not is_valid(layout) then return nil, #actors, 0, "no layout" end
+local function sweep_pal_target(ctx, lib, player, origin, finish, ignore, report)
+    local hits = {}
+    local ok, contacted = pcall(function()
+        return lib:SphereTraceMultiForObjects(ctx.pawn, origin, finish, 75, sphere_sweep_objects, false,
+            ignore, 0, hits, true, trace_color, trace_color, 0)
+    end)
+    if not ok or type(contacted) ~= "boolean" then return nil, false, 0 end
+    if not contacted then return nil, true, 0 end
+    local best, seen, hit_count = nil, {}, 0
+    each_ue_array(hits, function(h)
+        hit_count = hit_count + 1
+        local comp = hit_object(h.Component)
+        local actor = hit_actor(h, comp)
+        local id = ue.address(actor)
+        if not id or seen[id] then return end
+        seen[id] = true
+        local pal = inspect_wild_pal(ctx, actor, h, player, report)
+        if not pal then return end
+        if best and pal.distance >= best.distance then return end
+        local clear = has_line_of_sight(lib, ctx.pawn, origin, pal, ignore)
+        if clear then best = pal end
+    end)
+    return best, true, hit_count
+end
+
+local function overlap_pal_target(ctx, lib, player, origin, ignore, report)
+    local actors = {}
+    local ok, overlapped = pcall(function()
+        return lib:SphereOverlapActors(ctx.pawn, player, spheres.reach_cm, sphere_sweep_objects,
+            get_pal_class(), ignore, actors)
+    end)
+    if not ok or overlapped ~= true then return nil, 0 end
+    local layout = get_layout_lib()
+    if not layout then return nil, 0 end
     local width, height = ue.viewport(layout, ctx.pc)
-    if not width then return nil, #actors, 0, "no viewport" end
-    local world = safe(function() return ctx.pawn:GetWorld() end)
-    local world_id = is_valid(world) and ue.address(world) or nil
+    if not width then return nil, 0 end
     local minor = math.min(width, height)
-    local best, nearest
-    local wild_count = 0
-    for _, actor in ipairs(actors) do
-        if is_valid(actor) then
-            local ok, err = pcall(function()
-                if world_id then
-                    local owner = safe(function() return actor:GetWorld() end)
-                    if is_valid(owner) and ue.address(owner) ~= world_id then return end
-                end
-                if safe(function() return actor.bHidden end) == true
-                    or safe(function() return actor:IsActorBeingDestroyed() end) == true then
-                    return
-                end
-                local pal = inspect_wild_pal(ctx, actor, nil, player, report)
-                if not pal then return end
-                wild_count = wild_count + 1
-                local pos = {}
-                if not layout:ProjectWorldLocationToWidgetPosition(ctx.pc, pal.center, pos, true) then
-                    return
-                end
-                local screen = pos.ScreenPosition or pos
-                local offset = resource.reticle_distance(screen, width, height)
-                local scale = pal.distance < 1000 and 0.13 or 0.08
-                local radius = minor * scale
-                if report and (not nearest or offset < nearest.offset) then
-                    nearest = { species = pal.species_id, distance = pal.distance, offset = offset, radius = radius }
-                end
-                if offset > radius then return end
-                if best and offset >= best.offset then return end
-                local cam_dist = resource.distance(origin, pal.center)
-                local sight = {}
-                local blocked = lib:LineTraceSingle(ctx.pawn, origin, pal.center, 0, false, ignore, 0, sight, true,
-                    trace_color, trace_color, 0)
-                if blocked == true then
-                    local obstacle = hit_actor(sight, hit_object(sight.Component))
-                    local obs_id = ue.address(obstacle)
-                    if obs_id ~= pal.id then
-                        local hit_dist = sight.ImpactPoint and resource.distance(origin, sight.ImpactPoint) or 0
-                        if hit_dist < cam_dist - 120 then
-                            if report and nearest and nearest.species == pal.species_id then
-                                nearest.blocked = class_name_of(obstacle)
-                            end
-                            return
-                        end
-                    end
-                end
-                pal.offset = offset
-                best = pal
-            end)
-            if not ok and report then report("Sphere scan skipped actor: %s", tostring(err)) end
+    local owner_id = ue.address(equipment_owner(ctx.pc, ctx.pawn))
+    local candidates, total = {}, 0
+    -- Project positions first so non-aimed actors never pay parameter reads.
+    each_ue_array(actors, function(actor)
+        total = total + 1
+        if not is_valid(actor) then return end
+        local id = ue.address(actor)
+        if not id or id == ctx.pawn_id or id == owner_id then return end
+        local loc = safe(function() return actor:K2_GetActorLocation() end)
+        if not loc then return end
+        local distance = resource.distance(player, loc)
+        if distance > spheres.reach_cm then return end
+        local probe = { X = loc.X, Y = loc.Y, Z = loc.Z + 60 }
+        local pos = {}
+        if not layout:ProjectWorldLocationToWidgetPosition(ctx.pc, probe, pos, true) then return end
+        local offset = resource.reticle_distance(pos.ScreenPosition or pos, width, height)
+        local radius = minor * (distance < 1000 and 0.13 or 0.08)
+        if offset <= radius then
+            candidates[#candidates + 1] = { actor = actor, offset = offset }
+        end
+    end)
+    table.sort(candidates, function(a, b) return a.offset < b.offset end)
+    for _, cand in ipairs(candidates) do
+        local pal = inspect_wild_pal(ctx, cand.actor, nil, player, report)
+        if pal and has_line_of_sight(lib, ctx.pawn, origin, pal, ignore) then
+            pal.offset = cand.offset
+            return pal, total
         end
     end
-    return best, #actors, wild_count, nearest
+    return nil, total
 end
 
 function adapter.sphere_target(ctx, report)
     if not ctx or not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return nil end
+    local started = report and os.clock()
     local ok, target = pcall(function()
         local camera = ctx.pc.PlayerCameraManager
         if not is_valid(camera) then return nil end
-        local lib = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
-        if not is_valid(lib) then return nil end
+        local lib = get_kismet()
+        if not lib then return nil end
         local origin, rotation = camera:GetCameraLocation(), camera:GetCameraRotation()
         local player = ctx.pawn:K2_GetActorLocation()
         local pitch, yaw = math.rad(rotation.Pitch), math.rad(rotation.Yaw)
@@ -2821,39 +2865,26 @@ function adapter.sphere_target(ctx, report)
             Y = origin.Y + horizontal * math.sin(yaw),
             Z = origin.Z + spheres.reach_cm * math.sin(pitch),
         }
-        local hit, ignore = {}, { ctx.pawn }
+        local ignore = { ctx.pawn }
         local rider = equipment_owner(ctx.pc, ctx.pawn)
         if is_valid(rider) and ue.address(rider) ~= ctx.pawn_id then ignore[#ignore + 1] = rider end
-        local contact = lib:LineTraceSingle(ctx.pawn, origin, finish, 0, false, ignore, 0, hit, true,
-            trace_color, trace_color, 0)
-        local ray_class = "none"
-        if contact then
-            local comp = hit_object(hit.Component)
-            local actor = hit_actor(hit, comp)
-            ray_class = class_name_of(actor)
-            local direct = inspect_wild_pal(ctx, actor, hit, player, report)
-            if direct then
-                if report then
-                    report("Sphere aim: source=ray pal=%s lv=%d hp=%.0f%% boss=%s lucky=%s dist=%.0f cm probe=(%s)",
-                        direct.species_id, direct.level, direct.hp_ratio * 100, tostring(direct.boss),
-                        tostring(direct.lucky), direct.distance, tostring(sphere_rate_probe or "none"))
-                end
-                return direct
-            end
+
+        -- Fast path: single native physics sweep along camera ray (0 hits = instant exit).
+        local pal, sweep_ok, hit_count = sweep_pal_target(ctx, lib, player, origin, finish, ignore, report)
+        local source = "sweep"
+        if not sweep_ok then
+            pal, hit_count = overlap_pal_target(ctx, lib, player, origin, ignore, report)
+            source = "overlap"
         end
-        local pal, total, wild_count, nearest = reticle_pal_target(ctx, player, origin, lib, ignore, report)
         if report then
+            local elapsed_ms = (os.clock() - started) * 1000
             if pal then
-                report("Sphere aim: source=reticle pal=%s lv=%d hp=%.0f%% boss=%s lucky=%s dist=%.0f cm offset=%.1f pals=%d wild=%d probe=(%s)",
-                    pal.species_id, pal.level, pal.hp_ratio * 100, tostring(pal.boss), tostring(pal.lucky),
-                    pal.distance, pal.offset or 0, total, wild_count, tostring(sphere_rate_probe or "none"))
-            elseif type(nearest) == "table" then
-                report("Sphere aim: ray=%s pals=%d wild=%d closest=%s dist=%.0f cm offset=%.1f/%.1f blocked=%s",
-                    ray_class, total, wild_count, tostring(nearest.species), nearest.distance, nearest.offset,
-                    nearest.radius, tostring(nearest.blocked or "no"))
+                report("Sphere aim: source=%s hits=%d pal=%s lv=%d hp=%.0f%% boss=%s lucky=%s dist=%.0f cm dt=%.2f ms probe=(%s)",
+                    source, hit_count, pal.species_id, pal.level, pal.hp_ratio * 100, tostring(pal.boss),
+                    tostring(pal.lucky), pal.distance, elapsed_ms, tostring(sphere_rate_probe or "none"))
             else
-                report("Sphere aim: ray=%s pals=%d wild=%d note=%s",
-                    ray_class, total, wild_count, tostring(nearest or "none"))
+                report("Sphere aim: source=%s sweep_ok=%s hits=%d none dt=%.2f ms",
+                    source, tostring(sweep_ok), hit_count, elapsed_ms)
             end
         end
         return pal

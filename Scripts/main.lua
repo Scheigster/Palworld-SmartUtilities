@@ -44,7 +44,6 @@ local grapple
 local aim_ctx, anchor, aim_skip = nil, nil, 0
 local sphere_ctx, sphere_anchor, sphere_skip, sphere_jump = nil, nil, 0, nil
 local sphere_binding = { caption = "2", keys = { "Two", "E_AccentAigu" } }
-local sphere_hook_ok = false
 local context_tools = cfg.gestures and cfg.context_tools
 local sync_orders, leave_orders = adapter.utility_orders(cfg, log)
 local update_combat, combat_error = require("SmartUtility.combat").open(root, cfg)
@@ -98,6 +97,7 @@ local function cancel(possession_change)
     aim_ctx, anchor, aim_skip = nil, nil, 0
     sphere_ctx, sphere_anchor, sphere_skip, sphere_jump = nil, nil, 0, nil
     adapter.clear_resource_cache()
+    adapter.clear_sphere_cache()
     tracker:reset()
     prompt.reset()
     sphere_tracker:reset()
@@ -341,10 +341,10 @@ local function select_resource(ctx, report, pressed, aim)
 end
 
 local function report_spheres(ctx)
-    log("Smart spheres: enabled=%s hook=%s key=%s raw_keys=[%s] target=%d%% min=%d%%",
-        tostring(cfg.smart_spheres), tostring(sphere_hook_ok), tostring(sphere_binding.caption),
+    log("Smart spheres: enabled=%s key=%s raw_keys=[%s] target=%d%% min=%d%%",
+        tostring(cfg.smart_spheres), tostring(sphere_binding.caption),
         table.concat(sphere_binding.keys or {}, ","), cfg.sphere_target_rate, cfg.sphere_min_rate)
-    local inv = adapter.sphere_inventory(ctx)
+    local inv = adapter.sphere_inventory(ctx, true)
     if not inv then return log("Smart spheres: loadout or inventory unavailable") end
     local parts = {}
     for _, id in ipairs(inv.owned) do parts[#parts + 1] = id .. "x" .. tostring(inv.counts[id]) end
@@ -628,6 +628,11 @@ local function step_sphere_jump()
     end
     if inv.current == jump.target_id then
         trace("Smart sphere reached %s in %d step(s)", jump.target_id, jump.attempts)
+        if sphere_anchor then
+            sphere_anchor.last_ball = inv.current
+            sphere_anchor.visible = false
+            if sphere_anchor.choice then sphere_anchor.choice.already_selected = true end
+        end
         sphere_jump, sphere_skip = nil, 0
         return
     end
@@ -644,21 +649,26 @@ local function step_sphere_jump()
     jump.attempts = jump.attempts + 1
 end
 
-local function on_sphere_change_pressed(defer_first)
-    if not cfg.smart_spheres or not session or session.paused or session.conflict
-        or operation or grapple or inventory.active() or palbox.active() then return end
-    local ctx = adapter.get_context()
-    if shortcut_context_block(ctx) then return end
+local function handle_ball_changed(ctx, cur_ball)
     local cur = sphere_anchor
     if not cur or not cur.choice or not cur.target then return end
+    local prev_ball = cur.last_ball
+    cur.last_ball = cur_ball
+    local inv = adapter.sphere_inventory(ctx, true)
+    -- Only intercept deliberate player switches, not exhausting the last sphere of a stack.
+    if not inv or (inv.counts[prev_ball] or 0) <= 0 then
+        sphere_skip = 0
+        return
+    end
     if cur.visible and not cur.choice.already_selected then
         sphere_jump = {
             target_id = cur.choice.id, token = ctx.token, pawn = ctx.pawn_id,
-            loadout_id = cur.loadout_id, attempts = 0,
-            max_attempts = math.max(3, #(cur.choice.owned or {}) + 1),
+            loadout_id = inv.loadout_id, attempts = 0,
+            max_attempts = math.max(3, #(inv.owned or {}) + 1),
         }
+        cur.visible = false
         sphere_prompt.hide()
-        if not defer_first then step_sphere_jump() end
+        step_sphere_jump()
     elseif cur.choice.already_selected then
         sphere_tracker:suppress(cur.target.id, os.clock())
         cur.visible = false
@@ -667,7 +677,10 @@ local function on_sphere_change_pressed(defer_first)
 end
 
 local function sample_sphere()
-    if sphere_jump then step_sphere_jump() end
+    if sphere_jump then
+        step_sphere_jump()
+        return sphere_prompt.hide()
+    end
     local ctx = sphere_ctx
     if not cfg.smart_spheres or not ctx or not session or session.paused or session.conflict
         or operation or grapple or inventory.active() or palbox.active() or (anchor and anchor.ready) then
@@ -675,18 +688,28 @@ local function sample_sphere()
         sphere_tracker:reset()
         return sphere_prompt.hide()
     end
-    if not sphere_hook_ok and sphere_anchor and adapter.sphere_key_just_pressed(ctx.pc, sphere_binding.keys) then
-        on_sphere_change_pressed(true)
+    -- Detect player-initiated sphere switches by observing NowEquipBallItemID directly.
+    -- This works even when Palworld calls ChangeNextBallLoadout in native C++ bypassing ProcessEvent.
+    if sphere_anchor and sphere_anchor.last_ball then
+        local cur_ball = adapter.current_sphere(ctx)
+        if cur_ball and cur_ball ~= sphere_anchor.last_ball then
+            if not adapter.cursor_menu_open(ctx) and not shortcut_context_block(ctx) then
+                handle_ball_changed(ctx, cur_ball)
+                if sphere_jump then return end
+            else
+                sphere_anchor.last_ball = cur_ball
+            end
+        end
     end
     if sphere_skip == 0 then
         if adapter.cursor_menu_open(ctx) or shortcut_block(ctx) then
-            sphere_anchor, sphere_skip = nil, 8
+            sphere_anchor, sphere_skip = nil, 10
             sphere_tracker:reset()
             return sphere_prompt.hide()
         end
         local inv = adapter.sphere_inventory(ctx)
         if not inv or #inv.owned < 2 then
-            sphere_anchor, sphere_skip = nil, 8
+            sphere_anchor, sphere_skip = nil, 10
             sphere_tracker:reset()
             return sphere_prompt.hide()
         end
@@ -698,11 +721,14 @@ local function sample_sphere()
             })
             local visible = choice ~= nil and not choice.already_selected
                 and not sphere_tracker:is_suppressed(target.id, now)
-            sphere_anchor = { target = target, choice = choice, loadout_id = inv.loadout_id, visible = visible }
+            sphere_anchor = {
+                target = target, choice = choice, loadout_id = inv.loadout_id,
+                last_ball = inv.current, visible = visible,
+            }
         else
             sphere_anchor = nil
         end
-        sphere_skip = 8
+        sphere_skip = 10
     else
         sphere_skip = sphere_skip - 1
     end
@@ -950,13 +976,6 @@ if not menu_ok then log("Party menu hooks unavailable. Avoid opening the party m
 if not adapter.install_combat_cycle_guard(cfg, debug_log) then
     log("Combat cycle hooks incomplete. Utility Pals may enter combat rotation.")
 end
-sphere_hook_ok = adapter.install_sphere_change_hook(function()
-    local ticket = epoch
-    ExecuteInGameThread(function()
-        if epoch ~= ticket then return end
-        guarded(function() on_sphere_change_pressed(false) end)
-    end)
-end, debug_log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
 bind_master()

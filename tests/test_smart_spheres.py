@@ -6,22 +6,19 @@ def test_sphere_selector_picks_cheapest_above_target_and_blocks_waste(lua):
         local spheres = require("SmartUtility.sphere_selector")
         local owned = { PalSphere = 20, PalSphere_Giga = 15, PalSphere_Master = 10, PalSphere_Exotic = 5 }
 
-        -- Low-level weakened Pal: cheapest sphere reaches threshold.
         local low = { id = "p1", level = 4, hp_ratio = 0.2 }
-        local pick = assert(spheres.choose(low, owned, "PalSphere_Master", { target_rate = 65, min_rate = 15, bonuses = { lifmunk_level = 4 } }))
+        local pick = assert(spheres.choose(low, owned, "PalSphere_Master",
+            { target_rate = 65, min_rate = 15, bonuses = { lifmunk_level = 4 } }))
         assert(pick.id == "PalSphere" and not pick.below_target and not pick.already_selected)
 
-        -- Mid-level weakened Pal: jumps straight to Giga/Master, not Exotic.
         local mid = { id = "p2", level = 32, hp_ratio = 0.15 }
         local mid_pick = assert(spheres.choose(mid, owned, "PalSphere", { target_rate = 65, min_rate = 15 }))
         assert(mid_pick.id == "PalSphere_Master" and not mid_pick.below_target)
 
-        -- High-level Alpha at full HP: even Exotic is below anti-waste floor (15%).
         local boss_full = { id = "p3", level = 58, hp_ratio = 1.0, boss = true }
         local none, reason, strongest = spheres.choose(boss_full, owned, "PalSphere", { target_rate = 65, min_rate = 15 })
         assert(not none and reason == "rate_too_low" and strongest and strongest.id == "PalSphere_Exotic")
 
-        -- Same Alpha weakened: Exotic is above floor (below target -> flagged below_target, or >= target).
         local boss_low = { id = "p3", level = 58, hp_ratio = 0.05, boss = true }
         local boss_pick = assert(spheres.choose(boss_low, owned, "PalSphere", { target_rate = 65, min_rate = 15 }))
         assert(boss_pick.id == "PalSphere_Exotic" and boss_pick.rate >= 0.15)
@@ -39,7 +36,6 @@ def test_sphere_selector_prefers_native_rates_and_marks_already_selected(lua):
         local pick = assert(spheres.choose(pal, owned, "PalSphere_Mega", { target_rate = 65, min_rate = 15 }))
         assert(pick.id == "PalSphere_Mega" and pick.exact and pick.already_selected and pick.rate == 0.72)
 
-        -- Fewer than two sphere types owned -> no recommendation.
         local only_one, reason = spheres.choose(pal, { PalSphere_Mega = 8 }, "PalSphere_Mega", {})
         assert(not only_one and reason == "few_spheres")
     """)
@@ -60,7 +56,7 @@ def test_sphere_selector_plans_shortest_cycle_direction(lua):
 
         assert(spheres.key_caption("Two") == "2")
         assert(spheres.key_caption("E_AccentAigu") == "2")
-        assert(spheres.key_caption("V") == "V")
+        assert(spheres.key_caption("A") == "A")
         assert(spheres.key_caption(nil) == "2")
     """)
 
@@ -71,13 +67,11 @@ def test_sphere_tracker_hysteresis_and_manual_override_suppression(lua):
         local a = { id = "pal_a", level = 20, hp_ratio = 0.3, point = { X = 0, Y = 0, Z = 100 } }
         local b = { id = "pal_b", level = 40, hp_ratio = 0.3, point = { X = 10, Y = 0, Z = 100 } }
 
-        -- Initial acquisition and grace window on brief ray miss.
         local cur = assert(tracker:update(1.0, a))
         assert(cur.id == "pal_a" and cur.since == 1.0)
         assert(tracker:update(1.2, nil).id == "pal_a")
         assert(not tracker:update(1.3, nil))
 
-        -- Suppress manual override for pal_a expires after duration and clears on target switch.
         tracker:update(2.0, a)
         tracker:suppress("pal_a", 2.0, 4.0)
         assert(tracker:is_suppressed("pal_a", 3.5))
@@ -90,32 +84,17 @@ def test_sphere_tracker_hysteresis_and_manual_override_suppression(lua):
     """)
 
 
-def test_sphere_prompt_and_direct_jump_on_native_switch(lua, tmp_path):
-    scripts = setup_host(lua, tmp_path)
-    lua.globals().main = (scripts / "main.lua").as_posix()
+def test_adapter_reads_inventory_and_steps_spheres(lua, tmp_path):
+    setup_host(lua, tmp_path)
     lua.execute("""
-        local spheres = require("SmartUtility.sphere_selector")
-        -- Configure host with LoadoutSelectorComponent and 4 owned spheres.
         local owned_order = { "PalSphere", "PalSphere_Mega", "PalSphere_Giga", "PalSphere_Master" }
         local owned_counts = { PalSphere = 20, PalSphere_Mega = 12, PalSphere_Giga = 9, PalSphere_Master = 6 }
         local eq_idx = 1
-        local next_hooks = {}
-        local orig_register = RegisterHook
-        function RegisterHook(path, pre, post)
-            if path == "/Script/Pal.PalLoadoutSelectorComponent:ChangeNextBallLoadout" then
-                next_hooks[#next_hooks + 1] = { pre = pre, post = post }
-                return
-            end
-            return orig_register(path, pre, post)
-        end
         local loadout = obj({
             NowEquipBallItemID = owned_order[eq_idx],
             ChangeNextBallLoadout = function(self)
                 eq_idx = (eq_idx % #owned_order) + 1
                 self.NowEquipBallItemID = owned_order[eq_idx]
-                for _, h in ipairs(next_hooks) do
-                    if h.post then h.post(self) elseif h.pre then h.pre(self) end
-                end
             end,
             ChangePrevBallLoadout = function(self)
                 eq_idx = ((eq_idx - 2) % #owned_order) + 1
@@ -130,22 +109,13 @@ def test_sphere_prompt_and_direct_jump_on_native_switch(lua, tmp_path):
                 end,
             })
         end
-        -- Verify shortest-path direct jump via adapter helper.
         local adapter = require("SmartUtility.ue4ss_adapter")
         local ctx = assert(adapter.get_context())
-        local inv = assert(adapter.sphere_inventory(ctx))
+        local inv = assert(adapter.sphere_inventory(ctx, true))
         assert(inv.current == "PalSphere" and inv.counts.PalSphere_Master == 6)
-
-        local player_calls = 0
-        assert(adapter.install_sphere_change_hook(function() player_calls = player_calls + 1 end, function() end))
-
-        -- Programmatic step via adapter must not trigger player_calls.
+        assert(adapter.current_sphere(ctx) == "PalSphere")
         assert(adapter.step_sphere(inv.loadout, "previous"))
-        assert(inv.loadout.NowEquipBallItemID == "PalSphere_Master" and player_calls == 0)
-
-        -- Player-initiated native switch triggers callback once.
-        inv.loadout:ChangeNextBallLoadout()
-        assert(inv.loadout.NowEquipBallItemID == "PalSphere" and player_calls == 1)
+        assert(adapter.current_sphere(ctx) == "PalSphere_Master")
     """)
 
 
@@ -173,31 +143,20 @@ def test_smart_spheres_settings_and_menu_schema(lua):
     """)
 
 
-def test_main_loop_shows_3d_prompt_jumps_directly_and_respects_manual_cycle(lua, tmp_path):
+def test_main_loop_detects_cpp_sphere_switch_without_hooks_or_findallof(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
     lua.globals().main = (scripts / "main.lua").as_posix()
     lua.execute("""
         local owned_order = { "PalSphere", "PalSphere_Mega", "PalSphere_Giga", "PalSphere_Master", "PalSphere_Exotic" }
         local owned_counts = { PalSphere = 25, PalSphere_Mega = 15, PalSphere_Giga = 10, PalSphere_Master = 8, PalSphere_Exotic = 3 }
         local eq_idx = 1
-        local next_hooks = {}
-        local orig_register = RegisterHook
-        function RegisterHook(path, pre, post)
-            if path == "/Script/Pal.PalLoadoutSelectorComponent:ChangeNextBallLoadout" then
-                next_hooks[#next_hooks + 1] = { pre = pre, post = post }
-                return
-            end
-            return orig_register(path, pre, post)
-        end
 
+        -- Simulate native C++ sphere cycling that never enters UE4SS ProcessEvent hooks.
         local loadout = obj({
             NowEquipBallItemID = owned_order[eq_idx],
             ChangeNextBallLoadout = function(self)
                 eq_idx = (eq_idx % #owned_order) + 1
                 self.NowEquipBallItemID = owned_order[eq_idx]
-                for _, h in ipairs(next_hooks) do
-                    if h.post then h.post(self) elseif h.pre then h.pre(self) end
-                end
             end,
             ChangePrevBallLoadout = function(self)
                 eq_idx = ((eq_idx - 2) % #owned_order) + 1
@@ -218,8 +177,15 @@ def test_main_loop_shows_3d_prompt_jumps_directly_and_respects_manual_cycle(lua,
             })
         end
 
-        -- Wild level 32 Pal at 15% HP -> recommends PalSphere_Master (Ultra).
+        local orig_find_all = FindAllOf
+        function FindAllOf(name)
+            assert(name ~= "PalCharacter", "Gameplay scan must never call FindAllOf('PalCharacter')")
+            return orig_find_all(name)
+        end
+
         local wild_pal = obj({
+            bHidden = false,
+            IsActorBeingDestroyed = function() return false end,
             IsPlayerControlled = function() return false end,
             K2_GetActorLocation = function() return { X = 800, Y = 0, Z = 0 } end,
             GetActorBounds = function(_, _, _, extent) extent.Z = 120 end,
@@ -246,11 +212,11 @@ def test_main_loop_shows_3d_prompt_jumps_directly_and_respects_manual_cycle(lua,
         })
 
         local kismet = obj({
-            LineTraceSingle = function(_, _, _, _, _, _, _, _, hit)
-                hit.ImpactPoint = { X = 800, Y = 0, Z = 100 }
-                hit.HitObjectHandle = { Actor = wild_pal }
+            SphereTraceMultiForObjects = function(_, _, _, _, _, _, _, _, _, hits)
+                hits[1] = { ImpactPoint = { X = 800, Y = 0, Z = 100 }, HitObjectHandle = { Actor = wild_pal } }
                 return true
             end,
+            LineTraceSingle = function() return false end,
         })
         local layout = obj({
             GetViewportSize = function() return { X = 1920, Y = 1080 } end,
@@ -268,13 +234,12 @@ def test_main_loop_shows_3d_prompt_jumps_directly_and_respects_manual_cycle(lua,
             if path == "/Script/UMG.Default__WidgetBlueprintLibrary" then
                 return obj({
                     Create = function()
-                        local root = obj({
+                        return obj({
                             WidgetTree = obj({}),
                             SetVisibility = function(_, v) prompt_visible = (v == 3) end,
                             AddToViewport = function() end,
                             RemoveFromParent = function() prompt_visible = false end,
                         })
-                        return root
                     end,
                 })
             end
@@ -303,35 +268,30 @@ def test_main_loop_shows_3d_prompt_jumps_directly_and_respects_manual_cycle(lua,
         end
 
         dofile(main)
-        assert(sample_fn, "16ms sample loop not registered")
-        -- Run initial poll tick to establish session.
         timers[900]()
-        -- Run sample tick to raycast wild Pal and show 3D prompt.
         sample_fn()
         assert(prompt_visible, "Expected 3D sphere prompt to be visible on wild Pal")
         local joined = table.concat(prompt_texts, " | ")
         assert(joined:find("Ultra"), "Expected Ultra recommendation in prompt, got: " .. joined)
 
-        -- Player presses native SphereChange (2): native steps PalSphere -> Mega,
-        -- then mod jumps directly along shortest path to Master (Ultra).
+        -- Player presses native A: C++ advances PalSphere -> PalSphere_Mega without firing any Lua hook.
         loadout:ChangeNextBallLoadout()
         for _ = 1, 5 do sample_fn() end
         assert(loadout.NowEquipBallItemID == "PalSphere_Master",
             "Expected direct jump to PalSphere_Master, got " .. tostring(loadout.NowEquipBallItemID))
-        -- Prompt hides once recommended sphere is equipped.
-        for _ = 1, 10 do sample_fn() end
+        for _ = 1, 12 do sample_fn() end
         assert(not prompt_visible, "Expected prompt to hide once recommended sphere is equipped")
 
-        -- Player presses 2 again manually to step away from recommendation (Master -> Exotic).
+        -- Player presses A again manually to step away from recommendation (Master -> Exotic).
         loadout:ChangeNextBallLoadout()
-        for _ = 1, 12 do sample_fn() end
+        for _ = 1, 14 do sample_fn() end
         assert(loadout.NowEquipBallItemID == "PalSphere_Exotic",
             "Manual press when already on recommended sphere must cycle freely")
         assert(not prompt_visible, "Manual override should suppress re-prompting on the same Pal")
     """)
 
 
-def test_reticle_scan_finds_wild_pal_when_ray_passes_through_to_cliff(lua, tmp_path):
+def test_sweep_and_overlap_detect_pal_in_front_of_cliff_and_reject_occluded(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""
         local adapter = require("SmartUtility.ue4ss_adapter")
@@ -368,17 +328,25 @@ def test_reticle_scan_finds_wild_pal_when_ray_passes_through_to_cliff(lua, tmp_p
 
         local front_pal = make_wild(900, "Kitsunebi")
         local behind_cliff_pal = make_wild(2400, "Anubis")
-        local all_pals = { front_pal }
-
-        local orig_find_all = FindAllOf
-        function FindAllOf(name)
-            if name == "PalCharacter" then return all_pals end
-            return orig_find_all(name)
-        end
-
+        local sweep_actors = { front_pal }
+        local sweep_enabled = true
         local cliff_x = 1800
+
         local kismet = obj({
-            LineTraceSingle = function(_, _, start, finish, _, _, _, _, hit)
+            SphereTraceMultiForObjects = function(_, _, _, _, _, _, _, _, _, hits)
+                if not sweep_enabled then error("unavailable") end
+                if #sweep_actors == 0 then return false end
+                for i, a in ipairs(sweep_actors) do
+                    local loc = a:K2_GetActorLocation()
+                    hits[i] = { ImpactPoint = loc, HitObjectHandle = { Actor = a } }
+                end
+                return true
+            end,
+            SphereOverlapActors = function(_, _, _, _, _, _, _, out)
+                for i, a in ipairs(sweep_actors) do out[i] = a end
+                return #sweep_actors > 0
+            end,
+            LineTraceSingle = function(_, _, _, finish, _, _, _, _, hit)
                 if finish.X > cliff_x then
                     hit.ImpactPoint = { X = cliff_x, Y = 0, Z = 50 }
                     hit.HitObjectHandle = { Actor = cliff }
@@ -408,13 +376,15 @@ def test_reticle_scan_finds_wild_pal_when_ray_passes_through_to_cliff(lua, tmp_p
         })
 
         local ctx = assert(adapter.get_context())
-        -- 1) Camera ray hits cliff at 18m behind the 9m Pal -> reticle scan finds front_pal.
-        local hit = assert(adapter.sphere_target(ctx))
-        assert(hit.species_id == "Kitsunebi")
-
-        -- 2) Pal located behind the 18m cliff at 24m is rejected as occluded.
-        adapter.clear_resource_cache()
-        all_pals = { behind_cliff_pal }
+        -- 1) Sweep finds front_pal in front of the 18m cliff.
+        assert(assert(adapter.sphere_target(ctx)).species_id == "Kitsunebi")
+        -- 2) Sweep rejects pal hidden behind the 18m cliff.
+        sweep_actors = { behind_cliff_pal }
+        assert(adapter.sphere_target(ctx) == nil)
+        -- 3) Overlap fallback also finds front_pal and rejects occluded pal without FindAllOf.
+        sweep_enabled = false
+        sweep_actors = { front_pal }
+        assert(assert(adapter.sphere_target(ctx)).species_id == "Kitsunebi")
+        sweep_actors = { behind_cliff_pal }
         assert(adapter.sphere_target(ctx) == nil)
     """)
-
