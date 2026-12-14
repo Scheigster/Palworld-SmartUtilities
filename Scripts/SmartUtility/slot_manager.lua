@@ -158,14 +158,20 @@ function manager.assignments(cfg, party)
     return result
 end
 
-function manager.recovery_needed(cfg, state, saved)
+function manager.recovery_needed(cfg, state, saved, log)
     for _, pal in ipairs(state.party) do
         if pal.slot_index >= cfg.base_party_size then
             local role = slots.list[pal.slot_index - cfg.base_party_size + 1]
-            if not role or saved[role.key] ~= pal.stable_id or
-                not policy.unlocked(role, cfg.progression, state) or
-                not classifier.accepts(pal, role.key, cfg) or
-                (cfg.require_saddle and not classifier.saddled(pal, state.owned, cfg)) then return true end
+            -- Gear gates assignment and summoning, not recognition of an existing occupant.
+            local reason
+            if not role then reason = "unknown slot"
+            elseif saved[role.key] ~= pal.stable_id then reason = "identity mismatch"
+            elseif not policy.unlocked(role, cfg.progression, state) then reason = "locked"
+            elseif not classifier.accepts(pal, role.key, cfg) then reason = "incompatible species" end
+            if reason then
+                if log then log("Recovery: index=%d role=%s reason=%s", pal.slot_index, role and role.key or "?", reason) end
+                return true
+            end
         end
     end
     return false

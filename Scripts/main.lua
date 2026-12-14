@@ -198,7 +198,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
         local after = adapter.snapshot(fresh, false)
         if not after then return report("failed") end
         if mirror(fresh, after.party) then
-            session.recovery = manager.recovery_needed(cfg, after, session.saved)
+            session.recovery = manager.recovery_needed(cfg, after, session.saved, log)
             report("updated")
         end
     end
@@ -349,12 +349,13 @@ local function initialize(ctx)
     local state = adapter.snapshot(ctx, next(session.saved) ~= nil)
     if not state then session = nil return end
     unlocks(state)
-    session.recovery = manager.recovery_needed(cfg, state, session.saved)
+    session.recovery = manager.recovery_needed(cfg, state, session.saved, log)
     if session.recovery then return notify("recovery") end
     if not record then return notify("mirror") end
     if state.arena and cfg.block_in_arena then return end
     local plan, issue = manager.restore(cfg, state, session.saved)
     if issue then
+        log("Recovery: restore failed (%s)", issue)
         session.recovery = true
         return notify("recovery")
     end
@@ -417,7 +418,7 @@ local function tick()
     if session.check_recovery then
         local state = adapter.snapshot(ctx, false)
         if state then
-            session.recovery = manager.recovery_needed(cfg, state, session.saved)
+            session.recovery = manager.recovery_needed(cfg, state, session.saved, log)
             session.check_recovery = nil
             if session.recovery then notify("recovery") end
         end

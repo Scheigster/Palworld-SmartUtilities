@@ -2081,3 +2081,22 @@ def test_smart_mount_after_palbox_closed_without_destruct(lua, tmp_path):
         bindings[72]()
         assert(active==5,"stale Palbox prevented gameplay shortcuts")
     """)
+
+
+def test_palbox_known_mount_without_saddle_does_not_prompt_evacuation(lua, tmp_path):
+    setup_palbox(lua, tmp_path, require_saddle=True)
+    lua.execute("""
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        party:Get(8).pal=pal(15,"Eagle")
+        timers[300]()
+        press_role(8,"RightMouseButton")
+        timers[400]()
+        timers[300]()
+        assert(party:Get(5).pal==wolf and party:Get(8):IsEmpty())
+        local badge
+        for w in pairs(next(root.children).children) do
+            if w.texture==saddle_texture then badge=w end
+            assert(not w.text or not w.text:find("Unrecognized slots"), w.text)
+        end
+        assert(badge, "missing saddle must remain visible")
+    """)
