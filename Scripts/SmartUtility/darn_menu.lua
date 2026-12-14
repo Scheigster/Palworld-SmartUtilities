@@ -6,6 +6,7 @@ local function technical_settings(cfg, config)
     cfg.base_party_size = config.base_party_size
     if cfg.base_party_size == nil then cfg.base_party_size = 5 end
     cfg.species, cfg.debug, cfg.toast_duration_frames = {}, config.debug == true, 300
+    cfg.tool_instant_probe = config.tool_instant_probe == true
     local frames = config.toast_duration_frames
     local issue
     if frames ~= nil then

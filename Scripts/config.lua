@@ -21,6 +21,7 @@ local config = require("SmartUtility.defaults")
 -- config.grapple_hold_ms = 350  -- Hold the master key to aim. Set false to disable.
 -- config.toast_duration_frames = 300
 -- config.debug = false
+-- config.tool_instant_probe = false -- Diagnostic: inspect tool slots and allow immediate use without world reload.
 
 -- Master key: LEFT_ALT, LEFT_CONTROL, LEFT_SHIFT, or a UE4SS letter, digit or function key.
 -- config.master_key = "LEFT_ALT"

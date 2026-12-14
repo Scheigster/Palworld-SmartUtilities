@@ -34,6 +34,7 @@ if math.type(base) ~= "integer" or base < 1 or base > 255 - #slots.list then
 end
 local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
 logging.verbose = cfg.debug
+tools.set_instant_probe(cfg.tool_instant_probe)
 local display = hud.connect(root, log)
 local lang = cfg.language == "fr" and "fr" or "en"
 local session, operation, pending, paused, confirmation

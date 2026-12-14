@@ -1058,3 +1058,43 @@ def test_azerty_order_wheel_does_not_consume_physical_alt_four(lua, tmp_path):
         keys.LeftAlt=true sample()
         assert(not guarded, "Pal orders still reserved after remapping the wheel")
     """)
+
+
+def test_instant_probe_bypasses_reload_and_logs_diagnostics(lua, tmp_path):
+    lua.globals().root = tmp_path.as_posix()
+    lua.execute("require('config').tool_instant_probe=true")
+    start(lua, tmp_path)
+    inventory(lua, unlocked=5)
+    lua.execute("""
+        pc.Pawn.CharacterMovement=obj({IsGrappling=function() return false end})
+        pc.Pawn.FishingComponent=obj({IsFishing=function() return false end,
+            IsCatchBattle=function() return false end,IsAiming=function() return false end})
+        local logs={}
+        print=function(s) logs[#logs+1]=s end
+        prepare()
+        assert(loadout:Num()==10)
+        local text=table.concat(logs)
+        assert(text:find("Tools probe: reload lock bypassed"))
+        assert(text:find("Tools probe %[after_prepare%]: size=10"))
+        assert(text:find("Tools probe TryGetSlot %[after_prepare%]:"))
+        assert(text:find("Tools probe slot 6 %[after_prepare%]:"))
+        -- Without reload(), assigning and borrowing the pickaxe works immediately.
+        local adapter=require("SmartUtility.ue4ss_adapter")
+        local owner=adapter.get_context()
+        local state=adapter.tool_snapshot(owner,true)
+        local choice={home=7,source=4,expected=state.items[7].id,id=state.items[4].id,
+            container=state.id,address=state.address,bag=state.bag_id,bag_address=state.bag_address}
+        require("SmartUtility.tools").run("tool_edit",owner,root,adapter,print,print,
+            function(ms,fn) timers[ms]=function() fn(adapter.get_context()) end end,choice)
+        settle()
+        assert(loadout:Get(7).item==pick and loadout:Get(4):IsEmpty())
+        press("Two","LeftAlt") settle()
+        assert(index==4 and loadout:Get(4).item==pick)
+        press("Two","LeftAlt") settle()
+        assert(index==1 and loadout:Get(7).item==pick)
+        logs={}
+        report()
+        assert(table.concat(logs):find("Tools probe %[report%]: size=10"))
+        remove() settle()
+        assert(loadout:Num()==6 and loadout:Get(4).item==pick)
+    """)

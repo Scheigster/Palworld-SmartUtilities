@@ -26,4 +26,5 @@ return {
     -- Example: MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }
     species = {},
     debug = false,
+    tool_instant_probe = false,
 }

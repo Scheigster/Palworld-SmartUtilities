@@ -8,6 +8,11 @@ local tools = {}
 local created = {}
 local delays = { 40, 60, 150 }
 local equipped
+local instant_probe = false
+
+function tools.set_instant_probe(enabled)
+    instant_probe = enabled == true
+end
 
 function tools.ready_for_shrink(root, ctx, adapter)
     local record, _, err = store.load(root, ctx)
@@ -223,6 +228,9 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
 
         log("Tools: selected=%s held=%s pending=%s", tostring(s.selected), tostring(s.held),
             tostring(rec and (rec.swap or rec.edit) ~= nil))
+        if (instant_probe or logging.verbose) and adapter.probe_tools then
+            adapter.probe_tools(ctx, s, log, "report")
+        end
         if type(pending) == "table" then
             local returned, issue
             if pair == "vacant" then returned, issue = bag_return(rec, s) end
@@ -249,9 +257,17 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         if action ~= "tool_prepare" then return notify("tool_prepare_first") end
         if not hand(s, s.index, s.selected) then return notify("tool_no_selection") end
         if not store.save(path, { version = 1, container = s.id, slots = {} }) then return fail("Journal unavailable") end
-        created[path] = s.address
+        if not instant_probe then created[path] = s.address end
         local ok, issue = adapter.resize_tools(s, 10)
         if not ok then return fail(issue) end
+        if instant_probe then
+            log("Tools probe: reload lock bypassed (tool_instant_probe=true)")
+            if adapter.probe_tools then
+                local after = adapter.tool_snapshot(ctx) or s
+                adapter.probe_tools(ctx, after, log, "after_prepare")
+            end
+            return notify("tool_ready")
+        end
         return notify("tool_reload")
     end
     if s.size ~= 10 and not rec.legacy and not (s.size == 6 and action == "tool_remove"
@@ -310,7 +326,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         end
         if not a or (index >= 0 and (source == index or target == index)) or active(a) or active(b)
             or not unchanged(state) then return fail("Unsafe transfer") end
-        local ok, issue = adapter.move_tool(owner, state, source, target, trace, editing and choice.lifted)
+        local ok, issue = adapter.move_tool(owner, state, source, target, instant_probe and log or trace, editing and choice.lifted)
         if not ok then return fail(issue) end
         return confirm(function(after)
             return after.items[source].id == b and after.items[target].id == a and (automatic or unchanged(after))
