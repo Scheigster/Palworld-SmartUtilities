@@ -4,7 +4,7 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **Cible** — Palworld 1.0.5 sous Windows, UE4SS v4.0.0, solo ou joueur hôte en coop. Les clients distants et les serveurs dédiés ne sont pas pris en charge.
 
-**État** — Les mécanismes natifs ont été validés en jeu sur le POC à deux slots. La version à quatre slots a été testée hors jeu. Utilise une copie de sauvegarde pour le premier essai. La [roadmap](docs/ROADMAP.md) distingue les vérifications déjà faites des essais en jeu restants.
+**État** — Sur une copie de sauvegarde en solo, les essais ont confirmé la création automatique des quatre cases d’outils, la restauration des quatre Pals utilitaires et l’évacuation des quatre Pals avec deux outils. Utilise une copie pour le premier essai. La [roadmap](docs/ROADMAP.md) détaille les vérifications restantes, notamment en coop.
 
 ## Réglages en jeu
 
