@@ -45,9 +45,17 @@ HMODULE traceModule{};
 CreateContainer originalCreate{};
 TryGetContainer originalLookup{};
 
-bool shouldTrace(uintptr_t caller, uintptr_t expected) {
+bool onTraceThread() {
     const DWORD armed = traceThread.load(std::memory_order_acquire);
-    return armed && caller == expected && armed == GetCurrentThreadId();
+    return armed && armed == GetCurrentThreadId();
+}
+
+bool onGameThread() {
+    auto ue = GetModuleHandleW(L"UE4SS.dll");
+    if (!ue) return false;
+    auto check = reinterpret_cast<bool(*)()>(
+        GetProcAddress(ue, "?IsInGameThreadRaw@Unreal@RC@@YA_NXZ"));
+    return check && check();
 }
 
 Event classifyLookup(uintptr_t caller) {
@@ -66,11 +74,11 @@ void record(const Entry& entry) {
 
 __declspec(noinline) uint8_t traceCreate(void* manager, const CreateParams* params, uint32_t flags, Guid* id) {
     const auto caller = reinterpret_cast<uintptr_t>(_ReturnAddress()) - gameBase;
-    if (!shouldTrace(caller, createCaller)) return originalCreate(manager, params, flags, id);
+    if (caller != createCaller || !onTraceThread()) return originalCreate(manager, params, flags, id);
     int32_t slots = -1;
     if (params) std::memcpy(&slots, params, sizeof(slots));
     const uint8_t result = originalCreate(manager, params, flags, id);
-    if (shouldTrace(caller, createCaller)) {
+    if (onTraceThread()) {
         Guid guid{};
         if (id) std::memcpy(&guid, id, sizeof(guid));
         record({Event::Create, caller, GetCurrentThreadId(), reinterpret_cast<uintptr_t>(manager),
@@ -82,9 +90,9 @@ __declspec(noinline) uint8_t traceCreate(void* manager, const CreateParams* para
 __declspec(noinline) bool traceLookup(void* manager, const Guid* id, void** container) {
     const auto caller = reinterpret_cast<uintptr_t>(_ReturnAddress()) - gameBase;
     const Event event = classifyLookup(caller);
-    if (event == Event::None || !shouldTrace(caller, caller)) return originalLookup(manager, id, container);
+    if (event == Event::None || !onTraceThread()) return originalLookup(manager, id, container);
     const bool result = originalLookup(manager, id, container);
-    if (shouldTrace(caller, caller)) {
+    if (onTraceThread()) {
         Guid guid{};
         if (id) std::memcpy(&guid, id, sizeof(guid));
         record({event, caller, GetCurrentThreadId(), reinterpret_cast<uintptr_t>(manager),
@@ -166,7 +174,7 @@ bool flushTrace(HMODULE module, DWORD thread, wchar_t (&path)[32768]) {
 // package.loadlib(true) supplies the sole Lua argument, returned unchanged on success.
 extern "C" __declspec(dllexport) int su_trace_start(void*) {
     const std::lock_guard lock(lifecycle);
-    if (traceThread.load()) return 0;
+    if (traceThread.load() || !onGameThread()) return 0;
     static const bool ready = install();
     if (!ready) return 0;
     entryCount = dropped = 0;

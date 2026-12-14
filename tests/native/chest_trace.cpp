@@ -20,8 +20,8 @@ int wmain(int argc, wchar_t** argv) {
     constexpr Guid witness{1, 2, 0xab, 0xffffffff};
     const DWORD thread = GetCurrentThreadId();
     traceThread.store(thread);
-    assert(shouldTrace(createCaller, createCaller));
-    assert(!shouldTrace(createCaller + 1, createCaller));
+    assert(!onGameThread());
+    assert(onTraceThread());
     assert(classifyLookup(lookupCreatedCaller) == Event::ResolveCreated);
     assert(classifyLookup(lookupRestoredCaller) == Event::ResolveRestored);
     assert(classifyLookup(0) == Event::None);
@@ -31,7 +31,7 @@ int wmain(int argc, wchar_t** argv) {
     }
     assert(entryCount == capacity && dropped == 1);
     traceThread.store(0);
-    assert(!shouldTrace(createCaller, createCaller));
+    assert(!onTraceThread());
     wchar_t path[32768]{};
     assert(flushTrace(GetModuleHandleW(nullptr), thread, path));
     std::ifstream log(path);

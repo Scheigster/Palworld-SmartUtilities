@@ -98,9 +98,11 @@ def verify_inventory(observed, saved, instances):
         raise ValueError("Dynamic egg instances differ between memory and save")
 
 
-def verify_chest(observed, saved):
+def verify_chest(observed, saved, inventory):
     if not saved or observed.get("owner") != guid(saved["concrete"]):
         raise ValueError("Missing chest or unexpected container owner")
+    if saved["child"] in {c["id"] for c in inventory.values()}:
+        raise ValueError("Shared chest and player container")
     for key in ("model", "concrete", "child", "static", "builder", "capacity", "items"):
         if observed.get(key) != saved[key]:
             raise ValueError(f"Chest {key} differs between memory and save")
@@ -168,7 +170,7 @@ def run(args):
         target = chests(level).get(args.chest)
         record("chest.json", target)
         for observation in (before, after):
-            verify_chest(observation["chest"], target)
+            verify_chest(observation["chest"], target, saved)
         if before["chest"]["address"] != after["chest"]["address"]:
             raise ValueError("Chest container changed during observation")
         print(f"Matched {target['static']} with {target['capacity']} slots and {len(target['items'])} stacks.")

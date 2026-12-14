@@ -98,7 +98,7 @@ def container_records(level):
     return entries
 
 
-def container(containers, raw_id):
+def container(containers, raw_id, *, allow_zero=False):
     if raw_id not in containers or not any(raw_id):
         raise ValueError("Missing container")
     entry = containers[raw_id]
@@ -107,7 +107,7 @@ def container(containers, raw_id):
     capacity, = struct.unpack("<i", size)
     items = sorted(map(saved_item, rows), key=lambda item: item["slot"])
     indices = {item["slot"] for item in items}
-    if capacity <= 0 or len(indices) != len(items) or max(indices, default=-1) >= capacity:
+    if capacity < (0 if allow_zero else 1) or len(indices) != len(items) or max(indices, default=-1) >= capacity:
         raise ValueError("Invalid container capacity or slot index")
     return {"id": _guid(raw_id), "capacity": capacity, "items": items}
 
@@ -122,7 +122,7 @@ def inventory(containers, player, uid):
     for name in INVENTORIES:
         key, _ = _field(info, name + "ContainerId", "Struct", "PalContainerId")
         raw_id, _ = _field(key, "ID", "Struct", "Guid", 0)
-        result[name] = container(containers, raw_id)
+        result[name] = container(containers, raw_id, allow_zero=True)
     return result
 
 

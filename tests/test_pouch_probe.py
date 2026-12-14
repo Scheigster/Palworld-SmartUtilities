@@ -121,6 +121,7 @@ def test_standalone_container_requires_an_existing_key_and_valid_capacity(probe)
         container({}, key)
     with pytest.raises(ValueError):
         container({key: slots + capacity[:-4] + bytes(4)}, key)
+    assert container({key: slots + capacity[:-4] + bytes(4)}, key, allow_zero=True)["items"] == []
 
 
 @pytest.fixture
@@ -185,10 +186,12 @@ def test_chest_requires_both_model_ids_and_the_same_resolved_inventory(probe, fi
     row = {"model": "1" * 32, "concrete": "2" * 32, "child": "3" * 32, "static": "ItemChest",
            "capacity": 80, "items": [], "builder": "4" * 32}
     memory = {**row, "owner": row["concrete"]}
-    probe.verify_chest(memory, row)
+    probe.verify_chest(memory, row, {})
+    with pytest.raises(ValueError, match="Shared"):
+        probe.verify_chest(memory, row, {"Common": {"id": row["child"]}})
     memory[field] = None
     with pytest.raises(ValueError):
-        probe.verify_chest(memory, row)
+        probe.verify_chest(memory, row, {})
 
 
 def test_native_control_requires_one_dynamic_move_and_no_other_change(probe):
