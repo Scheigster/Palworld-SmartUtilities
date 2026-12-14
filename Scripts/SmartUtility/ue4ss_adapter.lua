@@ -3,6 +3,7 @@ local classifier = require("SmartUtility.pal_classifier")
 local slots = require("SmartUtility.slot_definitions")
 local resource = require("SmartUtility.resource_target")
 local scanner = require("SmartUtility.resource_scanner")
+local spheres = require("SmartUtility.sphere_selector")
 local report_error = require("SmartUtility.log").write
 local adapter = {}
 
@@ -2410,4 +2411,252 @@ end
 function adapter.combat_size(ctx)
     return safe(function() return ctx.holder:GetMaxOtomoNum() end)
 end
+
+local sphere_cycling = false
+local sphere_rate_probe
+
+local function read_fixed_point(value)
+    if type(value) == "number" then return value end
+    if value ~= nil then
+        local inner = safe(function() return value.Value end)
+        if type(inner) == "number" then return inner end
+    end
+end
+
+local function is_zero_guid(guid)
+    local s = guid_to_string(guid)
+    return not s or s == "0-0-0-0"
+end
+
+function adapter.sphere_change_binding()
+    local keys, seen = {}, {}
+    local function push(name)
+        if type(name) == "string" and name ~= "" and name ~= "None" and not seen[name] then
+            seen[name] = true
+            keys[#keys + 1] = name
+        end
+    end
+    local options = safe(function() return FindFirstOf("PalOptionSubsystem") end)
+    if is_valid(options) then
+        pcall(function()
+            local settings = unwrap(options:GetKeyConfigSettings())
+            local mappings = unwrap(settings.MouseAndKeyboardActionMappings)
+            local function inspect(action, value)
+                if to_text(unwrap(action)) ~= "SphereChange" then return end
+                local mapping = unwrap(value)
+                for _, field in ipairs({ "MainKey", "SecondaryKey" }) do
+                    local key = unwrap(mapping[field])
+                    local name = to_text(key and unwrap(key.KeyName))
+                    if name ~= "" and name ~= "None" then
+                        push(name)
+                        if name == "Two" then push("E_AccentAigu")
+                        elseif name == "E_AccentAigu" or name == "EAcute" then push("Two") end
+                    end
+                end
+            end
+            if type(mappings) == "table" and not mappings.ForEach then
+                for action, value in pairs(mappings) do inspect(action, value) end
+            else
+                mappings:ForEach(inspect)
+            end
+        end)
+    end
+    if #keys == 0 then
+        keys = { "Two", "E_AccentAigu" }
+    end
+    return { caption = spheres.key_caption(keys[1]), keys = keys }
+end
+
+function adapter.sphere_inventory(ctx)
+    if not ctx or not is_valid(ctx.pc) or not is_valid(ctx.inv_data) then return nil end
+    local owner = equipment_owner(ctx.pc, ctx.pawn)
+    local selector = loadout_selector(ctx.pc, owner)
+    if not is_valid(selector) then return nil end
+    local current = spheres.normalize_id(to_text(safe(function() return selector.NowEquipBallItemID end)))
+    local counts, owned = {}, {}
+    for _, def in ipairs(spheres.list) do
+        local count = tonumber(safe(function() return ctx.inv_data:CountItemNum(FName(def.id)) end)) or 0
+        if count > 0 then
+            count = math.floor(count)
+            counts[def.id] = count
+            owned[#owned + 1] = def.id
+        end
+    end
+    return {
+        loadout = selector, loadout_id = ue.address(selector),
+        current = current, counts = counts, owned = owned,
+    }
+end
+
+function adapter.step_sphere(loadout, direction)
+    if not is_valid(loadout) then return false end
+    sphere_cycling = true
+    local ok = pcall(function()
+        if direction == "previous" then
+            loadout:ChangePrevBallLoadout()
+        else
+            loadout:ChangeNextBallLoadout()
+        end
+    end)
+    sphere_cycling = false
+    return ok
+end
+
+function adapter.install_sphere_change_hook(on_player_change, log_fn)
+    local ok, err = pcall(function()
+        RegisterHook("/Script/Pal.PalLoadoutSelectorComponent:ChangeNextBallLoadout", function() end, function(self_param)
+            if sphere_cycling then return end
+            local target = unwrap(self_param)
+            local ctx = adapter.get_context()
+            if not ctx or not is_valid(ctx.pc) then return end
+            local local_sel = loadout_selector(ctx.pc, equipment_owner(ctx.pc, ctx.pawn))
+            if is_valid(target) and is_valid(local_sel) and ue.address(target) ~= ue.address(local_sel) then
+                return
+            end
+            on_player_change()
+        end)
+    end)
+    if log_fn then
+        if ok then log_fn("Sphere change hook ready")
+        else log_fn("Sphere change hook unavailable (%s), using key fallback", tostring(err)) end
+    end
+    return ok
+end
+
+function adapter.sphere_key_just_pressed(pc, keys)
+    if not is_valid(pc) or type(keys) ~= "table" then return false end
+    for _, name in ipairs(keys) do
+        if not input_keys[name] then input_keys[name] = { KeyName = FName(name) } end
+        if safe(function() return pc:WasInputKeyJustPressed(input_keys[name]) end) == true then
+            return true
+        end
+    end
+    return false
+end
+
+local function read_player_bonuses(ctx)
+    local bonuses = {}
+    local record = is_valid(ctx.player_state) and safe(function() return ctx.player_state.RecordData end)
+    if is_valid(record) then
+        local lv = tonumber(safe(function() return record.CaptureLevel end))
+            or tonumber(safe(function() return record:GetCaptureLevel() end))
+        if lv and lv > 0 then bonuses.lifmunk_level = lv end
+    end
+    local world_settings = safe(function() return FindFirstOf("PalGameWorldSettings") end)
+    if is_valid(world_settings) then
+        local rate = tonumber(safe(function() return world_settings.OptionWorldSettings.PalCaptureRate end))
+        if rate and rate > 0 then bonuses.world_capture_rate = rate end
+    end
+    return bonuses
+end
+
+local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
+    if not is_valid(actor) then return nil end
+    local actor_id = ue.address(actor)
+    local owner_pawn = equipment_owner(ctx.pc, ctx.pawn)
+    if not actor_id or actor_id == ctx.pawn_id or actor_id == ue.address(owner_pawn) then return nil end
+    if safe(function() return actor:IsPlayerControlled() end) == true then return nil end
+    local param_comp = safe(function() return actor:GetCharacterParameterComponent() end)
+    if not is_valid(param_comp) then return nil end
+    if safe(function() return param_comp:IsDead() end) == true then return nil end
+    if safe(function() return param_comp:IsOtomo() end) == true
+        or safe(function() return param_comp:IsBaseCampPal() end) == true then
+        return nil
+    end
+    local indiv = safe(function() return param_comp:GetIndividualParameter() end)
+    if not is_valid(indiv) then return nil end
+    if safe(function() return indiv:IsDead() end) == true then return nil end
+    local save_param = safe(function() return indiv.SaveParameter end)
+    if not save_param then return nil end
+    if safe(function() return save_param.IsPlayer end) == true then return nil end
+    if not is_zero_guid(safe(function() return save_param.OwnerPlayerUId end)) then return nil end
+    if not is_zero_guid(safe(function() return save_param.BaseCampId end)) then return nil end
+    local species_id = to_text(safe(function() return save_param.CharacterID end))
+    if species_id == "" or species_id == "None" or species_id:match("^GYM_") then return nil end
+    local pal_util = safe(function() return StaticFindObject("/Script/Pal.Default__PalUtility") end)
+    if is_valid(pal_util) then
+        if safe(function() return pal_util:IsOtomo(actor) end) == true
+            or safe(function() return pal_util:IsBaseCampPal(actor) end) == true then
+            return nil
+        end
+        if safe(function() return pal_util:IsCaptureable(actor) end) == false then return nil end
+    end
+    local level = tonumber(safe(function() return save_param.Level end))
+        or tonumber(safe(function() return indiv:GetLevel() end)) or 1
+    local hp = read_fixed_point(safe(function() return indiv:GetHP() end) or safe(function() return save_param.HP end))
+    local max_hp = read_fixed_point(safe(function() return indiv:GetMaxHP() end)
+        or safe(function() return save_param.MaxHP end))
+    if hp and hp <= 0 then return nil end
+    local hp_ratio = (hp and max_hp and max_hp > 0) and (hp / max_hp) or 1.0
+    local loc = safe(function() return actor:K2_GetActorLocation() end) or hit.ImpactPoint
+    if not loc then return nil end
+    local distance = resource.distance(player_loc, loc)
+    if distance > spheres.reach_cm then return nil end
+    local z_offset = 100
+    local center_out, extent = {}, {}
+    if safe(function() actor:GetActorBounds(true, center_out, extent) return true end) then
+        local ez = tonumber(safe(function() return extent.Z end))
+        if ez and ez > 10 then z_offset = math.min(ez * 0.75, 160) end
+    end
+    local point = { X = loc.X, Y = loc.Y, Z = loc.Z + z_offset }
+    if report and not sphere_rate_probe then
+        local setting = safe(function() return FindFirstOf("PalGameSetting") end)
+        local has_setting_fn = is_valid(setting) and safe(function() return setting.CalcCaptureRate ~= nil end) == true
+        local has_util_fn = is_valid(pal_util) and safe(function() return pal_util.CalcCaptureRate ~= nil end) == true
+        sphere_rate_probe = string.format("PalGameSetting.CalcCaptureRate=%s PalUtility.CalcCaptureRate=%s",
+            tostring(has_setting_fn), tostring(has_util_fn))
+    end
+    return {
+        id = actor_id, species_id = species_id, level = level, hp_ratio = hp_ratio,
+        boss = species_id:match("^BOSS_") ~= nil,
+        lucky = safe(function() return save_param.IsRarePal end) == true,
+        predator = species_id:match("^PREDATOR_") ~= nil,
+        bonuses = read_player_bonuses(ctx),
+        point = point, distance = distance,
+    }
+end
+
+function adapter.sphere_target(ctx, report)
+    if not ctx or not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return nil end
+    local ok, target = pcall(function()
+        local camera = ctx.pc.PlayerCameraManager
+        if not is_valid(camera) then return nil end
+        local lib = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+        if not is_valid(lib) then return nil end
+        local origin, rotation = camera:GetCameraLocation(), camera:GetCameraRotation()
+        local player = ctx.pawn:K2_GetActorLocation()
+        local pitch, yaw = math.rad(rotation.Pitch), math.rad(rotation.Yaw)
+        local horizontal = math.cos(pitch) * spheres.reach_cm
+        local finish = {
+            X = origin.X + horizontal * math.cos(yaw),
+            Y = origin.Y + horizontal * math.sin(yaw),
+            Z = origin.Z + spheres.reach_cm * math.sin(pitch),
+        }
+        local hit, ignore = {}, { ctx.pawn }
+        local rider = equipment_owner(ctx.pc, ctx.pawn)
+        if is_valid(rider) and ue.address(rider) ~= ctx.pawn_id then ignore[#ignore + 1] = rider end
+        local contact = lib:LineTraceSingle(ctx.pawn, origin, finish, 0, false, ignore, 0, hit, true,
+            trace_color, trace_color, 0)
+        if not contact then
+            if report then report("Sphere aim: no hit within %.0f cm", spheres.reach_cm) end
+            return nil
+        end
+        local comp = hit_object(hit.Component)
+        local actor = hit_actor(hit, comp)
+        local pal = inspect_wild_pal(ctx, actor, hit, player, report)
+        if report then
+            if pal then
+                report("Sphere aim: pal=%s lv=%d hp=%.0f%% boss=%s lucky=%s dist=%.0f cm probe=(%s)",
+                    pal.species_id, pal.level, pal.hp_ratio * 100, tostring(pal.boss), tostring(pal.lucky),
+                    pal.distance, tostring(sphere_rate_probe or "none"))
+            else
+                report("Sphere aim: hit non-capturable actor=%s", class_name_of(actor))
+            end
+        end
+        return pal
+    end)
+    if ok then return target end
+    if report then report("Sphere aim failed: %s", tostring(target)) end
+end
+
 return adapter

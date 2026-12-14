@@ -14,6 +14,9 @@ local inventory = require("SmartUtility.inventory_ui")
 local resource = require("SmartUtility.resource_target")
 local tracker = require("SmartUtility.resource_tracker").new()
 local prompt = require("SmartUtility.resource_prompt")
+local spheres = require("SmartUtility.sphere_selector")
+local sphere_tracker = require("SmartUtility.sphere_tracker").new()
+local sphere_prompt = require("SmartUtility.sphere_prompt")
 
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 local path = root .. "/state_store.json"
@@ -38,6 +41,9 @@ local epoch = 0
 local input_pc, master_press, master_unavailable
 local grapple
 local aim_ctx, anchor, aim_skip = nil, nil, 0
+local sphere_ctx, sphere_anchor, sphere_skip, sphere_jump = nil, nil, 0, nil
+local sphere_binding = { caption = "2", keys = { "Two", "E_AccentAigu" } }
+local sphere_hook_ok = false
 local context_tools = cfg.gestures and cfg.context_tools
 local sync_orders, leave_orders = adapter.utility_orders(cfg, log)
 local update_combat, combat_error = require("SmartUtility.combat").open(root, cfg)
@@ -52,6 +58,7 @@ end
 
 local function refresh_bindings()
     lang = refresh_menu(adapter.native_bindings(cfg.linked, log, cfg.master))
+    sphere_binding = adapter.sphere_change_binding()
 end
 
 local function message(critical, key, ...)
@@ -88,9 +95,12 @@ local function cancel(possession_change)
     epoch, pending = epoch + 1, nil
     if not (possession_change and operation and operation.dismount) then operation = nil end
     aim_ctx, anchor, aim_skip = nil, nil, 0
+    sphere_ctx, sphere_anchor, sphere_skip, sphere_jump = nil, nil, 0, nil
     adapter.clear_resource_cache()
     tracker:reset()
     prompt.reset()
+    sphere_tracker:reset()
+    sphere_prompt.reset()
     tools.stop_watching()
     adapter.guard_orders(nil, log)
     master_press = nil
@@ -329,6 +339,29 @@ local function select_resource(ctx, report, pressed, aim)
     return hit
 end
 
+local function report_spheres(ctx)
+    log("Smart spheres: enabled=%s hook=%s key=%s target=%d%% min=%d%%",
+        tostring(cfg.smart_spheres), tostring(sphere_hook_ok), tostring(sphere_binding.caption),
+        cfg.sphere_target_rate, cfg.sphere_min_rate)
+    local inv = adapter.sphere_inventory(ctx)
+    if not inv then return log("Smart spheres: loadout or inventory unavailable") end
+    local parts = {}
+    for _, id in ipairs(inv.owned) do parts[#parts + 1] = id .. "x" .. tostring(inv.counts[id]) end
+    log("Smart spheres: current=%s owned=[%s]", tostring(inv.current), table.concat(parts, ", "))
+    local target = adapter.sphere_target(ctx, log)
+    if not target then return end
+    local pick, why, strongest = spheres.choose(target, inv.counts, inv.current, {
+        target_rate = cfg.sphere_target_rate, min_rate = cfg.sphere_min_rate, bonuses = target.bonuses,
+    })
+    if pick then
+        log("Smart spheres: recommended=%s rate=%.1f%% exact=%s below_target=%s already=%s",
+            pick.id, pick.rate * 100, tostring(pick.exact), tostring(pick.below_target), tostring(pick.already_selected))
+    else
+        log("Smart spheres: no suggestion (%s%s)", tostring(why),
+            strongest and string.format(" best=%s %.1f%%", strongest.id, strongest.rate * 100) or "")
+    end
+end
+
 local function handle(action, press)
     if action ~= "shrink" then confirmation = nil end
     local ctx = adapter.get_context()
@@ -351,6 +384,7 @@ local function handle(action, press)
         local report
         if action == "tool_report" then
             adapter.report_combat(ctx, base, log)
+            report_spheres(ctx)
             report = { lang = lang, aim = {}, caption = cfg.caption }
             if context_tools then
                 report.target = select_resource(ctx, log, nil, report.aim)
@@ -450,7 +484,7 @@ end
 local function tick()
     local ctx = adapter.get_context()
     if sync_mount_hud then sync_mount_hud(ctx) end
-    aim_ctx = nil
+    aim_ctx, sphere_ctx = nil, nil
     input_pc = ctx and ctx.pc
     if not ctx then
         if session then cancel() session = nil end
@@ -500,6 +534,7 @@ local function tick()
         end
     end
     if context_tools then aim_ctx = ctx end
+    if cfg.smart_spheres then sphere_ctx = ctx end
     local other_menu = palbox.active() or adapter.menu_stashed(ctx)
     local menu_open = other_menu or adapter.inventory_input(ctx)
     if session.menu_open and not menu_open then refresh_bindings() end
@@ -535,8 +570,11 @@ local function start_polling()
                     lang, context_tools = locale, cfg.gestures and cfg.context_tools
                     if session then session.check_recovery = true end
                     pending, anchor, aim_ctx, aim_skip = nil, nil, nil, 0
+                    sphere_anchor, sphere_ctx, sphere_skip, sphere_jump = nil, nil, 0, nil
                     tracker:reset()
                     prompt.reset()
+                    sphere_tracker:reset()
+                    sphere_prompt.reset()
                 end
             end
             if operation or not inventory.idle() then tick() end
@@ -572,6 +610,106 @@ local function sample_prompt()
         aim_skip = aim_skip - 1
     end
     if anchor and anchor.ready then prompt.show(ctx.pc, anchor, lang, log, cfg.caption) else prompt.hide() end
+end
+
+local function step_sphere_jump()
+    local jump = sphere_jump
+    if not jump then return end
+    local ctx = adapter.get_context()
+    if not current(ctx) or shortcut_context_block(ctx) or ctx.token ~= jump.token or ctx.pawn_id ~= jump.pawn then
+        sphere_jump = nil
+        return
+    end
+    local inv = adapter.sphere_inventory(ctx)
+    if not inv or inv.loadout_id ~= jump.loadout_id then
+        sphere_jump = nil
+        return
+    end
+    if inv.current == jump.target_id then
+        trace("Smart sphere reached %s in %d step(s)", jump.target_id, jump.attempts)
+        sphere_jump, sphere_skip = nil, 0
+        return
+    end
+    if jump.attempts >= jump.max_attempts then
+        trace("Smart sphere jump aborted after %d step(s)", jump.attempts)
+        sphere_jump = nil
+        return
+    end
+    local dir = spheres.plan_cycle(inv.owned, inv.current, jump.target_id)
+    if not dir or not adapter.step_sphere(inv.loadout, dir) then
+        sphere_jump = nil
+        return
+    end
+    jump.attempts = jump.attempts + 1
+end
+
+local function on_sphere_change_pressed(defer_first)
+    if not cfg.smart_spheres or not session or session.paused or session.conflict
+        or operation or grapple or inventory.active() or palbox.active() then return end
+    local ctx = adapter.get_context()
+    if shortcut_context_block(ctx) then return end
+    local cur = sphere_anchor
+    if not cur or not cur.choice or not cur.target then return end
+    if cur.visible and not cur.choice.already_selected then
+        sphere_jump = {
+            target_id = cur.choice.id, token = ctx.token, pawn = ctx.pawn_id,
+            loadout_id = cur.loadout_id, attempts = 0,
+            max_attempts = math.max(3, #(cur.choice.owned or {}) + 1),
+        }
+        sphere_prompt.hide()
+        if not defer_first then step_sphere_jump() end
+    elseif cur.choice.already_selected then
+        sphere_tracker:suppress(cur.target.id, os.clock())
+        cur.visible = false
+        sphere_prompt.hide()
+    end
+end
+
+local function sample_sphere()
+    if sphere_jump then step_sphere_jump() end
+    local ctx = sphere_ctx
+    if not cfg.smart_spheres or not ctx or not session or session.paused or session.conflict
+        or operation or grapple or inventory.active() or palbox.active() or (anchor and anchor.ready) then
+        sphere_anchor, sphere_skip = nil, 0
+        sphere_tracker:reset()
+        return sphere_prompt.hide()
+    end
+    if not sphere_hook_ok and sphere_anchor and adapter.sphere_key_just_pressed(ctx.pc, sphere_binding.keys) then
+        on_sphere_change_pressed(true)
+    end
+    if sphere_skip == 0 then
+        if adapter.cursor_menu_open(ctx) or shortcut_block(ctx) then
+            sphere_anchor, sphere_skip = nil, 8
+            sphere_tracker:reset()
+            return sphere_prompt.hide()
+        end
+        local inv = adapter.sphere_inventory(ctx)
+        if not inv or #inv.owned < 2 then
+            sphere_anchor, sphere_skip = nil, 8
+            sphere_tracker:reset()
+            return sphere_prompt.hide()
+        end
+        local now = os.clock()
+        local target = sphere_tracker:update(now, adapter.sphere_target(ctx))
+        if target then
+            local choice = spheres.choose(target, inv.counts, inv.current, {
+                target_rate = cfg.sphere_target_rate, min_rate = cfg.sphere_min_rate, bonuses = target.bonuses,
+            })
+            local visible = choice ~= nil and not choice.already_selected
+                and not sphere_tracker:is_suppressed(target.id, now)
+            sphere_anchor = { target = target, choice = choice, loadout_id = inv.loadout_id, visible = visible }
+        else
+            sphere_anchor = nil
+        end
+        sphere_skip = 8
+    else
+        sphere_skip = sphere_skip - 1
+    end
+    if sphere_anchor and sphere_anchor.visible and not sphere_jump then
+        sphere_prompt.show(ctx.pc, sphere_anchor.target, sphere_anchor.choice, lang, log, sphere_binding.caption)
+    else
+        sphere_prompt.hide()
+    end
 end
 
 local function begin_grapple(press)
@@ -745,6 +883,7 @@ local function bind_master()
             sample_master()
             sample_grapple()
             if context_tools then sample_prompt() end
+            sample_sphere()
             if not grapple and not operation and not inventory.active() and tools.selection_changed(input_pc, adapter) then
                 local ctx = adapter.get_context()
                 if not shortcut_block(ctx) and not session.paused and not session.conflict then
@@ -810,6 +949,13 @@ if not menu_ok then log("Party menu hooks unavailable. Avoid opening the party m
 if not adapter.install_combat_cycle_guard(cfg, debug_log) then
     log("Combat cycle hooks incomplete. Utility Pals may enter combat rotation.")
 end
+sphere_hook_ok = adapter.install_sphere_change_hook(function()
+    local ticket = epoch
+    ExecuteInGameThread(function()
+        if epoch ~= ticket then return end
+        guarded(function() on_sphere_change_pressed(false) end)
+    end)
+end, debug_log)
 palbox.install(function() later(75, tick) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
 bind_master()

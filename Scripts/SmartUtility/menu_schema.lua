@@ -1,7 +1,8 @@
 local settings = require("SmartUtility.settings")
 local t = require("SmartUtility.i18n").t
 
-local live = { auto_mount = true, context_tools = true, block_in_arena = true, double_tap_ms = true,
+local live = { auto_mount = true, context_tools = true, smart_spheres = true,
+    sphere_target_rate = true, sphere_min_rate = true, block_in_arena = true, double_tap_ms = true,
     block_utility_mount_attacks = true, force_utility_peaceful_order = true,
     grapple_enabled = true, grapple_hold_ms = true, require_saddle = true, allow_hybrid_mounts = true,
     gestures = true, language = true }
@@ -45,7 +46,8 @@ local function schema(lang, warnings)
             end
         end
         if settings.bounds[path] then
-            opt.min, opt.max, opt.step, opt.integer = settings.bounds[path][1], settings.bounds[path][2], 25, true
+            opt.min, opt.max, opt.step, opt.integer = settings.bounds[path][1], settings.bounds[path][2],
+                settings.bounds[path][3] or 25, true
         end
         controls[path] = opt
         table.insert(options, opt)
@@ -74,6 +76,16 @@ local function schema(lang, warnings)
     add("exclude_utility_bonuses", tr("Exclure les bonus utilitaires", "Exclude utility bonuses"), "bool", nil,
         tr("Empêche les Pals utilitaires de renforcer le joueur et son équipe. Redémarrage requis.",
             "Prevent utility Pals from buffing the player and party. Restart required."))
+    section(tr("Sphères de capture", "Capture spheres"))
+    add("smart_spheres", tr("Suggestion de sphère en visée", "Contextual sphere prompt"), "bool", nil,
+        tr("Affiche la sphère recommandée sur un Pal sauvage visé. Presser la touche de changement saute directement dessus.",
+            "Show the recommended sphere on an aimed wild Pal. Pressing the switch key jumps directly to it."))
+    add("sphere_target_rate", tr("Taux cible (%)", "Target capture rate (%)"), "number", nil,
+        tr("Choisit la sphère la moins chère du sac qui atteint au moins ce taux.",
+            "Pick the cheapest owned sphere reaching at least this capture rate.")).dependsOn = "smart_spheres"
+    add("sphere_min_rate", tr("Seuil minimal (%)", "Minimum rate (%)"), "number", nil,
+        tr("Évite de proposer une sphère rare si même la plus forte reste sous ce seuil.",
+            "Avoid suggesting a rare sphere when even the strongest stays below this floor.")).dependsOn = "smart_spheres"
     section(tr("Touche principale", "Master key"))
     add("master_key", tr("Touche principale", "Master key"), "enum",
         { tr("Alt gauche", "Left Alt"), tr("Ctrl gauche", "Left Ctrl"), tr("Maj gauche", "Left Shift"), tr("Autre", "Other") },

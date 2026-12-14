@@ -28,7 +28,8 @@ end
 
 settings.defaults = {
     language = "auto", progression = "auto", allow_hybrid_mounts = true, require_saddle = true,
-    auto_mount = true, context_tools = true, block_in_arena = true, double_tap_ms = 300,
+    auto_mount = true, context_tools = true, smart_spheres = true, sphere_target_rate = 65, sphere_min_rate = 15,
+    block_in_arena = true, double_tap_ms = 300,
     block_utility_mount_attacks = true, force_utility_peaceful_order = true, exclude_utility_bonuses = true,
     grapple_hold_ms = 350, grapple_enabled = true, gestures = true, master_key = "LEFT_ALT",
     custom_master = "G",
@@ -91,7 +92,10 @@ settings.enums = {
     language = { "auto", "fr", "en" }, progression = { "auto", "milestones", "palschema", "free" },
     master_key = { "LEFT_ALT", "LEFT_CONTROL", "LEFT_SHIFT", "custom" },
 }
-settings.bounds = { double_tap_ms = { 1, 2000 }, grapple_hold_ms = { 1, 5000 } }
+settings.bounds = {
+    double_tap_ms = { 1, 2000 }, grapple_hold_ms = { 1, 5000 },
+    sphere_target_rate = { 20, 100, 5 }, sphere_min_rate = { 1, 50, 5 },
+}
 
 local function valid_key(key)
     if type(key) ~= "string" or modifiers[key] then return false end
