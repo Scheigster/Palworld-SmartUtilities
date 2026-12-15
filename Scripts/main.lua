@@ -74,6 +74,7 @@ local function notify(key, ...) message(false, key, ...) end
 local function evacuation_notice(key, ...) message(true, key, ...) end
 
 local inventory_api = require("SLib.inventory")
+local address = require("SLib.ue4ss_read").address
 local function set_operation(ticket)
     operation = ticket
     inventory_api.set_busy(ticket ~= nil)
@@ -100,6 +101,7 @@ local function later(ms, fn)
 end
 
 local function cancel(possession_change)
+    if session then session.queued_page = nil end
     if grapple then adapter.end_grapple_aim(grapple.aim, log) end
     grapple = nil
     epoch, pending = epoch + 1, nil
@@ -505,7 +507,16 @@ local function submit_tool(ui, action, choice)
     tools.run(action, ctx, root, adapter, notify, log, function(ms, fn) delayed(ms, fn, ui) end, choice)
 end
 
-local function tick()
+local tick
+local function refresh_inventory()
+    guarded(tick)
+end
+
+local function show_inventory(ctx, page)
+    return inventory.poll(ctx, root, lang, cfg.hints, submit_tool, operation ~= nil, refresh_inventory, page)
+end
+
+tick = function()
     local ctx = adapter.get_context()
     if sync_mount_hud then sync_mount_hud(ctx) end
     aim_ctx, sphere_ctx = nil, nil
@@ -529,6 +540,7 @@ local function tick()
         initialize(ctx)
     end
     if not session or session.conflict or session.paused then return end
+    session.box_id = ctx.box_id
     if not adapter.layout_matches(ctx, base) then
         leave_orders()
         cancel()
@@ -568,7 +580,7 @@ local function tick()
     if other_menu or not menu_open then
         inventory.close()
     else
-        inventory.poll(ctx, root, lang, cfg.hints, submit_tool, operation ~= nil, function() guarded(tick) end)
+        show_inventory(ctx)
     end
     if inventory.active() then
         pending = nil
@@ -578,6 +590,51 @@ local function tick()
     elseif not operation then
         unlocks(adapter.progression(ctx, cfg.progression))
     end
+end
+
+local function next_frame(fn)
+    local function run() guarded(fn) end
+    if EngineTickAvailable and EGameThreadMethod then
+        ExecuteInGameThread(run, EGameThreadMethod.EngineTick)
+    else
+        ExecuteInGameThread(run)
+    end
+end
+
+-- Mount only the requested view, without running gameplay recovery or syncing
+-- orders. Creation and Blueprint Construct can signal the same page in one frame.
+local function wake_menu(page, box)
+    if not session or session.conflict or session.paused or session.inactive then return end
+    local id = page and address(page)
+    if page and (not id or session.queued_page == id) then return end
+    session.queued_page = id
+    local generation, box_id = epoch, session.box_id
+    local function mount(retry)
+        if generation ~= epoch or not session or session.conflict or session.paused then return end
+        if box and not palbox.opening(box) then return end
+        if page then
+            if session.queued_page ~= id then return end
+            session.queued_page = nil
+            if palbox.active() or address(page) ~= id then return end
+        end
+        local ctx = adapter.get_context()
+        if blocked(ctx) or ctx.box_id ~= box_id then return end
+        if box then
+            inventory.close()
+            palbox.poll(ctx, cfg, lang, submit_palbox, operation ~= nil, session.recovery)
+            if not retry and palbox.opening(box) then later(75, function() mount(true) end) end
+        else
+            local ready = adapter.inventory_input(ctx) and show_inventory(ctx, page) ~= "pending"
+            if not ready and not retry then
+                session.queued_page = id
+                next_frame(function() mount(true) end)
+            end
+        end
+        if inventory.active() or palbox.active() then
+            session.menu_open, pending = true, nil
+        end
+    end
+    next_frame(mount)
 end
 
 local poll_generation = 0
@@ -877,7 +934,8 @@ if not menu_ok then log("Party menu hooks unavailable. Avoid opening the party m
 if not adapter.install_combat_cycle_guard(cfg, debug_log) then
     log("Combat cycle hooks incomplete. Utility Pals may enter combat rotation.")
 end
-palbox.install(function() later(75, tick) end)
+inventory.watch(wake_menu)
+palbox.install(function(box) wake_menu(nil, box) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
 bind_master()
 if Key.ESCAPE then

@@ -560,10 +560,19 @@ local function hide(ui, reason)
     clear(ui)
 end
 
-function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
+function inventory.watch(wake)
+    if layout.watch_page then layout.watch_page(wake) end
+end
+
+function inventory.poll(ctx, root, lang, keys, submit, busy, refresh, candidate)
+    if candidate then
+        if not layout.find_page(ctx.pc, candidate) then return end
+        if active and address(active.page) ~= address(candidate) then inventory.close() end
+        if active and active.signature and address(active.pc) == address(ctx.pc) then return end
+    end
     if active and (not layout.visible(active.page) or address(ctx.pc) ~= address(active.pc)) then inventory.close() end
     if not active then
-        local page = layout.find_page(ctx.pc)
+        local page = candidate or layout.find_page(ctx.pc)
         if not page then return end
         active = { page = page, pc = ctx.pc, actions = {}, cells = {} }
         local function panel_changed(sender)
@@ -583,13 +592,17 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
     ui.suspended = nil
     if not valid(ui.canvas) or not valid(ui.tree) then
         if ui.attempts and ui.attempts >= 2 then return end
-        ui.attempts = (ui.attempts or 0) + 1
         local reason = layout.open(ui)
-        if reason then return hide(ui, reason) end
+        if reason then
+            if candidate then return "pending" end
+            ui.attempts = (ui.attempts or 0) + 1
+            return hide(ui, reason)
+        end
         ui.attempts = nil
     end
     ui.ctx, ui.lang, ui.keys = ctx, lang, keys
     local rows, source = layout.find(ui)
+    if candidate and not rows then return "pending" end
     if not rows then return hide(ui, "geometry unavailable on " .. ui.root_class) end
     if not widgets.install() then return hide(ui, "click hook unavailable") end
     local state, why = adapter.tool_snapshot(ctx, true)

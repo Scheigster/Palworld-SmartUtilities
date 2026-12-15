@@ -153,6 +153,93 @@ def native_buttons(lua, tmp_path):
     """)
 
 
+def watch_inventory(lua, tmp_path):
+    lua.execute("""
+        listeners={}
+        function NotifyOnNewObject(path,fn) listeners[path]=fn end
+    """)
+    screen(lua, tmp_path)
+    lua.execute("""
+        hidden=true timers[150]()
+        buttons={} hidden=false
+        queue={}
+        EngineTickAvailable=true
+        EGameThreadMethod={EngineTick=42}
+        function ExecuteInGameThread(fn, method)
+            assert(method==42)
+            queue[#queue+1]=fn
+        end
+        class="/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/"
+            .."WBP_InventoryEquipment.WBP_InventoryEquipment_C"
+        created=assert(listeners[class])
+    """)
+
+
+def test_equipment_opens_before_periodic_poll(lua, tmp_path):
+    watch_inventory(lua, tmp_path)
+    lua.execute("""
+        local before=pages
+        for i,key in ipairs({"Head","Body","Shield","Glider"}) do
+            page["WBP_ItemSlotButton_"..key]=page.WidgetTree.RootWidget:GetChildAt(i-1)
+        end
+        walks,reads=0,0
+        created(page)
+        hooks[class..":Construct"](page)
+        assert(not buttons.Pickaxe and #queue==1)
+        queue[1]()
+        assert(buttons.Pickaxe and buttons.Grapple and buttons.Axe and buttons["Fishing rod"],
+            "equipment visible without tool slots")
+        assert(pages==before, "opening scanned all inventory pages")
+        assert(walks==0 and reads<=12, "opening traversed the tree or read the loadout twice")
+    """)
+
+
+def test_equipment_tree_ready_one_frame_late(lua, tmp_path):
+    watch_inventory(lua, tmp_path)
+    lua.execute("""
+        local tree=page.WidgetTree
+        page.WidgetTree=nil
+        created(page)
+        queue[1]()
+        assert(not buttons.Pickaxe)
+        page.WidgetTree=tree
+        assert(queue[2], "no retry before the 900 ms poll")()
+        assert(buttons.Pickaxe and #queue==2)
+    """)
+
+
+def test_equipment_reuses_discovered_rows_after_first_slate_layout(lua, tmp_path):
+    watch_inventory(lua, tmp_path)
+    lua.execute("""
+        local canvas=page.WidgetTree.RootWidget
+        local geometry=canvas.GetCachedGeometry
+        function canvas:GetCachedGeometry() return {X=0,Y=0,w=0,h=0} end
+        scale,walks=0,0
+        created(page)
+        queue[1]()
+        assert(not buttons.Pickaxe)
+        canvas.GetCachedGeometry=geometry
+        scale=1
+        queue[2]()
+        assert(buttons.Pickaxe.parent.layout.y==315 and walks==1, "lost the equipment anchors")
+    """)
+
+
+def test_equipment_open_discarded_on_repossession_or_close(lua, tmp_path):
+    watch_inventory(lua, tmp_path)
+    lua.execute("""
+        local old, before=pc.Pawn,reads
+        created(page)
+        pc.Pawn=obj({})
+        queue[1]()
+        pc.Pawn=old
+        created(page)
+        hidden=true
+        queue[2]()
+        assert(not buttons.Pickaxe and reads==before)
+    """)
+
+
 def test_left_click_without_a_hud_model_leaves_native_slots_alone(lua, tmp_path):
     native_buttons(lua, tmp_path)
     lua.execute("""

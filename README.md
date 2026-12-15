@@ -6,7 +6,7 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **État** — Sur une copie de sauvegarde en solo, les essais ont confirmé la création automatique des quatre cases d’outils, la restauration des quatre Pals utilitaires et l’évacuation des quatre Pals avec deux outils. Utilise une copie pour le premier essai.
 
-**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.3 à côté de Smart Utility pour sélectionner un outil au clic gauche. Les versions 1.1 et 1.2 restent compatibles sans cette fonction. Les essais sur Palworld 1.1 couvrent le solo. Le mode hôte reste à vérifier.
+**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.4 à côté de Smart Utility pour déclencher l’affichage des outils dès la création de l’inventaire. Les versions 1.1 à 1.3 restent compatibles avec la détection périodique. Le clic gauche sur un outil nécessite au moins la version 1.3. Les essais sur Palworld 1.1 couvrent le solo. Le mode hôte reste à vérifier.
 
 Smart Spheres fonctionne seul. Si [Sphere Pouch](https://github.com/Scheigster/PalworldSpherePouch) est actif, la suggestion inclut aussi le contenu de la sacoche équipée. Ne pas charger une sauvegarde de laboratoire sans ses modules et son build d’origine.
 

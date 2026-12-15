@@ -42,6 +42,10 @@ function palbox.active()
     return active ~= nil
 end
 
+function palbox.opening(ui)
+    return active == ui and not ui.panel
+end
+
 function palbox.cancel_drag()
     if active and active.drag then active.drag.cancelled = true end
 end
@@ -107,7 +111,7 @@ function palbox.install(wake)
                 if not owner then return end
                 palbox.close()
                 active = new_view(menu, owner)
-                wake()
+                wake(active)
             end)
         end
         return opened and closed

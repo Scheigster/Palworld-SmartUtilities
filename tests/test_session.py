@@ -386,7 +386,6 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             buttons={}
             pc.bShowMouseCursor=true
             hooks[storage.."SetupInternal"](menu)
-            timers[75]()
             assert(next(root.children))
             timers[900]()
             assert(next(root.children))
@@ -446,6 +445,57 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
     """)
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
     lua.execute("timers[900](); open_box()")
+
+
+def test_palbox_opens_before_periodic_poll(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        local queue={}
+        function ExecuteInGameThread(fn) queue[#queue+1]=fn end
+        local reads=0
+        local get=box.Get
+        function box:Get(i) reads=reads+1 return get(self,i) end
+        hooks[storage.."SetupInternal"](menu)
+        assert(not next(root.children) and #queue==1)
+        queue[1]()
+        assert(next(root.children), "Palbox visible without utility slots")
+        assert(not timers[75] and reads==0, "redundant wake or Palbox scan")
+    """)
+
+
+def test_palbox_open_drops_stale_views_and_retries_only_an_unready_screen(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        local queue={}
+        function ExecuteInGameThread(fn) queue[#queue+1]=fn end
+        local open=hooks[storage.."SetupInternal"]
+        open(menu)
+        close_box()
+        open(menu)
+        queue[1]()
+        assert(not next(root.children))
+        screen.IsVisible=function() return false end
+        queue[#queue]()
+        assert(not next(root.children))
+        screen.IsVisible=function() return true end
+        assert(timers[75])()
+        assert(next(root.children))
+    """)
+
+
+def test_palbox_open_rechecks_the_storage_container(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        local queue={}
+        function ExecuteInGameThread(fn) queue[#queue+1]=fn end
+        hooks[storage.."SetupInternal"](menu)
+        box=container(2)
+        queue[1]()
+        assert(not next(root.children) and not timers[75])
+    """)
 
 
 def test_palbox_utility_hover_delegates_actions_to_party_slot_until_exit(lua, tmp_path):
