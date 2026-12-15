@@ -275,4 +275,28 @@ function layout.find(ui)
     return rows, source
 end
 
+function layout.pouch_row(ui)
+    if not layout.equipment_visible(ui.page) then return end
+    local ref = safe(function() return ui.page.WBP_ItemSlotButton_Modifier end)
+    if not valid(ref) then return end
+    local row = measure(ui.slate, ref, ui.canvas)
+    if not row then
+        local rows = layout.find(ui)
+        local fourth = rows and rows[4]
+        if not fourth then return end
+        -- Slate can have no cached geometry in the background. Use the actual canvas row offsets.
+        local delta = safe(function()
+            local function offset(button)
+                local box = button:GetParent():GetParent()
+                assert(address(box:GetParent()) == address(ui.page.Canvas_EquipmentSlots))
+                return box.Slot:GetPosition().Y
+            end
+            return offset(ref) - offset(ui.page.WBP_ItemSlotButton_Glider)
+        end)
+        if not delta or delta < 110 or delta > 170 then return end
+        row = { x = fourth.x, y = fourth.y + delta * fourth.w / 80, w = fourth.w }
+    end
+    return { x = row.x - 1.34 * row.w, y = row.y, w = row.w }
+end
+
 return layout

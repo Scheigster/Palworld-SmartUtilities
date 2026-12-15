@@ -783,20 +783,29 @@ local slot_button = item_widgets .. "Base/WBP_PalItemSlotButtonBase.WBP_PalItemS
 
 -- Setup binds the icon, weight, durability events and common HUD info window
 -- to the very same UPalItemSlot, including a tool on loan to the loadout.
-function adapter.tool_button(ui, index)
-    if not is_valid(ui.widget_lib) or not is_valid(ui.pc) or not is_valid(ui.state.container) then return end
+function adapter.inventory_button(ui, resolve)
+    if not is_valid(ui.widget_lib) or not is_valid(ui.pc) then return end
     return safe(function()
         local cls = StaticFindObject(slot_class)
         if not is_valid(cls) then return end
         local btn = ui.widget_lib:Create(ui.pc, cls, ui.pc)
         if not is_valid(btn) or not is_valid(btn.MyItemSlotWidget) then return end
-        local slot = ui.state.container:Get(index)
-        if inspect_item(slot, index, ui.state.id).id ~= ui.state.items[index].id then return end
+        local slot = resolve()
+        if not is_valid(slot) then return end
         btn.IsEnableQuickEquip, btn.IsUsableSlot, btn.IsEnableDragDrop = false, false, false
         btn.bShouldDisplayItemInfo = true
         btn:Setup(slot)
         local bound = btn.MyItemSlotWidget.targetSlot
         if is_valid(bound) and bound:GetAddress() == slot:GetAddress() then return btn end
+    end)
+end
+
+function adapter.tool_button(ui, index)
+    if not is_valid(ui.state.container) then return end
+    return adapter.inventory_button(ui, function()
+        local slot = ui.state.container:Get(index)
+        if inspect_item(slot, index, ui.state.id).id ~= ui.state.items[index].id then return end
+        return slot
     end)
 end
 

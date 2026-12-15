@@ -127,7 +127,10 @@ function inventory.read(adapter, authorize)
         adapter.invalidate_sphere_stock()
         network:RequestMove_ToServer(request, b, { { SlotId = a, Num = n } })
     end
-    return view, send
+    local contents = {}
+    for i, stack in ipairs(view.child) do contents[i] = stack.count end
+    return view, send, { scope = view.scope, contents = table.concat(contents, ","),
+        equipment = equipped, child = child, bag = bag }
 end
 
 function inventory.new(adapter, authorize)
