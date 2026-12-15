@@ -19,6 +19,9 @@ constexpr bool countSite(uintptr_t rva) { return rva == 0x3335c8d || rva == vali
 constexpr bool needsAdvance(Name used, Name selected, int bag, int child) {
     return used == selected && bag == 0 && child == 0;
 }
+constexpr int confirmedCapture(CostResult result, int amount) {
+    return result == CostResult::Confirmed ? amount : 0;
+}
 
 Session owner;
 Object inventory;
@@ -61,7 +64,7 @@ int debit(Object data, const Name* type, int amount, bool recovery, void* contex
         if (recovery) return 0;
         auto result = applyCosts(owner, stock, parts, [&] { return current(data); });
         if (result != CostResult::Confirmed) failed = true;
-        if (result != CostResult::Rejected) pending->submitted = amount;
+        pending->submitted = confirmedCapture(result, amount);
         return pending->submitted;
     }
     for (bool child : {childFirst, !childFirst}) {
@@ -81,8 +84,8 @@ int debit(Object data, const Name* type, int amount, bool recovery, void* contex
             result = game<Remove>(0x31a3ac0)(data, type, n, source);
         }
         (child ? stock.child : stock.bag) -= n;
-        if (result > 0 && result <= n) pending->submitted += result;
         if (result != n || !current(data) || readStock(owner, *type) != stock) { failed = true; break; }
+        pending->submitted += result;
     }
     return pending->submitted;
 }
@@ -125,7 +128,7 @@ int begin(Object actor, int amount, Name* used, bool recovery) {
                 game<void(*)(Object)>(0x2c41b80)(selector);
         }
     }
-    return op.submitted;
+    return failed ? 0 : op.submitted;
 }
 bool install() {
     if (!initialize()) return false;

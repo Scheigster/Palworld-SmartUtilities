@@ -102,6 +102,17 @@ def test_stale_pouch_action_cannot_commit(controls, interrupt):
     """)
 
 
+def test_unreadable_amount_leaves_the_native_payload_untouched(controls):
+    controls.execute("""
+        open()
+        local outgoing=controls.grid.cells[2].button
+        local op=obj({Payload=outgoing})
+        require("SmartUtility.ue4ss_adapter").inventory_drag_amount=function() return nil end
+        assert(not controls:start(outgoing,op))
+        assert(not controls.drag and op.Payload==outgoing)
+    """)
+
+
 def test_pouch_drag_routes_the_chosen_amount_and_disarms_vanilla_drop(controls):
     controls.execute("""
         open()

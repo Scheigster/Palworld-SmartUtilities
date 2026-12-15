@@ -168,10 +168,10 @@ function input:start(button, op)
     if not item or (not item.key and not spheres.by_id[item.id]) then return end
     local panel = area ~= "bag" and self.grid.panels[1]
     if area ~= "bag" and not valid(panel) then return end
-    local payload = adapter.inventory_payload(op, button, panel)
-    if not payload then return end
     local amount = adapter.inventory_drag_amount(self.ui.pc, button, item.count)
     if not amount then return end
+    local payload = adapter.prepare_inventory_drag(op, button, panel)
+    if not payload then return end
     self.drag = { area = area, index = index, item = item, amount = amount, sender = address(button),
         operation = address(op), payload = payload, scope = self.view.scope }
     enable_sources(self)

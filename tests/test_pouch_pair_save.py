@@ -229,6 +229,17 @@ def test_solo_research_spends_one_ancient_point_and_blocks_removal(pair_api):
             verify_research(locked, bad)
 
 
+def solo_player(data, uid=1, common=PARENT):
+    from pouch_save import INVENTORIES
+
+    ids = [common] + [bytes([digit * 17]) * 16 for digit in range(5, 10)]
+    info = b"".join(record(key + "ContainerId", "PalContainerId", record("ID", "Guid", raw) + END)
+                    for key, raw in zip(INVENTORIES, ids))
+    owner = record("PlayerUId", "Guid", struct.pack("<4I", 0, 0, 0, uid))
+    return record("SaveData", "PalWorldPlayerSaveData",
+                  owner + record("InventoryInfo", "PalPlayerDataInventoryInfo", info + END) + data + END)
+
+
 def test_solo_retirement_preserves_unrelated_unlocks_and_craft_counts(pair_api):
     from pouch_pair_save import verify_retired
 
@@ -244,12 +255,15 @@ def test_solo_retirement_preserves_unrelated_unlocks_and_craft_counts(pair_api):
     others = [("Cloth", 4), ("Leather", 2)]
     before = player([POUCH, "Cloth"], 7, others + [(POUCH, 2)])
     after = player(["Cloth"], 8, others[::-1])
-    verify_retired(before, after)
+    verify_retired(solo_player(before), solo_player(after))
+    for wrong in (after, solo_player(after, uid=2), solo_player(after, common=FIRST)):
+        with pytest.raises(ValueError):
+            verify_retired(solo_player(before), wrong)
     for bad in (before, after[:-1], after + name(POUCH), player([], 8, others), player(["Cloth"], 7, others),
                 player(["Cloth"], 8, others[:1]), player(["Cloth"], 8, others + others),
                 player(["Cloth"], 8, [("Cloth", 3), ("Leather", 2)])):
         with pytest.raises(ValueError):
-            verify_retired(before, bad)
+            verify_retired(solo_player(before), solo_player(bad))
 
 
 def test_solo_equipment_is_a_reserved_single_slot_with_an_exclusive_parent(pair_api):
@@ -326,19 +340,21 @@ def test_solo_evacuation_requires_local_parents_and_proves_conservation(pair_api
               + tag("bossTechnologyPoint", "IntProperty", struct.pack("<i", 8))
               + tag("UnlockedRecipeTechnologyNames", "ArrayProperty", struct.pack("<I", 0), name("NameProperty")))
     for amount in (56, 57, 58):
-        cleaned = world([container(PARENT, 4, [slot(2, amount, SPHERE)])], [], [])
+        extra = [container(bytes.fromhex(key), 1, []) for key in inventories[1:]]
+        cleaned = world([container(PARENT, 4, [slot(2, amount, SPHERE)]), *extra], [], [])
         if amount == 57:
-            verify_evacuated(cleaned, WORLD, inventories[0], before, player=player)
-            for bad in (None, b"", player + name(POUCH)):
+            verify_evacuated(cleaned, WORLD, inventories[0], before, player=solo_player(player))
+            for bad in (None, b"", player, solo_player(player, uid=2), solo_player(player, common=FIRST),
+                        solo_player(player) + name(POUCH)):
                 with pytest.raises(ValueError):
                     verify_evacuated(cleaned, WORLD, inventories[0], before, player=bad)
             with pytest.raises(ValueError):
-                verify_evacuated(cleaned + FIRST, WORLD, inventories[0], before, player=player)
+                verify_evacuated(cleaned + FIRST, WORLD, inventories[0], before, player=solo_player(player))
             with pytest.raises(ValueError):
-                verify_evacuated(cleaned, "B" * 32, inventories[0], before, player=player)
+                verify_evacuated(cleaned, "B" * 32, inventories[0], before, player=solo_player(player))
         else:
             with pytest.raises(ValueError):
-                verify_evacuated(cleaned, WORLD, inventories[0], before, player=player)
+                verify_evacuated(cleaned, WORLD, inventories[0], before, player=solo_player(player))
 
 
 def test_live_pair_requires_both_original_parents_and_their_exact_contents(pair_api):

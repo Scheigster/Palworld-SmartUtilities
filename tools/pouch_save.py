@@ -112,7 +112,7 @@ def container(containers, raw_id, *, allow_zero=False):
     return {"id": _guid(raw_id), "capacity": capacity, "items": items}
 
 
-def inventory(containers, player, uid):
+def inventory_keys(player, uid):
     user, _ = _field(player, "SaveData", "Struct", "PalWorldPlayerSaveData")
     saved_uid, _ = _field(user, "PlayerUId", "Struct", "Guid", 0)
     if _guid(saved_uid) != uid:
@@ -122,8 +122,14 @@ def inventory(containers, player, uid):
     for name in INVENTORIES:
         key, _ = _field(info, name + "ContainerId", "Struct", "PalContainerId")
         raw_id, _ = _field(key, "ID", "Struct", "Guid", 0)
-        result[name] = container(containers, raw_id, allow_zero=True)
+        if len(raw_id) != 16 or not any(raw_id) or raw_id in result.values():
+            raise ValueError("Invalid or shared inventory key")
+        result[name] = raw_id
     return result
+
+
+def inventory(containers, player, uid):
+    return {key: container(containers, raw, allow_zero=True) for key, raw in inventory_keys(player, uid).items()}
 
 
 def dynamic_items(level, containers):

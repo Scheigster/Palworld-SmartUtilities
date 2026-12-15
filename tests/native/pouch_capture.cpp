@@ -7,6 +7,9 @@ int wmain(int argc, wchar_t** argv) {
     assert(!su_capture_stop(nullptr));
     assert(!su_capture_bag_first(nullptr));
     assert(!su_capture_child_first(nullptr));
+    assert(confirmedCapture(CostResult::Confirmed, 4) == 4);
+    assert(!confirmedCapture(CostResult::Uncertain, 4));
+    assert(!confirmedCapture(CostResult::Rejected, 4));
     for (bool first : {false, true}) {
         for (int n = 1; n <= 5; ++n) {
             auto parts = split(2, 3, n, first);

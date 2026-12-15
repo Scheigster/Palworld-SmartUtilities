@@ -79,18 +79,19 @@ bool mayProduce(bool blocked, bool busy, int requested, int remaining, Guid play
 void onFinishWork(Object model, Object work) {
     if (!enabled.load() || !currentThread() || !valid(model) || read<Name>(model, 0x290) != pouchName
         || !testWorld()) return finishWork(model, work);
+    auto reject = [] { failed.store(true); };
     if (!mayProduce(failed.load(), pending.manager != nullptr, read<int>(model, 0x298),
-        read<int>(model, 0x29c), read<Guid>(model, 0x2bc))) return;
+        read<int>(model, 0x29c), read<Guid>(model, 0x2bc))) return reject();
     auto session = localSession();
-    if (!session.manager || game<Object(*)(Object)>(0x32e7ac0)(model) != session.manager) return;
+    if (!session.manager || game<Object(*)(Object)>(0x32e7ac0)(model) != session.manager) return reject();
     auto output = game<Object(*)(Object)>(0x300dd50);
     auto slot = output(model);
-    if (!emptySlot(slot)) return;
+    if (!emptySlot(slot)) return reject();
     SlotId key{read<Guid>(slot, 284), read<int>(slot, 280)};
     auto station = lookup(session.manager, key.container);
     if (key.index != 5 || !valid(station) || read<int>(station, 120) != 6
         || read<Guid>(station, 248) == Guid{} || resolve(session.manager, key) != slot)
-        return;
+        return reject();
     pending = session;
     observed = {};
     finishWork(model, work);

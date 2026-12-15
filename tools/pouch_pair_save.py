@@ -5,10 +5,12 @@ import struct
 
 from pouch_chest_save import _bytes, chests
 from pouch_probe import ZERO, guid, ownership
-from pouch_save import _field, _guid, _name, _records, _string, container, container_records, dynamic_items, inventory, saved_item
+from pouch_save import (_field, _guid, _name, _records, _string, container, container_records, dynamic_items,
+                        inventory, inventory_keys, saved_item)
 
 
 POUCH = "SmartUtility_SpherePouch"
+SOLO_UID = "0" * 31 + "1"
 SPHERES = (
     "PalSphere", "PalSphere_Mega", "PalSphere_Giga", "PalSphere_Tera", "PalSphere_Master",
     "PalSphere_Legend", "PalSphere_Ultimate", "PalSphere_Exotic", "PalSphere_Ancient_1", "PalSphere_Ancient_2",
@@ -108,7 +110,8 @@ def evacuation(level, world, inventory_ids, common):
             raise ValueError("Recover every pouch outside the bag and equipment first")
         for static, count in children[item["child"]]:
             totals[static] += count
-    return {"world": guid(world), "common": common, "equipped": equipped, "pouches": list(pouches.values()),
+    return {"world": guid(world), "common": common, "inventories": sorted(ids),
+            "equipped": equipped, "pouches": list(pouches.values()),
             "children": children, "totals": dict(totals)}
 
 
@@ -118,6 +121,9 @@ def verify_evacuated(level, world, common, before, *, player):
         raise ValueError("World or bag changed during evacuation")
     if not player:
         raise ValueError("Missing player data")
+    saved = inventory(container_records(level), player, SOLO_UID)
+    if saved["Common"]["id"] != before["common"] or sorted(b["id"] for b in saved.values()) != before["inventories"]:
+        raise ValueError("Player inventories changed during evacuation")
     _research(player)
     verify_removed(level, player)
     if any(_raw_guid(child) in level for child in before["children"]):
@@ -205,14 +211,20 @@ def _craft_counts(player):
         raise ValueError("Malformed craft count data") from exc
 
 
+def _check_player_removed(player):
+    if POUCH.encode() in player or POUCH.encode("utf-16-le") in player:
+        raise ValueError("Pouch reference still present in player data")
+
+
 def verify_retired(before, after):
     """Audit the reverse of a confirmed unlock and the removal of its craft history."""
+    if inventory_keys(before, SOLO_UID) != inventory_keys(after, SOLO_UID):
+        raise ValueError("Player inventories changed during retirement")
     verify_research(after, before)
     counts = _craft_counts(before)
     if not counts.pop(POUCH, 0) or _craft_counts(after) != counts:
         raise ValueError("Expected only the pouch craft count to disappear")
-    if POUCH.encode() in after or POUCH.encode("utf-16-le") in after:
-        raise ValueError("Pouch reference still present in player data")
+    _check_player_removed(after)
 
 
 def verify_removed(level: bytes, player=None):
@@ -223,8 +235,8 @@ def verify_removed(level: bytes, player=None):
         raise ValueError("Truncated pouch save data") from exc
     if pouches or children or SOLO_EQUIPMENT in level or POUCH.encode() in level or POUCH.encode("utf-16-le") in level:
         raise ValueError("Pouch records still present")
-    if player is not None and (POUCH.encode() in player or POUCH.encode("utf-16-le") in player):
-        raise ValueError("Pouch reference still present in player data")
+    if player is not None:
+        _check_player_removed(player)
 
 
 def _holders(sender, recipient, model, snapshot):

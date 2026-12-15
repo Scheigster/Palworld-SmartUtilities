@@ -875,17 +875,20 @@ function adapter.inventory_page_key(ui, ctx)
     return table.concat({ ue.address(ui.page), ue.address(ui.canvas), ue.address(model) }, ":")
 end
 
-function adapter.inventory_payload(op, button, panel)
-    if not is_valid(op) then return end
+function adapter.inventory_payload(op)
+    if is_valid(op) then return safe(function() return ue.address(op.Payload) end) end
+end
+
+function adapter.prepare_inventory_drag(op, button, panel)
+    local original = adapter.inventory_payload(op)
+    if not original or original ~= ue.address(button) then return end
+    if not panel then return original end
+    if not is_valid(panel) then return end
     return safe(function()
-        local original = ue.address(op.Payload)
-        if not original or (button and original ~= ue.address(button)) then return end
-        if panel then
-            if not is_valid(panel) then return end
-            op.Payload = panel
-            if ue.address(op.Payload) ~= ue.address(panel) then return end
-        end
-        return ue.address(op.Payload)
+        op.Payload = panel
+        local assigned = ue.address(op.Payload)
+        if assigned == ue.address(panel) then return assigned end
+        op.Payload = button
     end)
 end
 
