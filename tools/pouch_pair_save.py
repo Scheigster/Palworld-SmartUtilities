@@ -217,12 +217,17 @@ def _check_player_removed(player):
 
 
 def verify_retired(before, after):
-    """Audit the reverse of a confirmed unlock and the removal of its craft history."""
+    """Only refund a known unlock. All unrelated technologies and counts must survive."""
     if inventory_keys(before, SOLO_UID) != inventory_keys(after, SOLO_UID):
         raise ValueError("Player inventories changed during retirement")
-    verify_research(after, before)
+    original = _research(before)
+    if POUCH in original[0]:
+        verify_research(after, before)
+    elif original != _research(after):
+        raise ValueError("Unexpected technology change without a pouch unlock")
     counts = _craft_counts(before)
-    if not counts.pop(POUCH, 0) or _craft_counts(after) != counts:
+    counts.pop(POUCH, None)
+    if _craft_counts(after) != counts:
         raise ValueError("Expected only the pouch craft count to disappear")
     _check_player_removed(after)
 

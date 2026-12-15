@@ -181,6 +181,28 @@ def replay(folder, oodle):
     return f"{sum(len(b['items']) for b in initial['inventory'].values())} occupied slots verified"
 
 
+def audit_pouch(baseline, comparison, oodle):
+    """Reconcile a fresh pre-drain audit with the subsequent save or uninstall replay."""
+    first, last = open_archive(baseline), open_archive(comparison)
+    if (first["scenario"] != "wait-save" or last["scenario"] not in ("wait-save", "pouch-uninstall")
+            or first["worlds"] != last["worlds"]):
+        raise ValueError("Expected fresh pouch archives from the same copy")
+    world = first["worlds"]["source"]
+    replay(baseline, oodle)
+    replay(comparison, oodle)
+    level, player = decode(baseline / "source", world, oodle)
+    bags = saves.inventory(saves.container_records(level), player, UID)
+    common = bags["Common"]["id"]
+    audit = pairs.evacuation(level, world["guid"], [bag["id"] for bag in bags.values()], common)
+    stages = ("source", "exit", "return") if last["scenario"] == "pouch-uninstall" else ("source",)
+    for stage in stages:
+        clean, current = decode(comparison / stage, world, oodle)
+        pairs.verify_evacuated(clean, world["guid"], common, audit, player=current)
+        pairs.verify_retired(player, current)
+    return (f"pouches removed: {len(audit['children'])} | spheres conserved: {sum(audit['totals'].values())} | "
+            f"saves verified: {len(stages)}")
+
+
 def write(path, value):
     with path.open("x", encoding="utf-8") as stream:
         json.dump(value, stream, indent=2)

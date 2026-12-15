@@ -256,6 +256,10 @@ def test_solo_retirement_preserves_unrelated_unlocks_and_craft_counts(pair_api):
     before = player([POUCH, "Cloth"], 7, others + [(POUCH, 2)])
     after = player(["Cloth"], 8, others[::-1])
     verify_retired(solo_player(before), solo_player(after))
+    verify_retired(solo_player(after), solo_player(after))
+    verify_retired(solo_player(player(["Cloth", POUCH], 7, others)), solo_player(after))
+    with pytest.raises(ValueError):
+        verify_retired(solo_player(after), solo_player(player(["Cloth"], 9, others)))
     for wrong in (after, solo_player(after, uid=2), solo_player(after, common=FIRST)):
         with pytest.raises(ValueError):
             verify_retired(solo_player(before), wrong)

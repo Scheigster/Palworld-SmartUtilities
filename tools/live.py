@@ -285,6 +285,9 @@ def main():
     for name in ("snapshot", "wait-save"):
         commands.add_parser(name).add_argument("label", nargs="?")
     commands.add_parser("replay").add_argument("label")
+    audit = commands.add_parser("audit-pouch")
+    audit.add_argument("baseline")
+    audit.add_argument("comparison")
     diff = commands.add_parser("diff")
     diff.add_argument("baseline")
     diff.add_argument("comparison", nargs="?")
@@ -300,7 +303,7 @@ def main():
     report = dict(command=args.command, targets=targets, events=[])
     if args.command == "run":
         report.update(scenario=args.scenario, other=args.other)
-    if args.command == "diff":
+    if args.command in ("diff", "audit-pouch"):
         report.update(baseline=args.baseline, comparison=args.comparison)
     driver = None
     path = None
@@ -314,6 +317,10 @@ def main():
         if args.command == "replay":
             report["archive"] = args.label
             report["state"] = scenarios.replay(scenarios.location(config.artifacts, args.label), config.oodle)
+        elif args.command == "audit-pouch":
+            driver.phase = "verify"
+            report["state"] = scenarios.audit_pouch(scenarios.location(config.artifacts, args.baseline),
+                                                    scenarios.location(config.artifacts, args.comparison), config.oodle)
         elif args.command == "diff" and args.comparison:
             report["state"] = scenarios.compare(config, [args.baseline, args.comparison], driver)
         else:

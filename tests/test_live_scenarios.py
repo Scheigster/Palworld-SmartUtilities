@@ -49,6 +49,44 @@ def test_missing_party_event_or_reordered_party_cannot_pass_replay():
         scenarios.check_party(events, party, party[::-1])
 
 
+@pytest.mark.parametrize("initial,final,other", [
+    ("snapshot", "pouch-uninstall", False),
+    ("wait-save", "snapshot", False),
+    ("wait-save", "pouch-uninstall", True),
+])
+def test_pouch_audit_requires_fresh_archives_from_the_same_copy(tmp_path, initial, final, other):
+    a, b = tmp_path / "before", tmp_path / "after"
+    a.mkdir()
+    b.mkdir()
+    world = {"name": "Full", "guid": "A" * 32}
+    scenarios.seal(a, initial, {"source": world})
+    scenarios.seal(b, final, {"source": dict(world, guid="B" * 32) if other else world})
+    with pytest.raises(ValueError, match="same copy"):
+        scenarios.audit_pouch(a, b, None)
+
+
+def test_pouch_audit_rechecks_player_and_children_after_restart(tmp_path, monkeypatch):
+    a, b = tmp_path / "before", tmp_path / "after"
+    a.mkdir()
+    b.mkdir()
+    world = {"name": "Full", "guid": "A" * 32}
+    scenarios.seal(a, "wait-save", {"source": world})
+    scenarios.seal(b, "pouch-uninstall", {"source": world})
+    replayed, checked = [], []
+    monkeypatch.setattr(scenarios, "replay", lambda path, _: replayed.append(path))
+    monkeypatch.setattr(scenarios, "decode", lambda path, *_: (path.name, path))
+    monkeypatch.setattr(scenarios.saves, "container_records", lambda _: {})
+    monkeypatch.setattr(scenarios.saves, "inventory", lambda *_: {"Common": {"id": "bag"}})
+    monkeypatch.setattr(scenarios.pairs, "evacuation", lambda *_: {"children": {"A": []}, "totals": {"PalSphere": 3}})
+    monkeypatch.setattr(scenarios.pairs, "verify_evacuated", lambda *args, player: checked.append(player))
+    retired = []
+    monkeypatch.setattr(scenarios.pairs, "verify_retired", lambda x, y: retired.append((x, y)))
+    assert scenarios.audit_pouch(a, b, None) == "pouches removed: 1 | spheres conserved: 3 | saves verified: 3"
+    assert replayed == [a, b]
+    assert checked == [b / name for name in ("source", "exit", "return")]
+    assert retired == [(a / "source", path) for path in checked]
+
+
 def test_session_and_world_must_match_each_observation():
     first = {"session": {"world": "full", "player": "0-0-0-1", "pawn": "1"}}
     scenarios.check_session("full", first, first)
