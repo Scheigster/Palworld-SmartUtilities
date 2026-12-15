@@ -26,7 +26,6 @@ end
 local function reset_input(ui)
     restore_equip(ui)
     ui.drag, ui.dragging, ui.receiving, ui.cancel_drag = nil, false, false, true
-    ui.pick, ui.focus = nil, nil
 end
 
 local function clear(ui)
@@ -34,8 +33,7 @@ local function clear(ui)
     for _, cell in ipairs(ui.cells) do
         if valid(cell.panel) then pcall(function() cell.panel:RemoveFromParent() end) end
     end
-    if ui.popup and valid(ui.popup.panel) then pcall(function() ui.popup.panel:RemoveFromParent() end) end
-    ui.cells, ui.signature, ui.popup, ui.options = {}, nil, nil, {}
+    ui.cells, ui.signature = {}, nil
 end
 
 function inventory.close()
@@ -85,18 +83,18 @@ local function text(ui, panel, value, x, y, w, h, size, color, align)
     return label
 end
 
-local function button(ui, panel, title, hint, x, y, w, h, fn, show)
+local function drop_button(ui, panel, title, hint, fn)
     local btn = widgets.button(ui, title, function()
         if inventory.current(ui) and not ui.busy then fn() end
     end)
     if not valid(btn) then return end
-    if not show then pcall(function() btn:SetRenderOpacity(0.001) end) end
+    pcall(function() btn:SetRenderOpacity(0.001) end)
     if hint then
         pcall(function() btn:SetToolTipText(FText(hint)) end)
         local inner = safe(function() return btn.WBP_PalInvisibleButton end)
         if valid(inner) then pcall(function() inner:SetToolTipText(FText(hint)) end) end
     end
-    return btn, add(panel, btn, x, y, w, h, 10)
+    return btn, add(panel, btn, 0, 0, 92, 92, 10)
 end
 
 local function icon(ui, panel, role, item)
@@ -127,7 +125,7 @@ local function choice(ui, role, other, lifted, snapshot)
         container = state.id, bag = state.bag_id, bag_address = state.bag_address }
     if id then payload.source = other else payload.target = other end
     return function()
-        ui.drag, ui.pick, ui.busy, ui.focus = nil, nil, true, role
+        ui.drag, ui.busy = nil, true
         ui.submit(ui, "tool_edit", payload)
     end
 end
@@ -175,7 +173,7 @@ end
 
 local function drop(ui, role, drag)
     local state = ui.state
-    local source, model = adapter.tool_lift(ui.pc, state)
+    local source = adapter.tool_lift(ui.pc, state)
     if drag then
         trace("Inventory release: role=%s source=%d cursor=%s", role.key, drag.source, tostring(source))
         local entry = state.items[drag.source]
@@ -187,13 +185,7 @@ local function drop(ui, role, drag)
         end
         return true
     end
-    if source == nil then
-        if not valid(model) and not ui.warned_lift then
-            print("[SmartUtility] Inventory lift model unavailable. Using tool picker.\n")
-            ui.warned_lift = true
-        end
-        return false
-    end
+    if source == nil then return end
     trace("Inventory drop: role=%s source=%s", role.key, tostring(source))
     if not source or slots.role(state.items[source].name) ~= role.key or state.size ~= 10 then
         ui.submit(ui, "tool_edit", { invalid_drop = true })
@@ -201,58 +193,6 @@ local function drop(ui, role, drag)
         choice(ui, role, source, true)()
     end
     return true
-end
-
-local draw
-local function picker(ui, role, row)
-    local entries, state = {}, ui.state
-    local function candidate(i)
-        local item = state.items[i]
-        if (i >= 0 and i == state.index) or not item.id or item.id == state.held
-            or slots.reserved(ui.swap, role.home, i, item.id)
-            or slots.role(item.name) ~= role.key then return end
-        local info = adapter.tool_details(ui.ctx, state, i)
-        local where = t(ui.lang, i < 0 and "tool_bag" or "tool_grid", i < 0 and -i or i + 1)
-        local title = (info.label or item.name) .. "  ·  " .. where
-        if info.durability then title = title .. ("  ·  %d"):format(math.floor(info.durability)) end
-        entries[#entries + 1] = { title, choice(ui, role, i) }
-    end
-    if state.items[role.home].id then
-        entries[1] = { t(ui.lang, "tool_return"), choice(ui, role) }
-    end
-    for i = 0, state.unlocked - 1 do candidate(i) end
-    for i = 1, state.bag_size or 0 do candidate(-i) end
-    if #entries == 0 then entries[1] = { t(ui.lang, "tool_none") } end
-    local pages = math.ceil(#entries / 4)
-    ui.offset = math.min(ui.offset, pages - 1)
-    local count = math.min(4, #entries - ui.offset * 4)
-    local panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
-    local compact = #entries == 1 and state.items[role.home].id
-    local width = compact and 208 or 302
-    local slot = add(ui.canvas, panel, 0, 0, width, (count + (pages > 1 and 1 or 0)) * 38, 51)
-    if not valid(slot) then return end
-    ui.popup = { row = row, slot = slot, panel = panel, width = width }
-    pcall(function() panel:SetRenderTransformPivot({ X = 0, Y = 0 }) end)
-    local function option(title, n, fn)
-        local y = (n - 1) * 38
-        rect(ui, panel, dark, 0, y, width, 38, 1)
-        if fn then
-            local btn = button(ui, panel, title, title, 0, y, width, 38, fn, true)
-            ui.options[#ui.options + 1] = { btn = btn }
-        else
-            text(ui, panel, title, 8, y + 7, width - 16, 26, 13, white)
-        end
-    end
-    for n = 1, count do
-        local item = entries[ui.offset * 4 + n]
-        option(item[1], n, item[2])
-    end
-    if pages > 1 then
-        option(t(ui.lang, "tool_next", ui.offset + 1, pages), count + 1, function()
-            ui.offset = (ui.offset + 1) % pages
-            draw(ui)
-        end)
-    end
 end
 
 local function fallback_button(ui, c, title, item, index)
@@ -278,7 +218,7 @@ local function fallback_button(ui, c, title, item, index)
         hint = title .. (shortcut and ("  ·  " .. shortcut) or "")
             .. "\n" .. t(ui.lang, "tool_choose")
     end
-    return button(ui, c.panel, title, hint, 0, 0, 92, 92, c.click)
+    return drop_button(ui, c.panel, title, hint, c.click)
 end
 
 local function fallback_panel(ui, c, title)
@@ -294,10 +234,8 @@ local function fallback_panel(ui, c, title)
     pcall(function() panel:SetRenderTransformPivot({ X = 0, Y = 0 }) end)
     pcall(function() panel:SetVisibility(4) end)
     pcall(function() panel:SetClipping(0) end)
-    local wide = c.role.key == "rod" and ui.lang == "fr"
-    local size = wide and 11 or 13
-    local label = text(ui, panel, title, 1, wide and -29 or -30, 100, 25, size, heading, 0)
-    pal.equipment_heading({ tree = ui.tree, panel = panel }, ui.page, label, size)
+    local label = text(ui, panel, title, 1, -30, 100, 25, 13, heading, 0)
+    pal.equipment_heading({ tree = ui.tree, panel = panel }, ui.page, label, 13)
     return outer
 end
 
@@ -307,16 +245,10 @@ local function cell(ui, role, row)
     local index = borrowed and ui.swap.index or home
     local item = state.items[index]
     if item and not item.id then item = nil end
-    local title = t(ui.lang, role.key)
+    local title = t(ui.lang, role.key == "rod" and "rod_heading" or role.key)
     local c = { role = role, row = row }
     c.click = function()
-        if state.size ~= 10 or borrowed then return ui.submit(ui, "tool_edit", { home = home }) end
-        if drop(ui, role) then return end
-        ui.drag = nil
-        ui.focus = role
-        if ui.pick == role then ui.pick = nil else ui.pick = role end
-        ui.offset = 0
-        draw(ui)
+        if state.size == 10 and not borrowed then drop(ui, role) end
     end
     if state.size == 10 then c.native = adapter.tool_button(ui, index) end
     if c.native then
@@ -332,20 +264,19 @@ local function cell(ui, role, row)
         if c.native then
             c.btn, c.hit = c.native, add(c.panel, c.native, 0, 0, 92, 92, 10)
         else
-            c.btn, c.hit = fallback_button(ui, c, title, item, index)
+            c.btn, c.hit = fallback_button(ui, c, t(ui.lang, role.key), item, index)
         end
     end
     ui.cells[#ui.cells + 1] = c
     c.button_id = address(c.btn)
     if valid(c.btn) then c.inner_id = address(safe(function() return c.btn.WBP_PalInvisibleButton end)) end
     if item then c.remove = choice(ui, role) end
-    if ui.pick == role then picker(ui, role, row) end
 end
 
-local function highlight(c, selected)
+local function highlight(c)
     local hover = valid(c.btn) and safe(function() return c.btn:IsHovered() end)
     local focus = valid(c.btn) and safe(function() return c.btn:HasKeyboardFocus() or c.btn:HasFocusedDescendants() end)
-    local color = (selected or focus or hover) and cyan or edge
+    local color = (focus or hover) and cyan or edge
     if c.color ~= color and valid(c.edge) then
         if pcall(function() c.edge:SetBrushColor(color) end) then c.color = color end
     end
@@ -353,13 +284,11 @@ local function highlight(c, selected)
 end
 
 local function place(ui)
-    local function align(c, offset)
+    local function align(c)
         if not valid(c.panel) then return end
         local r = ui.rows[c.row]
         local scale = r.w / 92
-        local cell = ui.cells[c.row]
-        local anchor = cell and cell.host and r.neighbour_x or r.x - 1.5 * r.w
-        local x = anchor - offset * scale
+        local x = c.host and r.neighbour_x or r.x - 1.5 * r.w
         if x == c.x and r.y == c.y and scale == c.scale then return end
         c.x, c.y, c.scale = x, r.y, scale
         -- Native sections inherit the equipment canvas transform. Keep the
@@ -367,39 +296,25 @@ local function place(ui)
         if c.host or not valid(c.slot) then return end
         pcall(function()
             c.slot:SetPosition({ X = x, Y = r.y })
-            if valid(c.art) then
-                c.slot:SetSize({ X = r.w, Y = r.w })
-                if valid(c.hit) then c.hit:SetSize({ X = r.w, Y = r.w }) end
-                c.art:SetRenderScale({ X = scale, Y = scale })
-            else
-                c.panel:SetRenderScale({ X = scale, Y = scale })
-            end
+            c.slot:SetSize({ X = r.w, Y = r.w })
+            if valid(c.hit) then c.hit:SetSize({ X = r.w, Y = r.w }) end
+            c.art:SetRenderScale({ X = scale, Y = scale })
         end)
         local pos = safe(function() return c.slot:GetPosition() end)
         if pos then pcall(function() c.panel:SetRenderTranslation({ X = x - pos.X, Y = r.y - pos.Y }) end) end
     end
-    if ui.popup then align(ui.popup, ui.popup.width + 12) end
     for _, c in ipairs(ui.cells) do
-        align(c, 0)
-        if not c.native then highlight(c, ui.pick == c.role) end
+        align(c)
+        if not c.native then highlight(c) end
     end
 end
 
-draw = function(ui)
+local function draw(ui)
     local signature = ui.signature
     clear(ui)
     ui.signature = signature
     for i, role in ipairs(slots.list) do cell(ui, role, i) end
     place(ui)
-    if ui.focus and valid(ui.pc) then
-        local target = ui.options[1] or ui.cells[ui.focus.home - 5]
-        if target and valid(target.btn) then
-            local inner = safe(function() return target.btn.WBP_PalInvisibleButton end)
-            local focus = valid(inner) and inner or target.btn
-            pcall(function() focus:SetUserFocus(ui.pc) end)
-        end
-        ui.focus = nil
-    end
 end
 
 local function receiving(ui, enabled)
@@ -495,7 +410,7 @@ function inventory.right_click(ui, origin, cell)
     if c and c.remove and adapter.tool_lift(ui.pc, ui.state) == nil then c.remove() end
 end
 
-local function native_click(widget)
+local function place_lifted_tool(widget)
     local ui = active
     if not ui or ui.busy or ui.drag or ui.dragging then return end
     local c = native_cell(ui, widget)
@@ -648,7 +563,7 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
             end)
         end
         adapter.install_tool_input({ start = start_native, drop = native_drop, finish = finish_native,
-            preview = preview_mouse, click = native_click, release = release_mouse, leave = leave_button,
+            preview = preview_mouse, click = place_lifted_tool, release = release_mouse, leave = leave_button,
             panel_changed = panel_changed })
     end
     local ui = active
@@ -689,7 +604,7 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
         end
     end
     if ui.signature ~= signature or #ui.cells ~= 4 then
-        ui.signature, ui.pick = signature, nil
+        ui.signature = signature
         draw(ui)
     else place(ui) end
     local native = 0

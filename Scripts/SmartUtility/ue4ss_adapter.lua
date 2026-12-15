@@ -720,14 +720,6 @@ function adapter.tool_details(ctx, state, index)
     local item = safe(function() return slot:GetItemId() end)
     if not item then return {} end
     local info = {}
-    local ui = safe(function() return StaticFindObject("/Script/Pal.Default__PalUIUtility") end)
-    if is_valid(ui) then
-        info.label = safe(function()
-            local out = {}
-            ui:GetItemName(ctx.pc, item.StaticId, out)
-            if out.outName then return to_text(out.outName) end
-        end)
-    end
     local manager = safe(function() return FindFirstOf("PalItemIDManager") end)
     if is_valid(manager) then
         local data = safe(function() return manager:GetStaticItemData(item.StaticId) end)

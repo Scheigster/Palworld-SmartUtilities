@@ -34,9 +34,9 @@ Le déploiement inclut `Scripts/SmartUtility/Combat.dll` pour la version Steam W
 
 Le mod ajoute quatre cases vides après les six cases natives dès que l’inventaire est disponible. Les armes et les cases verrouillées restent en place. Tu peux y déposer tes outils immédiatement. Pour empêcher la création de nouvelles cases, règle `config.enable_tool_slots = false` dans [config.lua](Scripts/config.lua) avant de démarrer. Les cases déjà créées restent utilisables.
 
-Dans le sac, fais un **clic droit** sur un outil pour le placer dans sa case dédiée. Si elle est occupée, l’ancien outil prend la place du nouveau dans le sac. Tu peux aussi glisser un outil du sac ou d’une case d’arme inactive vers la case correspondante, ou cliquer sur cette dernière pour choisir l’exemplaire.
+Dans le sac, fais un **clic droit** sur un outil pour le placer dans sa case dédiée. Si elle est occupée, l’ancien outil prend la place du nouveau dans le sac. Tu peux aussi glisser un outil du sac ou d’une case d’arme inactive vers la case correspondante. Un clic gauche sur une case dédiée sans objet en main n’ouvre aucun menu.
 
-Pour le retirer, glisse-le vers une case vide du sac ou une case d’arme vide, débloquée et inactive. Le clic droit sur la case dédiée ou **Retirer** choisit automatiquement une place, en priorité dans le sac.
+Pour le retirer, glisse-le vers une case vide du sac ou une case d’arme vide, débloquée et inactive. Le clic droit sur la case dédiée choisit automatiquement une place, en priorité dans le sac.
 
 | Alt gauche + chiffre | Outil | Ligne |
 | --- | --- | --- |
