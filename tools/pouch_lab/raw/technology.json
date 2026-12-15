@@ -1,0 +1,15 @@
+{
+  "DT_TechnologyRecipeUnlock": {
+    "SmartUtility_SpherePouch": {
+      "Name": "NAME_RECIPE_SmartUtility_SpherePouch",
+      "Description": "DESC_RECIPE_SmartUtility_SpherePouch",
+      "IconName": "SmartUtility_SpherePouch",
+      "IsBossTechnology": true,
+      "LevelCap": 13,
+      "Cost": 1,
+      "UnlockItemRecipes": {
+        "Items": ["SmartUtility_SpherePouch"]
+      }
+    }
+  }
+}

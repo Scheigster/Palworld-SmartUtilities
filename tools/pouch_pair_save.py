@@ -49,14 +49,23 @@ def pair(level: bytes, world: str, *, inventory_ids=()) -> dict:
 
 def solo_equipment(level, inventory_ids):
     """Return the full equipped identity, or None for a verified empty equipment slot."""
+    return solo_stock(level, inventory_ids)[0]
+
+
+def solo_stock(level, inventory_ids):
+    """Validate all saved children, including unequipped ones, in fixed catalog order."""
     key = _guid(SOLO_EQUIPMENT)
     inventory_ids = [guid(value) for value in inventory_ids]
     if len(inventory_ids) != 6 or len(set(inventory_ids)) != 6:
         raise ValueError("Expected six distinct player inventories")
-    if key in inventory_ids or any(c["child"] == key for c in chests(level).values()):
+    owners = set(inventory_ids) | {c["child"] for c in chests(level).values()}
+    if key in owners:
         raise ValueError("Shared equipment key")
-    pouches, _ = _scan(level, require_equipment=True)
-    return next((identity for identity, item in pouches.items() if item["parent"] == key), None)
+    pouches, children = _scan(level, require_equipment=True)
+    if children.keys() & (owners | {p["parent"] for p in pouches.values()}):
+        raise ValueError("Shared pouch child")
+    equipped = next((identity for identity, item in pouches.items() if item["parent"] == key), None)
+    return equipped, children
 
 
 def verify_removed(level: bytes):
@@ -147,7 +156,7 @@ def _scan(level, *, require_equipment=False):
                     or any(saved_item(row)["static"] != POUCH for row in rows)):
                 raise ValueError("Invalid solo equipment")
         if _marked(raw):
-            children[parent] = _child(capacity, rows)
+            children[parent] = _child(capacity, rows, tera_only=not require_equipment)
 
         used = set()
         for row in rows:
@@ -173,12 +182,19 @@ def _scan(level, *, require_equipment=False):
     return pouches, children
 
 
-def _child(capacity, rows):
-    items = list(map(saved_item, rows))
-    if capacity != len(SPHERES) or len(items) > 1:
+def _child(capacity, rows, *, tera_only):
+    if capacity != len(SPHERES) or len(rows) > (1 if tera_only else capacity):
         raise ValueError("Invalid pouch child capacity or content")
-    for item in items:
-        if (item["slot"] != TERA_SLOT or item["static"] != SPHERES[TERA_SLOT]
-                or item["created"] != ZERO or item["local"] != ZERO):
-            raise ValueError("Invalid pouch child Tera slot")
-    return [(item["static"], item["count"]) for item in items]
+    items = {}
+    for row in rows:
+        index, count = struct.unpack_from("<ii", row)
+        name, size = _string(row[8:])
+        if (not 0 <= index < capacity or index in items or count <= 0 or name != SPHERES[index]
+                or (tera_only and index != TERA_SLOT)):
+            raise ValueError("Invalid pouch child slot")
+        # A per-slot allowlist is serialized even when it contains only the matching type.
+        allowed = bytes(40) + struct.pack("<i", 1) + _name(name) + bytes(8)
+        if row[8 + size:] not in (bytes(52), allowed):
+            raise ValueError("Invalid pouch child identity or permission")
+        items[index] = (name, count)
+    return [items[index] for index in sorted(items)]

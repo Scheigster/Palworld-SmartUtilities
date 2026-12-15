@@ -187,6 +187,32 @@ def test_solo_equipment_is_a_reserved_single_slot_with_an_exclusive_parent(pair_
         verify_removed(world([container(key, 1, [], permission)], [], []))
 
 
+def test_solo_stock_preserves_positions_and_separates_equipped_from_carried(pair_api):
+    from pouch_pair_save import solo_stock
+    key = struct.pack("<4I", 0x5355504F, 0x55434845, 0x51554950, 1)
+    permission = struct.pack("<iii", 0, 0, 1) + name(POUCH) + bytes(8)
+    _, children, instances = experiment()
+    common = container(PARENT, 10, [slot(1, 1, POUCH, SECOND)])
+    equipment = container(key, 1, [slot(0, 1, POUCH, FIRST)], permission)
+    def permission_for(item):
+        return struct.pack("<iii", 0, 0, 1) + name(item) + bytes(8)
+
+    for index, allowed in ((0, "PalSphere"), (1, "PalSphere"), (0, SPHERE)):
+        base = slot(index, 1, "PalSphere", tail=permission_for(allowed))
+        children[0] = container(FIRST, 10, [slot(3, 3, SPHERE), base], MARKER)
+        level = world([common, equipment], children, instances)
+        inventories = [digit * 32 for digit in "456789"]
+        if index or allowed != "PalSphere":
+            with pytest.raises(ValueError):
+                solo_stock(level, inventories)
+        else:
+            equipped, stocks = solo_stock(level, inventories)
+            assert equipped == (ZERO, "1" * 32)
+            assert stocks == {"1" * 32: [("PalSphere", 1), (SPHERE, 3)], "2" * 32: [(SPHERE, 7)]}
+            with pytest.raises(ValueError):
+                pair_api(level, WORLD)
+
+
 def test_live_pair_requires_both_original_parents_and_their_exact_contents(pair_api):
     from pouch_pair_save import verify_live, SPHERES
     state = pair_api(world(*experiment()), WORLD)
