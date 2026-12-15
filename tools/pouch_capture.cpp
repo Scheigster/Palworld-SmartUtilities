@@ -1,5 +1,5 @@
 // Manual solo trial. Only capture-specific calls can see the equipped child.
-#include "pouch_native.hpp"
+#include "pouch_stock.hpp"
 #include <algorithm>
 #include <intrin.h>
 
@@ -14,15 +14,6 @@ Consume consume;
 Recover recover;
 Request request;
 
-struct Amounts {
-    int bag{}, child{};
-    bool valid() const { return bag > 0 || child > 0; }
-};
-Amounts split(int bag, int child, int amount, bool childFirst) {
-    if (bag < 0 || child < 0 || bag > INT_MAX - child || amount <= 0 || amount > bag + child) return {};
-    int take = childFirst ? std::min(amount, child) : std::max(0, amount - bag);
-    return {amount - take, take};
-}
 constexpr uintptr_t validationSite = 0x332fcff;
 constexpr bool countSite(uintptr_t rva) { return rva == 0x3335c8d || rva == validationSite; }
 constexpr bool needsAdvance(Name used, Name selected, int bag, int child) {
@@ -32,13 +23,6 @@ constexpr bool needsAdvance(Name used, Name selected, int bag, int child) {
 Session owner;
 Object inventory;
 bool active, childFirst, failed;
-struct Stock {
-    Object container{};
-    Identity id{};
-    Name type{};
-    int bag{}, child{};
-    bool operator==(const Stock&) const = default;
-};
 struct Operation {
     Stock initial{};
     bool recovery{}, counted{}, debited{};
@@ -52,42 +36,12 @@ bool current(Object data) {
     return valid(player) && read<Object>(player, 0x638) == data && valid(data);
 }
 
-Stock readStock(Name type) {
-    auto entry = std::find(spheres.begin(), spheres.end(), type);
-    if (entry == spheres.end()) return {};
-    auto [container, id] = equippedChild(owner);
-    if (!container) return {};
-    Stock stock{container, id, type};
-    for (int i = 0; i < static_cast<int>(spheres.size()); ++i) {
-        auto s = resolve(owner.manager, {id.local, i});
-        if (!s) return {};
-        if (emptySlot(s)) continue;
-        int n = read<int>(s, 340);
-        if (n <= 0 || read<Identity>(s, 308) != Identity{} || read<Name>(s, 300) != spheres[i]) return {};
-        if (spheres[i] == type) stock.child = n;
-    }
-    const int size = read<int>(owner.bag, 120);
-    if (size <= 0 || size > 1024) return {};
-    for (int i = 0; i < size; ++i) {
-        auto s = resolve(owner.manager, {owner.bagId, i});
-        if (!s) return {};
-        if (emptySlot(s)) continue;
-        auto nameId = read<Name>(s, 300);
-        int n = read<int>(s, 340);
-        if (!nameId || n <= 0 || (nameId == pouchName && read<Identity>(s, 308) == id)) return {};
-        if (nameId != type) continue;
-        if (read<Identity>(s, 308) != Identity{} || n > INT_MAX - stock.child - stock.bag) return {};
-        stock.bag += n;
-    }
-    return stock;
-}
-
 __declspec(noinline) int64_t count(Object data, const Name* type) {
     auto site = reinterpret_cast<uintptr_t>(_ReturnAddress()) - reinterpret_cast<uintptr_t>(base);
     auto vanilla = countItems(data, type);
     if (!countSite(site) || !currentThread() || !type || !current(data)) return vanilla;
     if (site == validationSite && !pending) return vanilla;
-    auto stock = readStock(*type);
+    auto stock = readStock(owner, *type);
     if (!stock.container || stock.bag != vanilla || failed) return site == validationSite ? 0 : vanilla;
     if (site == validationSite) {
         if (pending->counted || stock != pending->initial) return 0;
@@ -98,7 +52,7 @@ __declspec(noinline) int64_t count(Object data, const Name* type) {
 
 int debit(Object data, const Name* type, int amount, bool recovery, void* context) {
     if (!pending || pending->recovery != recovery || !pending->counted || pending->debited
-        || !type || failed || !current(data) || readStock(*type) != pending->initial) return 0;
+        || !type || failed || !current(data) || readStock(owner, *type) != pending->initial) return 0;
     auto stock = pending->initial;
     auto parts = split(stock.bag, stock.child, amount, childFirst);
     if (!parts.valid() || amount != pending->amount) return 0;
@@ -106,7 +60,7 @@ int debit(Object data, const Name* type, int amount, bool recovery, void* contex
     for (bool child : {childFirst, !childFirst}) {
         int n = child ? parts.child : parts.bag;
         if (!n) continue;
-        if (!current(data) || readStock(*type) != stock) { failed = true; break; }
+        if (!current(data) || readStock(owner, *type) != stock) { failed = true; break; }
         auto source = child ? stock.container : owner.bag;
         int result{};
         if (recovery) {
@@ -120,7 +74,7 @@ int debit(Object data, const Name* type, int amount, bool recovery, void* contex
             result = game<Remove>(0x31a3ac0)(data, type, n, source);
         }
         (child ? stock.child : stock.bag) -= n;
-        if (result != n || !current(data) || readStock(*type) != stock) { failed = true; break; }
+        if (result != n || !current(data) || readStock(owner, *type) != stock) { failed = true; break; }
         pending->confirmed += n;
     }
     return pending->confirmed;
@@ -146,7 +100,7 @@ int begin(Object actor, int amount, Name* used, bool recovery) {
     auto slot = resolve(owner.manager, {equipmentId, 0});
     if (emptySlot(slot)) return request(actor, amount, used, recovery);
     if (failed) return 0;
-    auto stock = readStock(type);
+    auto stock = readStock(owner, type);
     if (!stock.container || !split(stock.bag, stock.child, amount, childFirst).valid()) return 0;
     Operation op{stock, recovery, false, false, amount};
     pending = &op;
@@ -158,7 +112,7 @@ int begin(Object actor, int amount, Name* used, bool recovery) {
         game<void(*)(Object)>(0x31af5d0)(inventory);
         if (stock.bag + stock.child == result && current(inventory)
             && read<Object>(owner.pawn, 0xc00) == selector && valid(selector)) {
-            auto after = readStock(type);
+            auto after = readStock(owner, type);
             if (after.container == stock.container && after.id == stock.id
                 && needsAdvance(type, read<Name>(selector, 0x170), after.bag, after.child))
                 game<void(*)(Object)>(0x2c41b80)(selector);
