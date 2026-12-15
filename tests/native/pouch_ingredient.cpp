@@ -6,6 +6,13 @@ int wmain(int argc, wchar_t** argv) {
     assert(!su_ingredient_reject_six(nullptr));
     assert(!su_ingredient_take_four(nullptr));
     assert(!su_ingredient_take_last(nullptr));
+    int calls = 0;
+    auto apply = [&] { ++calls; };
+    auto rejected = commitCosts(false, apply, [] { return true; });
+    assert(rejected == CostResult::Rejected && calls == 0);
+    auto uncertain = commitCosts(true, apply, [] { return false; });
+    assert(uncertain == CostResult::Uncertain && calls == 1);
+    assert(commitCosts(true, apply, [] { return true; }) == CostResult::Confirmed && calls == 2);
     assert(!allocation(2, 3, 6, 0).valid());
     assert(!allocation(2, 3, 1, 1).valid());
     assert(!allocation(2, 3, 1, 3).valid());

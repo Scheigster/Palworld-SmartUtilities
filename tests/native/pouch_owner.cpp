@@ -11,6 +11,11 @@ int wmain(int argc, wchar_t** argv) {
     assert(!su_owner_ready(nullptr));
     assert(!su_owner_create_equipment(nullptr));
     assert(!su_owner_remove_equipment(nullptr));
+    assert(mayProduce(false, false, 1, 1, {0, 0, 0, 1}));
+    assert(!mayProduce(true, false, 1, 1, {0, 0, 0, 1}));
+    assert(!mayProduce(false, true, 1, 1, {0, 0, 0, 1}));
+    assert(!mayProduce(false, false, 2, 1, {0, 0, 0, 1}));
+    assert(!mayProduce(false, false, 1, 1, {0, 0, 0, 2}));
     assert(!childIdentity({{}, equipmentId}));
     const Identity id{{}, {1, 2, 3, 4}};
     assert(childIdentity(id));

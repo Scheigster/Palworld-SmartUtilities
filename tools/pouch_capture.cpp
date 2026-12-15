@@ -26,7 +26,7 @@ bool active, childFirst, failed;
 struct Operation {
     Stock initial{};
     bool recovery{}, counted{}, debited{};
-    int amount{}, confirmed{};
+    int amount{}, submitted{};
 };
 Operation* pending;
 
@@ -58,9 +58,11 @@ int debit(Object data, const Name* type, int amount, bool recovery, void* contex
     if (!parts.valid() || amount != pending->amount) return 0;
     pending->debited = true;
     if (parts.bag && parts.child) {
-        if (recovery || !applyCosts(owner, stock, parts, [&] { return current(data); })) failed = true;
-        else pending->confirmed = amount;
-        return pending->confirmed;
+        if (recovery) return 0;
+        auto result = applyCosts(owner, stock, parts, [&] { return current(data); });
+        if (result != CostResult::Confirmed) failed = true;
+        if (result != CostResult::Rejected) pending->submitted = amount;
+        return pending->submitted;
     }
     for (bool child : {childFirst, !childFirst}) {
         int n = child ? parts.child : parts.bag;
@@ -79,10 +81,10 @@ int debit(Object data, const Name* type, int amount, bool recovery, void* contex
             result = game<Remove>(0x31a3ac0)(data, type, n, source);
         }
         (child ? stock.child : stock.bag) -= n;
+        if (result > 0 && result <= n) pending->submitted += result;
         if (result != n || !current(data) || readStock(owner, *type) != stock) { failed = true; break; }
-        pending->confirmed += n;
     }
-    return pending->confirmed;
+    return pending->submitted;
 }
 __declspec(noinline) int ordinary(Object data, const Name* type, int amount) {
     if (_ReturnAddress() != base + 0x332fd89 || !currentThread() || !pending)
@@ -111,7 +113,7 @@ int begin(Object actor, int amount, Name* used, bool recovery) {
     pending = &op;
     int result = request(actor, amount, used, recovery);
     pending = nullptr;
-    if (result != amount || op.confirmed != amount || *used != type || !op.debited || !op.counted
+    if (result != amount || op.submitted != amount || *used != type || !op.debited || !op.counted
         || !current(inventory)) failed = true;
     if (!failed) {
         game<void(*)(Object)>(0x31af5d0)(inventory);
@@ -123,7 +125,7 @@ int begin(Object actor, int amount, Name* used, bool recovery) {
                 game<void(*)(Object)>(0x2c41b80)(selector);
         }
     }
-    return op.confirmed;
+    return op.submitted;
 }
 bool install() {
     if (!initialize()) return false;

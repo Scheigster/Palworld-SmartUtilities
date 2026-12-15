@@ -46,9 +46,11 @@ __declspec(noinline) int debit(Object inventory, const Name* type, int amount, O
     }
     op.seen = true;
     auto parts = allocation(op.stock.bag, op.stock.child, amount, op.mode);
-    if (!applyCosts(op.owner, op.stock, parts, [&] { return !failed && op.current(); })) failed = true;
+    auto result = applyCosts(op.owner, op.stock, parts, [&] { return !failed && op.current(); });
+    if (result != CostResult::Confirmed) failed = true;
     else op.confirmed = parts.bag + parts.child;
-    return op.confirmed;
+    // Returning zero after submission could debit the same amount again from a base chest.
+    return result == CostResult::Rejected ? 0 : parts.bag + parts.child;
 }
 
 bool install() {
