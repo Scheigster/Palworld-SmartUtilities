@@ -592,21 +592,23 @@ tick = function()
     end
 end
 
-local function next_frame(fn)
+local function defer_view(fn, after_setup)
     local function run() guarded(fn) end
-    if EngineTickAvailable and EGameThreadMethod then
+    if after_setup and ProcessEventAvailable and EGameThreadMethod then
+        ExecuteInGameThread(run, EGameThreadMethod.ProcessEvent)
+    elseif EngineTickAvailable and EGameThreadMethod then
         ExecuteInGameThread(run, EGameThreadMethod.EngineTick)
     else
         ExecuteInGameThread(run)
     end
 end
 
--- Mount only the requested view, without running gameplay recovery or syncing
--- orders. Creation and Blueprint Construct can signal the same page in one frame.
-local function wake_menu(page, box)
+-- The Blueprint has bound the slots before Slate's first layout and before
+-- mouse mode changes. Only mount the view here. Input stays on the normal tick.
+local function wake_menu(page, box, after_setup)
     if not session or session.conflict or session.paused or session.inactive then return end
     local id = page and address(page)
-    if page and (not id or session.queued_page == id) then return end
+    if page and (not id or (session.queued_page == id and not after_setup)) then return end
     session.queued_page = id
     local generation, box_id = epoch, session.box_id
     local function mount(retry)
@@ -624,17 +626,17 @@ local function wake_menu(page, box)
             palbox.poll(ctx, cfg, lang, submit_palbox, operation ~= nil, session.recovery)
             if not retry and palbox.opening(box) then later(75, function() mount(true) end) end
         else
-            local ready = adapter.inventory_input(ctx) and show_inventory(ctx, page) ~= "pending"
+            local ready = (after_setup or adapter.inventory_input(ctx)) and show_inventory(ctx, page) ~= "pending"
             if not ready and not retry then
                 session.queued_page = id
-                next_frame(function() mount(true) end)
+                defer_view(function() mount(true) end)
             end
         end
         if inventory.active() or palbox.active() then
             session.menu_open, pending = true, nil
         end
     end
-    next_frame(mount)
+    defer_view(mount, after_setup)
 end
 
 local poll_generation = 0
@@ -934,8 +936,8 @@ if not menu_ok then log("Party menu hooks unavailable. Avoid opening the party m
 if not adapter.install_combat_cycle_guard(cfg, debug_log) then
     log("Combat cycle hooks incomplete. Utility Pals may enter combat rotation.")
 end
-inventory.watch(wake_menu)
-palbox.install(function(box) wake_menu(nil, box) end)
+inventory.watch(wake_menu, function(page) wake_menu(page, nil, true) end)
+palbox.install(function(box) wake_menu(nil, box, true) end)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
 bind_master()
 if Key.ESCAPE then

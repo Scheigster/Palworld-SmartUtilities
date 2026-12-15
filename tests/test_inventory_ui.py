@@ -184,7 +184,7 @@ def test_equipment_opens_before_periodic_poll(lua, tmp_path):
         end
         walks,reads=0,0
         created(page)
-        hooks[class..":Construct"](page)
+        created(page)
         assert(not buttons.Pickaxe and #queue==1)
         queue[1]()
         assert(buttons.Pickaxe and buttons.Grapple and buttons.Axe and buttons["Fishing rod"],
@@ -205,6 +205,25 @@ def test_equipment_tree_ready_one_frame_late(lua, tmp_path):
         page.WidgetTree=tree
         assert(queue[2], "no retry before the 900 ms poll")()
         assert(buttons.Pickaxe and #queue==2)
+    """)
+
+
+def test_equipment_setup_precedes_first_tick_and_mouse_mode_change(lua, tmp_path):
+    watch_inventory(lua, tmp_path)
+    lua.execute("""
+        ProcessEventAvailable=true
+        EGameThreadMethod.ProcessEvent=0
+        function ExecuteInGameThread(fn, method) queue[method]=fn end
+        pc.bShowMouseCursor=false
+        created(page)
+        hooks[class..":Setup"](page)
+        assert(not buttons.Pickaxe)
+        assert(queue[0])()
+        local first=assert(buttons.Pickaxe)
+        local before=reads
+        pc.bShowMouseCursor=true
+        queue[42]()
+        assert(buttons.Pickaxe==first and reads==before)
     """)
 
 

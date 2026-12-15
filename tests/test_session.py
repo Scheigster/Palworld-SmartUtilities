@@ -452,7 +452,12 @@ def test_palbox_opens_before_periodic_poll(lua, tmp_path):
     lua.execute("""
         close_box()
         local queue={}
-        function ExecuteInGameThread(fn) queue[#queue+1]=fn end
+        ProcessEventAvailable=true
+        EGameThreadMethod={ProcessEvent=0}
+        function ExecuteInGameThread(fn, method)
+            assert(method==0)
+            queue[#queue+1]=fn
+        end
         local reads=0
         local get=box.Get
         function box:Get(i) reads=reads+1 return get(self,i) end

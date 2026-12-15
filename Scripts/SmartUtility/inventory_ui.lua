@@ -560,8 +560,8 @@ local function hide(ui, reason)
     clear(ui)
 end
 
-function inventory.watch(wake)
-    if layout.watch_page then layout.watch_page(wake) end
+function inventory.watch(wake, setup)
+    if layout.watch_page then layout.watch_page(wake, setup) end
 end
 
 function inventory.poll(ctx, root, lang, keys, submit, busy, refresh, candidate)
