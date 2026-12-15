@@ -10,6 +10,7 @@ int wmain(int argc, wchar_t** argv) {
     assert(!su_owner_finish(nullptr));
     assert(!su_owner_stop(nullptr));
     assert(!su_owner_ready(nullptr));
+    assert(!su_owner_available(nullptr));
     assert(!su_owner_create_equipment(nullptr));
     assert(!su_owner_remove_equipment(nullptr));
     assert(mayProduce(false, false, 1, 1, {0, 0, 0, 1}));

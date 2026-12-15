@@ -182,6 +182,9 @@ ENTRY(su_owner_ready) {
     restored = {};
     return 1;
 }
+ENTRY(su_owner_available) {
+    return currentThread() && expectEquipment && su_owner_ready(nullptr);
+}
 ENTRY(su_owner_stop) {
     if (!currentThread() || pending.manager || findFirst(L"PalItemContainerManager")) return 0;
     definition = nullptr;

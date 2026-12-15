@@ -149,6 +149,35 @@ function inventory.new(adapter, authorize)
     return transfer.new(function() return inventory.read(adapter, authorize) end)
 end
 
+-- Empty slots can lose their individual permissions on reload. Only initialize
+-- missing entries on a verified child. Never overwrite another restriction.
+function inventory.configure(adapter, authorize)
+    local view, _, refs = inventory.read(adapter, authorize)
+    if not view.equipment.key then return false end
+    local missing = {}
+    for i, ref in ipairs(refs.slots) do
+        local permission = ref.slot.Permission
+        assert(#permission.PermissionTypeA == 0 and #permission.PermissionTypeB == 0)
+        if not view.child[i].restricted then
+            assert(ref.empty and #permission.PermissionItemStaticIds == 0)
+            missing[#missing + 1] = i
+        end
+    end
+    for _, i in ipairs(missing) do
+        local fresh, _, now = inventory.read(adapter, authorize)
+        assert(fresh.scope == view.scope and fresh.equipment.contents == view.equipment.contents)
+        local slot = now.slots[i].slot
+        local permission = slot.Permission
+        assert(address(slot) == view.child[i].address and now.slots[i].empty and #permission.PermissionTypeA == 0
+            and #permission.PermissionTypeB == 0 and #permission.PermissionItemStaticIds == 0)
+        local name = spheres.list[i].id
+        permission.PermissionItemStaticIds[1] = FName(name)
+        local actual = slot.Permission.PermissionItemStaticIds
+        assert(#actual == 1 and actual[1]:ToString() == name)
+    end
+    return true
+end
+
 function inventory.stock_reader(adapter, authorize)
     return function(owner)
         local view = inventory.read(adapter, function(ctx)

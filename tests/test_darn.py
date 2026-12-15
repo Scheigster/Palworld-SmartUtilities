@@ -183,6 +183,15 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
             end
             return indexed
         end
+        assert(not controls().sphere_pouch_auto_store)
+        refresh(nil,true)
+        assert(controls().sphere_pouch_auto_store and controls().sphere_pouch_consume_first)
+        assert(writers.apply(path,{sphere_pouch_auto_store=false,sphere_pouch_consume_first=false}))
+        poll()
+        assert(not cfg.sphere_pouch_auto_store and not cfg.sphere_pouch_consume_first)
+        assert(controls().sphere_pouch_auto_store)
+        refresh(nil,false)
+        assert(not controls().sphere_pouch_auto_store)
         refresh({LeftAlt={DirectAttackOrder=true}, Four={PartnerPalInstructions=true}})
         local fields=controls()
         assert(fields.master_key.note=="Conflit" and fields.master_key.help:find("attaque"))

@@ -43,8 +43,8 @@ local function decode(text)
     if ok and type(value) == "table" then return value end
 end
 
-local function register(writers, dir, lang, conflicts)
-    assert(writers.write(dir .. "DarnMenu_schema_SmartUtility.lua", schema.build(lang, conflicts)))
+local function register(writers, dir, lang, conflicts, pouch)
+    assert(writers.write(dir .. "DarnMenu_schema_SmartUtility.lua", schema.build(lang, conflicts, pouch)))
     local path = dir .. "DarnMenu_schema_index.lua"
     local state = writers.readState(path)
     local names = state.value or {}
@@ -74,14 +74,17 @@ function menu.open(root, config, log, culture)
     local technical_issue = technical_settings(cfg, config)
     cfg.hints.file = (user or text or backup) and "shared/SmartUtility_user.lua" or "Scripts/config.lua"
     local selected, native, published = draft or cfg, {}, nil
-    local function refresh(bindings)
+    local pouch = false
+    local function refresh(bindings, available)
+        if available ~= nil then pouch = available == true end
         native = bindings or native
         local locale = cfg.language == "auto" and culture and culture() or cfg.language
         local lang = locale:lower():sub(1, 2) == "fr" and "fr" or "en"
         if not writers then return lang end
         local conflicts, signature = schema.conflicts(lang, selected, native)
+        if pouch then signature = signature .. "\npouch" end
         if published ~= signature then
-            local success, err = pcall(register, writers, dir, lang, conflicts)
+            local success, err = pcall(register, writers, dir, lang, conflicts, pouch)
             if success then published = signature else log("DarnMenu registration failed: %s", tostring(err)) end
         end
         return lang

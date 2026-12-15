@@ -66,6 +66,13 @@ end
 local function notify(key, ...) message(false, key, ...) end
 local function evacuation_notice(key, ...) message(true, key, ...) end
 
+local pouch = require("SmartUtility.pouch_session").open(root, cfg,
+    function(active) refresh_menu(nil, active) end,
+    function(reason)
+        log("Sphere pouch suspended: %s", reason)
+        evacuation_notice("pouch_suspended")
+    end)
+
 local function guarded(fn)
     local ok, err = pcall(fn)
     if not ok then
@@ -174,6 +181,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     if operation or blocked(ctx) or (session.paused and not can_retry_evacuation(ctx, action)) then return end
     if origin and (not palbox.current(origin) or ctx.box_id ~= origin.ctx.box_id) then return end
     local shrink = action == "shrink"
+    if shrink and pouch and (pouch.key or pouch.failed) then return evacuation_notice("pouch_retire") end
     local report = shrink and evacuation_notice or notify
     local state = adapter.snapshot(ctx, action ~= "reorder")
     if not state then return report("invalid") end
@@ -400,6 +408,7 @@ local function handle(action, press)
         end
         tools.run(action, ctx, root, adapter, notify, log, delayed, report)
     elseif action == "shrink" then
+        if pouch and (pouch.key or pouch.failed) then return evacuation_notice("pouch_retire") end
         if not confirmation or confirmation.box ~= ctx.box_id then
             confirmation = { box = ctx.box_id }
             return evacuation_notice("confirm_shrink", cfg.hints.shrink)
@@ -494,6 +503,7 @@ local function tick()
     aim_ctx, sphere_ctx = nil, nil
     input_pc = ctx and ctx.pc
     if not ctx then
+        if pouch then pouch:sync(nil) end
         if session then cancel() session = nil end
         return
     end
@@ -533,6 +543,7 @@ local function tick()
             or not tools.resume(root, ctx, adapter, expand, notify)
     end
     session.inactive = false
+    local pouch_input = pouch and pouch:sync(ctx)
     sync_orders(ctx)
     if session.check_recovery then
         local state = adapter.snapshot(ctx, false)
@@ -551,7 +562,7 @@ local function tick()
     if other_menu or not menu_open then
         inventory.close()
     else
-        inventory.poll(ctx, root, lang, cfg.hints, submit_tool, operation ~= nil, function() guarded(tick) end)
+        inventory.poll(ctx, root, lang, cfg.hints, submit_tool, operation ~= nil, function() guarded(tick) end, pouch_input)
     end
     if inventory.active() then
         pending = nil
@@ -852,6 +863,7 @@ local menu_ok = adapter.install_party_menu_guard(cfg, debug_log, log, later, fun
 end, palbox.close_team, function()
     session, input_pc = nil, nil
     cancel()
+    if pouch then pouch:sync(nil) end
     if clear_mount_recall then clear_mount_recall() end
     if sync_mount_hud then sync_mount_hud(nil) end
     leave_orders()

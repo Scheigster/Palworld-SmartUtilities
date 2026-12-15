@@ -868,6 +868,15 @@ function adapter.tool_lift(pc, state)
     return source or false, model
 end
 
+function adapter.pouch_solo(ctx)
+    return ctx and ctx.player == "0-0-0-1" and ctx.world and ctx.token and ctx.controller_id
+        and ctx.pawn_id and ctx.box_id and safe(function()
+            local util = StaticFindObject("/Script/Pal.Default__PalUtility")
+            return ctx.pc:HasAuthority() == true and is_valid(util)
+                and util:GetNetMode(ctx.pc) == "Standalone" and util:GetOptionWorldSettings(ctx.pc).bIsMultiplay == false
+        end) == true
+end
+
 function adapter.inventory_page_key(ui, ctx)
     local _, model = adapter.tool_lift(ctx.pc, {})
     assert(is_valid(model) and model:IsLift() == false and ue.address(ui.pc) == ue.address(ctx.pc))
