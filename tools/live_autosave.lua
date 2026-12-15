@@ -1,9 +1,9 @@
-local scripts, request = ...
-package.path = scripts .. "/?.lua;" .. package.path
+local scripts, lib, request = ...
+package.path = scripts .. "/?.lua;" .. lib .. "/?.lua;" .. package.path
 local directory = debug.getinfo(1, "S").source:gsub("^@", ""):gsub(string.char(92), "/"):match("^(.+)/[^/]+$")
 local autosave = assert(loadfile(directory .. "/party_autosave.lua"))()
 local adapter = require("SmartUtility.ue4ss_adapter")
-local ue = require("SmartUtility.ue4ss_read")
+local ue = require("SLib.ue4ss_read")
 local safe, valid, address = ue.safe, ue.valid, ue.address
 
 local function owned(widget, ctx)

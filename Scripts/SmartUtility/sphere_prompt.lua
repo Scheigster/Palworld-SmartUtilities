@@ -1,5 +1,5 @@
-local widgets = require("SmartUtility.widgets")
-local ue = require("SmartUtility.ue4ss_read")
+local widgets = require("SLib.widgets")
+local ue = require("SLib.ue4ss_read")
 local srgb = require("SmartUtility.slot_manager").srgb_to_linear
 local t = require("SmartUtility.i18n").t
 local valid = widgets.valid

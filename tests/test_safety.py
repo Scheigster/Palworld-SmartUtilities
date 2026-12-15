@@ -7,7 +7,7 @@ def host(lua, tmp_path):
     start(lua, tmp_path)
     inventory(lua, unlocked=5)
     lua.execute("""
-        require("SmartUtility.hud_toast").show=function(s) message=s end
+        require("SLib.hud_toast").show=function(s) message=s end
         function shrink()
             evacuate()
             if timers[400] then timers[400]() end
@@ -498,4 +498,19 @@ def test_evacuated_mirror_allows_retry_if_native_save_predates_pal_returns(host)
         timers[400]=nil
         shrink()
         assert(party:Num()==5 and box:Get(0).pal==wolf and loadout:Num()==6)
+    """)
+
+
+def test_inventory_resize_lock_prevents_evacuating_until_release(host):
+    host.execute("""
+        local shared = {}
+        ModRef = {GetSharedVariable=function(_, k) return shared[k] end,
+                  SetSharedVariable=function(_, k, v) shared[k]=v end}
+        local api = require("SLib.inventory")
+        api.block_resize(true)
+        shrink()
+        assert(party:Num()==9 and message:find("blocking inventory resizing"))
+        api.block_resize(false)
+        shrink()
+        assert(party:Num()==5)
     """)

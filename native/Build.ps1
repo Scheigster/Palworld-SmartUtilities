@@ -24,9 +24,11 @@ $env:PATH = "$installer;$env:PATH"
 $tests = Join-Path $PSScriptRoot '..\tests\native'
 $Output = [IO.Path]::GetFullPath($Output, $PWD.Path)
 if ($GameExecutable) { $GameExecutable = (Resolve-Path -LiteralPath $GameExecutable).Path }
+$lib = if ($env:SLIB_ROOT) { $env:SLIB_ROOT } else { Join-Path $PSScriptRoot '..\..\PalworldSLib' }
+$headers = (Resolve-Path -LiteralPath (Join-Path $lib 'native')).Path
 Push-Location $work
 try {
-    $cpp = '/nologo', '/std:c++20', '/EHsc', '/MT', '/O2', '/W4', '/WX', "/I$PSScriptRoot", "/I$MinHook\include"
+    $cpp = '/nologo', '/std:c++20', '/EHsc', '/MT', '/O2', '/W4', '/WX', "/I$PSScriptRoot", "/I$headers", "/I$MinHook\include"
     cl.exe /nologo /MT /O2 /c "$MinHook\src\buffer.c" "$MinHook\src\hook.c" "$MinHook\src\trampoline.c" "$MinHook\src\hde\hde64.c"
     $deps = 'buffer.obj', 'hook.obj', 'trampoline.obj', 'hde64.obj', 'bcrypt.lib'
     cl.exe @cpp "$tests\combat.cpp" /Fe:policy.exe

@@ -49,51 +49,6 @@ def test_missing_party_event_or_reordered_party_cannot_pass_replay():
         scenarios.check_party(events, party, party[::-1])
 
 
-@pytest.mark.parametrize("initial,final,other", [
-    ("snapshot", "pouch-uninstall", False),
-    ("wait-save", "snapshot", False),
-    ("wait-save", "pouch-uninstall", True),
-])
-def test_pouch_audit_requires_fresh_archives_from_the_same_copy(tmp_path, initial, final, other):
-    a, b = tmp_path / "before", tmp_path / "after"
-    a.mkdir()
-    b.mkdir()
-    world = {"name": "Full", "guid": "A" * 32}
-    scenarios.seal(a, initial, {"source": world})
-    scenarios.seal(b, final, {"source": dict(world, guid="B" * 32) if other else world})
-    with pytest.raises(ValueError, match="same copy"):
-        scenarios.audit_pouch(a, b, None)
-
-
-def test_pouch_audit_rechecks_player_and_children_after_restart(tmp_path, monkeypatch):
-    a, b = tmp_path / "before", tmp_path / "after"
-    a.mkdir()
-    b.mkdir()
-    world = {"name": "Full", "guid": "A" * 32}
-    scenarios.seal(a, "wait-save", {"source": world})
-    scenarios.seal(b, "pouch-uninstall", {"source": world})
-    replayed, checked = [], []
-    monkeypatch.setattr(scenarios, "replay", lambda path, _: replayed.append(path))
-    monkeypatch.setattr(scenarios, "decode", lambda path, *_: (path.name, path))
-    stamps = {a / "source": 1, b / "source": 2, b / "exit": 3, b / "return": 4}
-    monkeypatch.setattr(scenarios, "save_time", lambda path, _: stamps[path])
-    monkeypatch.setattr(scenarios.saves, "container_records", lambda _: {})
-    monkeypatch.setattr(scenarios.saves, "inventory", lambda *_: {"Common": {"id": "bag"}})
-    monkeypatch.setattr(scenarios.pairs, "evacuation", lambda *_: {"children": {"A": []}, "totals": {"PalSphere": 3}})
-    monkeypatch.setattr(scenarios.pairs, "verify_evacuated", lambda *args, player: checked.append(player))
-    retired = []
-    monkeypatch.setattr(scenarios.pairs, "verify_retired", lambda x, y: retired.append((x, y)))
-    assert scenarios.audit_pouch(a, b, None) == "pouches removed: 1 | spheres conserved: 3 | saves verified: 3"
-    assert replayed == [a, b]
-    assert checked == [b / name for name in ("source", "exit", "return")]
-    assert retired == [(a / "source", path) for path in checked]
-    for path in (b / "source", b / "exit", b / "return"):
-        previous, stamps[path] = stamps[path], 1
-        with pytest.raises(ValueError, match="chronological"):
-            scenarios.audit_pouch(a, b, None)
-        stamps[path] = previous
-
-
 def test_session_and_world_must_match_each_observation():
     first = {"session": {"world": "full", "player": "0-0-0-1", "pawn": "1"}}
     scenarios.check_session("full", first, first)
@@ -113,15 +68,6 @@ def test_isolation_needs_distinct_world_and_inventory_witness():
         scenarios.check_isolation(first, dict(second, world="full"))
 
 
-def test_pouch_isolation_requires_both_negative_lookups():
-    first = {"world": "full", "inventory": {}, "pair": {"children": {"A": [], "B": []}}}
-    second = {"world": "other", "inventory": {"Common": {}}}
-    scenarios.check_isolation(first, second, ["B", "A"])
-    for absent in ([], ["A"], ["A", "A"]):
-        with pytest.raises(ValueError):
-            scenarios.check_isolation(first, second, absent)
-
-
 def test_observations_use_exit_file_when_load_regenerates_world_eggs():
     live_egg = {"created": "0"*32, "local": "A"*32, "static": "PalEgg_Leaf_01"}
     observation = {"inventory": {}, "eggs": [live_egg]}
@@ -133,24 +79,6 @@ def test_observations_use_exit_file_when_load_regenerates_world_eggs():
         scenarios.verify_observation(observation, {}, stale)
     with pytest.raises(ValueError, match="Inventory"):
         scenarios.verify_observation(dict(observation, inventory={"wrong": {}}), {}, stale, pending_exit=True)
-
-
-def test_pouch_lookup_requires_both_manager_reads_to_confirm_absence(lua):
-    probe = lua.eval("function(path) return assert(loadfile(path))() end")(
-        (Path(scenarios.probe.__file__).with_suffix(".lua")).as_posix())
-    run = lua.eval("""function(probe, found)
-        local manager = {
-            IsValid=function() return true end,
-            GetContainer=function() return {IsValid=function() return false end} end,
-            TryGetContainer=function() return found end,
-        }
-        function StaticFindObject() return {GetItemContainerManager=function() return manager end} end
-        local ctx = {world="full", player="host", pc={HasAuthority=function() return true end}}
-        return pcall(probe.absent, ctx, "full", "host", {string.rep("A",32),string.rep("B",32)})
-    end""")
-    assert run(probe, False)[0]
-    assert not run(probe, True)[0]
-    assert not run(probe, None)[0]
 
 
 def test_exit_capture_refuses_another_save_cycle(tmp_path):
@@ -166,8 +94,8 @@ def test_exit_capture_refuses_another_save_cycle(tmp_path):
 
 
 def test_pawn_change_between_capture_and_navigation_stops_before_escape():
-    import live
-    config = live.Config(Path(live.__file__).with_name("live.example.toml"))
+    from slib_live import driver as live
+    config = live.Config(Path(__file__).resolve().parents[1] / "tools/live.example.toml")
 
     def step(action, alias, session):
         assert action == "status"

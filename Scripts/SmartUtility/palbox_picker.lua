@@ -1,4 +1,4 @@
-local widgets = require("SmartUtility.widgets")
+local widgets = require("SLib.widgets")
 local adapter = require("SmartUtility.ue4ss_adapter")
 local style = require("SmartUtility.palbox_style")
 local t = require("SmartUtility.i18n").t
@@ -7,7 +7,7 @@ local valid, safe, add = widgets.valid, widgets.safe, widgets.add
 local rect, label = style.rect, style.label
 local view = require("SmartUtility.view_model")
 local picker = {}
-local WINDOW = "/Game/Pal/Blueprint/UI/UserInterface/Common/WBP_PalCommonWindow"
+local window = require("SLib.style").window
 local WIDTH, HEIGHT, PAGE = 520, 540, 6
 local PARTY_SLOT, BOX_SLOT = 0, 1
 local CLOSE_TEXTURE = "/Game/Pal/Texture/UI/Main_Menu/T_btn_close.T_btn_close"
@@ -211,13 +211,7 @@ function picker.draw(ui, refresh)
     -- Keep gaps between choices from passing clicks to the Palbox grid underneath.
     pcall(function() panel.panel:SetVisibility(0) end)
     ui.popup = panel.panel
-    local window = widgets.blueprint(ui.pc, WINDOW)
-    if valid(window) then
-        pcall(function() window:SetVisibility(3) end)
-        add(panel.panel, window, -8, -6, WIDTH + 16, HEIGHT + 14, -2)
-    else
-        rect(panel, rgb(7, 17, 25, 0.96), -8, -6, WIDTH + 16, HEIGHT + 14, -2)
-    end
+    window(panel, WIDTH, HEIGHT)
     style.header(panel, t(lang, "box_pick", t(lang, key)), WIDTH, HEIGHT, WIDTH - 130)
     close_button(ui, panel, refresh)
     local speed_key = key == "water_mount" and "box_swim" or key == "glider" and "box_glide" or "box_speed"

@@ -73,7 +73,7 @@ def test_f6_explains_stump_distance_and_equipped_tool_in_french(lua, tmp_path):
     lua.execute('require("config").language="fr"')
     setup_aim(lua, tmp_path)
     lua.execute("""
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
         trunk.StaticMesh.GetFName=function() return "BrokenTree01" end
         target=tree
         report()
@@ -88,7 +88,7 @@ def test_f6_explains_stump_distance_and_equipped_tool_in_french(lua, tmp_path):
 def test_f6_explains_range_ground_and_obstructions(lua, tmp_path):
     setup_aim(lua, tmp_path)
     lua.execute("""
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
         target=tree distance=800 report()
         assert(toast:find("Wood") and toast:find("8.0 m") and toast:find("5 m") and not toast:find("Equip axe"), toast)
         target=widget("LandscapeStreamingProxy") report()
@@ -202,7 +202,7 @@ def test_fishing_prompt_before_draw_and_alt_release_equip_once(lua, tmp_path):
 def test_mounted_fishing_uses_rider_loadout_and_keeps_mount(lua, tmp_path):
     setup_fishing(lua, tmp_path)
     lua.execute("""
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
         press("Three","LeftAlt") settle()
         local rider=pc.Pawn
         function pc:GetDefaultPlayerCharacter() return rider end
@@ -234,7 +234,7 @@ def test_salvage_barrel_under_reticle_takes_priority_over_fish(lua, tmp_path, ra
     setup_fishing(lua, tmp_path)
     lua.globals().rank = rank
     lua.execute("""
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
         riding,active=true,6
         function pc.Pawn:IsSwimming() return true end
         target=fishing_actor(700,0,"BP_MapObject_TreasureBox_FishingJunkSpot_Junk_Rank"..rank.."_C")
@@ -260,7 +260,7 @@ def test_salvage_barrel_under_reticle_takes_priority_over_fish(lua, tmp_path, ra
 def test_salvage_with_water_hit_and_no_fish_rechecks_visibility_and_identity(lua, tmp_path):
     setup_fishing(lua, tmp_path)
     lua.execute("""
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
         local system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
         function system:SphereOverlapComponents() return false end
         shadows={}
@@ -355,7 +355,7 @@ def test_fishing_prompt_and_alt_at_recorded_offsets_and_further_inland(lua, tmp_
 def test_fishing_from_inland_uses_same_range_for_f6_prompt_and_alt(lua, tmp_path):
     setup_fishing(lua, tmp_path)
     lua.execute("""
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
         target=widget("BP_SimpleWater_C")
         fish.point.X=math.sqrt(2500^2-80^2)
         frames() report()
@@ -491,7 +491,7 @@ def test_fishing_report_compares_shadow_with_native_rod_without_equipping(lua, t
     lua.execute("""
         local lines={}
         function print(line) lines[#lines+1]=line end
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
         report()
         assert(toast:find("Fish shadow") and toast:find("11.0 m") and toast:find("Equip fishing rod"), toast)
         local log=table.concat(lines)

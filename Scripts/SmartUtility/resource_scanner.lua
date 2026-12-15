@@ -1,4 +1,4 @@
-local ue = require("SmartUtility.ue4ss_read")
+local ue = require("SLib.ue4ss_read")
 local resource = require("SmartUtility.resource_target")
 local scanner = {}
 local radius = resource.scan_cm

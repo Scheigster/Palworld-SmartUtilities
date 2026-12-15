@@ -120,18 +120,26 @@ def test_adapter_reads_inventory_and_steps_spheres(lua, tmp_path):
         adapter.invalidate_sphere_stock()
         assert(not adapter.sphere_inventory(ctx).counts.PalSphere_Master)
         local quantity = 3
-        adapter.set_sphere_stock_reader(function(owner)
+        local shared = {}
+        ModRef = {GetSharedVariable=function(_, k) return shared[k] end,
+                  SetSharedVariable=function(_, k, v) shared[k]=v end}
+        local stock = require("SLib.sphere_stock")
+        stock.publish("Example.stock", ctx)
+        package.loaded["Example.stock"] = function(owner)
             assert(owner == ctx)
             return { PalSphere_Master = quantity, PalSphere = 23 }
-        end)
+        end
         local combined = assert(adapter.sphere_inventory(ctx))
         assert(combined.counts.PalSphere == 23 and combined.counts.PalSphere_Master == 3)
         assert(#combined.owned == 2 and combined.owned[1] == "PalSphere")
         quantity = 0
         assert(not adapter.sphere_inventory(ctx).counts.PalSphere_Master)
-        adapter.set_sphere_stock_reader(function() error("unknown owner") end)
+        stock.publish("Example.stock", nil)
+        assert(adapter.sphere_inventory(ctx).counts.PalSphere == 20)
+        stock.publish("Example.stock", ctx)
+        package.loaded["Example.stock"] = function() error("unknown owner") end
         assert(adapter.sphere_inventory(ctx) == nil)
-        adapter.set_sphere_stock_reader(nil)
+        stock.publish("Example.stock", nil)
         assert(adapter.sphere_inventory(ctx).counts.PalSphere == 20)
         ctx.inv_data.CountItemNum = function() error("unreadable inventory") end
         assert(adapter.sphere_inventory(ctx, true) == nil)
@@ -145,23 +153,16 @@ def test_smart_spheres_settings_and_menu_schema(lua):
         local schema = require("SmartUtility.menu_schema")
         local cfg = assert(settings.resolve({}))
         assert(cfg.smart_spheres == true and cfg.sphere_target_rate == 65 and cfg.sphere_min_rate == 15)
-        assert(cfg.sphere_pouch_auto_store and cfg.sphere_pouch_consume_first)
-        local manual = assert(settings.resolve({ smart_spheres = false, sphere_pouch_auto_store = false }))
-        assert(not manual.sphere_pouch_auto_store and manual.sphere_pouch_consume_first)
-        assert(not settings.resolve({ sphere_pouch_consume_first = 1 }))
         assert(not settings.resolve({ smart_spheres = "yes" }))
         assert(not settings.resolve({ sphere_target_rate = 10 }))
         assert(not settings.resolve({ sphere_min_rate = 99 }))
 
         for _, lang in ipairs({ "fr", "en" }) do
             local fields = {}
-            for _, section in ipairs(schema.build(lang, nil, true).sections) do
+            for _, section in ipairs(schema.build(lang).sections) do
                 for _, opt in ipairs(section.options) do fields[opt.path] = opt end
             end
             assert(fields.smart_spheres and fields.smart_spheres.live)
-            for _, key in ipairs({ "sphere_pouch_auto_store", "sphere_pouch_consume_first" }) do
-                assert(fields[key].live and not fields[key].dependsOn and fields[key].kind == "bool")
-            end
             assert(fields.sphere_target_rate and fields.sphere_target_rate.dependsOn == "smart_spheres"
                 and fields.sphere_target_rate.step == 5)
             assert(fields.sphere_min_rate and fields.sphere_min_rate.dependsOn == "smart_spheres"

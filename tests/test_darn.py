@@ -183,15 +183,6 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
             end
             return indexed
         end
-        assert(not controls().sphere_pouch_auto_store)
-        refresh(nil,true)
-        assert(controls().sphere_pouch_auto_store and controls().sphere_pouch_consume_first)
-        assert(writers.apply(path,{sphere_pouch_auto_store=false,sphere_pouch_consume_first=false}))
-        poll()
-        assert(not cfg.sphere_pouch_auto_store and not cfg.sphere_pouch_consume_first)
-        assert(controls().sphere_pouch_auto_store)
-        refresh(nil,false)
-        assert(not controls().sphere_pouch_auto_store)
         refresh({LeftAlt={DirectAttackOrder=true}, Four={PartnerPalInstructions=true}})
         local fields=controls()
         assert(fields.master_key.note=="Conflit" and fields.master_key.help:find("attaque"))
@@ -244,9 +235,9 @@ def test_toasts_use_channel_and_respect_mute_except_for_evacuation(lua, tmp_path
     """)
     lua.globals().root = (tmp_path / "SmartUtility").as_posix()
     lua.execute("""
-        local hud=require("SmartUtility.hud_toast")
+        local hud=require("SLib.hud_toast")
         hud.show=function(msg) fallback=msg end
-        local notify=hud.connect(root,print)
+        local notify=hud.connect(root,print,"SmartUtility")
         notify("Hello",200)
         assert(sent=="Hello" and not fallback)
         mute=true
@@ -299,7 +290,7 @@ def test_custom_master_reaches_resource_prompt_and_diagnostic(lua, tmp_path):
     lua.execute("""
         target=tree frames()
         assert(labels.Ctrl and labels["Equip axe"])
-        require("SmartUtility.hud_toast").show=function(s) message=s end
+        require("SLib.hud_toast").show=function(s) message=s end
         report()
         assert(message:find("Ctrl · Equip axe"))
         press("LeftControl") settle()
@@ -337,9 +328,9 @@ def test_installed_toastlib_registers_consumer_in_isolated_game_tree(lua, tmp_pa
     lua.execute("""
         function ExecuteWithDelay() end
         function RegisterHook(path,fn) registered=path return 1,2 end
-        local hud=require("SmartUtility.hud_toast")
+        local hud=require("SLib.hud_toast")
         hud.show=function() fallback=true end
-        local send=hud.connect(root,print)
+        local send=hud.connect(root,print,"SmartUtility")
         send("Test",200)
         assert(not fallback and registered)
         local consumers=dofile(root.."/../shared/DarnToasts_consumers.lua")
@@ -449,7 +440,7 @@ def test_repeated_controller_restarts_keep_native_conflicts_out_of_toasts(lua, t
         end
         package.loadlib=function() return function(v) return v end end
         messages={}
-        require("SmartUtility.hud_toast").show=function(s) table.insert(messages,s) end
+        require("SLib.hud_toast").show=function(s) table.insert(messages,s) end
     """)
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
     lua.execute("""

@@ -2,7 +2,6 @@ local settings = require("SmartUtility.settings")
 local t = require("SmartUtility.i18n").t
 
 local live = { auto_mount = true, context_tools = true, smart_spheres = true,
-    sphere_pouch_auto_store = true, sphere_pouch_consume_first = true,
     sphere_target_rate = true, sphere_min_rate = true, block_in_arena = true, double_tap_ms = true,
     block_utility_mount_attacks = true, force_utility_peaceful_order = true,
     grapple_enabled = true, grapple_hold_ms = true, require_saddle = true, allow_hybrid_mounts = true,
@@ -26,7 +25,7 @@ local function conflicts(lang, cfg, native)
     return result, table.concat(signature, "\n")
 end
 
-local function schema(lang, warnings, pouch_available)
+local function schema(lang, warnings)
     local function tr(fr, en) return lang == "fr" and fr or en end
     local page = { schemaVersion = 1, tab = "Smart Utility", target = "SmartUtility_user",
         defaults = settings.defaults, live = false, sections = {},
@@ -87,14 +86,6 @@ local function schema(lang, warnings, pouch_available)
     add("sphere_min_rate", tr("Seuil minimal (%)", "Minimum rate (%)"), "number", nil,
         tr("Évite de proposer une sphère rare si même la plus forte reste sous ce seuil.",
             "Avoid suggesting a rare sphere when even the strongest stays below this floor.")).dependsOn = "smart_spheres"
-    if pouch_available then
-        add("sphere_pouch_auto_store", tr("Ranger les nouvelles sphères", "Store new spheres"), "bool", nil,
-            tr("Range les sphères reçues dans la sacoche équipée. Le surplus va dans le sac.",
-                "Store new spheres in the equipped pouch. Overflow goes to the bag."))
-        add("sphere_pouch_consume_first", tr("Utiliser la sacoche en premier", "Use pouch first"), "bool", nil,
-            tr("Pour les captures, utilise les sphères de la sacoche avant celles du sac.",
-                "For captures, use spheres from the equipped pouch before those in the bag."))
-    end
     section(tr("Touche principale", "Master key"))
     add("master_key", tr("Touche principale", "Master key"), "enum",
         { tr("Alt gauche", "Left Alt"), tr("Ctrl gauche", "Left Ctrl"), tr("Maj gauche", "Left Shift"), tr("Autre", "Other") },

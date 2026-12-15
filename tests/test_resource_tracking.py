@@ -43,7 +43,7 @@ def nearby(lua, tmp_path):
             hit.Item=wood and 0 or -1
             return true
         end
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
     """)
 
 

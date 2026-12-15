@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include "combat.hpp"
-#include "game_build.hpp"
+#include "palworld_1_0_5.hpp"
 
 namespace {
 using Object = void*;

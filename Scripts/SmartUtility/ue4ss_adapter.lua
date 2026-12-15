@@ -4,11 +4,14 @@ local slots = require("SmartUtility.slot_definitions")
 local resource = require("SmartUtility.resource_target")
 local scanner = require("SmartUtility.resource_scanner")
 local report_error = require("SmartUtility.log").write
-local adapter = {}
+local context = require("SLib.context")
+local inventory = require("SLib.inventory")
+local adapter = setmetatable({ get_context = context.get_context, culture = context.culture,
+    local_controller = context.local_controller, class_name = context.class_name }, { __index = inventory })
 
 local menu_stash, stash_referencer
 
-local ue = require("SmartUtility.ue4ss_read")
+local ue = require("SLib.ue4ss_read")
 local safe, is_valid, unwrap = ue.safe, ue.valid, ue.unwrap
 
 local function clear_stash()
@@ -29,144 +32,11 @@ local function slot_referencer(existing)
     return ref
 end
 
-local function to_text(value)
-    if value == nil then
-        return ""
-    end
-    if type(value) == "string" then
-        return value
-    end
-    local ok, s = pcall(function()
-        return value:ToString()
-    end)
-    if ok and type(s) == "string" then
-        return s
-    end
-    return tostring(value)
-end
+local to_text, guid_to_string, class_name_of = context.to_text, context.guid, context.class_name
+local component, party_container = context.component, context.party_container
 
-local function guid_to_string(guid)
-    if not guid then
-        return nil
-    end
-    local target = guid
-    local nested = safe(function() return guid.ID end)
-    if nested ~= nil then
-        target = nested
-    end
-    local a = safe(function() return target.A end)
-    local b = safe(function() return target.B end)
-    local c = safe(function() return target.C end)
-    local d = safe(function() return target.D end)
-    if not math.tointeger(a) or not math.tointeger(b) or not math.tointeger(c) or not math.tointeger(d) then
-        return nil
-    end
-    return string.format("%s-%s-%s-%s", tostring(a), tostring(b), tostring(c), tostring(d))
-end
-
-local function class_name_of(obj)
-    if not is_valid(obj) then
-        return "<invalid>"
-    end
-    local cls = safe(function() return obj:GetClass() end)
-    if is_valid(cls) then
-        return to_text(safe(function() return cls:GetFName() end))
-    end
-    return "<unknown>"
-end
-adapter.class_name = class_name_of
-
-
-local function component(actor, name)
-    local cls = safe(function() return StaticFindObject("/Script/Pal." .. name) end)
-    if is_valid(actor) and is_valid(cls) then return safe(function() return actor:GetComponentByClass(cls) end) end
-end
-
-local function party_container(holder)
-    if not is_valid(holder) then return end
-    return safe(function() return holder:GetCharacterContainer() end)
-        or safe(function() return holder.CharacterContainer end)
-        or safe(function() return holder.TargetContainer end)
-end
-
-function adapter.local_controller(param)
-    local controller = unwrap(param)
-    if not is_valid(controller) then return false end
-    local local_player = safe(function() return controller:IsLocalPlayerController() end)
-    if local_player == nil then local_player = safe(function() return controller:IsLocalController() end) end
-    return local_player == true and safe(function() return controller:HasAuthority() end) == true
-end
-
-function adapter.get_context()
-    local pc
-    for _, controller in ipairs(safe(function() return FindAllOf("PalPlayerController") end) or {}) do
-        if adapter.local_controller(controller) then
-            pc = controller
-            break
-        end
-    end
-    if not pc then return nil end
-    local player_state = safe(function() return pc.PlayerState end)
-    if not is_valid(player_state) then
-        return nil, "Missing PlayerState"
-    end
-
-    local pawn = safe(function() return pc.Pawn end)
-        or safe(function() return pc:K2_GetPawn() end)
-
-    local holder = safe(function() return pc.BP_OtomoPalHolderComponent end)
-        or safe(function() return player_state:GetOtomoHolderComponent() end)
-        or safe(function() return pc:GetOtomoHolderComponent() end)
-        or safe(function() return player_state.OtomoHolderComponent end)
-    if not is_valid(holder) and is_valid(pawn) then
-        local hcls = safe(function() return StaticFindObject("/Script/Pal.PalOtomoHolderComponentBase") end)
-        if is_valid(hcls) then
-            holder = safe(function() return pawn:GetComponentByClass(hcls) end)
-        end
-    end
-
-    local otomo_container = party_container(holder)
-
-    local storage = safe(function() return player_state:GetPalStorage() end)
-        or safe(function() return player_state.PalStorage end)
-    local palbox_container = is_valid(storage) and (
-        safe(function() return storage.TargetContainer end)
-        or safe(function() return storage:GetCharacterContainer() end)
-    ) or nil
-
-    local inv_data = safe(function() return player_state:GetInventoryData() end)
-
-    local transmitter = safe(function() return pc:GetTransmitter() end) or safe(function() return pc.Transmitter end)
-    local net = is_valid(transmitter) and safe(function() return transmitter:GetCharacterContainer() end)
-    if not is_valid(net) then
-        local candidates = safe(function() return FindAllOf("PalNetworkCharacterContainerComponent") end) or {}
-        if #candidates == 1 and is_valid(candidates[1]) then
-            local owner = ue.address(safe(function() return candidates[1]:GetOwner() end))
-            if owner and owner == ue.address(pc) then net = candidates[1] end
-        end
-    end
-    if not is_valid(pawn) or not is_valid(otomo_container) or not is_valid(palbox_container)
-        or not is_valid(holder) or not is_valid(net) then return nil end
-
-    local instance = safe(function() return FindFirstOf("PalGameInstance") end)
-    local world = is_valid(instance) and to_text(safe(function() return instance:GetSelectedWorldSaveDirectoryName() end)) or ""
-    world = world:match("([^/\\]+)[/\\]?$")
-    if not world or #world ~= 32 or not world:match("^%x+$") then return nil end
-    local player = guid_to_string(safe(function() return player_state:GetPlayerUId() end)
-        or safe(function() return player_state.PlayerUId end))
-    if not player or player == "0-0-0-0" then return nil end
-    return {
-        pc = pc, pawn = pawn, player_state = player_state, holder = holder,
-        otomo_container = otomo_container, palbox_container = palbox_container,
-        inv_data = inv_data, net_container = net, world = world, player = player,
-        glider_comp = component(pawn, "PalGliderComponent"),
-        rider_comp = component(pawn, "PalRiderComponent"),
-        token = ue.address(otomo_container),
-        controller_id = ue.address(pc),
-        holder_id = ue.address(holder),
-        box_id = ue.address(palbox_container),
-        pawn_id = ue.address(pawn),
-    }
+function adapter.install_tool_input(handlers)
+    inventory.install_input(handlers, report_error)
 end
 
 function adapter.is_in_arena()
@@ -737,25 +607,6 @@ local function tool_source(state, slot, item, count)
     if entry and entry.id and entry.id == item_identity(item) then return i end
 end
 
--- The native widget can finish the lift before the next game-thread poll.
--- Resolve its actual slot while the drag operation still owns the payload.
-function adapter.inventory_slot(widget)
-    if not is_valid(widget) then return end
-    local slot = safe(function()
-        local inner = widget.MyItemSlotWidget
-        if is_valid(inner) then return inner.targetSlot end
-    end)
-    if not is_valid(slot) then
-        slot = safe(function()
-            local out = {}
-            local result = widget:GetTargetSlot(out)
-            return out.targetSlot or out.TargetSlot or result
-        end)
-    end
-    if is_valid(slot) then return slot end
-    return widget
-end
-
 function adapter.drag_source(widget, state)
     local slot = adapter.inventory_slot(widget)
     return safe(function()
@@ -777,29 +628,6 @@ function adapter.drop_destination(widget, state)
     end)
 end
 
-local item_widgets = "/Game/Pal/Blueprint/UI/Thumbnails/Item/"
-local slot_class = item_widgets .. "WBP_PalInGameMenuItemSlotButton.WBP_PalInGameMenuItemSlotButton_C"
-local slot_button = item_widgets .. "Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
-
--- Setup binds the icon, weight, durability events and common HUD info window
--- to the very same UPalItemSlot, including a tool on loan to the loadout.
-function adapter.inventory_button(ui, resolve)
-    if not is_valid(ui.widget_lib) or not is_valid(ui.pc) then return end
-    return safe(function()
-        local cls = StaticFindObject(slot_class)
-        if not is_valid(cls) then return end
-        local btn = ui.widget_lib:Create(ui.pc, cls, ui.pc)
-        if not is_valid(btn) or not is_valid(btn.MyItemSlotWidget) then return end
-        local slot = resolve()
-        if not is_valid(slot) then return end
-        btn.IsEnableQuickEquip, btn.IsUsableSlot, btn.IsEnableDragDrop = false, false, false
-        btn.bShouldDisplayItemInfo = true
-        btn:Setup(slot)
-        local bound = btn.MyItemSlotWidget.targetSlot
-        if is_valid(bound) and bound:GetAddress() == slot:GetAddress() then return btn end
-    end)
-end
-
 function adapter.tool_button(ui, index)
     if not is_valid(ui.state.container) then return end
     return adapter.inventory_button(ui, function()
@@ -809,54 +637,10 @@ function adapter.tool_button(ui, index)
     end)
 end
 
-local input_installed = false
-function adapter.install_tool_input(handlers)
-    if input_installed then return end
-    input_installed = true
-    local function install(path, callback)
-        local ok, err = pcall(RegisterHook, path, function(self, _, event, operation)
-            local success, issue = pcall(callback, unwrap(self), event, unwrap(operation))
-            if not success then report_error("Inventory input: %s", tostring(issue)) end
-        end)
-        if not ok then report_error("Inventory hook %s: %s", path, tostring(err)) end
-    end
-    -- OnDragCancelled is a delegate of UDragDropOperation. The source binds
-    -- its exported Blueprint function to that delegate in OnDragDetected.
-    install(slot_button .. "OnDragDetected", handlers.start)
-    install(slot_button .. "OnDrop", handlers.drop)
-    install(slot_button .. "OnDropCanceled_Internal", handlers.finish)
-    install(slot_button .. "OnClicked_Internal", handlers.click)
-    install(slot_button .. "OnPreviewMouseButtonDown", handlers.preview)
-    install(slot_button .. "OnMouseButtonUp", handlers.release)
-    install(slot_button .. "OnUnhovered_Internal", handlers.leave)
-    install("/Script/UMG.UserWidget:OnPreviewMouseButtonDown", handlers.preview)
-    install("/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment."
-        .. "WBP_InventoryEquipment_C:ToggleQuickStackPanel", handlers.panel_changed)
-end
-
-function adapter.pointer_button(event)
-    return safe(function()
-        local lib = StaticFindObject("/Script/Engine.Default__KismetInputLibrary")
-        if not is_valid(lib) then return false end
-        local key = lib:PointerEvent_GetEffectingButton(unwrap(event))
-        return to_text(key.KeyName)
-    end)
-end
-
-function adapter.right_button_event(event)
-    return adapter.pointer_button(event) == "RightMouseButton"
-end
-
 -- The HUD model also handles click-to-place without a Slate drag.
 -- nil means no lift, false means a lift we must leave alone.
 function adapter.tool_lift(pc, state)
-    local model = safe(function()
-        if not is_valid(pc) then return end
-        local utility = StaticFindObject("/Script/Pal.Default__PalUtility")
-        if not is_valid(utility) then return end
-        local hud = utility:GetHUDService(pc)
-        if is_valid(hud) then return hud:GetLiftSlotModel() end
-    end)
+    local model = inventory.lift_model(pc)
     if not is_valid(model) then return end
     local lifted = safe(function() return model:IsLift() end)
     if lifted == false then return nil, model end
@@ -866,108 +650,6 @@ function adapter.tool_lift(pc, state)
         return tool_source(state, slot, info.ItemId, info.Num)
     end)
     return source or false, model
-end
-
-function adapter.pouch_solo(ctx)
-    return ctx and ctx.player == "0-0-0-1" and ctx.world and ctx.token and ctx.controller_id
-        and ctx.pawn_id and ctx.box_id and safe(function()
-            local util = StaticFindObject("/Script/Pal.Default__PalUtility")
-            return ctx.pc:HasAuthority() == true and is_valid(util)
-                and util:GetNetMode(ctx.pc) == "Standalone" and util:GetOptionWorldSettings(ctx.pc).bIsMultiplay == false
-        end) == true
-end
-
-function adapter.restrict_pouch_slot(slot, name)
-    return safe(function()
-        if not is_valid(slot) or slot:IsEmpty() ~= true or slot:GetStackCount() ~= 0 then return false end
-        local permission = slot.Permission
-        if #permission.PermissionTypeA ~= 0 or #permission.PermissionTypeB ~= 0
-            or #permission.PermissionItemStaticIds ~= 0 then return false end
-        permission.PermissionItemStaticIds[1] = FName(name)
-        local actual = slot.Permission.PermissionItemStaticIds
-        return #actual == 1 and actual[1]:ToString() == name
-    end)
-end
-
-function adapter.inventory_page_key(ui, ctx)
-    local _, model = adapter.tool_lift(ctx.pc, {})
-    assert(is_valid(model) and model:IsLift() == false and ue.address(ui.pc) == ue.address(ctx.pc))
-    assert(ue.address(ui.page:GetOwningPlayer()) == ue.address(ctx.pc))
-    return table.concat({ ue.address(ui.page), ue.address(ui.canvas), ue.address(model) }, ":")
-end
-
-function adapter.inventory_payload(op)
-    if is_valid(op) then return safe(function() return ue.address(op.Payload) end) end
-end
-
-function adapter.prepare_inventory_drag(op, button, panel)
-    local original = adapter.inventory_payload(op)
-    if not original or original ~= ue.address(button) then return end
-    if not panel then return original end
-    if not is_valid(panel) then return end
-    return safe(function()
-        op.Payload = panel
-        local assigned = ue.address(op.Payload)
-        if assigned == ue.address(panel) then return assigned end
-        op.Payload = button
-    end)
-end
-
-function adapter.inventory_drag_amount(pc, button, whole)
-    local _, model = adapter.tool_lift(pc, {})
-    if not is_valid(model) then return end
-    return safe(function()
-        local lifted = model:IsLift()
-        if lifted == false then
-            local out = {}
-            button:GetDisplayDragItemNum(out)
-            local n = math.tointeger(out.DisplayNum)
-            if n and n > 0 and n <= whole then return n end
-            return
-        end
-        if lifted ~= true then return end
-        local slot = adapter.inventory_slot(button)
-        local source, actual = model.SourceItemSlotId, slot:GetSlotId()
-        local info = model.SourceLiftItemInfo
-        local id = guid_to_string(actual.ContainerId)
-        local count = math.tointeger(info.Num)
-        local held, live = info.ItemId, slot:GetItemId()
-        if held.StaticId:ToString() ~= live.StaticId:ToString() then return end
-        for _, key in ipairs({ "CreatedWorldId", "LocalIdInCreatedWorld" }) do
-            local value = guid_to_string(held.DynamicId[key])
-            if not value or value ~= guid_to_string(live.DynamicId[key]) then return end
-        end
-        if id and id == guid_to_string(source.ContainerId) and source.SlotIndex == actual.SlotIndex
-            and count and count > 0 and count <= whole and slot:GetStackCount() == whole then return count end
-    end)
-end
-
-function adapter.item_channel(ctx, swap)
-    local method = swap and "RequestSwap_ToServer" or "RequestMove_ToServer"
-    local fn = StaticFindObject("/Script/Pal.PalNetworkItemComponent:" .. method)
-    assert(is_valid(fn), "Missing " .. method)
-    local params = {}
-    fn:ForEachProperty(function(prop)
-        params[#params + 1] = to_text(prop:GetFName()):lower()
-    end)
-    local signature = table.concat(params, ",")
-    local expected = swap and "requestid,slota,slotb" or "requestid,to,froms"
-    assert(signature == expected, "Unexpected " .. method .. " parameters: " .. signature)
-    local tx = safe(function() return ctx.pc:GetTransmitter() end) or ctx.pc.Transmitter
-    assert(is_valid(tx), "Missing transmitter")
-    local net = tx:GetItem()
-    assert(is_valid(net), "Missing item network component")
-    return net
-end
-
-function adapter.request_item_move(net, source, target, count, swap)
-    local function part() return math.random(-2147483648, 2147483647) end
-    local request = { A = part(), B = part(), C = part(), D = part() }
-    if swap then
-        net:RequestSwap_ToServer(request, source, target)
-    else
-        net:RequestMove_ToServer(request, target, { { SlotId = source, Num = count } })
-    end
 end
 
 function adapter.move_tool(ctx, state, source, target, log, lifted)
@@ -1987,11 +1669,7 @@ function adapter.try_ride(ctx, index, id)
     if is_valid(marker) then pcall(function() ctx.rider_comp:Ride(marker, false) end) end
 end
 
-local input_keys = {}
-local function key_down(pc, name)
-    if not input_keys[name] then input_keys[name] = { KeyName = FName(name) } end
-    return pc:IsInputKeyDown(input_keys[name])
-end
+local key_down, pressed = inventory.key_down, inventory.pressed
 
 local function grapple_module(pawn, weapon)
     local player_id, weapon_id = ue.address(pawn), ue.address(weapon)
@@ -2039,12 +1717,6 @@ end
 
 local reserved = { "LeftControl", "RightControl", "LeftAlt", "RightAlt", "LeftShift", "RightShift",
     "Tab", "Escape", "F4", "NumPadZero" }
-
-local function pressed(pc, name)
-    if type(name) ~= "string" then return false end
-    return safe(function() return key_down(pc, name) end)
-        or safe(function() return pc:WasInputKeyJustPressed(input_keys[name]) end)
-end
 
 function adapter.grapple_activity(aim, pc)
     local left = is_valid(pc) and pressed(pc, "LeftMouseButton") == true
@@ -2137,23 +1809,6 @@ function adapter.native_bindings(keys, log, master)
     return bindings
 end
 
-function adapter.left_mouse(pc)
-    if not is_valid(pc) then return end
-    local down = safe(function() return key_down(pc, "LeftMouseButton") end)
-    if down == false then
-        return false, safe(function() return pc:WasInputKeyJustReleased(input_keys.LeftMouseButton) end)
-    end
-    return down
-end
-
-function adapter.cancelled_drag(pc)
-    return not is_valid(pc) or pressed(pc, "Escape") or pressed(pc, "RightMouseButton")
-end
-
-function adapter.right_click(pc)
-    return is_valid(pc) and pressed(pc, "RightMouseButton")
-end
-
 function adapter.in_transition(ctx)
     local health = safe(function() return ctx.pawn:GetCharacterParameterComponent() end)
     local teleport = component(ctx.pawn, "PalSyncTeleportComponent")
@@ -2169,34 +1824,11 @@ function adapter.inventory_input(ctx)
     return is_valid(service) and safe(function() return service:IsAnyOverlayUIActive() end) == true
 end
 
-function adapter.cursor_menu_open(ctx)
-    return not is_valid(ctx.pc) or safe(function() return ctx.pc.bShowMouseCursor end)
-        or safe(function() return ctx.pc.isOpenConstructionMenu end)
-end
-
-local function native_menu_open(ctx)
-    if adapter.cursor_menu_open(ctx) then return true end
-    local service = safe(function() return FindFirstOf("PalHUDService") end)
-    if is_valid(service) and (safe(function() return service:IsAnyOverlayUIActive() end)
-        or safe(function() return service:IsAnyFadeWidgetActive() end)) then return true end
-    local hud = safe(function() return ctx.pc.MyHUD end)
-    if is_valid(hud) and safe(function() return hud:IsAnyOverlayUIActive() end) then return true end
-    for _, name in ipairs({ "EditableTextBox", "EditableText", "MultiLineEditableTextBox" }) do
-        for _, widget in ipairs(safe(function() return FindAllOf(name) end) or {}) do
-            if is_valid(widget) and (safe(function() return widget:HasKeyboardFocus() end)
-                or safe(function() return widget:HasFocusedDescendants() end)) then return true end
-        end
-    end
-    return false
-end
+local native_menu_open = context.menu_open
+adapter.cursor_menu_open = context.cursor_menu_open
 
 function adapter.menu_open(ctx)
     return menu_stash ~= nil or native_menu_open(ctx)
-end
-
-function adapter.culture()
-    local lib = safe(function() return StaticFindObject("/Script/Engine.Default__KismetInternationalizationLibrary") end)
-    return is_valid(lib) and to_text(safe(function() return lib:GetCurrentCulture() end)) or "en"
 end
 
 function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn, widget, error_log)

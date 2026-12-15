@@ -1,51 +1,13 @@
-local widgets = require("SmartUtility.widgets")
+local widgets = require("SLib.widgets")
 local classifier = require("SmartUtility.pal_classifier")
 local rgb = require("SmartUtility.slot_manager").srgb_to_linear
 local valid, safe, add = widgets.valid, widgets.safe, widgets.add
-local line, cap = rgb(166, 189, 195, 0.38), rgb(204, 221, 226, 0.72)
+local style = require("SLib.style")
+local label, rect, round, header = style.label, style.rect, style.round, style.header
 local white = rgb(240, 246, 247)
 local SADDLE = "/Game/Others/InventoryItemIcon/Texture/T_itemicon_Essential_SkillUnlock_Saddle"
 local LOCK = "/Game/Pal/Texture/UI/Main_Menu/T_icon_PalLock"
 local FAVORITES = { LOCK, LOCK .. "_2", LOCK .. "_3" }
-
-local function label(ui, value, x, y, width, height, size, color, left)
-    local text = widgets.text(ui.tree, value, size, color, true)
-    if valid(text) then
-        if valid(ui.font_source) then
-            pcall(function()
-                text:SetFont(ui.font_source.Font)
-                local font = text.Font
-                font.Size = size
-                text:SetFont(font)
-            end)
-        end
-        pcall(function() text:SetJustification(left and 0 or 1) end)
-        pcall(function() text:SetClipping(1) end)
-        pcall(function() text:SetTextOverflowPolicy(1) end)
-        local slot = add(ui.panel, text, x, y, width, height, 4)
-        if width == 0 and valid(slot) then
-            pcall(function() slot:SetAlignment({ X = 0.5, Y = 0.5 }) end)
-            pcall(function() slot:SetAutoSize(true) end)
-        end
-    end
-end
-
-local function round(widget, property)
-    if not valid(widget) then return end
-    pcall(function()
-        local brush = widget[property]
-        brush.DrawAs = 4 -- RoundedBox
-        brush.OutlineSettings.RoundingType = 1 -- HalfHeightRadius
-        widget:SetBrush(brush)
-    end)
-end
-
-local function rect(ui, color, x, y, w, h, z, circular)
-    local border = widgets.border(ui.tree, color, true)
-    if circular then round(border, "Background") end
-    add(ui.panel, border, x, y, w, h, z)
-    return border
-end
 
 local function image_for(ui, asset, tint)
     local path = asset .. "." .. asset:match("[^/]+$")
@@ -183,19 +145,6 @@ local function party_header(ui, title)
         rect(ui, dash, dx, height - thickness, 6, thickness, 1)
     end
     party_title(ui, title, child_named(head, ui.team and "Text_OtomoPalTitle" or "BP_PalTextBlock_C_115"), width, h)
-end
-
-local function header(ui, title, width, height, title_width)
-    rect(ui, rgb(56, 68, 70), 0, 0, width, 28, 0)
-    rect(ui, line, 0, 0, width, 1, 1)
-    rect(ui, line, 0, 27, width, 1, 1)
-    for _, x in ipairs({ 0, width - 2 }) do
-        rect(ui, cap, x, 0, 2, 2, 2)
-        rect(ui, cap, x, 26, 2, 2, 2)
-        rect(ui, line, x == 0 and 0 or width - 6, 34, 6, 3, 1)
-        rect(ui, line, x == 0 and 0 or width - 6, height - 3, 6, 3, 1)
-    end
-    label(ui, title, 14, 2, title_width or width - 24, 26, 14, white, true)
 end
 
 return { label = label, rect = rect, portrait = portrait, hit_area = hit_area, header = header,

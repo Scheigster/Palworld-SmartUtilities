@@ -1087,7 +1087,7 @@ def test_native_drag_and_removal_of_other_tool_during_borrow(lua, tmp_path):
         bindings[2]()
         assert(swaps==4 and bag:Get(0).item==tool and loadout:Get(4).item==pick)
         timers[40]() buttons={} timers[150]()
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
         buttons.Pickaxe.IsHovered=function() return true end
         bindings[2]()
         assert(toast and toast:find("Stow") and swaps==4, "missing feedback on borrowed tool")

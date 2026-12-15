@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from conftest import REPO_ROOT, require_mod
+from conftest import REPO_ROOT, SLIB, require_mod
 
 PACK = REPO_ROOT / "PalSchema" / "SmartUtility"
 
@@ -46,6 +46,8 @@ def test_deploy_copy_preserve_and_link(tmp_path):
         subprocess.run(["pwsh", "-NoProfile", "-File", str(deploy),
                         "-PalworldDir", str(tmp_path), *options], check=True)
 
+    subprocess.run(["pwsh", "-NoProfile", "-File", str(SLIB / "Deploy-Mod.ps1"),
+                    "-PalworldDir", str(tmp_path)], check=True)
     run()
     assert (target / "main.lua").exists() and not companion.exists()
     for name in ("Combat.dll", "MinHook-LICENSE.txt"):
@@ -74,7 +76,10 @@ def test_distribution_only_copies_runtime_files(tmp_path):
                   "Scripts/SmartUtility/setting.bak", "Scripts/config.lua.tmp", "PalSchema/SmartUtility/raw/dev.json",
                   "PalSchema/SmartUtility/resources/images/draft.png"):
         (source / extra).write_text("development only")
-    subprocess.run(["pwsh", "-NoProfile", "-File", str(deploy), "-PalworldDir", str(game), "-PalSchema"], check=True)
+    subprocess.run(["pwsh", "-NoProfile", "-File", str(SLIB / "Deploy-Mod.ps1"),
+                    "-PalworldDir", str(game)], check=True)
+    subprocess.run(["pwsh", "-NoProfile", "-File", str(deploy), "-PalworldDir", str(game), "-PalSchema"],
+                   env=dict(os.environ, SLIB_ROOT=str(SLIB)), check=True)
     target = mods / "SmartUtility"
     companion = mods / "PalSchema/mods/SmartUtility"
     assert {p.relative_to(target) for p in target.rglob("*") if p.is_file()} == (

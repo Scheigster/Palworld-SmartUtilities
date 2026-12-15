@@ -1,4 +1,4 @@
-local ue = require("SmartUtility.ue4ss_read")
+local ue = require("SLib.ue4ss_read")
 local resource = require("SmartUtility.resource_target")
 local spheres = require("SmartUtility.sphere_selector")
 local safe, is_valid, unwrap = ue.safe, ue.valid, ue.unwrap
@@ -9,9 +9,9 @@ local adapter = {}
 local sphere_rate_probe
 local sphere_bonuses_cache
 local sphere_inv_cache
-local stock_reader
+local stock = require("SLib.sphere_stock")
 local sphere_sweep_objects = { 2, 3, 6, 7, 8, 9, 10 }
-local cached_kismet, cached_layout, cached_pal_util, cached_pal_class, cached_item_mgr
+local cached_kismet, cached_layout, cached_pal_util, cached_pal_class
 
 local function get_kismet()
     if not is_valid(cached_kismet) then
@@ -53,28 +53,12 @@ function adapter.invalidate_sphere_stock()
     sphere_inv_cache = nil
 end
 
-function adapter.set_sphere_stock_reader(reader)
-    assert(reader == nil or type(reader) == "function")
-    stock_reader = reader
-    adapter.invalidate_sphere_stock()
-end
-
 function adapter.clear_sphere_cache()
     sphere_bonuses_cache, sphere_inv_cache = nil, nil
-    cached_kismet, cached_layout, cached_pal_util, cached_pal_class, cached_item_mgr = nil, nil, nil, nil, nil
+    cached_kismet, cached_layout, cached_pal_util, cached_pal_class = nil, nil, nil, nil
 end
 
-function adapter.sphere_texture(image, item_id)
-    if not is_valid(image) or type(item_id) ~= "string" then return false end
-    if not is_valid(cached_item_mgr) then
-        cached_item_mgr = safe(function() return FindFirstOf("PalItemIDManager") end)
-    end
-    if not is_valid(cached_item_mgr) then return false end
-    local data = safe(function() return cached_item_mgr:GetStaticItemData(FName(item_id)) end)
-    if not is_valid(data) then return false end
-    local ok = pcall(function() image:SetBrushFromSoftTexture(data.IconTexture, false) end)
-    return ok == true
-end
+adapter.sphere_texture = require("SLib.inventory").item_texture
 
 local function read_fixed_point(value)
     if type(value) == "number" then return value end
@@ -142,6 +126,7 @@ function adapter.sphere_inventory(ctx, refresh)
     local current, selector, selector_id = adapter.current_sphere(ctx)
     if not selector then return nil end
     local now = os.clock()
+    local stock_reader = stock.reader(ctx)
     if not stock_reader and not refresh and sphere_inv_cache and sphere_inv_cache.token == ctx.token and sphere_inv_cache.pawn == ctx.pawn_id
         and sphere_inv_cache.loadout_id == selector_id and now < sphere_inv_cache.expires then
         return {
@@ -170,7 +155,7 @@ function adapter.sphere_inventory(ctx, refresh)
             owned[#owned + 1] = def.id
         end
     end
-    sphere_inv_cache = {
+    sphere_inv_cache = not stock_reader and {
         token = ctx.token, pawn = ctx.pawn_id, loadout_id = selector_id, expires = now + 0.5,
         counts = counts, owned = owned,
     }

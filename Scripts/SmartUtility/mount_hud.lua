@@ -1,4 +1,4 @@
-local ue = require("SmartUtility.ue4ss_read")
+local ue = require("SLib.ue4ss_read")
 local adapter = require("SmartUtility.ue4ss_adapter")
 local guide_class = "/Game/Pal/Blueprint/UI/UserInterface/InGame/PalGauge/WBP_PalSkill_KeyGuide.WBP_PalSkill_KeyGuide_C"
 local hud = {}

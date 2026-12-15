@@ -104,7 +104,7 @@ def test_rejected_second_swap_rolls_back_and_never_truncates_party(lua, tmp_path
 
 def test_ue4ss_reads_preserve_false_and_return_one_nil_on_error(lua):
     lua.execute("""
-        local widgets=require("SmartUtility.widgets")
+        local widgets=require("SLib.widgets")
         assert(widgets.safe(function() return false end)==false)
         assert(widgets.unwrap({get=function() return false end})==false)
         local function failed() error("read failed") end

@@ -6,7 +6,9 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **État** — Sur une copie de sauvegarde en solo, les essais ont confirmé la création automatique des quatre cases d’outils, la restauration des quatre Pals utilitaires et l’évacuation des quatre Pals avec deux outils. Utilise une copie pour le premier essai. La [roadmap](docs/ROADMAP.md) détaille les vérifications restantes, notamment en coop.
 
-La [sacoche à sphères](docs/SPHERE_POUCH_PROGRESS.md) reste expérimentale et désactivée. Elle n’est pas incluse dans les archives d’installation. Les essais solo ont porté sur la version Steam 1.0.5. Le build Steam `27199634` est incompatible avec les modules natifs vérifiés. Ne charge pas une sauvegarde contenant des sacoches de test sans les modules et le build correspondants.
+**Dépendance obligatoire** — Installer [SLib 1.x](https://github.com/Scheigster/PalworldSLib) à côté de Smart Utility. La compatibilité avec Palworld 1.1 reste à valider. Les modules natifs ciblent toujours la version 1.0.5.
+
+Smart Spheres fonctionne seul. Si [Sphere Pouch](https://github.com/Scheigster/PalworldSpherePouch) est actif, la suggestion inclut aussi le contenu de la sacoche équipée. Ne pas charger une sauvegarde de laboratoire sans ses modules et son build d’origine.
 
 ## Réglages en jeu
 
@@ -71,14 +73,17 @@ Pour désactiver à la fois la détection et l’affichage, désactive **Outils 
 
 ## Installation
 
-Prévois Palworld **Steam Windows 1.0.5** avec **UE4SS v4.0.0** et Lua 5.4. Pour une installation manuelle, extrais le dossier `Mods` de l’archive principale dans `<Palworld>\Mods\NativeMods\UE4SS`. Vérifie la présence de `Mods\SmartUtility\enabled.txt`, de `Scripts\main.lua` et de `Scripts\SmartUtility\Combat.dll` dans le mod. L’archive facultative s’extrait au même endroit après installation de PalSchema.
+Prévois Palworld **Steam Windows 1.0.5** avec **UE4SS v4.0.0** et Lua 5.4. Installe d’abord `Mods\SLib` sous UE4SS. Pour une installation manuelle, extrais le dossier `Mods` de l’archive principale dans `<Palworld>\Mods\NativeMods\UE4SS`. Vérifie la présence de `Mods\SmartUtility\enabled.txt`, de `Scripts\main.lua` et de `Scripts\SmartUtility\Combat.dll` dans le mod. L’archive facultative s’extrait au même endroit après installation de PalSchema.
 
 ### Depuis les sources
 
 1. Ferme Palworld et copie le dossier `%LOCALAPPDATA%\Pal\Saved\SaveGames`.
-2. Depuis la racine du dépôt, lance une des commandes suivantes sous PowerShell 7.
+2. Depuis la racine du dépôt, déploie SLib puis choisis une des trois commandes Smart Utility sous PowerShell 7.
 
 ```pwsh
+# Déployer la bibliothèque depuis le checkout voisin avant le mod
+pwsh -NoProfile -File ..\PalworldSLib\Deploy-Mod.ps1
+
 # Mod avec filtres natifs, progression par tours
 pwsh -NoProfile -File .\Deploy-Mod.ps1 -PreserveConfig
 
@@ -89,7 +94,7 @@ pwsh -NoProfile -File .\Deploy-Mod.ps1 -PalSchema -PreserveConfig
 pwsh -NoProfile -File .\Deploy-Mod.ps1 -Link -PalSchema
 ```
 
-Le script accepte `-PalworldDir` pour une installation personnalisée. Le dossier cible est `Mods\NativeMods\UE4SS\Mods\SmartUtility`. Le compagnon va dans `Mods\NativeMods\UE4SS\Mods\PalSchema\mods\SmartUtility`. Omettre `-PalSchema` laisse un compagnon existant en place.
+Le déploiement, la compilation native et les tests utilisent le checkout voisin `PalworldSLib` ou le chemin `SLIB_ROOT`. Le script accepte `-PalworldDir` pour une installation personnalisée. Le dossier cible est `Mods\NativeMods\UE4SS\Mods\SmartUtility`. Le compagnon va dans `Mods\NativeMods\UE4SS\Mods\PalSchema\mods\SmartUtility`. Omettre `-PalSchema` laisse un compagnon existant en place.
 
 En copie, `-PreserveConfig` conserve le fichier local. Les anciennes options du POC sont ignorées et les réglages absents prennent les valeurs par défaut. En mode `-Link`, la configuration active est celle du dépôt. Le script sauvegarde les anciennes copies dans un dossier `SmartUtility-backup-*` à la racine du jeu.
 

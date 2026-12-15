@@ -706,7 +706,7 @@ def test_diagnostic_omits_binding_warnings_and_preserves_native_bindings(lua, tm
             if name=="PalOptionSubsystem" then return obj({GetKeyConfigSettings=function() return settings end}) end
             return find(name)
         end
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
         report()
         assert(toast:find("Loadout") and not toast:find("Keys shared") and not toast:find("DirectAttackOrder"))
         assert(mapping.MainKey.KeyName=="LeftAlt" and mapping.SecondaryKey.KeyName=="Three")
@@ -969,7 +969,7 @@ def test_manual_bag_return_report_is_read_only_then_shortcut_recovers(lua, tmp_p
     journal = borrow_into_empty_third_slot(lua, tmp_path)
     before = journal.read_bytes()
     lua.execute("""
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
         index=0
         loadout:Get(2).item=nil
         bag:Get(1).item=pick
@@ -1081,7 +1081,7 @@ def test_f6_only_guides_manual_recovery_when_original_is_missing(lua, tmp_path):
     before = journal.read_bytes()
     lua.execute("""
         local t=require("SmartUtility.i18n").t
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
         loadout:Get(2).item=nil
         index=0 reload()
         bag:Get(1).item=item("Pickaxe_Steal",1021)
@@ -1146,7 +1146,7 @@ def test_live_key_table_refresh_and_reserved_modifiers_do_not_block_plain_orders
         keys.Tab=true sample()
         keys={} sample()
         order.SecondaryKey.KeyName="Four"
-        require("SmartUtility.hud_toast").show=function(message) toast=message end
+        require("SLib.hud_toast").show=function(message) toast=message end
         report()
         assert(toast:find("Loadout") and not toast:find("Keys shared"))
         keys={LeftControl=true,RightAlt=true,LeftAlt=true} sample()

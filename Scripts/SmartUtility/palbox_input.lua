@@ -1,5 +1,5 @@
-local widgets = require("SmartUtility.widgets")
-local ue = require("SmartUtility.ue4ss_read")
+local widgets = require("SLib.widgets")
+local ue = require("SLib.ue4ss_read")
 local adapter = require("SmartUtility.ue4ss_adapter")
 local slots = require("SmartUtility.slot_definitions")
 local manager = require("SmartUtility.slot_manager")

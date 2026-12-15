@@ -7,7 +7,7 @@ import pytest
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
-import live
+from slib_live import driver as live
 
 
 def test_standalone_bridge_rejects_unknown_build_before_contact(tmp_path):
@@ -64,7 +64,7 @@ def test_load_refuses_wrong_row_or_multiplayer(lua, guid, mode):
     """, mode)
     lua.globals().ROW_ID = guid
     execute = lua.eval("function(file) return pcall(assert(loadfile(file)), 'select', 'SU Palbox Pleine', string.rep('A',32)) end")
-    ok, error = execute((TOOLS / "live.lua").as_posix())
+    ok, error = execute((Path(live.__file__).with_suffix(".lua")).as_posix())
     assert not ok and "Unexpected world row" in error
     assert not lua.globals().clicked
 
@@ -75,12 +75,12 @@ def test_changed_pawn_blocks_return_to_title(lua):
         function FindAllOf() return {} end
         local ctx = {world="full", player="0-0-0-1", pawn_id=2, controller_id=3, token=4, box_id=5,
             pc={HasAuthority=function() return true end}, inv_data={IsValid=function() return true end}}
-        package.loaded["SmartUtility.ue4ss_adapter"] = {
+        package.loaded["SLib.context"] = {
             get_context=function() return ctx end, menu_open=function() return false end}
         function change() ctx.pawn_id=9 end
     """)
     run = lua.eval("function(file, op, id) return pcall(assert(loadfile(file)), op, 'Full', 'full', id, '') end")
-    path = (TOOLS / "live.lua").as_posix()
+    path = (Path(live.__file__).with_suffix(".lua")).as_posix()
     ok, state = run(path, "status", "")
     assert ok and state.world == "full"
     lua.globals().change()
@@ -222,7 +222,7 @@ def test_title_selection_rechecks_the_active_button_before_start(lua):
         function change() menu.CachedLastClickedWorldButton={GetAddress=function() return 8 end} end
     """)
     run = lua.eval("function(file, op) return pcall(assert(loadfile(file)), op, 'Full', 'ABCD') end")
-    path = (TOOLS / "live.lua").as_posix()
+    path = (Path(live.__file__).with_suffix(".lua")).as_posix()
     assert run(path, "select")[0]
     assert run(path, "start")[0]
     lua.globals().change()
@@ -247,7 +247,7 @@ def test_visible_title_behind_loading_screen_is_not_ready(lua, op):
         loading=true
     """)
     run = lua.eval("function(file, op) return assert(loadfile(file))(op) end")
-    path = (TOOLS / "live.lua").as_posix()
+    path = (Path(live.__file__).with_suffix(".lua")).as_posix()
     assert run(path, op).waiting and not lua.globals().clicked
     lua.globals().loading = False
     assert run(path, op).title

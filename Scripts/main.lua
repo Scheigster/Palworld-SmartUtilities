@@ -1,9 +1,17 @@
+local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
+package.path = root .. "/../SLib/Scripts/?.lua;" .. package.path
+local ok_lib, version = pcall(require, "SLib.version")
+if not ok_lib or version.major ~= 1 then
+    print("[SmartUtility] SLib 1.x required. Install SLib alongside this mod.\n")
+    return
+end
+
 local slots = require("SmartUtility.slot_definitions")
 local manager = require("SmartUtility.slot_manager")
 local policy = require("SmartUtility.unlock_policy")
 local store = require("SmartUtility.state_store")
 local adapter = require("SmartUtility.ue4ss_adapter")
-local hud = require("SmartUtility.hud_toast")
+local hud = require("SLib.hud_toast")
 local menu = require("SmartUtility.darn_menu")
 local palbox = require("SmartUtility.palbox_ui")
 local i18n = require("SmartUtility.i18n")
@@ -16,7 +24,6 @@ local tracker = require("SmartUtility.resource_tracker").new()
 local prompt = require("SmartUtility.resource_prompt")
 local smart_spheres = require("SmartUtility.smart_spheres")
 
-local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 local path = root .. "/state_store.json"
 local logging = require("SmartUtility.log")
 local log, trace = logging.write, logging.debug
@@ -32,7 +39,7 @@ if math.type(base) ~= "integer" or base < 1 or base > 255 - #slots.list then
 end
 local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
 logging.verbose = cfg.debug
-local display = hud.connect(root, log)
+local display = hud.connect(root, log, "SmartUtility")
 local lang = cfg.language == "fr" and "fr" or "en"
 local session, operation, pending, paused, confirmation
 local epoch = 0
@@ -66,12 +73,12 @@ end
 local function notify(key, ...) message(false, key, ...) end
 local function evacuation_notice(key, ...) message(true, key, ...) end
 
-local pouch = require("SmartUtility.pouch_session").open(root, cfg,
-    function(active) refresh_menu(nil, active) end,
-    function(reason)
-        log("Sphere pouch suspended: %s", reason)
-        evacuation_notice("pouch_suspended")
-    end)
+local inventory_api = require("SLib.inventory")
+local function set_operation(ticket)
+    operation = ticket
+    inventory_api.set_busy(ticket ~= nil)
+end
+set_operation(nil)
 
 local function guarded(fn)
     local ok, err = pcall(fn)
@@ -96,7 +103,7 @@ local function cancel(possession_change)
     if grapple then adapter.end_grapple_aim(grapple.aim, log) end
     grapple = nil
     epoch, pending = epoch + 1, nil
-    if not (possession_change and operation and operation.dismount) then operation = nil end
+    if not (possession_change and operation and operation.dismount) then set_operation(nil) end
     aim_ctx, anchor, aim_skip = nil, nil, 0
     sphere_ctx = nil
     adapter.clear_resource_cache()
@@ -157,10 +164,10 @@ local function delayed(ms, fn, origin, report)
         if operation ~= ticket then return end
         local ok, err = pcall(resume)
         -- A chained readback already owns the next ticket.
-        if operation == ticket then operation = nil end
+        if operation == ticket then set_operation(nil) end
         if not ok then error(err, 0) end
     end)
-    operation = ticket
+    set_operation(ticket)
 end
 
 local function mirror(ctx, party, evacuated)
@@ -181,7 +188,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     if operation or blocked(ctx) or (session.paused and not can_retry_evacuation(ctx, action)) then return end
     if origin and (not palbox.current(origin) or ctx.box_id ~= origin.ctx.box_id) then return end
     local shrink = action == "shrink"
-    if shrink and pouch and (pouch.key or pouch.failed) then return evacuation_notice("pouch_retire") end
+    if shrink and inventory_api.resize_blocked() then return evacuation_notice("inventory_locked") end
     local report = shrink and evacuation_notice or notify
     local state = adapter.snapshot(ctx, action ~= "reorder")
     if not state then return report("invalid") end
@@ -221,6 +228,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     local recall_combat = other and other < base and motion.spawned == other
     local function finish(fresh)
         if fresh.box_id ~= box_id then return report("failed") end
+        if shrink and inventory_api.resize_blocked() then return report("inventory_locked") end
         if shrink and not tools.ready_for_shrink(root, fresh, adapter, loadout) then return report("tool_layout") end
         local movement = adapter.movement(fresh)
         if movement.spawned == nil or movement.spawned >= base or movement.riding == nil
@@ -298,7 +306,7 @@ local function recall_mount(ctx, movement)
     local function wait_for_rider(attempts)
         later(50, function()
             if operation ~= ticket then return end
-            operation = nil
+            set_operation(nil)
             local fresh = adapter.get_context()
             if not fresh or adapter.in_transition(fresh) or adapter.menu_open(fresh)
                 or palbox.active() or inventory.active() or (cfg.block_in_arena and adapter.is_in_arena()) then return end
@@ -308,7 +316,7 @@ local function recall_mount(ctx, movement)
             if not ready then return notify("failed") end
             recall(fresh, true)
         end)
-        operation = ticket
+        set_operation(ticket)
     end
     wait_for_rider(30)
 end
@@ -408,7 +416,7 @@ local function handle(action, press)
         end
         tools.run(action, ctx, root, adapter, notify, log, delayed, report)
     elseif action == "shrink" then
-        if pouch and (pouch.key or pouch.failed) then return evacuation_notice("pouch_retire") end
+        if inventory_api.resize_blocked() then return evacuation_notice("inventory_locked") end
         if not confirmation or confirmation.box ~= ctx.box_id then
             confirmation = { box = ctx.box_id }
             return evacuation_notice("confirm_shrink", cfg.hints.shrink)
@@ -503,7 +511,6 @@ local function tick()
     aim_ctx, sphere_ctx = nil, nil
     input_pc = ctx and ctx.pc
     if not ctx then
-        if pouch then pouch:sync(nil) end
         if session then cancel() session = nil end
         return
     end
@@ -543,7 +550,6 @@ local function tick()
             or not tools.resume(root, ctx, adapter, expand, notify)
     end
     session.inactive = false
-    local pouch_input = pouch and pouch:sync(ctx)
     sync_orders(ctx)
     if session.check_recovery then
         local state = adapter.snapshot(ctx, false)
@@ -562,7 +568,7 @@ local function tick()
     if other_menu or not menu_open then
         inventory.close()
     else
-        inventory.poll(ctx, root, lang, cfg.hints, submit_tool, operation ~= nil, function() guarded(tick) end, pouch_input)
+        inventory.poll(ctx, root, lang, cfg.hints, submit_tool, operation ~= nil, function() guarded(tick) end)
     end
     if inventory.active() then
         pending = nil
@@ -863,7 +869,6 @@ local menu_ok = adapter.install_party_menu_guard(cfg, debug_log, log, later, fun
 end, palbox.close_team, function()
     session, input_pc = nil, nil
     cancel()
-    if pouch then pouch:sync(nil) end
     if clear_mount_recall then clear_mount_recall() end
     if sync_mount_hud then sync_mount_hud(nil) end
     leave_orders()
