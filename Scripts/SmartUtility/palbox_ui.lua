@@ -231,8 +231,21 @@ local function matches(pos, bounds)
     return pos and math.abs(pos.x - bounds.x) <= 1 and math.abs(pos.y - bounds.y) <= 1
 end
 
+local function batch_height(ui)
+    if ui.team then return 0 end
+    -- The base Palbox adds Batch Change Base Pals below Party Pal Presets.
+    local row = safe(function() return ui.screen.SizeBox_PresetButton_1 end)
+    if not visible(row) then return 0 end
+    local height = safe(function() return row:GetDesiredSize().Y end)
+    local padding = safe(function() return row.Slot.Padding.Top + row.Slot.Padding.Bottom end)
+    -- The first layout pass can precede Slate's prepass.
+    return (finite(height) and height > 0 and height or 40) + (finite(padding) and padding or 9)
+end
+
 local function place(ui)
     local bounds = measured_bounds(ui) or fallback_bounds(ui)
+    bounds.extra = batch_height(ui)
+    bounds.y = bounds.y + bounds.extra * bounds.scale
     if not valid(ui.panel) then
         ui.panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
         ui.layout = add(ui.canvas, ui.panel, bounds.x, bounds.y, ui.design.width, ui.design.height, 50)
@@ -241,7 +254,7 @@ local function place(ui)
     if not valid(slot) then return end
     local pos = read_position(slot)
     local old = ui.bounds
-    if matches(old, bounds) and old.scale == bounds.scale then
+    if matches(old, bounds) and old.scale == bounds.scale and old.extra == bounds.extra then
         if not pos or matches(pos, ui.translated or bounds) then return end
     end
 
@@ -286,6 +299,7 @@ local function place(ui)
             :format(source, bounds.x, bounds.y, actual, bounds.scale))
     end
     ui.bounds = bounds
+    if valid(ui.popup) then picker.align(ui) end
 end
 
 local refresh

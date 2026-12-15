@@ -202,6 +202,11 @@ function picker.update(ui, page_changed)
     results(ui)
 end
 
+function picker.align(ui)
+    -- Only the party column moves when the base action is available.
+    pcall(function() ui.popup:SetRenderTranslation({ X = 0, Y = -ui.bounds.extra }) end)
+end
+
 function picker.draw(ui, refresh)
     local pick, lang = ui.pick, ui.lang
     local key = pick.role.key
@@ -211,6 +216,7 @@ function picker.draw(ui, refresh)
     -- Keep gaps between choices from passing clicks to the Palbox grid underneath.
     pcall(function() panel.panel:SetVisibility(0) end)
     ui.popup = panel.panel
+    picker.align(ui)
     window(panel, WIDTH, HEIGHT)
     rect(panel, rgb(8, 19, 25, 0.98), 0, 0, WIDTH, HEIGHT, -1)
     style.header(panel, t(lang, "box_pick", t(lang, key)), WIDTH, HEIGHT, WIDTH - 130)

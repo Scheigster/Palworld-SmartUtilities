@@ -245,9 +245,9 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
                 child.RemoveFromParent=function() self.children[child]=nil end
                 local slot=obj({SetAnchors=function() end,SetAlignment=function(_,v) child.alignment=v end,
                     SetAutoSize=function(_,v) child.auto_size=v end,
-                    SetPosition=function(_,v) self.position=v child.position=v end,
+                    SetPosition=function(s,v) s.position=v self.position=v child.position=v end,
                     SetSize=function(_,v) self.size=v child.size=v end,
-                    GetPosition=function() return {X=self.position.X,Y=self.position.Y} end,
+                    GetPosition=function(s) return {X=s.position.X,Y=s.position.Y} end,
                     SetZOrder=function() end})
                 child.Slot=slot
                 return slot
@@ -555,11 +555,16 @@ def test_palbox_drag_feedback_matches_drop_and_only_swaps_compatible_pals(lua, t
     """)
 
 
-def test_palbox_drag_feedback_without_slate_hover_or_cached_geometry(lua, tmp_path):
+@pytest.mark.parametrize("base_palbox", [False, True])
+def test_palbox_drag_feedback_without_slate_hover_or_cached_geometry(lua, tmp_path, base_palbox):
     setup_palbox(lua, tmp_path)
+    lua.globals().base_palbox = base_palbox
     lua.execute("""
         local lookup = StaticFindObject
-        local pointer={X=250,Y=785}
+        if base_palbox then
+            screen.SizeBox_PresetButton_1=obj({IsVisible=function() return true end})
+        end
+        local pointer={X=250,Y=base_palbox and 864 or 785}
         local layout=obj({GetMousePositionOnViewport=function() return pointer end,
             GetViewportSize=function() return {X=1920,Y=1080} end,
             GetViewportScale=function() return 1 end})
@@ -574,7 +579,7 @@ def test_palbox_drag_feedback_without_slate_hover_or_cached_geometry(lua, tmp_pa
         pointer.X=426
         local red=corners(5) -- A stale Slate hover must not win over the cursor.
         assert(red.R>red.G and red.R>red.B)
-        pointer.Y=900
+        pointer.Y=base_palbox and 730 or 900
         corners(5,0)
         assert(not timers[400] and party:Get(5):IsEmpty())
         close_box()
@@ -1184,6 +1189,34 @@ def test_palbox_position_uses_last_party_row_and_checks_screen_owner(lua, tmp_pa
     """)
 
 
+def test_palbox_batch_change_leaves_the_picker_over_the_grid(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local shown, height = true, 0
+        screen.SizeBox_PresetButton_1=obj({
+            IsVisible=function() return shown end,
+            GetDesiredSize=function() return {X=194.5,Y=height} end,
+            Slot=obj({Padding={Top=0,Bottom=9}})
+        })
+        timers[300]()
+        assert(root.position.Y==765, "the base action ends at 746, before the utility header")
+        choose_ground()
+        local popup=window:GetParent()
+        local function picker_top()
+            return root.position.Y + popup.Slot:GetPosition().Y + (popup.translation and popup.translation.Y or 0)
+        end
+        assert(picker_top()==190)
+        height=44
+        timers[300]()
+        assert(root.position.Y==769 and picker_top()==190)
+        shown=false
+        timers[300]()
+        assert(root.position.Y==716 and picker_top()==190)
+        assert(window:GetParent()==popup, "moving the utility row must preserve the open search")
+        close_box()
+    """)
+
+
 def test_palbox_missing_geometry_uses_nonzero_canvas_offsets_and_recovers(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
@@ -1379,6 +1412,7 @@ def test_palbox_recovers_when_canvas_ignores_position(lua, tmp_path):
             local slot=add(self,child)
             root.position={X=0,Y=0}
             slot.SetPosition=function() end
+            slot.GetPosition=function() return {X=root.position.X,Y=root.position.Y} end
             slot.GetOffsets=function() return {} end
             slot.SetOffsets=function(_,v)
                 root.position={X=v.Left,Y=v.Top}
@@ -1401,6 +1435,7 @@ def test_palbox_uses_render_translation_if_canvas_stays_at_origin(lua, tmp_path)
         local panel=next(root.children)
         root.position={X=0,Y=0}
         panel.Slot.SetPosition=function() end
+        panel.Slot.GetPosition=function() return {X=0,Y=0} end
         timers[300]()
         assert(next(root.children)==panel and not next(grid.children))
         assert(panel.translation.X==200 and panel.translation.Y==716)
@@ -1572,6 +1607,13 @@ def test_utility_header_matches_the_native_party_column(lua, tmp_path, party_men
             end
             open_box()
             assert(root.position.X==250 and root.position.Y==716 and next(root.children).scale.X==1)
+            screen.SizeBox_PresetButton_1=obj({IsVisible=function() return true end})
+            function head:GetCachedGeometry() return {left=250,top=65,X=185,Y=14} end
+            function screen.WBP_IngameMenu_PalBox_PalList_4:GetCachedGeometry()
+                return {left=257,top=276,X=174,Y=40}
+            end
+            timers[300]()
+            assert(root.position.Y==382.5 and next(root.children).scale.X==0.5)
         end
         local text, edge, marks=nil,nil,{}
         for w in pairs(next(root.children).children) do
