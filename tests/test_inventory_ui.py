@@ -156,6 +156,43 @@ def test_native_cell_binds_the_actual_slot_for_durability_tooltip_and_picker(lua
     """)
 
 
+def test_native_sections_follow_each_equipment_row_and_release_on_close(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        hidden=true timers[150]()
+        local host,rows,sections=obj({}),{},{}
+        page.Canvas_EquipmentSlots=host
+        for i,key in ipairs({"Head","Body","Shield","Glider"}) do
+            rows[i]=widget("WBP_PalInGameMenuItemSlotButton_C")
+            rows[i].GetCachedGeometry=function()
+                return {X=1380,Y=150*i,w=76,h=76}
+            end
+            page["WBP_ItemSlotButton_"..key]=rows[i]
+        end
+        local pal=require("SLib.pal_ui")
+        function pal.equipment_section(ui,ref,title,button)
+            local i=button.MyItemSlotWidget.targetSlot.SlotIndex-5
+            assert(ref==rows[i] and ui.page==page)
+            local panel=obj({parent=host,GetParent=function(self) return self.parent end,
+                RemoveFromParent=function(self) self.parent=nil end})
+            sections[title]=panel
+            return panel
+        end
+        hidden=false labels={} timers[900]()
+        local first=assert(sections.Grapple)
+        assert(sections.Pickaxe and sections.Axe and sections["Fishing rod"])
+        assert(not labels.Grapple, "duplicated fallback title")
+        local ui=require("SmartUtility.inventory_ui").active_page()
+        assert(math.abs(ui.cells[1].x-1278)<0.1, "drop bounds differ from the native section")
+        timers[150]()
+        assert(sections.Grapple==first and first.parent==host)
+        hooks[base.."OnClicked_Internal"](native[8])
+        assert(buttons["Axe_Steal  ·  Bag 1"] and not first.parent)
+        hidden=true timers[150]()
+        for _,section in pairs(sections) do assert(not section.parent) end
+    """)
+
+
 def stored_axe(lua, tmp_path):
     native_buttons(lua, tmp_path)
     lua.execute("""

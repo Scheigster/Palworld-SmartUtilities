@@ -281,13 +281,7 @@ local function fallback_button(ui, c, title, item, index)
     return button(ui, c.panel, title, hint, 0, 0, 92, 92, c.click)
 end
 
-local function cell(ui, role, row)
-    local home, state = role.home, ui.state
-    local borrowed = ui.swap and ui.swap.home == home
-    local index = borrowed and ui.swap.index or home
-    local item = state.items[index]
-    if item and not item.id then item = nil end
-    local title = t(ui.lang, role.key)
+local function fallback_panel(ui, c, title)
     -- Palworld's animated focus frame reads the button's layout size, before
     -- render transforms. Keep the hit box unscaled and scale only the art.
     local outer = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
@@ -295,16 +289,26 @@ local function cell(ui, role, row)
     if not valid(add(outer, panel, 0, 0, 92, 92, 0)) then return end
     local slot = add(ui.canvas, outer, 0, 0, 92, 92, 50)
     if not valid(slot) then return end
-    local c = { panel = outer, art = panel, slot = slot, role = role, row = row }
+    c.panel, c.art, c.slot = outer, panel, slot
     pcall(function() outer:SetVisibility(4) end)
-    ui.cells[#ui.cells + 1] = c
     pcall(function() panel:SetRenderTransformPivot({ X = 0, Y = 0 }) end)
     pcall(function() panel:SetVisibility(4) end)
     pcall(function() panel:SetClipping(0) end)
-    local wide = role.key == "rod" and ui.lang == "fr"
+    local wide = c.role.key == "rod" and ui.lang == "fr"
     local size = wide and 11 or 13
     local label = text(ui, panel, title, 1, wide and -29 or -30, 100, 25, size, heading, 0)
     pal.equipment_heading({ tree = ui.tree, panel = panel }, ui.page, label, size)
+    return outer
+end
+
+local function cell(ui, role, row)
+    local home, state = role.home, ui.state
+    local borrowed = ui.swap and ui.swap.home == home
+    local index = borrowed and ui.swap.index or home
+    local item = state.items[index]
+    if item and not item.id then item = nil end
+    local title = t(ui.lang, role.key)
+    local c = { role = role, row = row }
     c.click = function()
         if state.size ~= 10 or borrowed then return ui.submit(ui, "tool_edit", { home = home }) end
         if drop(ui, role) then return end
@@ -318,10 +322,20 @@ local function cell(ui, role, row)
     if c.native then
         c.can_drag = item ~= nil and not borrowed and not ui.busy
         pcall(function() c.native.IsEnableDragDrop = c.can_drag and not ui.receiving end)
-        c.btn, c.hit = c.native, add(outer, c.native, 0, 0, 92, 92, 10)
-    else
-        c.btn, c.hit = fallback_button(ui, c, title, item, index)
+        if ui.equipment and pal.equipment_section then
+            c.panel = pal.equipment_section(ui, ui.equipment[row], title, c.native)
+            if c.panel then c.host, c.btn = ui.page.Canvas_EquipmentSlots, c.native end
+        end
     end
+    if not c.panel then
+        if not fallback_panel(ui, c, title) then return end
+        if c.native then
+            c.btn, c.hit = c.native, add(c.panel, c.native, 0, 0, 92, 92, 10)
+        else
+            c.btn, c.hit = fallback_button(ui, c, title, item, index)
+        end
+    end
+    ui.cells[#ui.cells + 1] = c
     c.button_id = address(c.btn)
     if valid(c.btn) then c.inner_id = address(safe(function() return c.btn.WBP_PalInvisibleButton end)) end
     if item then c.remove = choice(ui, role) end
@@ -340,12 +354,17 @@ end
 
 local function place(ui)
     local function align(c, offset)
-        if not valid(c.slot) or not valid(c.panel) then return end
+        if not valid(c.panel) then return end
         local r = ui.rows[c.row]
         local scale = r.w / 92
-        local x = r.x - 1.5 * r.w - offset * scale
+        local cell = ui.cells[c.row]
+        local anchor = cell and cell.host and r.neighbour_x or r.x - 1.5 * r.w
+        local x = anchor - offset * scale
         if x == c.x and r.y == c.y and scale == c.scale then return end
         c.x, c.y, c.scale = x, r.y, scale
+        -- Native sections inherit the equipment canvas transform. Keep the
+        -- viewport coordinates only for drag fallback when Slate reports NaN.
+        if c.host or not valid(c.slot) then return end
         pcall(function()
             c.slot:SetPosition({ X = x, Y = r.y })
             if valid(c.art) then
@@ -662,7 +681,7 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
     for i = -(state.bag_size or 0), state.size - 1 do parts[#parts + 1] = state.items[i].id or "-" end
     local signature = table.concat(parts, "|")
     for _, c in ipairs(ui.cells) do
-        if not valid(c.panel) or address(safe(function() return c.panel:GetParent() end)) ~= address(ui.canvas) then
+        if not valid(c.panel) or address(safe(function() return c.panel:GetParent() end)) ~= address(c.host or ui.canvas) then
             ui.signature = nil
         elseif c.detail_index and ui.signature == signature then
             local info = adapter.tool_details(ctx, state, c.detail_index)
