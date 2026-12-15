@@ -119,6 +119,17 @@ def test_adapter_reads_inventory_and_steps_spheres(lua, tmp_path):
         owned_counts.PalSphere_Master = 0
         adapter.invalidate_sphere_stock()
         assert(not adapter.sphere_inventory(ctx).counts.PalSphere_Master)
+        adapter.set_sphere_stock_reader(function(owner)
+            assert(owner == ctx)
+            return { PalSphere_Master = 3, PalSphere = 23 }
+        end)
+        local combined = assert(adapter.sphere_inventory(ctx))
+        assert(combined.counts.PalSphere == 23 and combined.counts.PalSphere_Master == 3)
+        assert(#combined.owned == 2 and combined.owned[1] == "PalSphere")
+        adapter.set_sphere_stock_reader(function() error("unknown owner") end)
+        assert(adapter.sphere_inventory(ctx) == nil)
+        adapter.set_sphere_stock_reader(nil)
+        assert(adapter.sphere_inventory(ctx).counts.PalSphere == 20)
         ctx.inv_data.CountItemNum = function() error("unreadable inventory") end
         assert(adapter.sphere_inventory(ctx, true) == nil)
         assert(adapter.sphere_inventory(ctx) == nil)

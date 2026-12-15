@@ -24,6 +24,9 @@ Amounts split(int bag, int child, int amount, bool childFirst) {
     return {amount - take, take};
 }
 constexpr bool countSite(uintptr_t rva) { return rva == 0x3335c8d || rva == 0x332fcff; }
+constexpr bool needsAdvance(Name used, Name selected, int bag, int child) {
+    return used == selected && bag == 0 && child == 0;
+}
 
 Session owner;
 Object inventory;
@@ -156,7 +159,16 @@ int begin(Object actor, int amount, Name* used, bool recovery) {
     int result = request(actor, amount, used, recovery);
     pending = nullptr;
     if (result != amount || *used != type || !op.debited || !op.counted || !current(inventory)) failed = true;
-    if (!failed) game<void(*)(Object)>(0x31af5d0)(inventory);
+    if (!failed) {
+        game<void(*)(Object)>(0x31af5d0)(inventory);
+        if (stock.bag + stock.child == result && current(inventory)
+            && read<Object>(owner.pawn, 0xc00) == selector && valid(selector)) {
+            auto after = readStock(type);
+            if (after.container == stock.container && after.id == stock.id
+                && needsAdvance(type, read<Name>(selector, 0x170), after.bag, after.child))
+                game<void(*)(Object)>(0x2c41b80)(selector);
+        }
+    }
     return failed ? 0 : result;
 }
 bool install() {

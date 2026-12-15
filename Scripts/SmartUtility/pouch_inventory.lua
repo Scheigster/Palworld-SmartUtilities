@@ -134,4 +134,15 @@ function inventory.new(adapter, authorize)
     return transfer.new(function() return inventory.read(adapter, authorize) end)
 end
 
+function inventory.stock_reader(adapter, authorize)
+    return function(owner)
+        local view = inventory.read(adapter, function(ctx)
+            assert(ctx.world == owner.world and ctx.player == owner.player and ctx.token == owner.token
+                and ctx.pawn_id == owner.pawn_id and ctx.controller_id == owner.controller_id and ctx.box_id == owner.box_id)
+            return authorize(ctx)
+        end)
+        return transfer.counts(view)
+    end
+end
+
 return inventory

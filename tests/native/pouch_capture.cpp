@@ -21,4 +21,8 @@ int wmain(int argc, wchar_t** argv) {
     }
     assert(countSite(0x3335c8d) && countSite(0x332fcff));
     assert(!countSite(0x2a8b3ab) && !countSite(0x31a3e4c));
+    assert(needsAdvance(55, 55, 0, 0));
+    assert(!needsAdvance(55, 22, 0, 0));
+    assert(!needsAdvance(55, 55, 1, 0));
+    assert(!needsAdvance(55, 55, 0, 1));
 }

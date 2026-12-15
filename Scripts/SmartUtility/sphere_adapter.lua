@@ -9,6 +9,7 @@ local adapter = {}
 local sphere_rate_probe
 local sphere_bonuses_cache
 local sphere_inv_cache
+local stock_reader
 local sphere_sweep_objects = { 2, 3, 6, 7, 8, 9, 10 }
 local cached_kismet, cached_layout, cached_pal_util, cached_pal_class, cached_item_mgr
 
@@ -50,6 +51,12 @@ end
 
 function adapter.invalidate_sphere_stock()
     sphere_inv_cache = nil
+end
+
+function adapter.set_sphere_stock_reader(reader)
+    assert(reader == nil or type(reader) == "function")
+    stock_reader = reader
+    adapter.invalidate_sphere_stock()
 end
 
 function adapter.clear_sphere_cache()
@@ -144,8 +151,19 @@ function adapter.sphere_inventory(ctx, refresh)
     end
     adapter.invalidate_sphere_stock()
     local counts, owned = {}, {}
+    local combined
+    if stock_reader then
+        combined = safe(function() return stock_reader(ctx) end)
+        if type(combined) ~= "table" then return nil end
+    end
     for _, def in ipairs(spheres.list) do
-        local count = safe(function() return math.tointeger(ctx.inv_data:CountItemNum(FName(def.id))) end)
+        local count
+        if combined then
+            local value = combined[def.id]
+            count = value == nil and 0 or math.tointeger(value)
+        else
+            count = safe(function() return math.tointeger(ctx.inv_data:CountItemNum(FName(def.id))) end)
+        end
         if not count or count < 0 then return nil end
         if count > 0 then
             counts[def.id] = count
