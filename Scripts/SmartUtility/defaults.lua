@@ -10,6 +10,8 @@ return {
     auto_mount = options.auto_mount,
     context_tools = options.context_tools,
     smart_spheres = options.smart_spheres,
+    sphere_pouch_auto_store = options.sphere_pouch_auto_store,
+    sphere_pouch_consume_first = options.sphere_pouch_consume_first,
     sphere_target_rate = options.sphere_target_rate,
     sphere_min_rate = options.sphere_min_rate,
     block_in_arena = options.block_in_arena,

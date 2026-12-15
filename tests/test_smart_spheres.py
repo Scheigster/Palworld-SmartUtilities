@@ -116,6 +116,12 @@ def test_adapter_reads_inventory_and_steps_spheres(lua, tmp_path):
         assert(adapter.current_sphere(ctx) == "PalSphere")
         assert(adapter.step_sphere(inv.loadout, "previous"))
         assert(adapter.current_sphere(ctx) == "PalSphere_Master")
+        owned_counts.PalSphere_Master = 0
+        adapter.invalidate_sphere_stock()
+        assert(not adapter.sphere_inventory(ctx).counts.PalSphere_Master)
+        ctx.inv_data.CountItemNum = function() error("unreadable inventory") end
+        assert(adapter.sphere_inventory(ctx, true) == nil)
+        assert(adapter.sphere_inventory(ctx) == nil)
     """)
 
 
@@ -125,16 +131,23 @@ def test_smart_spheres_settings_and_menu_schema(lua):
         local schema = require("SmartUtility.menu_schema")
         local cfg = assert(settings.resolve({}))
         assert(cfg.smart_spheres == true and cfg.sphere_target_rate == 65 and cfg.sphere_min_rate == 15)
+        assert(cfg.sphere_pouch_auto_store and cfg.sphere_pouch_consume_first)
+        local manual = assert(settings.resolve({ smart_spheres = false, sphere_pouch_auto_store = false }))
+        assert(not manual.sphere_pouch_auto_store and manual.sphere_pouch_consume_first)
+        assert(not settings.resolve({ sphere_pouch_consume_first = 1 }))
         assert(not settings.resolve({ smart_spheres = "yes" }))
         assert(not settings.resolve({ sphere_target_rate = 10 }))
         assert(not settings.resolve({ sphere_min_rate = 99 }))
 
         for _, lang in ipairs({ "fr", "en" }) do
             local fields = {}
-            for _, section in ipairs(schema.build(lang).sections) do
+            for _, section in ipairs(schema.build(lang, nil, true).sections) do
                 for _, opt in ipairs(section.options) do fields[opt.path] = opt end
             end
             assert(fields.smart_spheres and fields.smart_spheres.live)
+            for _, key in ipairs({ "sphere_pouch_auto_store", "sphere_pouch_consume_first" }) do
+                assert(fields[key].live and not fields[key].dependsOn and fields[key].kind == "bool")
+            end
             assert(fields.sphere_target_rate and fields.sphere_target_rate.dependsOn == "smart_spheres"
                 and fields.sphere_target_rate.step == 5)
             assert(fields.sphere_min_rate and fields.sphere_min_rate.dependsOn == "smart_spheres"
@@ -299,7 +312,23 @@ def test_main_loop_detects_cpp_sphere_switch_without_hooks_or_findallof(lua, tmp
             "Expected icon-only prompt without name or stock count, got: " .. joined)
         assert(prompt_pos and prompt_pos.Y >= 546, "Expected prompt positioned below Pal feet")
 
-        -- Player presses native A: C++ advances PalSphere -> PalSphere_Mega without firing any Lua hook.
+        owned_counts.PalSphere = 0
+        loadout:ChangeNextBallLoadout()
+        for _ = 1, 12 do sample_fn() end
+        assert(loadout.NowEquipBallItemID == "PalSphere_Mega", "Exhaustion must not trigger another jump")
+        owned_counts.PalSphere = 25
+        require("SmartUtility.ue4ss_adapter").invalidate_sphere_stock()
+        loadout:ChangePrevBallLoadout()
+        for _ = 1, 5 do sample_fn() end
+        assert(loadout.NowEquipBallItemID == "PalSphere_Master")
+        -- Reacquire from the first type after the native change.
+        eq_idx = 1
+        loadout.NowEquipBallItemID = owned_order[1]
+        for _ = 1, 12 do sample_fn() end
+        require("SmartUtility.smart_spheres").reset()
+        timers[900]()
+        sample_fn()
+        -- C++ advances PalSphere -> PalSphere_Mega without firing a Lua hook.
         loadout:ChangeNextBallLoadout()
         for _ = 1, 5 do sample_fn() end
         assert(loadout.NowEquipBallItemID == "PalSphere_Master",

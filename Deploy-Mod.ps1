@@ -21,7 +21,7 @@ $modules = @(
     'inventory_ui', 'journal', 'json', 'log', 'menu_schema', 'mount_hud', 'pal_classifier',
     'palbox_input', 'palbox_picker', 'palbox_style', 'palbox_ui', 'resource_prompt', 'resource_scanner',
     'resource_selector', 'resource_target', 'resource_tracker', 'settings', 'slot_definitions',
-    'slot_manager', 'sphere_prompt', 'sphere_selector', 'sphere_tracker', 'state_store',
+    'slot_manager', 'smart_spheres', 'sphere_adapter', 'sphere_prompt', 'sphere_selector', 'sphere_tracker', 'state_store',
     'tool_slots', 'tool_store', 'tools', 'travel_stats', 'ue4ss_adapter',
     'ue4ss_read', 'unlock_policy', 'view_model', 'widgets'
 )
