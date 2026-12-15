@@ -122,10 +122,9 @@ function inventory.read(adapter, authorize)
         end
         local a, b = check(from), check(to)
         assert(authorize(ctx) == page and ctx.pc:HasAuthority() == true)
-        local function part() return math.random(-2147483648, 2147483647) end
-        local request = { A = part(), B = part(), C = part(), D = part() }
+        assert(address(adapter.item_channel(ctx, false)) == address(network))
         adapter.invalidate_sphere_stock()
-        network:RequestMove_ToServer(request, b, { { SlotId = a, Num = n } })
+        adapter.request_item_move(network, a, b, n, false)
     end
     local contents = {}
     for i, stack in ipairs(view.child) do contents[i] = stack.count end

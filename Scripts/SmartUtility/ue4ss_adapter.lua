@@ -868,23 +868,38 @@ function adapter.tool_lift(pc, state)
     return source or false, model
 end
 
+function adapter.item_channel(ctx, swap)
+    local method = swap and "RequestSwap_ToServer" or "RequestMove_ToServer"
+    local fn = StaticFindObject("/Script/Pal.PalNetworkItemComponent:" .. method)
+    assert(is_valid(fn), "Missing " .. method)
+    local params = {}
+    fn:ForEachProperty(function(prop)
+        params[#params + 1] = to_text(prop:GetFName()):lower()
+    end)
+    local signature = table.concat(params, ",")
+    local expected = swap and "requestid,slota,slotb" or "requestid,to,froms"
+    assert(signature == expected, "Unexpected " .. method .. " parameters: " .. signature)
+    local tx = safe(function() return ctx.pc:GetTransmitter() end) or ctx.pc.Transmitter
+    assert(is_valid(tx), "Missing transmitter")
+    local net = tx:GetItem()
+    assert(is_valid(net), "Missing item network component")
+    return net
+end
+
+function adapter.request_item_move(net, source, target, count, swap)
+    local function part() return math.random(-2147483648, 2147483647) end
+    local request = { A = part(), B = part(), C = part(), D = part() }
+    if swap then
+        net:RequestSwap_ToServer(request, source, target)
+    else
+        net:RequestMove_ToServer(request, target, { { SlotId = source, Num = count } })
+    end
+end
+
 function adapter.move_tool(ctx, state, source, target, log, lifted)
     return pcall(function()
         local displaced = state.items[target].id
-        local method = displaced and "RequestSwap_ToServer" or "RequestMove_ToServer"
-        local fn = StaticFindObject("/Script/Pal.PalNetworkItemComponent:" .. method)
-        assert(is_valid(fn), "Missing " .. method)
-        local params = {}
-        fn:ForEachProperty(function(prop)
-            params[#params + 1] = to_text(prop:GetFName()):lower()
-        end)
-        local signature = table.concat(params, ",")
-        local expected_signature = displaced and "requestid,slota,slotb" or "requestid,to,froms"
-        assert(signature == expected_signature, "Unexpected " .. method .. " parameters: " .. signature)
-        local tx = safe(function() return ctx.pc:GetTransmitter() end) or ctx.pc.Transmitter
-        assert(is_valid(tx), "Missing transmitter")
-        local net = tx:GetItem()
-        assert(is_valid(net), "Missing item network component")
+        local net = adapter.item_channel(ctx, displaced)
         local container = state.container
         assert(is_valid(container) and container:Num() == state.size)
         local function endpoint(index)
@@ -922,15 +937,12 @@ function adapter.move_tool(ctx, state, source, target, log, lifted)
         assert(inspect_item(b, bi, bid).id == displaced, "Target changed")
         assert(is_valid(state.selector) and state.selector:GetNowSelectedIndex(weapon_kind) == state.index)
         assert(is_valid(ctx.inv_data) and ctx.inv_data:GetUnlockedWeaponSlotNum() == state.unlocked)
-        local function part() return math.random(-2147483648, 2147483647) end
-        local request = { A = part(), B = part(), C = part(), D = part() }
         if displaced then
             log("Tools RequestSwap_ToServer: from=%d to=%d displaced=%s", source, target, displaced)
-            net:RequestSwap_ToServer(request, a:GetSlotId(), b:GetSlotId())
         else
             log("Tools RequestMove_ToServer: from=%d to=%d count=1", source, target)
-            net:RequestMove_ToServer(request, b:GetSlotId(), { { SlotId = a:GetSlotId(), Num = 1 } })
         end
+        adapter.request_item_move(net, a:GetSlotId(), b:GetSlotId(), 1, displaced)
     end)
 end
 

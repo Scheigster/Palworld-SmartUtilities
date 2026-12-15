@@ -142,7 +142,7 @@ function adapter.sphere_inventory(ctx, refresh)
     local current, selector, selector_id = adapter.current_sphere(ctx)
     if not selector then return nil end
     local now = os.clock()
-    if not refresh and sphere_inv_cache and sphere_inv_cache.token == ctx.token and sphere_inv_cache.pawn == ctx.pawn_id
+    if not stock_reader and not refresh and sphere_inv_cache and sphere_inv_cache.token == ctx.token and sphere_inv_cache.pawn == ctx.pawn_id
         and sphere_inv_cache.loadout_id == selector_id and now < sphere_inv_cache.expires then
         return {
             loadout = selector, loadout_id = selector_id, current = current,

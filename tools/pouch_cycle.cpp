@@ -8,7 +8,8 @@ using Step = void(*)(Object);
 using Container = Object(*)(Object, uint8_t);
 using Search = bool(*)(Object, int*);
 Step nextBall, previousBall;
-Container getContainer;
+using GetSlot = Object(*)(Object, int);
+GetSlot getSlot;
 Session owner;
 Object selector;
 bool active, failed;
@@ -37,16 +38,8 @@ bool local(Object object) {
         && read<Object>(owner.pawn, 0xc00) == selector && valid(selector);
 }
 Selection equipped() {
-    if (!equipment(lookup(owner.manager, equipmentId))) return {};
-    auto slot = resolve(owner.manager, {equipmentId, 0});
-    if (!slot || read<int>(slot, 340) != 1 || read<Name>(slot, 300) != pouchName) return {};
-    auto id = read<Identity>(slot, 308);
-    Object item{};
-    if (!validKey(id) || id.local == owner.bagId || id.local == equipmentId
-        || !game<bool(*)(Object, Object*)>(0x2fc4af0)(slot, &item) || !valid(item)
-        || read<Name>(item, 96) != pouchName || read<Identity>(item, 64) != id) return {};
-    auto c = lookup(owner.manager, id.local);
-    return marked(c, id.local) ? Selection{c, id} : Selection{};
+    auto [c, id] = equippedChild(owner);
+    return {c, id};
 }
 bool available(const Selection& choice) {
     auto actual = equipped();
@@ -55,30 +48,35 @@ bool available(const Selection& choice) {
     return s && read<Name>(s, 300) == choice.type && read<int>(s, 340) > 0 && read<Identity>(s, 308) == Identity{};
 }
 
-__declspec(noinline) Object source(Object object, uint8_t kind) {
+__declspec(noinline) Object source(Object bag, int index) {
     auto caller = reinterpret_cast<uintptr_t>(_ReturnAddress()) - reinterpret_cast<uintptr_t>(base);
-    auto result = getContainer(object, kind);
-    if (kind || (caller != 0x2c55786 && caller != 0x2c5e042 && caller != 0x2c5e0e8 && caller != 0x2c4f589)
-        || !currentThread() || !local(object) || result != owner.bag) return result;
-    if (caller == 0x2c55786) {
+    if ((caller != 0x2c55795 && caller != 0x2c5e05b && caller != 0x2c4f5a0)
+        || !currentThread() || bag != owner.bag || !local(selector)) return getSlot(bag, index);
+    if (caller == 0x2c55795) {
         selected = {};
-        if (!selecting.container) return result;
-        if (!available(selecting)) { failed = true; return nullptr; }
+        if (!selecting.container) return getSlot(bag, index);
+        if (selecting.index != index || !available(selecting)) { failed = true; return nullptr; }
         selected = selecting;
         selecting = {};
-        return selected.container;
+        return resolve(owner.manager, {selected.id.local, index});
     }
-    if (selected.container && selected.type == read<Name>(object, 0x170) && available(selected))
-        return selected.container;
-    return result;
+    if (!selected.container || selected.type != read<Name>(selector, 0x170)) return getSlot(bag, index);
+    if (caller == 0x2c5e05b && read<uint8_t>(selector, 0x168) != 0) return getSlot(bag, index);
+    // Both native readers explicitly tolerate a missing slot. Never reinterpret a stale index in Common.
+    if (index != selected.index || !available(selected)) return nullptr;
+    return resolve(owner.manager, {selected.id.local, index});
 }
 
 void step(Object object, bool forward) {
     auto vanilla = forward ? nextBall : previousBall;
-    if (!currentThread() || !local(object) || getContainer(object, 0) != owner.bag) return vanilla(object);
-    if (failed || selecting.container) return;
+    if (!currentThread() || !local(object) || game<Container>(0x2c489e0)(object, 0) != owner.bag) return vanilla(object);
+    if (selecting.container) return;
     auto choice = equipped();
-    if (!choice.container) return vanilla(object);
+    if (!choice.container) {
+        if (emptySlot(resolve(owner.manager, {equipmentId, 0}))) vanilla(object);
+        return;
+    }
+    if (failed) return;
     auto settings = game<Object(*)(Object)>(0x32e5010)(object);
     if (!valid(settings)) return;
     const auto order = read<Array<Name>>(settings, 0x13c8);
@@ -118,7 +116,7 @@ void forwardStep(Object object) { step(object, true); }
 void reverseStep(Object object) { step(object, false); }
 bool install() {
     if (!initialize()) return false;
-    if (hook(0x2c489e0, "\x8b\x81\xb8\x00\x00", source, getContainer)
+    if (hook(0x2fa9650, "\x48\x89\x5c\x24\x18", source, getSlot)
         && hook(0x2c41b80, "\x40\x53\x48\x83\xec", forwardStep, nextBall)
         && hook(0x2c41bf0, "\x40\x53\x48\x83\xec", reverseStep, previousBall)
         && MH_ApplyQueued() == MH_OK) return true;
@@ -134,7 +132,7 @@ ENTRY(su_cycle_start) {
     owner = localSession();
     if (!owner.manager) return 0;
     selector = read<Object>(owner.pawn, 0xc00);
-    if (!valid(selector) || getContainer(selector, 0) != owner.bag || !equipped().container) return 0;
+    if (!valid(selector) || game<Container>(0x2c489e0)(selector, 0) != owner.bag || !equipped().container) return 0;
     active = true;
     return 1;
 }
@@ -144,7 +142,8 @@ ENTRY(su_cycle_child) {
         && read<Name>(selector, 0x170) == selected.type;
 }
 ENTRY(su_cycle_stop) {
-    if (!currentThread() || !active || selecting.container || selected.container) return 0;
+    if (!currentThread() || !active || selecting.container || (selected.container && local(selector))) return 0;
+    selected = {};
     active = false;
     selector = nullptr;
     owner = {};

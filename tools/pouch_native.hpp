@@ -151,4 +151,20 @@ inline bool equipment(Object c) {
 inline bool emptySlot(Object slot) {
     return valid(slot) && !read<int>(slot, 340) && !read<Name>(slot, 300) && read<Identity>(slot, 308) == Identity{};
 }
+struct Equipped {
+    Object container{};
+    Identity id{};
+};
+inline Equipped equippedChild(const Session& owner) {
+    if (!equipment(lookup(owner.manager, equipmentId))) return {};
+    auto slot = resolve(owner.manager, {equipmentId, 0});
+    if (!slot || read<int>(slot, 340) != 1 || read<Name>(slot, 300) != pouchName) return {};
+    auto id = read<Identity>(slot, 308);
+    Object item{};
+    if (!validKey(id) || id.local == owner.bagId || id.local == equipmentId
+        || !game<bool(*)(Object, Object*)>(0x2fc4af0)(slot, &item) || !valid(item)
+        || read<Name>(item, 96) != pouchName || read<Identity>(item, 64) != id) return {};
+    auto c = lookup(owner.manager, id.local);
+    return marked(c, id.local) ? Equipped{c, id} : Equipped{};
+}
 }
