@@ -339,3 +339,20 @@ def test_active_cable_is_not_returned_when_movement_read_temporarily_fails(lua, 
         for i=1,12 do sample() end
         settle() restored()
     """)
+
+
+def test_grapple_returns_to_the_borrowed_multicutter_from_the_axe_slot(lua, tmp_path):
+    setup_grapple(lua, tmp_path, contextual=True)
+    lua.execute("""
+        local cutter=item("LaserMiningTool",814)
+        loadout:Get(4).item=cutter choose(8,4)
+        press("Three","LeftAlt") settle()
+        assert(loadout:Get(index).item==cutter)
+        remember()
+        hold()
+        assert(aimed and loadout:Get(index).item==grapple)
+        release()
+        restored()
+        press("Three","LeftAlt") settle()
+        assert(index==1 and loadout:Get(8).item==cutter and loadout:Get(7).item==pick)
+    """)

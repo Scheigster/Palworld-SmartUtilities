@@ -97,7 +97,7 @@ local function matches(rec, s, vacant)
             if rec.swap.tool ~= expected then return false end
             if vacant then expected = nil else item = s.items[rec.swap.index] end
         end
-        if (item and item.id) ~= expected or (expected and slots.role(item.name) ~= role.key) then return false end
+        if (item and item.id) ~= expected or (expected and not slots.accepts(role.key, item.name)) then return false end
     end
     return true
 end
@@ -115,7 +115,7 @@ local function bag_return(rec, s)
     for i = 1, s.bag_size do
         local item = s.items[-i]
         if item.id == rec.swap.tool then
-            if slots.role(item.name) == slots.list[rec.swap.home - 5].key then return -i end
+            if slots.accepts(slots.list[rec.swap.home - 5].key, item.name) then return -i end
             return
         end
     end
@@ -176,6 +176,13 @@ local function decimal(lang, value)
     return number
 end
 
+function tools.can_draw(state, capability)
+    local loan = equipped and equipped.swap
+    -- A full loadout parks a native item in the borrowed tool's home until stow.
+    local borrowed = state and loan and state.address == equipped.address and slots.pair(state, loan) == "out"
+    return resource.can_draw(state, capability, borrowed and loan.home)
+end
+
 local function aim_summary(lang, s, aim, target, caption)
     if not target and not aim.kind then return t(lang, aim.reason or "aim_none") end
     local role = target and target.role
@@ -191,9 +198,12 @@ local function aim_summary(lang, s, aim, target, caption)
             return label .. t(lang, target.distance > resource.reach_cm and "aim_far" or "aim_lost")
         end
     end
-    local ready, reason = resource.can_draw(s, role)
-    if not ready then return label .. t(lang, reason, t(lang, role)) end
-    return label .. caption .. " · " .. t(lang, "draw_" .. role)
+    local ready, reason, resolved = tools.can_draw(s, role)
+    if not ready then
+        local kind = reason == "aim_held" and slots.kind(s.items[s.index].name) or role
+        return label .. t(lang, reason, t(lang, kind))
+    end
+    return label .. caption .. " · " .. t(lang, "draw_" .. resolved.kind)
 end
 
 function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
@@ -250,7 +260,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         if err then log("Tool journal: %s", tostring(err)) end
         for i = 0, s.size - 1 do
             log("Tools slot %d: %s %s", i, s.items[i].name, tostring(s.items[i].id))
-            local role = i >= 6 and slots.role(s.items[i].name)
+            local role = i >= 6 and slots.kind(s.items[i].name)
             if role then names[#names + 1] = t(lang, role) end
         end
 
@@ -399,7 +409,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         if source then
             local item = s.items[source]
             if not item or not item.id or item.id ~= choice.id or source >= unlocked or (source >= 0 and source == s.index)
-                or slots.role(item.name) ~= role.key then return notify("tool_recovery") end
+                or not slots.accepts(role.key, item.name) then return notify("tool_recovery") end
         else
             if not choice.expected then return notify("tool_empty") end
             if choice.target and not slots.is_free(s, choice.target) then return notify("tool_invalid_drop") end
@@ -499,8 +509,8 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     end
     if returning then
         -- A previous utility tool went home before the grapple borrowed its slot.
-        local previous = slots.by_key[hold.previous_role]
-        if s.selected == hold.id and previous and s.items[previous.home].id == hold.previous then
+        local previous = slots.find_home(s, hold.previous)
+        if s.selected == hold.id and previous then
             role = previous
             return stow(s, ctx, borrow)
         end
@@ -508,8 +518,13 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     end
     if not role then return end
     if hold and (s.selected ~= hold.previous or s.items[role.home].id ~= hold.id) then return notify("tool_recovery") end
-    if choice and choice.draw_only and (s.held ~= s.selected or slots.role(s.items[s.index].name) == role.key
-        or (swap and role.home == swap.home)) then return end
+    if choice and choice.draw_only then
+        local capability = choice.capability or role.key
+        local ready, reason, resolved = resource.can_draw(s, capability, swap and swap.home)
+        if reason == "aim_missing" then return notify("tool_empty") end
+        if not ready then return end
+        role = resolved.role
+    end
     if swap and role.home == swap.home then return stow(s, ctx, function() notify("tool_stowed") end) end
     if not s.items[role.home].id then return notify("tool_empty") end
     if swap then return stow(s, ctx, borrow) end

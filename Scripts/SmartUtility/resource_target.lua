@@ -66,16 +66,15 @@ function resource.reticle_distance(pos, width, height)
     return math.sqrt((pos.X - width / 2)^2 + (pos.Y - height / 2)^2)
 end
 
-function resource.can_draw(state, role)
+function resource.can_draw(state, role, borrowed_home)
     if not state then return false, "aim_failed" end
     local blocked = slots.blocked(state, "tool_" .. role)
     if blocked then return false, blocked end
     if state.held ~= state.selected then return false, "aim_wait" end
-    if slots.role(state.items[state.index].name) == role then return false, "aim_held" end
-    if state.size ~= 10 then return false, "aim_missing" end
-    local stored = state.items[slots.by_key[role].home]
-    if not stored.id or slots.role(stored.name) ~= role then return false, "aim_missing" end
-    return true
+    if slots.covers(state.items[state.index].name, role) then return false, "aim_held" end
+    local resolved = slots.resolve_context(state, role, borrowed_home)
+    if not resolved then return false, "aim_missing" end
+    return true, nil, resolved
 end
 
 return resource

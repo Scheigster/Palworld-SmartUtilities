@@ -464,3 +464,19 @@ def test_sweep_and_overlap_detect_pal_in_front_of_cliff_and_reject_occluded(lua,
         sweep_actors = { behind_cliff_pal }
         assert(adapter.sphere_target(ctx) == nil)
     """)
+
+
+def test_palworld_11_spheres_use_localized_names_and_capture_levels(lua):
+    lua.execute("""
+        local spheres=require("SmartUtility.sphere_selector")
+        local t=require("SmartUtility.i18n").t
+        for _,entry in ipairs({
+            {"PalSphere_Tera", "Hyper", "Hyper", 27},
+            {"PalSphere_Ancient_1", "Astrale", "Sol", 58},
+            {"PalSphere_Ancient_2", "Antique", "Ancient", 64},
+        }) do
+            local sphere=assert(spheres.find(entry[1]))
+            assert(t("fr",sphere.key)==entry[2] and t("en",sphere.key)==entry[3])
+            assert(sphere.power==entry[4])
+        end
+    """)

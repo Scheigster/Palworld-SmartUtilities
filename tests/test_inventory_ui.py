@@ -1,3 +1,4 @@
+import pytest
 from test_pickaxe import ready
 
 
@@ -1418,4 +1419,87 @@ def test_equipment_panel_hidden_without_quick_stack_suspends_fallback(lua, tmp_p
         page.Canvas_EquipmentSlots.IsVisible=function() return true end
         buttons={} timers[150]()
         assert(buttons.Pickaxe and buttons.Pickaxe.parent.parent)
+    """)
+
+
+@pytest.mark.parametrize("pick,axe,home", [
+    (None, None, 7),
+    ("Pickaxe_Steal", None, 8),
+    ("Pickaxe_Steal", "Axe_Steal", 7),
+    (None, "LaserMiningTool", 8),
+    ("LaserMiningTool", "LaserMiningTool", 7),
+])
+def test_multicutter_right_click_prefers_existing_then_empty_then_pickaxe(lua, tmp_path, pick, axe, home):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        local pick,axe,home=...
+        pc.bShowMouseCursor=false timers[150]()
+        if pick then loadout:Get(4).item=item(pick,801) choose(7,4) end
+        if axe then loadout:Get(4).item=item(axe,802) choose(8,4) end
+        local cutter=item("LaserMiningTool",803)
+        local old,other=loadout:Get(home).item,loadout:Get(15-home).item
+        bag:Get(2).item=cutter
+        pc.bShowMouseCursor=true timers[900]()
+        local w=native_slot(bag:Get(2))
+        bag_press(w) bag_release(w)
+        assert(not vanilla_equips and loadout:Get(home).item==cutter)
+        timers[40]()
+        assert(bag:Get(2).item==old and loadout:Get(15-home).item==other)
+    """, pick, axe, home)
+
+
+@pytest.mark.parametrize("home", [6, 7, 8, 9])
+def test_multicutter_drag_uses_the_drop_cell_and_allows_reverse_exchange(lua, tmp_path, home):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        local home=...
+        local lookup=StaticFindObject
+        local model=obj({IsLift=function() return false end})
+        local service=obj({GetLiftSlotModel=function() return model end})
+        function StaticFindObject(path)
+            if path=="/Script/Pal.Default__PalUtility" then
+                return obj({GetHUDService=function() return service end})
+            end
+            return lookup(path)
+        end
+        local cutter=item("LaserMiningTool",810)
+        local other=item(home==7 and "Pickaxe_Steal" or "Axe_Steal",811)
+        bag:Get(1).item=cutter bag:Get(2).item=other
+        for i=1,6 do timers[150]() end
+        local w=native_slot(bag:Get(1))
+        local op=obj({Payload=w})
+        hooks[base.."OnDragDetected"](w,{}, {},op)
+        hooks[base.."OnDrop"](native[home],{}, {},op)
+        hooks[base.."OnDropCanceled_Internal"](w,op)
+        if home==6 or home==9 then
+            assert(bag:Get(1).item==cutter and swaps==0 and exchanges==0)
+            return
+        end
+        assert(loadout:Get(home).item==cutter and swaps==1)
+        timers[40]() timers[150]()
+        local source=native[home]
+        op=obj({Payload=source})
+        hooks[base.."OnDragDetected"](source,{}, {},op)
+        hooks[base.."OnDrop"](native_slot(bag:Get(2)),{}, {},op)
+        hooks[base.."OnDropCanceled_Internal"](source,op)
+        assert(exchanges==1 and bag:Get(2).item==cutter and loadout:Get(home).item==other)
+    """, home)
+
+
+def test_fallback_multicutter_drag_preserves_headings_and_uses_its_texture(lua, tmp_path):
+    screen(lua, tmp_path)
+    lua.execute("""
+        local find=StaticFindObject
+        function StaticFindObject(path)
+            if path:find("T_itemicon_Weapon_LaserMiningTool",1,true) then texture=true end
+            return find(path)
+        end
+        local cutter=item("LaserMiningTool",812)
+        loadout:Get(4).item=cutter
+        buttons={}
+        for i=1,6 do timers[150]() end
+        drop_on(loadout:Get(4),buttons.Axe)
+        labels={} timers[150]()
+        assert(loadout:Get(8).item==cutter and texture)
+        assert(labels.Pickaxe and labels.Axe and not labels.Multicutter)
     """)

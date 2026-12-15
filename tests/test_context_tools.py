@@ -139,7 +139,7 @@ def setup_prompt(lua, tmp_path):
                 function slot:SetPosition(pos) child.position=pos end
                 function slot:SetAnchors() end
                 function slot:SetAlignment() end
-                function slot:SetSize() end
+                function slot:SetSize(size) child.width=size.X end
                 function slot:SetZOrder() end
                 child.slot=slot
                 self.first=self.first or child
@@ -530,7 +530,7 @@ def test_prompt_projects_fixed_anchor_reuses_widget_and_hides_on_loss(lua, tmp_p
         distance=220 screenX=540 frames()
         assert(projected==210 and row.position.X==x-100)
         nested=true screenX=1200 frames()
-        assert(overlay.visibility==3 and row.position.X+238<=1280)
+        assert(overlay.visibility==3 and row.position.X+row.width<=1280)
         screenX=1300 frames()
         assert(overlay.visibility==1)
         screenX=640
@@ -798,4 +798,79 @@ def test_grass_and_ground_root_foliage_do_not_trigger_axe(lua, tmp_path, mesh):
         target,instance=tree,1
         local adapter=require("SmartUtility.ue4ss_adapter")
         assert(not adapter.resource_target(adapter.get_context()), mesh_name)
+    """)
+
+
+@pytest.mark.parametrize("home", [7, 8])
+@pytest.mark.parametrize("resource", ["tree", "rock", "stump"])
+@pytest.mark.parametrize("other", ["empty", "dedicated", "second"])
+def test_multicutter_prompt_and_draw_use_the_same_physical_slot(lua, tmp_path, home, resource, other):
+    lua.execute('require("config").language="fr"')
+    setup_prompt(lua, tmp_path)
+    lua.execute("""
+        local home,kind,other=...
+        backpack()
+        local cutter=item("LaserMiningTool",811)
+        bag:Get(0).item=cutter choose(home,-1)
+        if other=="empty" then choose(15-home,nil) end
+        if other=="second" then
+            bag:Get(1).item=item("LaserMiningTool",812)
+            choose(15-home,-2)
+            cutter=loadout:Get(7).item
+        end
+        target=kind=="rock" and rock or tree
+        if kind=="stump" then trunk.StaticMesh.GetFName=function() return "BrokenTree01" end end
+        require("SLib.hud_toast").show=function(message) toast=message end
+        frames() report()
+        assert(overlay and overlay.visibility==3 and labels["Sortir le multicutter"],toast)
+        assert(labels["Sortir le multicutter"].width>=171, "French label clipped at size 14")
+        assert(toast:find("Sortir le multicutter") and toast:find("Outils · .*Multicutter"),toast)
+        press("LeftAlt") settle() frames()
+        assert(loadout:Get(index).item==cutter and overlay.visibility==1)
+        target=target==rock and tree or rock
+        frames() press("LeftAlt") settle() frames() report()
+        assert(loadout:Get(index).item==cutter and overlay.visibility==1)
+        assert(toast:find("Multicutter déjà en main"),toast)
+    """, home, resource, other)
+
+
+def test_native_multicutter_suppresses_both_prompts_and_draws(lua, tmp_path):
+    setup_prompt(lua, tmp_path)
+    lua.execute("""
+        loadout:Get(index).item=item("LaserMiningTool",813)
+        for _,node in ipairs({rock,tree}) do
+            target=node frames()
+            press("LeftAlt") settle()
+            assert(not overlay and exchanges==0 and selections==0)
+        end
+    """)
+
+
+def test_palworld_11_harvestable_actors_and_sunreach_foliage(lua):
+    lua.execute("""
+        local resource=require("SmartUtility.resource_target")
+        for _,id in ipairs({"0018","0020","0021","0022"}) do
+            assert(resource.role("BP_MapObject_DamagableRock"..id.."_C","StaticMeshComponent","",-1)=="pickaxe")
+        end
+        assert(resource.role("BP_MapObject_DamagableWood0001_C","StaticMeshComponent",
+            "SM_pal_b09_Hickory_Pignut_Undergrowth",-1)=="axe")
+        assert(resource.role("InstancedFoliageActor","PalFoliageISMComponent",
+            "SM_pal_b09_tree_RainforestMahoganyTree_01",0)=="axe")
+        assert(not resource.role("InstancedFoliageActor","PalFoliageISMComponent","SM_pal_b09_SM_Jungle_Pine1",0))
+    """)
+
+
+def test_native_multicutter_displaced_by_a_loan_is_not_a_stored_tool(lua, tmp_path):
+    setup_prompt(lua, tmp_path)
+    lua.execute("""
+        local native=item("LaserMiningTool",814)
+        loadout:Get(4).item=native
+        press("Three","LeftAlt") settle()
+        assert(loadout:Get(8).item==native and loadout:Get(index).item==axe)
+        target=rock frames()
+        assert(labels["Equip pickaxe"] and not labels["Equip multicutter"])
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==pick and loadout:Get(8).item==axe)
+        press("Two","LeftAlt") settle()
+        assert(loadout:Get(4).item==native)
     """)

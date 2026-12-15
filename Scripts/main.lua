@@ -398,7 +398,8 @@ local function handle(action, press)
         if target then
             pending = nil
             if target.actionable == false then return end
-            return tools.run("tool_" .. target.role, ctx, root, adapter, notify, log, delayed, { draw_only = true })
+            return tools.run("tool_" .. target.role, ctx, root, adapter, notify, log, delayed,
+                { draw_only = true, capability = target.role })
         end
     end
     if action == "smart" then return smart(ctx, press and press.double) end
@@ -685,7 +686,10 @@ local function sample_prompt()
         local hit = select_resource(ctx)
         aim_skip = hit and hit.role == "rod" and 4 or 8
         if anchor and (anchor.refresh or 0) == 0 then
-            anchor.ready = not shortcut_block(ctx) and resource.can_draw(adapter.tool_snapshot(ctx), anchor.role)
+            local state = not shortcut_block(ctx) and adapter.tool_snapshot(ctx)
+            local ready, _, resolved = tools.can_draw(state, anchor.role)
+            anchor.ready = ready
+            anchor.draw_kind = resolved and resolved.kind
             anchor.refresh = 2
         elseif anchor then
             anchor.refresh = anchor.refresh - 1

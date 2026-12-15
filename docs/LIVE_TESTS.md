@@ -39,6 +39,19 @@ Le pilote vérifie le joueur, le monde et les neuf identifiants avant d’ouvrir
 
 ## Relevés et validations historiques
 
+### Multicutter et catalogue du 15 décembre 2026
+
+Relevé sur Palworld 1.1 Steam, build 27199634, avec la copie « SU Palbox Pleine ». Les tables chargées ont été lues par UEBridge. Les références de meshes et les textes anglais ont été recoupés dans le paquet du jeu.
+
+- `DT_ItemDataTable` contient un seul `LaserMiningTool`. Sa texture est `T_itemicon_Weapon_LaserMiningTool`. Les grappins jouables vont de `GrapplingGun` à `GrapplingGun5`. Les six cannes combinent `FishingRod_01`, `02` ou `03` avec le suffixe `_1` ou `_2`. Les entrées Old, Good, Super, Legendary et Test ne sont pas jouables.
+- `BP_MapObject_DamagableRock0018_C` référence `Chromium`. Les classes numérotées 0020, 0021 et 0022 référencent respectivement `SM_SkyIslandOre`, `SM_WorldTreeRock` et `SM_MagmaRock`. `BP_MapObject_DamagableWood0001_C` référence `Wood_Ancient` et `SM_pal_b09_Hickory_Pignut_Undergrowth`. Les règles par classe couvrent ces acteurs. Les deux Jungle Pine du biome b09 ont des types de feuillage `Unbreak`.
+- Solmora et Solmora Lux utilisent `KingSunfish` et `KingSunfish_Thunder`, avec leurs selles `SkillUnlock_` respectives. Les deux ont 1 300 en nage rapide et 220 en endurance. Les tables des Pals et des passifs conservent les records de vitesse et d’endurance des montures terrestres (1 900 et 400), aquatiques (3 000 et 410) et volantes (3 300 et 350). Les sept Blueprints de planeur Tier4 gardent Eagle en tête à 1 700.
+- Les dix sphères jouables gardent leur ordre. Croiser `CaptureSphereType` des Blueprints avec `PalGameSetting.CaptureSphereLevelMap` donne 7, 14, 20, 27, 33, 38, 44, 50, 58 et 64. Hyper a le type 5 et Ultra le type 4. `PalSphere_Ancient_1` correspond à Astrale / Sol, `PalSphere_Ancient_2` à Antique / Ancient.
+
+Le Multicutter testé avait une durabilité de 0/850. Les actions Lua sur le GameThread ont vérifié le choix de case et les échanges avec le sac, les rechargements en cases 7 et 8, la sélection depuis ces deux cases devant un chêne et un gisement, puis le retour après annulation du grappin depuis la case 8. Le libellé français à taille 14 mesure 171 unités Slate. Les captures montrent le cartouche complet et sa disparition une fois l’outil en main.
+
+L’évacuation des outils a rendu le Multicutter au sac et réduit la grille à six cases. Après remise en place et autosave, les identifiants des outils étaient identiques à ceux de la capture initiale. Seule la quantité de yakisoba avait diminué d’une unité. Les gestes souris et clavier sont couverts par les doubles des hooks. Le pilote n’envoie aucune entrée Windows.
+
 ### Mesures des scénarios du 15 décembre 2026
 
 Depuis « SU Palbox Pleine », trois `wait-save` entrecoupés de deux `switch` via « SmartUtilityTest », puis un `diff` avant/après, ont pris 140,37 s cumulées dans la CLI. Le parcours `world-isolation --other secondary` a pris 80,99 s et sa première relecture 0,50 s. Les deux parcours ont retrouvé les 203 cases occupées d’origine. La séquence manuelle attend trois autosaves. Le scénario exploite aussi les deux écritures de sortie. La durée dépend du cycle de sauvegarde.

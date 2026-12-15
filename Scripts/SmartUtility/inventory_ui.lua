@@ -100,7 +100,7 @@ end
 local function icon(ui, panel, role, item)
     local image = widgets.construct(ui.tree, "/Script/UMG.Image")
     if not valid(image) then return end
-    local suffix = role.icon
+    local suffix = slots.kind(item.name) == "multicutter" and "LaserMiningTool" or role.icon
     local n = item.name:match("^FishingRod_0?([1-6])")
     if n then suffix = "FishingRod_" .. n end
     if item.name:lower():find("stone") then suffix = suffix:gsub("_03$", "_00") end
@@ -155,7 +155,7 @@ local function begin_drag(ui, widget, operation)
     if c then
         local op = capture_outgoing(c, operation)
         if not op or not c.can_drag or adapter.tool_lift(ui.pc, ui.state) ~= nil then return end
-        ui.drag = { outgoing = c, sender = c.button_id, operation = op, role = c.role, snapshot = ui.state }
+        ui.drag = { outgoing = c, sender = c.button_id, operation = op, snapshot = ui.state }
         return
     end
     local source = adapter.drag_source(widget, ui.state) or adapter.tool_lift(ui.pc, ui.state)
@@ -163,12 +163,17 @@ local function begin_drag(ui, widget, operation)
         return
     end
     local item = ui.state.items[source]
-    local role = slots.by_key[slots.role(item.name)]
-    if not role then return end
-    -- Freeze both identities at pickup, including the previous occupant.
-    ui.drag = { source = source, id = item.id, role = role, sender = address(widget),
-        assign = choice(ui, role, source, "drag") }
-    trace("Inventory drag: source=%d role=%s", source, role.key)
+    if not item or not item.id or not slots.is_tool(item.name) then return end
+    -- Freeze every potential destination at pickup. The release picks the physical slot.
+    ui.drag = { source = source, id = item.id, name = item.name, sender = address(widget), snapshot = ui.state }
+    trace("Inventory drag: source=%d item=%s", source, item.name)
+end
+
+local function drag_target(ui, drag)
+    if not drag then return layout.target(ui) end
+    local role = slots.by_key[slots.kind(drag.name)]
+    -- Older SLib versions compare by identity and simply omit padding for a predicate.
+    return layout.target(ui, role or function(candidate) return slots.accepts(candidate.key, drag.name) end)
 end
 
 local function drop(ui, role, drag)
@@ -178,17 +183,17 @@ local function drop(ui, role, drag)
     if drag then
         trace("Inventory release: role=%s source=%d cursor=%s", role.key, drag.source, tostring(source))
         local entry = state.items[drag.source]
-        if role ~= drag.role or not entry or entry.id ~= drag.id
+        if not slots.accepts(role.key, drag.name) or not entry or entry.id ~= drag.id
             or (source ~= nil and source ~= drag.source) then
             ui.submit(ui, "tool_edit", { invalid_drop = true })
         else
-            drag.assign()
+            choice(ui, role, drag.source, "drag", drag.snapshot)()
         end
         return true
     end
     if source == nil then return end
     trace("Inventory drop: role=%s source=%s", role.key, tostring(source))
-    if not source or slots.role(state.items[source].name) ~= role.key or state.size ~= 10 then
+    if not source or not slots.accepts(role.key, state.items[source].name) or state.size ~= 10 then
         ui.submit(ui, "tool_edit", { invalid_drop = true })
     else
         choice(ui, role, source, true)()
@@ -374,7 +379,7 @@ local function native_drop(widget, _, operation)
     local other = adapter.drop_destination(widget, state)
     if not other then return end
     local item = state.items[other]
-    if item.id and slots.role(item.name) ~= c.role.key then return end
+    if item.id and not slots.accepts(c.role.key, item.name) then return end
     defer_drop(ui, drag, c, choice(ui, c.role, other, nil, state))
 end
 
@@ -387,7 +392,7 @@ local function finish_native(widget)
     if not ui.drag or ui.drag.sender ~= address(widget) or ui.drag.released then return end
     local drag = ui.drag
     if drag.outgoing then ui.drag = nil return end
-    local c, hit = layout.target(ui, drag.role)
+    local c, hit = drag_target(ui, drag)
     trace("Inventory handoff: source=%d target=%s (%s)", drag.source, c and c.role.key or "-", hit)
     defer_drop(ui, drag, c)
 end
@@ -450,7 +455,7 @@ local function reserve_equip(ui, widget, id)
         source = adapter.drag_source(widget, state)
     end
     if not source or source >= 0 or adapter.tool_lift(ui.pc, state) ~= nil then return end
-    local role = slots.by_key[slots.role(state.items[source].name)]
+    local role = slots.quick_target(state, state.items[source].name)
     if not role then return end
     local assign = choice(ui, role, source, nil, state)
     if pcall(function() widget.IsEnableQuickEquip = false end) then
@@ -525,7 +530,7 @@ function inventory.sample(pc)
     if dropping then
         if drag and drag.outgoing then return end
         if ui.cancel_drag or adapter.cancelled_drag(pc) then return end
-        local c = layout.target(ui, drag and drag.role)
+        local c = drag_target(ui, drag)
         if c then return drop(ui, c.role, drag) end
         return
     end

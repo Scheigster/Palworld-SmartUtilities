@@ -375,7 +375,7 @@ local function inspect_bag(inv, state, seen)
         if slot:IsEmpty() == true then
             entry = inspect_item(slot, i, id)
             entry.empty = true
-        elseif slot:GetStackCount() == 1 and tool_slots.role(to_text(slot:GetItemId().StaticId)) then
+        elseif slot:GetStackCount() == 1 and tool_slots.is_tool(to_text(slot:GetItemId().StaticId)) then
             entry = inspect_item(slot, i, id)
             assert(entry.id and not seen[entry.id], "Duplicate tool identity")
             seen[entry.id] = true

@@ -1,6 +1,6 @@
 local travel = {}
 
--- DT_PassiveSkill_Main, Palworld 1.0.5. FName casing depends on load order.
+-- DT_PassiveSkill_Main, Palworld 1.1. FName casing depends on load order.
 local movement = { movespeed_up_1 = 10, movespeed_up_2 = 20, movespeed_up_3 = 30,
     legend = 20, worldtree_movespeed = 50 }
 local swimming = { swimspeed_up_1 = 30, swimspeed_up_2 = 40, swimspeed_up_3 = 50 }
@@ -28,7 +28,7 @@ local function best_bonus(...)
 end
 
 -- Independent speed and stamina records across vanilla mounts, including hybrids.
--- https://paldb.cc/en/Mounts (1.0.5), plus BP_Glider_Eagle_Tier4.
+-- DT_PalMonsterParameter (1.1), plus BP_Glider_Eagle_Tier4.
 local sprint, swim, endurance = best_bonus(movement), best_bonus(movement, swimming), best_bonus(stamina)
 local records = {
     ground_mount = { adjusted(1900, sprint), adjusted(400, endurance) },

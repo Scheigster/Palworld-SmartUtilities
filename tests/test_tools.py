@@ -1269,3 +1269,73 @@ def test_unarmed_player_can_evacuate_stored_tools_to_bag(lua, tmp_path):
         timers[400]()
         assert(party:Num()==5)
     """)
+
+
+def test_multicutter_is_a_single_tool_with_two_compatible_homes(lua):
+    lua.execute("""
+        local slots=require("SmartUtility.tool_slots")
+        assert(slots.kind("LaserMiningTool")=="multicutter" and slots.is_tool("laserminingtool"))
+        for _,id in ipairs({"LaserMiningTool_2","LaserMiningTool_Test","Recipe_LaserMiningTool",
+            "Blueprint_FishingRod_01_2","Axe_Schematic","MetalDetector","FishingRod_Old"}) do
+            assert(not slots.is_tool(id),id)
+        end
+        for _,key in ipairs({"pickaxe","axe","rod","grapple"}) do
+            local compatible=key=="pickaxe" or key=="axe"
+            assert(slots.accepts(key,"LaserMiningTool")==compatible)
+            assert(slots.covers("LaserMiningTool",key)==compatible)
+        end
+        assert(slots.kind("GrapplingGun5")=="grapple")
+        for _,id in ipairs({"01_1","01_2","02_1","02_2","03_1","03_2"}) do
+            assert(slots.kind("FishingRod_"..id)=="rod")
+        end
+    """)
+
+
+@pytest.mark.parametrize("home,key,other", [(7, "Two", "Three"), (8, "Three", "Two")])
+def test_multicutter_shortcuts_preserve_physical_home_across_reloads(lua, tmp_path, home, key, other):
+    ready(lua, tmp_path)
+    lua.execute("""
+        local home,key,other=...
+        backpack()
+        cutter=item("LaserMiningTool",711)
+        bag:Get(0).item=cutter
+        choose(home,-1)
+        assert(loadout:Get(home).item==cutter)
+        reload()
+        require("SLib.hud_toast").show=function(message) toast=message end
+        press(other,"LeftAlt") settle()
+        assert(index==1 and toast:find("No tool assigned"),toast)
+        press(key,"LeftAlt") settle()
+        assert(loadout:Get(index).item==cutter)
+        press(key,"LeftAlt") settle()
+        assert(index==1 and loadout:Get(home).item==cutter)
+        loadout:Get(4).item=nil
+        press(key,"LeftAlt") settle()
+        assert(loadout:Get(4).item==cutter)
+        index=1 bag:Get(1).item=cutter loadout:Get(4).item=nil
+        reload()
+        choose(home,-2)
+        assert(loadout:Get(home).item==cutter and bag:Get(1):IsEmpty())
+    """, home, key, other)
+    record = json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+    assert record["version"] == 1 and set(record["slots"]) == {str(home)} and "swap" not in record
+
+
+def test_two_multicutters_survive_replacement_reload_and_evacuation(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        local a,b,axe=item("LaserMiningTool",710),item("LaserMiningTool",711),item("Axe_Steal",712)
+        choose(7,4)
+        loadout:Get(4).item=axe choose(8,4)
+        bag:Get(0).item=a bag:Get(1).item=b
+        choose(7,-1) choose(8,-2)
+        reload()
+        assert(loadout:Get(7).item==a and loadout:Get(8).item==b and loadout:Num()==10)
+        press("Three","LeftAlt") settle()
+        assert(loadout:Get(index).item==b and loadout:Get(7).item==a)
+        evacuate() settle()
+        assert(loadout:Num()==6 and bag:Get(0).item==pick and bag:Get(1).item==axe)
+        assert(bag:Get(2).item==a and bag:Get(3).item==b)
+    """)
+    assert not list(tmp_path.glob("tools-*"))

@@ -6,7 +6,7 @@ local t = require("SmartUtility.i18n").t
 local valid = widgets.valid
 local prompt = {}
 local ui, retry, warned
-local width, height = 238, 40
+local width, height = 256, 40
 local collapsed, passive = 1, 3
 
 local function build(pc, caption)
@@ -91,7 +91,7 @@ function prompt.show(pc, target, lang, log, caption)
         if x + width > w then x = pos.X - width - 44 end
         ui.slot:SetPosition({ X = math.max(0, x), Y = math.max(0, math.min(h - height, pos.Y - height / 2)) })
         local far = target.distance and target.role ~= "rod" and target.distance > resource.reach_cm
-        local label = far and "aim_closer" or "draw_" .. target.role
+        local label = far and "aim_closer" or "draw_" .. (target.draw_kind or target.role)
         if ui.caption ~= label then
             ui.label:SetText(FText(t(lang, label)))
             if valid(ui.key) then ui.key:SetText(FText(far and "…" or caption)) end

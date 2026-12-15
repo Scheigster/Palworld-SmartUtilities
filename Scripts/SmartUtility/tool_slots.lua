@@ -9,13 +9,65 @@ local slots = {
 }
 for _, role in ipairs(slots.list) do slots.by_key[role.key] = role end
 
-function slots.role(name)
+function slots.kind(name)
     local id = name:lower()
     if id:find("test") or id:find("recipe") or id:find("blueprint") or id:find("schematic") then return end
+    if id == "laserminingtool" then return "multicutter" end
     if id:match("^grapplinggun%d*$") or id:match("^grapplinggun_%d+$") then return "grapple" end
     if id:match("^pickaxe_[%w_]+$") then return "pickaxe" end
     if id:match("^axe_[%w_]+$") then return "axe" end
     if id:match("^fishingrod_[%d_]+$") then return "rod" end
+end
+
+function slots.is_tool(name)
+    return slots.kind(name) ~= nil
+end
+
+function slots.covers(name, capability)
+    local kind = slots.kind(name)
+    return kind ~= nil and (kind == capability
+        or (kind == "multicutter" and (capability == "pickaxe" or capability == "axe")))
+end
+
+function slots.accepts(key, name)
+    return slots.by_key[key] ~= nil and slots.covers(name, key)
+end
+
+local cutting_roles = { slots.by_key.pickaxe, slots.by_key.axe }
+
+local function stored_multicutter(state, borrowed_home)
+    for _, role in ipairs(cutting_roles) do
+        local item = state.items[role.home]
+        if role.home ~= borrowed_home and item and item.id and slots.kind(item.name) == "multicutter" then
+            return role
+        end
+    end
+end
+
+function slots.quick_target(state, name)
+    local kind = slots.kind(name)
+    if kind ~= "multicutter" then return slots.by_key[kind] end
+    local existing = stored_multicutter(state)
+    if existing then return existing end
+    for _, role in ipairs(cutting_roles) do
+        local item = state.items[role.home]
+        if not item then return end
+        if not item.id then return role end
+    end
+    return slots.by_key.pickaxe
+end
+
+function slots.resolve_context(state, capability, borrowed_home)
+    local role = slots.by_key[capability]
+    if not role or state.size ~= 10 then return end
+    if capability == "pickaxe" or capability == "axe" then
+        local cutter = stored_multicutter(state, borrowed_home)
+        if cutter then return { role = cutter, kind = "multicutter" } end
+    end
+    local item = state.items[role.home]
+    if role.home ~= borrowed_home and item and item.id and slots.kind(item.name) == capability then
+        return { role = role, kind = capability }
+    end
 end
 
 function slots.activity_blocked(s, action)
@@ -37,9 +89,17 @@ function slots.blocked(s, action)
         or (s.selected and s.items[s.index].id ~= s.selected) then
         return "tool_no_selection"
     end
-    local current = slots.role(s.items[s.index].name)
+    local current = slots.kind(s.items[s.index].name)
     if current == "grapple" and s.grappling == nil then return "tool_grapple_unknown" end
     if current == "rod" and s.fishing == nil then return "tool_rod" end
+end
+
+function slots.find_home(state, id)
+    if not id then return end
+    for _, role in ipairs(slots.list) do
+        local item = state.items[role.home]
+        if item and item.id == id and slots.accepts(role.key, item.name) then return role end
+    end
 end
 
 function slots.native(s, id)

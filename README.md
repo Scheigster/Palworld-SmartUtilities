@@ -6,7 +6,7 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **État** — Sur une copie de sauvegarde en solo, les essais ont confirmé la création automatique des quatre cases d’outils, la restauration des quatre Pals utilitaires et l’évacuation des quatre Pals avec deux outils. Utilise une copie pour le premier essai.
 
-**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.5 à côté de Smart Utility pour afficher les cases d’outils dès le premier rendu de l’inventaire. La version 1.4 attend le tick suivant et les versions 1.1 à 1.3 utilisent la détection périodique. Le clic gauche sur un outil nécessite au moins la version 1.3. Les essais sur Palworld 1.1 couvrent le solo. Le mode hôte reste à vérifier.
+**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.6 à côté de Smart Utility pour les puissances de capture de Palworld 1.1 et la tolérance de dépôt sur les deux cases du Multicutter. La version 1.5 affiche les cases d’outils dès le premier rendu de l’inventaire. La version 1.4 attend le tick suivant et les versions 1.1 à 1.3 utilisent la détection périodique. Le clic gauche sur un outil nécessite au moins la version 1.3. Les essais sur Palworld 1.1 couvrent le solo. Le mode hôte reste à vérifier.
 
 Smart Spheres fonctionne seul. Si [Sphere Pouch](https://github.com/Scheigster/PalworldSpherePouch) est actif, la suggestion inclut aussi le contenu de la sacoche équipée. Ne pas charger une sauvegarde de laboratoire sans ses modules et son build d’origine.
 
@@ -36,6 +36,8 @@ Le mod ajoute quatre cases vides après les six cases natives dès que l’inven
 
 Dans le sac, fais un **clic droit** sur un outil pour le placer dans sa case dédiée. Si elle est occupée, l’ancien outil prend la place du nouveau dans le sac. Tu peux aussi glisser un outil du sac ou d’une case d’arme inactive vers la case correspondante. Avec SLib 1.3, un **clic gauche** sur un outil rangé le prend au curseur. Clique à nouveau sur sa case pour annuler.
 
+Le **Plasma Multicutter** se range dans la case **Pioche** ou **Hache**. Un clic droit dans le sac remplace d’abord un Multicutter déjà rangé. Sinon, il choisit la première case libre, Pioche puis Hache. Si les deux sont occupées, il remplace la pioche. Le glisser-déposer permet de choisir la case et de ranger deux Multicutters.
+
 Pour le retirer, glisse-le vers une case vide du sac ou une case d’arme vide, débloquée et inactive. Le clic droit sur la case dédiée choisit automatiquement une place, en priorité dans le sac.
 
 | Alt gauche + chiffre | Outil | Ligne |
@@ -44,6 +46,8 @@ Pour le retirer, glisse-le vers une case vide du sac ou une case d’arme vide, 
 | 2 | Pioche | Corps |
 | 3 | Hache | Bouclier |
 | 4 | Canne à pêche | Planeur |
+
+**Alt gauche + 2** commande toujours la case Pioche et **Alt gauche + 3** la case Hache. Si la case visée est vide, le raccourci indique « Aucun outil assigné », même si un Multicutter occupe l’autre case.
 
 Si **4** ouvre « Ordre au Pal », maintiens **Alt gauche** avant de presser **4** pour sortir ou ranger la canne. Le mod suspend la roue pendant l’appui sur Alt gauche. Dans l’inventaire, **R** masque les cases avec l’équipement tant que « Rangement Pratique Groupé » est ouvert.
 
@@ -61,9 +65,11 @@ Relâche Alt sans cliquer pour annuler et ranger le grappin. **Alt gauche + 1** 
 
 Règle **Maintien (ms)** ou désactive **Viser au maintien** dans DarnMenu.
 
-### Sortir la hache, la pioche ou la canne en visant
+### Sortir un outil en visant
 
 À pied, approche-toi à moins de 5 m d’un arbre ou d’un gisement. Si l’outil est dans sa case dédiée, **[Alt] Sortir la hache** ou **[Alt] Sortir la pioche** apparaît près de la ressource. Tu peux bouger la caméra sans garder le réticule sur le tronc. Relâche **Alt gauche** pour équiper l’outil. Un nouvel appui sur la même ressource le garde en main.
+
+Devant un arbre, une souche ou un gisement, **[Alt] Sortir le multicutter** est prioritaire sur la hache et la pioche, même à zéro de durabilité. Si tu en as rangé deux, le mod choisit celui de la case Pioche. Quand tu en tiens déjà un, le message disparaît et Alt le laisse en main.
 
 Pour changer de cible, rapproche-toi de l’autre ressource et tourne ton personnage vers elle. **Approche-toi** indique que tu viens de dépasser les 5 m. Pour appeler ta monture, éloigne-toi ou tourne le dos à la ressource. **Diagnostic** affiche la distance, le nombre de ressources proches et la durée du suivi.
 

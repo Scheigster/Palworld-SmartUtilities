@@ -4,15 +4,15 @@ local hold = {}
 function hold.plan(state, movement)
     if not state or movement.swimming or state.riding ~= false or state.grappling ~= false
         or slots.blocked(state) or state.held ~= state.selected then return end
-    local current = slots.role(state.items[state.index].name)
+    local current = slots.kind(state.items[state.index].name)
     if current == "grapple" then
         return { id = state.held, ready = true }
     end
     local item = state.items[slots.by_key.grapple.home]
-    if state.size ~= 10 or not item or not item.id or slots.role(item.name) ~= "grapple" then return end
+    if state.size ~= 10 or not item or not item.id or slots.kind(item.name) ~= "grapple" then return end
     return {
         id = item.id, address = state.address, container = state.id, borrowed = true,
-        previous = state.selected, previous_role = current,
+        previous = state.selected,
     }
 end
 

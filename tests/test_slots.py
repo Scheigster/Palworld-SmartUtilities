@@ -254,3 +254,15 @@ def test_picker_gauges_use_game_records_even_for_one_result(lua):
         assert(glide.speed_fraction==0.5 and glide.reserve_fraction==0.4)
         assert(gauge("ground_mount",{species_id="Garm",sprint=9999}).speed_fraction==1)
     """)
+
+
+def test_solmora_lux_inherits_water_mount_but_needs_its_own_saddle(lua):
+    classify = require_mod(lua, "SmartUtility.pal_classifier")
+    travel = require_mod(lua, "SmartUtility.travel_stats")
+    cfg = require_mod(lua, "config")
+    pal = lua.table(species_id="KingSunfish_Thunder", swim_dash=1300, stamina=220)
+    assert classify.accepts(pal, "water_mount", cfg)
+    assert not classify.accepts(pal, "flying_mount", cfg)
+    assert not classify.saddled(pal, lua.table(SkillUnlock_KingSunfish=True), cfg)
+    assert classify.saddled(pal, lua.table(SkillUnlock_KingSunfish_Thunder=True), cfg)
+    assert travel["values"](pal, "water_mount") == (1300, 220)
