@@ -60,9 +60,9 @@ local function stack(slot, seen)
     s.id = data.StaticId:ToString()
     assert(s.id ~= "" and s.id ~= "None")
     if s.id == item_id then
-        local key = identity(slot)
-        assert(not seen[key])
-        seen[key] = true
+        s.key, s.local_id = identity(slot)
+        assert(not seen[s.key])
+        seen[s.key] = true
     elseif spheres.by_id[s.id] then
         assert(guid(data.DynamicId.CreatedWorldId) == zero and guid(data.DynamicId.LocalIdInCreatedWorld) == zero
             and slot:TryGetDynamicItemData({}) == false)
@@ -86,34 +86,49 @@ function inventory.read(adapter, authorize)
         and address(manager:GetContainer(bag:GetId())) == address(bag))
     local eq = reserved(manager, equipment, 1)
     local equipped = resolve(manager, eq, 0)
-    local key, local_id = identity(equipped)
-    assert(guid(local_id) ~= bag_id)
-    local child = reserved(manager, local_id, #spheres.list)
     local network = ctx.pc.Transmitter:GetItem()
     local view = {
-        scope = table.concat({ ctx.world, ctx.player, ctx.token, ctx.controller_id, ctx.pawn_id, ctx.box_id,
-            address(manager), address(network), address(eq), address(equipped), key,
-            address(bag), bag_id, size, address(child), page }, ":"),
-        bag_size = size, bag = {}, child = {},
+        owner = table.concat({ ctx.world, ctx.player, ctx.token, ctx.controller_id, ctx.pawn_id, ctx.box_id,
+            address(manager), address(network), address(eq), address(equipped), address(bag), bag_id, size, page }, ":"),
+        bag_size = size, bag = {},
     }
-    local containers, seen = { bag = bag, child = child }, { [key] = true }
-    for area, container in pairs(containers) do
-        for i = 0, container:Num() - 1 do
-            local slot = resolve(manager, container, i)
-            local item = stack(slot, seen)
-            if area == "child" then
-                local allowed = slot.Permission.PermissionItemStaticIds
-                item.restricted = #allowed == 1 and allowed[1]:ToString() == spheres.list[i + 1].id
-            end
-            view[area][i + 1] = item
+    local containers, seen = { bag = bag, equipment = eq }, {}
+    local refs = { equipment = equipped, bag = bag, slots = {} }
+    local function inspect(slot, identities, active)
+        local item = stack(slot, identities)
+        if not item.key then return item end
+        assert(guid(item.local_id) ~= bag_id)
+        local child = reserved(manager, item.local_id, #spheres.list)
+        local contents, entries = { address(child) }, {}
+        for i, sphere in ipairs(spheres.list) do
+            local source = resolve(manager, child, i - 1)
+            local entry = stack(source, identities)
+            assert(entry.count == 0 or (entry.id == sphere.id and entry.limit >= entry.count))
+            local allowed = source.Permission.PermissionItemStaticIds
+            entry.restricted = #allowed == 1 and allowed[1]:ToString() == sphere.id
+            contents[#contents + 1] = entry.count
+            entries[i] = entry
+            if active then refs.slots[i] = { slot = source, empty = entry.count == 0 } end
         end
+        item.contents = table.concat(contents, ",")
+        if active then
+            view.child, containers.child = entries, child
+            refs.contents, refs.child = item.contents, child
+        end
+        return item
     end
-    local function send(from, to, n)
+    view.equipment = inspect(equipped, seen, true)
+    assert(view.equipment.count == 0 or view.equipment.key)
+    for i = 1, size do view.bag[i] = inspect(resolve(manager, bag, i - 1), seen) end
+    view.scope = table.concat({ view.owner, view.equipment.key or "-", refs.child and address(refs.child) or "-" }, ":")
+    refs.scope = view.scope
+    local function send(from, to, n, swap)
         local function check(e)
             local slot = resolve(manager, containers[e.area], e.index)
-            local current = stack(slot, {})
+            local current = inspect(slot, {})
             assert(current.address == e.address and current.count == e.count
-                and current.id == e.id and current.limit == e.limit)
+                and current.id == e.id and current.limit == e.limit
+                and current.key == e.key and current.contents == e.contents)
             if e.area == "child" then
                 local allowed = slot.Permission.PermissionItemStaticIds
                 assert(#allowed == 1 and allowed[1]:ToString() == from.id)
@@ -122,14 +137,11 @@ function inventory.read(adapter, authorize)
         end
         local a, b = check(from), check(to)
         assert(authorize(ctx) == page and ctx.pc:HasAuthority() == true)
-        assert(address(adapter.item_channel(ctx, false)) == address(network))
+        assert(address(adapter.item_channel(ctx, swap)) == address(network))
         adapter.invalidate_sphere_stock()
-        adapter.request_item_move(network, a, b, n, false)
+        adapter.request_item_move(network, a, b, n, swap)
     end
-    local contents = {}
-    for i, stack in ipairs(view.child) do contents[i] = stack.count end
-    return view, send, { scope = view.scope, contents = table.concat(contents, ","),
-        equipment = equipped, child = child, bag = bag }
+    return view, send, refs
 end
 
 function inventory.new(adapter, authorize)

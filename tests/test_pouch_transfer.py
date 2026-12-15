@@ -18,9 +18,9 @@ def pouch(lua):
         end
         state = snapshot()
         calls = 0
-        function reader() return state, function(from, to, n)
+        function reader() return state, function(from, to, n, swap)
             calls = calls + 1
-            send(from, to, n)
+            send(from, to, n, swap)
         end end
         function send(from, to, n)
             assert(from.area == "child" and from.index == 0 and to.area == "bag")
@@ -94,4 +94,62 @@ def test_uncertain_reply_never_reissues(pouch, effect):
         assert(not gate:commit(pending))
         state = snapshot()
         assert(not gate:commit(pending) and not gate:prepare("child", 0, 1) and calls == 1)
+    """)
+
+
+@pytest.fixture
+def equipment(pouch):
+    pouch.execute("""
+        function parent(key, slot)
+            if not key then return {count=0,address=slot} end
+            return {id="SmartUtility_SpherePouch",key=key,contents=key..":3",count=1,address=slot}
+        end
+        state.owner="solo:page"
+        state.bag[1]=parent("B", "bag0")
+        state.equipment=parent("A", "eq")
+        function send(from,to,n,swap)
+            local bag=from.area=="bag" and from or to
+            local s=state.bag[bag.index+1]
+            assert(n==1 and swap==(s.key~=nil and state.equipment.key~=nil))
+            state.equipment,state.bag[bag.index+1]=parent(s.key,"eq"),parent(state.equipment.key,s.address)
+            state.scope="changed equipment"
+        end
+    """)
+    return pouch
+
+
+def test_equipment_swap_in_full_bag_and_unequip_to_vacant_slot(equipment):
+    equipment.execute("""
+        assert(not gate:equip("equipment") and not gate:equip("bag",1))
+        assert(not gate:equip("equipment",1))
+        local ticket=assert(gate:equip("bag",0))
+        assert(not gate:prepare("child",0,1))
+        assert(gate:commit(ticket) and state.equipment.key=="B" and state.bag[1].key=="A")
+        assert(not gate:commit(ticket))
+        state.bag[3]=parent(nil,"bag2")
+        assert(gate:commit(assert(gate:equip("equipment"))))
+        assert(not state.equipment.key and state.bag[3].key=="B")
+        assert(gate:commit(assert(gate:equip("bag",2))) and state.equipment.key=="B")
+        assert(gate:commit(assert(gate:equip("equipment",0))) and state.equipment.key=="A")
+        assert(calls==4)
+    """)
+
+
+@pytest.mark.parametrize("change", [
+    'state.owner="other"', 'state.equipment.key="C"', 'state.bag[1].key="C"',
+    'state.bag[1].contents="B:5"', 'state.equipment.address="other"', 'state.bag[1]=nil',
+])
+def test_equipment_checks_frozen_parents_and_contents(equipment, change):
+    equipment.execute(f"""
+        local t=assert(gate:equip("bag",0))
+        {change}
+        assert(not gate:commit(t) and calls==0)
+    """)
+
+
+def test_equipment_never_retries_an_unconfirmed_swap(equipment):
+    equipment.execute("""
+        function send() state.equipment.key="B" end
+        local done,why=gate:commit(assert(gate:equip("bag",0)))
+        assert(not done and why=="uncertain" and not gate:equip("bag",0) and calls==1)
     """)

@@ -36,13 +36,13 @@ local function panel(self, ui, x, y, w, h, z)
     return { panel = canvas, tree = ui.tree, pc = ui.pc }
 end
 
-local function bind(self, frame, ui, slot, x, y, w, index)
+local function bind(self, frame, ui, slot, x, y, w, index, empty)
     local btn = assert(adapter.inventory_button(ui, function() return slot end))
     assert(add(frame.panel, btn, x, y, w, w, 10))
     local c = { button = btn, inner = address(safe(function() return btn.WBP_PalInvisibleButton end)),
         area = index and "child" or "equipment", index = index or 0, x = x, y = y }
     self.cells[#self.cells + 1] = c
-    if index and slot:IsEmpty() == true then
+    if index and empty then
         local image = widgets.construct(ui.tree, "/Script/UMG.Image")
         if valid(image) and adapter.sphere_texture(image, spheres.list[index + 1].id) then
             image:SetVisibility(3)
@@ -66,7 +66,8 @@ local function draw(self, ui, data, row)
     style.rect(grid, rgb(7, 17, 25, 0.97), 0, 0, width, height, 0)
     style.header(grid, t(ui.lang, "pouch_title"), width, height)
     for i = 0, #spheres.list - 1 do
-        bind(self, grid, ui, data.child:Get(i), 13 + (i % 5) * pitch, 41 + (i // 5) * pitch, pitch - 6, i)
+        local entry = data.slots[i + 1]
+        bind(self, grid, ui, entry.slot, 13 + (i % 5) * pitch, 41 + (i // 5) * pitch, pitch - 6, i, entry.empty)
     end
 end
 
@@ -74,7 +75,7 @@ function pouch:update(ui, data, toggle)
     local row = data and layout.visible(ui.page) and layout.pouch_row(ui)
     if not row or not data.scope or not valid(data.equipment) then self:close() return false end
     local opened = self.open and data.scope == self.scope
-    if toggle and data.scope == self.scope and valid(data.child) then opened = not opened end
+    if toggle and data.scope == self.scope and data.slots and #data.slots == #spheres.list then opened = not opened end
     local signature = table.concat({ data.scope, address(ui.canvas), ui.lang, row.x, row.y, row.w,
         tostring(opened), data.contents or "" }, "|")
     if self.scope and signature == self.signature then return true end

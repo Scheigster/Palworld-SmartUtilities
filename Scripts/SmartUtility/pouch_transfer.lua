@@ -48,7 +48,8 @@ local function destination(view, area, item, index)
 end
 
 local function endpoint(area, index, s)
-    return { area = area, index = index, id = s.id, count = s.count, limit = s.limit, address = s.address }
+    return { area = area, index = index, id = s.id, count = s.count, limit = s.limit, address = s.address,
+        key = s.key, contents = s.contents }
 end
 
 local function unchanged(view, e, delta, id)
@@ -60,6 +61,55 @@ end
 
 function transfer.new(read)
     return setmetatable({ read = read }, transfer)
+end
+
+local function parent(s)
+    if not s or not s.address then return false end
+    if s.count == 0 then return not s.id and not s.key and not s.contents end
+    return s.count == 1 and s.id == "SmartUtility_SpherePouch" and s.key and s.contents
+end
+
+-- A bag index is the source when equipping, or the exact drop target when unequipping.
+function transfer:equip(area, index)
+    if self.pending or self.uncertain or (area ~= "bag" and area ~= "equipment") then return end
+    local ok, view = pcall(self.read)
+    if not ok or not view or not view.owner or not parent(view.equipment) or not view.bag
+        or not positive(view.bag_size) or #view.bag ~= view.bag_size then return end
+    if area == "equipment" and index == nil then
+        for i, s in ipairs(view.bag) do
+            if s.count == 0 then index = i - 1 break end
+        end
+    end
+    if math.type(index) ~= "integer" or index < 0 or index >= view.bag_size then return end
+    local bag, eq = view.bag[index + 1], view.equipment
+    if not parent(bag) or bag.address == eq.address or bag.key == eq.key then return end
+    local from, to = endpoint("bag", index, bag), endpoint("equipment", 0, eq)
+    if area == "equipment" then from, to = to, from end
+    if not from.key then return end
+    self.pending = { ticket = {}, owner = view.owner, from = from, to = to, swap = to.key ~= nil }
+    return self.pending.ticket
+end
+
+local function placed(view, position, item)
+    local actual
+    if position.area == "bag" then actual = view.bag and view.bag[position.index + 1]
+    else actual = view.equipment end
+    return parent(actual) and actual.address == position.address and actual.count == item.count
+        and actual.key == item.key and actual.contents == item.contents
+end
+
+local function commit_equipment(self, p, view, send)
+    if not view or view.owner ~= p.owner or not send
+        or not placed(view, p.from, p.from) or not placed(view, p.to, p.to) then return end
+    self.uncertain = true
+    pcall(send, p.from, p.to, 1, p.swap)
+    local ok, after = pcall(self.read)
+    if not ok or not after or after.owner ~= p.owner
+        or not placed(after, p.from, p.to) or not placed(after, p.to, p.from) then
+        return nil, "uncertain"
+    end
+    self.uncertain = false
+    return 1
 end
 
 function transfer:prepare(area, index, amount, target)
@@ -96,6 +146,7 @@ function transfer:commit(ticket)
     if not p or p.ticket ~= ticket or self.uncertain then return end
     self.pending = nil
     local ok, view, send = pcall(self.read)
+    if p.owner then return commit_equipment(self, p, ok and view, send) end
     local totals = ok and transfer.counts(view)
     local id = p.from.id
     if not totals or totals[id] ~= p.total or view.scope ~= p.scope or not send

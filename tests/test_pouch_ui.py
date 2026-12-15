@@ -34,7 +34,8 @@ def test_pouch_grid_binds_real_slots_closes_on_quick_stack_and_retires_clicks(lu
         local slots = {}
         for i = 0, 9 do slots[i] = obj({SlotIndex=i, IsEmpty=function() return true end}) end
         local eq = obj({SlotIndex=0, IsEmpty=function() return false end})
-        local data = {scope="A",equipment=eq,child=obj({Get=function(_,i) return slots[i] end})}
+        local data = {scope="A",equipment=eq,slots={}}
+        for i=0,9 do data.slots[i+1]={slot=slots[i],empty=true} end
         assert(view:update(ui,data))
         local button = view.cells[1].button
         assert(button.MyItemSlotWidget.targetSlot == eq)
@@ -48,6 +49,10 @@ def test_pouch_grid_binds_real_slots_closes_on_quick_stack_and_retires_clicks(lu
         local old = view.cells[2].button
         data.scope = "B"
         assert(view:update(ui,data) and #view.cells == 1 and not view:target(old))
+        local saved=data.slots
+        data.slots={}
+        assert(view:toggle(ui,data) and not view.open)
+        data.slots=saved
         assert(view:toggle(ui,data))
         page.Canvas_QuickStack=obj({IsVisible=function() return true end})
         assert(not view:update(ui,data) and #view.cells == 0 and not view:target(button))
