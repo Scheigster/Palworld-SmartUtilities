@@ -185,6 +185,36 @@ def verify_research(before, after):
         raise ValueError("Expected only the pouch unlock and one ancient technology point spent")
 
 
+def _craft_counts(player):
+    try:
+        raw, _ = _field(player, "CraftItemCount", "Map", "NameProperty", value_type="IntProperty")
+        removed, total = struct.unpack_from("<II", raw)
+        pos, counts = 8, {}
+        for _ in range(total):
+            name, length = _string(raw[pos:])
+            pos += length
+            value, = struct.unpack_from("<i", raw, pos)
+            if value < 0 or name in counts:
+                raise ValueError("Invalid craft count")
+            counts[name] = value
+            pos += 4
+        if removed or pos != len(raw):
+            raise ValueError("Invalid craft count map")
+        return counts
+    except struct.error as exc:
+        raise ValueError("Malformed craft count data") from exc
+
+
+def verify_retired(before, after):
+    """Audit the reverse of a confirmed unlock and the removal of its craft history."""
+    verify_research(after, before)
+    counts = _craft_counts(before)
+    if not counts.pop(POUCH, 0) or _craft_counts(after) != counts:
+        raise ValueError("Expected only the pouch craft count to disappear")
+    if POUCH.encode() in after or POUCH.encode("utf-16-le") in after:
+        raise ValueError("Pouch reference still present in player data")
+
+
 def verify_removed(level: bytes, player=None):
     """Only covers the experimental slot and dynamic record formats on this build."""
     try:

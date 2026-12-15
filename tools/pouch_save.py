@@ -36,7 +36,7 @@ def saved_item(raw):
             "created": _guid(tail[:16]), "local": _guid(tail[16:32])}
 
 
-def _field(data, name, kind, subtype="", offset=None):
+def _field(data, name, kind, subtype="", offset=None, *, value_type="StructProperty"):
     tag = _name(name) + _name(kind + "Property")
     if offset is None:
         if data.count(tag) != 1:
@@ -50,7 +50,7 @@ def _field(data, name, kind, subtype="", offset=None):
     if kind == "Struct":
         extra += bytes(16)
     if kind == "Map":
-        extra += _name("StructProperty")
+        extra += _name(value_type)
     start = pos + 8 + len(extra) + 1
     if not data.startswith(extra + b"\0", pos + 8) or start + length > len(data):
         raise ValueError(f"Invalid {name} header or size")

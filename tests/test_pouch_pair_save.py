@@ -229,6 +229,29 @@ def test_solo_research_spends_one_ancient_point_and_blocks_removal(pair_api):
             verify_research(locked, bad)
 
 
+def test_solo_retirement_preserves_unrelated_unlocks_and_craft_counts(pair_api):
+    from pouch_pair_save import verify_retired
+
+    def player(names, points, crafts):
+        recipes = struct.pack("<I", len(names)) + b"".join(map(name, names))
+        counts = struct.pack("<II", 0, len(crafts)) + b"".join(
+            name(key) + struct.pack("<i", n) for key, n in crafts)
+        return (tag("TechnologyPoint", "IntProperty", struct.pack("<i", 13))
+                + tag("bossTechnologyPoint", "IntProperty", struct.pack("<i", points))
+                + tag("UnlockedRecipeTechnologyNames", "ArrayProperty", recipes, name("NameProperty"))
+                + tag("CraftItemCount", "MapProperty", counts, name("NameProperty") + name("IntProperty")))
+
+    others = [("Cloth", 4), ("Leather", 2)]
+    before = player([POUCH, "Cloth"], 7, others + [(POUCH, 2)])
+    after = player(["Cloth"], 8, others[::-1])
+    verify_retired(before, after)
+    for bad in (before, after[:-1], after + name(POUCH), player([], 8, others), player(["Cloth"], 7, others),
+                player(["Cloth"], 8, others[:1]), player(["Cloth"], 8, others + others),
+                player(["Cloth"], 8, [("Cloth", 3), ("Leather", 2)])):
+        with pytest.raises(ValueError):
+            verify_retired(before, bad)
+
+
 def test_solo_equipment_is_a_reserved_single_slot_with_an_exclusive_parent(pair_api):
     from pouch_pair_save import solo_equipment, verify_removed
     key = struct.pack("<4I", 0x5355504F, 0x55434845, 0x51554950, 1)
