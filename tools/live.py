@@ -1,6 +1,5 @@
 """Drive reserved solo copies through Palworld's native menus."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,7 +15,6 @@ from pouch_save import world_name
 
 
 SOLO_UID = scenarios.UID
-BUILD = "e590b5e7bfaa3fea40fab1a02cc72c8fc5fd6f8631ef2308e95ac56c25195837"
 
 
 class Config:
@@ -35,7 +33,7 @@ class Config:
             ids.add(guid)
         game = {key: Path(os.path.expandvars(value)) for key, value in config["game"].items()}
         self.game_dir = game["installation"]
-        self.exe = self.game_dir / "Pal/Binaries/Win64/Palworld-Win64-Shipping.exe"
+        self.exe = self.game_dir / bridge.GAME_EXE
         self.ue4ss = self.game_dir / game["ue4ss"]
         self.oodle, self.steam = game["oodle"], game["steam"]
         self.saves = game["saves"].resolve()
@@ -137,13 +135,7 @@ def saved(files, baseline, previous):
 
 
 def process(config):
-    import psutil
-    games = [p for p in psutil.process_iter(["name"]) if p.info["name"] == config.exe.name]
-    if not games:
-        return None
-    if len(games) != 1 or Path(games[0].exe()) != config.exe:
-        raise ValueError("Unexpected Palworld process")
-    return games[0]
+    return bridge.game_process(config.exe)
 
 
 class Driver:
@@ -218,6 +210,7 @@ class Driver:
                            for p in psutil.process_iter(["name"]))
 
         wait_for(stopped, "Palworld exit")
+        bridge.check_build(config.exe)
         subprocess.Popen([str(config.steam), "-applaunch", "1623730"],
                          creationflags=subprocess.CREATE_NO_WINDOW)
         game = wait_for(lambda: process(config), "Steam launch", 90)
@@ -243,9 +236,7 @@ def execute(config, args, driver):
         raise ValueError("Install tools/live-test-requirements.txt")
     if not config.steam.is_file() or not (config.ue4ss / "Mods/UEBridge/enabled.txt").is_file():
         raise ValueError("Check Steam and UEBridge installation")
-    with config.exe.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != BUILD:
-            raise ValueError("Unsupported Palworld build")
+    bridge.check_build(config.exe)
     for alias in (config.worlds if command == "doctor" else targets):
         config.check_copy(alias)
     game = process(config)

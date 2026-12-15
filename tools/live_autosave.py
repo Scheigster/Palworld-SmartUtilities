@@ -3,6 +3,7 @@
 import argparse
 from contextlib import contextmanager
 import ctypes
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,8 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
+GAME_EXE = Path("Pal/Binaries/Win64/Palworld-Win64-Shipping.exe")
+BUILD = "e590b5e7bfaa3fea40fab1a02cc72c8fc5fd6f8631ef2308e95ac56c25195837"
 SLOT_ARRAY = b"Slots\0\x0e\0\0\0ArrayProperty\0"
 GUID = b"Guid\0" + bytes(17)
 SLOT_NUM = b"\x08\0\0\0SlotNum\0\x0c\0\0\0IntProperty\0"
@@ -138,7 +141,30 @@ def reserve(ue4ss):
         yield
 
 
+def check_build(exe):
+    with exe.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if digest != BUILD:
+        raise ValueError(f"Unsupported Palworld build (SHA-256 {digest})")
+
+
+def game_process(exe):
+    import psutil
+
+    games = [p for p in psutil.process_iter(["name"]) if p.info["name"] == exe.name]
+    if not games:
+        return None
+    if len(games) != 1 or Path(games[0].exe()) != exe:
+        raise ValueError("Unexpected Palworld process")
+    return games[0]
+
+
 def connect(args, timeout=5):
+    exe = args.game_dir / GAME_EXE
+    check_build(exe)
+    game = game_process(exe)
+    if game is None or game.pid != args.game_pid:
+        raise ValueError("Unexpected Palworld process")
     from ue4ss_bridge.server import BridgeError, eval_lua, request
 
     data = args.ue4ss.resolve(strict=True) / "bridge"
@@ -146,6 +172,8 @@ def connect(args, timeout=5):
     os.environ["UE4SS_BRIDGE_GAME_DIR"] = str(args.game_dir.resolve(strict=True))
 
     def background():
+        if not game.is_running():
+            raise ValueError("Palworld process changed")
         if foreground_pid() == args.game_pid:
             raise ValueError("Palworld has focus. Test stopped.")
 

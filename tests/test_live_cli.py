@@ -1,12 +1,44 @@
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 import live
+
+
+def test_standalone_bridge_rejects_unknown_build_before_contact(tmp_path):
+    exe = tmp_path / "Pal/Binaries/Win64/Palworld-Win64-Shipping.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"unknown")
+    args = SimpleNamespace(game_dir=tmp_path, game_pid=123, ue4ss=tmp_path)
+    with pytest.raises(ValueError, match="Unsupported Palworld build.*b23a6a84"):
+        live.bridge.connect(args)
+
+
+def test_restart_refuses_steam_update_after_exit(tmp_path, monkeypatch):
+    exe = tmp_path / "Palworld-Win64-Shipping.exe"
+    exe.write_bytes(b"updated")
+    config = SimpleNamespace(exe=exe, steam=tmp_path / "Steam.exe")
+    driver = live.Driver(config, [])
+    driver.game = SimpleNamespace(wait=lambda timeout: None)
+    monkeypatch.setitem(sys.modules, "psutil", SimpleNamespace(process_iter=lambda attrs: []))
+    monkeypatch.setattr(live.subprocess, "Popen", lambda *a, **k: pytest.fail("launched Steam"))
+    with pytest.raises(ValueError, match="Unsupported Palworld build"):
+        driver.restart()
+
+
+@pytest.mark.parametrize("pids", [[], [321], [123, 321]])
+def test_bridge_requires_a_single_matching_process(tmp_path, monkeypatch, pids):
+    exe = tmp_path / live.bridge.GAME_EXE
+    games = [SimpleNamespace(info={"name": exe.name}, pid=pid, exe=lambda: str(exe)) for pid in pids]
+    monkeypatch.setitem(sys.modules, "psutil", SimpleNamespace(process_iter=lambda attrs: games))
+    monkeypatch.setattr(live.bridge, "check_build", lambda path: None)
+    with pytest.raises(ValueError, match="Unexpected Palworld process"):
+        live.bridge.connect(SimpleNamespace(game_dir=tmp_path, game_pid=123))
 
 
 def test_reject_duplicate_copy(tmp_path):
