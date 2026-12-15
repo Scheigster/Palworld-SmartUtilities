@@ -24,4 +24,15 @@ int wmain(int argc, wchar_t** argv) {
     assert(!accepted(changes, {1}, 0, 77, 3));
     entry.item.identity.local = {1};
     assert(!accepted(changes, {1}, 0, 55, 3));
+    Stack source{{{3}, 5}, 3};
+    Array<Stack> inputs{&source, 1, 1};
+    assert(factoryMove(0x31975a9, inputs, source));
+    assert(!factoryMove(0x31975a8, inputs, source));
+    assert(!factoryMove(0x31975a9, {&source, 2, 2}, source));
+    assert(!factoryMove(0x31975a9, {nullptr, 1, 1}, source));
+    assert(!factoryMove(0x31975a9, inputs, {{{4}, 5}, 3}));
+    assert(!factoryMove(0x31975a9, inputs, {{{3}, 4}, 3}));
+    assert(!factoryMove(0x31975a9, inputs, {{{3}, 5}, 2}));
+    source.slot.index = 4;
+    assert(!factoryMove(0x31975a9, inputs, source));
 }

@@ -6,8 +6,13 @@ namespace {
 using namespace pouch;
 struct Grant { Name type; int count; };
 using Add = uint8_t(*)(Object, const Grant*, const Guid*, void*, void*, void*);
+using CollectProduct = uint8_t(*)(Object, Object, Object, bool);
+using Move = uint8_t(*)(Object, const Guid*, Array<Stack>*, Object);
 Plan plan;
 Add add;
+CollectProduct collectProduct;
+Move moveStacks;
+Stack product;
 Session owner;
 Stock stock;
 bool active, inside, seen, failed, enabled, single;
@@ -32,9 +37,57 @@ bool allowed(Object slot, Name type) {
     return ids.size == 1 && ids.capacity >= 1 && ids.data && *ids.data == type;
 }
 
+bool factoryMove(uintptr_t site, Array<Stack> inputs, Stack expected) {
+    if (site != 0x31975a9 || !inputs.data || inputs.size != 1 || inputs.capacity < 1
+        || expected.slot.container == Guid{} || expected.slot.index != 5 || expected.count <= 0) return false;
+    const auto& from = inputs.data[0];
+    return from.slot.container == expected.slot.container && from.slot.index == expected.slot.index
+        && from.count == expected.count;
+}
+
+__declspec(noinline) uint8_t pickup(Object player, Object actor, Object slot, bool notify) {
+    if (_ReturnAddress() != base + 0x30739fb || !currentThread() || !active || inside || seen
+        || !valid(slot) || read<Name>(slot, 300) != stock.type)
+        return collectProduct(player, actor, slot, notify);
+    if (!current() || read<Identity>(slot, 308) != Identity{}) return 27;
+    Stack from{{read<Guid>(slot, 284), read<int>(slot, 280)}, read<int>(slot, 340)};
+    auto station = lookup(owner.manager, from.slot.container);
+    if (!valid(station) || read<int>(station, 120) != 6 || read<Guid>(station, 248) == Guid{}
+        || from.slot.index != 5 || from.count <= 0 || resolve(owner.manager, from.slot) != slot) return 27;
+    product = from;
+    inside = true;
+    auto result = collectProduct(player, actor, slot, notify);
+    inside = false;
+    product = {};
+    if (!seen || !current() || !emptySlot(resolve(owner.manager, from.slot))) failed = true;
+    return result;
+}
+
+__declspec(noinline) uint8_t moveProduct(Object manager, const Guid* target, Array<Stack>* sources, Object permissions) {
+    auto site = reinterpret_cast<uintptr_t>(_ReturnAddress()) - reinterpret_cast<uintptr_t>(base);
+    if (!currentThread() || !inside || !product.count || !sources || !factoryMove(site, *sources, product))
+        return moveStacks(manager, target, sources, permissions);
+    if (seen || !current() || manager != owner.manager || !target || *target != owner.bagId) return 27;
+    auto ids = findFirst(L"PalItemIDManager");
+    if (!valid(ids)) return 15;
+    auto data = game<Object(*)(Object, Name)>(0x32651f0)(ids, stock.type);
+    if (!valid(data) || read<Name>(data, 0x28) != stock.type) return 15;
+    auto destination = resolve(manager, {stock.id.local, 0});
+    bool store = allowed(destination, stock.type)
+        && portion(product.count, stock.child, read<int>(data, 0x78), enabled) == product.count;
+    seen = true;
+    auto result = moveStacks(manager, store ? &stock.id.local : target, sources, permissions);
+    if (!result) {
+        if (store) stock.child += product.count;
+        else stock.bag += product.count;
+    }
+    if (result || !current()) failed = true;
+    return result;
+}
+
 __declspec(noinline) uint8_t route(Object manager, const Guid* bag, const Array<Item>* items,
         const Array<Stack>* costs, Array<Change>* changes, Array<uint8_t>* overflow) {
-    if (_ReturnAddress() != base + 0x2fbca34 || !currentThread() || !inside)
+    if (_ReturnAddress() != base + 0x2fbca34 || !currentThread() || !inside || product.count)
         return plan(manager, bag, items, costs, changes, overflow);
     if (seen || !current() || manager != owner.manager || !bag || *bag != owner.bagId || !costs || costs->size
         || !changes || changes->size || !overflow || overflow->size || !items || items->size != 1
@@ -91,6 +144,8 @@ __declspec(noinline) uint8_t receive(Object manager, const Grant* grant, const G
 bool install() {
     if (!initialize()) return false;
     if (hook(0x2fbc7c0, "\x48\x89\x5c\x24\x10", receive, add)
+        && hook(0x3197690, "\x48\x83\xec\x38\x45", pickup, collectProduct)
+        && hook(0x2fbaf60, "\x48\x8b\xc4\x48\x89", moveProduct, moveStacks)
         && hook(0x2fc0ff0, "\x40\x55\x53\x56\x57", route, plan)
         && MH_ApplyQueued() == MH_OK) return true;
     MH_Uninitialize();
