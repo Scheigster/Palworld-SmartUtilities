@@ -275,28 +275,36 @@ function layout.find(ui)
     return rows, source
 end
 
+local function modifier_row(canvas, ref)
+    local size = ref:GetParent()
+    local box = size:GetParent()
+    if address(box:GetParent()) ~= address(canvas) or box:GetChildrenCount() ~= 2
+        or address(box:GetChildAt(1)) ~= address(size) then return end
+    local slot = box.Slot
+    local anchors, pivot = slot:GetAnchors(), slot:GetAlignment()
+    for _, v in ipairs({ anchors.Minimum, anchors.Maximum, pivot }) do
+        if v.X ~= 0 or v.Y ~= 0 then return end
+    end
+    local title = box:GetChildAt(0)
+    local header, cell = title:GetDesiredSize(), size:GetDesiredSize()
+    local top, padding = title.Slot.Padding, size.Slot.Padding
+    local pos, bounds = slot:GetPosition(), slot:GetSize()
+    if size.Slot.HorizontalAlignment ~= 3 or size.Slot.VerticalAlignment ~= 0
+        or cell.X ~= cell.Y or cell.X <= 0 or header.Y <= 0 or bounds.X < cell.X
+        or header.Y + cell.Y > bounds.Y then return end
+    return { x = pos.X + bounds.X - padding.Right - cell.X, w = cell.X,
+        y = pos.Y + top.Top + header.Y + top.Bottom + padding.Top }
+end
+
 function layout.pouch_row(ui)
     if not layout.equipment_visible(ui.page) then return end
     local ref = safe(function() return ui.page.WBP_ItemSlotButton_Modifier end)
     if not valid(ref) then return end
-    local row = measure(ui.slate, ref, ui.canvas)
-    if not row then
-        local rows = layout.find(ui)
-        local fourth = rows and rows[4]
-        if not fourth then return end
-        -- Slate can have no cached geometry in the background. Use the actual canvas row offsets.
-        local delta = safe(function()
-            local function offset(button)
-                local box = button:GetParent():GetParent()
-                assert(address(box:GetParent()) == address(ui.page.Canvas_EquipmentSlots))
-                return box.Slot:GetPosition().Y
-            end
-            return offset(ref) - offset(ui.page.WBP_ItemSlotButton_Glider)
-        end)
-        if not delta or delta < 110 or delta > 170 then return end
-        row = { x = fourth.x, y = fourth.y + delta * fourth.w / 80, w = fourth.w }
-    end
-    return { x = row.x - 1.34 * row.w, y = row.y, w = row.w }
+    local canvas = safe(function() return ui.page.Canvas_EquipmentSlots end)
+    if not valid(canvas) then canvas = ui.canvas end
+    local row = measure(ui.slate, ref, canvas) or safe(function() return modifier_row(canvas, ref) end)
+    if not row then return end
+    return { canvas = canvas, x = row.x - 1.34 * row.w, y = row.y, w = row.w }
 end
 
 return layout

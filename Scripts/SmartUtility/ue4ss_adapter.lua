@@ -739,7 +739,7 @@ end
 
 -- The native widget can finish the lift before the next game-thread poll.
 -- Resolve its actual slot while the drag operation still owns the payload.
-local function widget_slot(widget)
+function adapter.inventory_slot(widget)
     if not is_valid(widget) then return end
     local slot = safe(function()
         local inner = widget.MyItemSlotWidget
@@ -757,7 +757,7 @@ local function widget_slot(widget)
 end
 
 function adapter.drag_source(widget, state)
-    local slot = widget_slot(widget)
+    local slot = adapter.inventory_slot(widget)
     return safe(function()
         if not is_valid(slot) or slot:IsEmpty() ~= false then return end
         return tool_source(state, slot:GetSlotId(), slot:GetItemId(), slot:GetStackCount())
@@ -765,7 +765,7 @@ function adapter.drag_source(widget, state)
 end
 
 function adapter.drop_destination(widget, state)
-    local slot = widget_slot(widget)
+    local slot = adapter.inventory_slot(widget)
     return safe(function()
         if not is_valid(slot) then return end
         local id = slot:GetSlotId()
@@ -866,6 +866,30 @@ function adapter.tool_lift(pc, state)
         return tool_source(state, slot, info.ItemId, info.Num)
     end)
     return source or false, model
+end
+
+function adapter.inventory_drag_amount(pc, button, whole)
+    local _, model = adapter.tool_lift(pc, {})
+    if not is_valid(model) then return end
+    return safe(function()
+        local lifted = model:IsLift()
+        if lifted == false then
+            local out = {}
+            button:GetDisplayDragItemNum(out)
+            local n = math.tointeger(out.DisplayNum)
+            if n and n > 0 and n <= whole then return n end
+            return
+        end
+        if lifted ~= true then return end
+        local slot = adapter.inventory_slot(button)
+        local source, actual = model.SourceItemSlotId, slot:GetSlotId()
+        local info = model.SourceLiftItemInfo
+        local id = guid_to_string(actual.ContainerId)
+        local count = math.tointeger(info.Num)
+        if id and id == guid_to_string(source.ContainerId) and source.SlotIndex == actual.SlotIndex
+            and info.ItemId.StaticId:ToString() == slot:GetItemId().StaticId:ToString()
+            and count and count > 0 and count <= whole and slot:GetStackCount() == whole then return count end
+    end)
 end
 
 function adapter.item_channel(ctx, swap)

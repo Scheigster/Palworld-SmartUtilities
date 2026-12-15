@@ -28,10 +28,10 @@ function pouch:target(widget)
     end
 end
 
-local function panel(self, ui, x, y, w, h, z)
+local function panel(self, ui, parent, x, y, w, h, z)
     local canvas = assert(widgets.construct(ui.tree, "/Script/UMG.CanvasPanel"))
     self.panels[#self.panels + 1] = canvas
-    assert(add(ui.canvas, canvas, x, y, w, h, z))
+    assert(add(parent, canvas, x, y, w, h, z))
     canvas:SetVisibility(4)
     return { panel = canvas, tree = ui.tree, pc = ui.pc }
 end
@@ -54,7 +54,7 @@ end
 
 local function draw(self, ui, data, row)
     local w, k = row.w, row.w / 80
-    local cell = panel(self, ui, row.x, row.y, w, w, 51)
+    local cell = panel(self, ui, row.canvas, row.x, row.y, w, w, 51)
     style.rect(cell, rgb(160, 237, 250), -13 * k, -29 * k, 3 * k, 20 * k, 1)
     style.label(cell, t(ui.lang, "pouch_slot"), 0, -28 * k, w + 10, 23 * k,
         math.floor(12 * k + 0.5), rgb(160, 237, 250), true)
@@ -62,7 +62,7 @@ local function draw(self, ui, data, row)
     if not self.open then return end
     local pitch = 0.94 * w
     local width, height = 5 * pitch + 20, 2 * pitch + 52
-    local grid = panel(self, ui, row.x - width - 18, row.y + w - height, width, height, 60)
+    local grid = panel(self, ui, row.canvas, row.x - width - 18, row.y + w - height, width, height, 60)
     style.rect(grid, rgb(7, 17, 25, 0.97), 0, 0, width, height, 0)
     style.header(grid, t(ui.lang, "pouch_title"), width, height)
     for i = 0, #spheres.list - 1 do
@@ -76,7 +76,7 @@ function pouch:update(ui, data, toggle)
     if not row or not data.scope or not valid(data.equipment) then self:close() return false end
     local opened = self.open and data.scope == self.scope
     if toggle and data.scope == self.scope and data.slots and #data.slots == #spheres.list then opened = not opened end
-    local signature = table.concat({ data.scope, address(ui.canvas), ui.lang, row.x, row.y, row.w,
+    local signature = table.concat({ data.scope, address(row.canvas), ui.lang, row.x, row.y, row.w,
         tostring(opened), data.contents or "" }, "|")
     if self.scope and signature == self.signature then return true end
     self:close()

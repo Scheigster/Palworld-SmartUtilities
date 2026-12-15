@@ -1,6 +1,36 @@
 from test_inventory_ui import native_buttons
 
 
+def test_native_pouch_uses_the_modifiers_canvas_when_slate_has_no_geometry(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        local ui = require("SmartUtility.inventory_ui").active_page()
+        local layout = require("SmartUtility.inventory_layout")
+        local canvas = widget("CanvasPanel")
+        page.Canvas_EquipmentSlots=canvas
+        local zero={X=0,Y=0}
+        local box=widget("VerticalBox")
+        local pos={X=464,Y=536}
+        box.Slot=obj({GetPosition=function()return pos end,GetSize=function()return {X=88,Y=109} end,
+            GetAnchors=function()return {Minimum=zero,Maximum=zero} end,GetAlignment=function()return zero end})
+        local title=obj({GetDesiredSize=function()return {X=109,Y=28} end})
+        local pad={Left=0,Right=0,Top=0,Bottom=0}
+        title.Slot=obj({Padding=pad})
+        local size=obj({GetParent=function()return box end,GetDesiredSize=function()return {X=76,Y=76} end,
+            Slot=obj({Padding=pad,HorizontalAlignment=3,VerticalAlignment=0})})
+        function box:GetChildrenCount()return 2 end
+        function box:GetChildAt(k)return k==0 and title or size end
+        function box:GetParent()return canvas end
+        page.WBP_ItemSlotButton_Modifier=obj({GetParent=function()return size end})
+        local row=assert(layout.pouch_row(ui))
+        assert(row.canvas==canvas and math.abs(row.x-374.16)<0.01 and row.y==564 and row.w==76)
+        pos.Y=500
+        assert(layout.pouch_row(ui).y==528)
+        size.Slot.HorizontalAlignment=2
+        assert(not layout.pouch_row(ui))
+    """)
+
+
 def test_pouch_anchor_tracks_modifier_at_two_scales_and_refuses_missing_row(lua, tmp_path):
     native_buttons(lua, tmp_path)
     lua.execute("""

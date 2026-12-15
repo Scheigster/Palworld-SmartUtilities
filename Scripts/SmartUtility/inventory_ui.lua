@@ -39,6 +39,7 @@ end
 
 function inventory.close()
     if active then
+        if active.pouch then active.pouch:close() end
         reset_input(active)
         clear(active)
         if valid(active.host) then pcall(function() active.host:RemoveFromParent() end) end
@@ -54,6 +55,7 @@ local function suspend_if_hidden(ui)
     if layout.equipment_visible(ui.page) then return false end
     if not ui.suspended then
         ui.suspended = true
+        if ui.pouch then ui.pouch:close() end
         reset_input(ui)
         clear(ui)
         trace("Inventory tools hidden: equipment panel inactive")
@@ -401,6 +403,7 @@ local function start_native(widget, _, operation)
     local ui = active
     if not ui or not inventory.current(ui) then return end
     ui.drag, ui.cancel_drag = nil, false
+    if ui.pouch and ui.pouch:start(widget, operation) then return end
     receiving(ui, true)
     begin_drag(ui, widget, operation)
 end
@@ -429,6 +432,7 @@ end
 local function native_drop(widget, _, operation)
     local ui = active
     if not ui then return end
+    if ui.pouch and ui.pouch.drag then return ui.pouch:drop(widget, operation) end
     receiving(ui, false)
     local drag = ui.drag
     if not drag or drag.released or not valid(operation) then return end
@@ -452,6 +456,7 @@ end
 local function finish_native(widget)
     local ui = active
     if not ui then return end
+    if ui.pouch and ui.pouch.drag and ui.pouch.drag.sender == address(widget) then return ui.pouch:cancel() end
     receiving(ui, false)
     if not ui.drag or ui.drag.sender ~= address(widget) or ui.drag.released then return end
     local drag = ui.drag
@@ -462,6 +467,7 @@ local function finish_native(widget)
 end
 
 function inventory.cancel_drag()
+    if active and active.pouch then active.pouch:cancel() end
     if active then active.drag, active.cancel_drag = nil, true end
 end
 
@@ -483,6 +489,7 @@ end
 local function native_click(widget)
     local ui = active
     if not ui or ui.busy or ui.drag or ui.dragging then return end
+    if ui.pouch and ui.pouch:click(widget) then return end
     local c = native_cell(ui, widget)
     if c then
         ExecuteInGameThread(function()
@@ -519,7 +526,9 @@ end
 
 local function release_mouse(widget, event)
     local ui = active
-    if not ui or not ui.quick or not adapter.right_button_event(event) then return end
+    if not ui or not adapter.right_button_event(event) then return end
+    if ui.pouch and ui.pouch:release(widget) then return end
+    if not ui.quick then return end
     local press = restore_equip(ui)
     if press.id ~= address(widget) or not inventory.current(ui) or ui.busy
         or adapter.drag_source(widget, press.state) ~= press.source then return end
@@ -532,6 +541,7 @@ local function release_mouse(widget, event)
 end
 
 local function leave_button(widget)
+    if active and active.pouch then active.pouch:leave(widget) end
     if active and active.quick and active.quick.id == address(widget) then restore_equip(active) end
 end
 
@@ -548,7 +558,10 @@ local function preview_mouse(widget, event)
             return
         end
     end
-    if adapter.right_button_event(event) then reserve_equip(ui, widget, id) end
+    if adapter.right_button_event(event) then
+        if ui.pouch and ui.pouch:preview(widget) then return end
+        reserve_equip(ui, widget, id)
+    end
 end
 
 function inventory.sample(pc)
@@ -561,13 +574,13 @@ function inventory.sample(pc)
     if ended then receiving(ui, false) end
     if (dragging and not ui.dragging) or (left and not ui.left) then
         ui.cancel_drag = false
-        if not ui.drag then
+        if not ui.drag and not (ui.pouch and ui.pouch.drag) then
             local op = dragging and safe(function() return ui.widget_lib:GetDragDroppingContent() end)
             local payload = valid(op) and safe(function() return op.Payload end)
             begin_drag(ui, payload, op)
         end
     end
-    if ui.drag and adapter.cancelled_drag(pc) then inventory.cancel_drag() end
+    if (ui.drag or (ui.pouch and ui.pouch.drag)) and adapter.cancelled_drag(pc) then inventory.cancel_drag() end
     ui.dragging = dragging
     local dropping = ended or (left == false and (ui.left or (released and not ui.released)))
     ui.left, ui.released = left, released
@@ -628,7 +641,7 @@ local function hide(ui, reason)
     clear(ui)
 end
 
-function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
+function inventory.poll(ctx, root, lang, keys, submit, busy, refresh, pouch)
     if active and (not layout.visible(active.page) or address(ctx.pc) ~= address(active.pc)) then inventory.close() end
     if not active then
         local page = find_page(ctx.pc)
@@ -646,6 +659,8 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
             panel_changed = panel_changed })
     end
     local ui = active
+    if ui.pouch and ui.pouch ~= pouch then ui.pouch:close() end
+    ui.pouch = pouch
     ui.ticks, ui.busy = 0, busy
     if suspend_if_hidden(ui) then return end
     ui.suspended = nil
@@ -656,6 +671,8 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
         if reason then return hide(ui, reason) end
         ui.attempts = nil
     end
+    ui.ctx, ui.lang, ui.keys = ctx, lang, keys
+    if pouch then pouch:update(ui) end
     local rows, source = layout.find(ui)
     if not rows then return hide(ui, "geometry unavailable on " .. ui.root_class) end
     if not widgets.install() then return hide(ui, "click hook unavailable") end
@@ -667,7 +684,6 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
     ui.warning = nil
     local swap = rec and (rec.swap or rec.last_swap)
     if swap and slots.pair(state, swap) ~= "out" then swap = nil end
-    ui.ctx, ui.lang, ui.keys = ctx, lang, keys
     ui.rows, ui.submit = rows, submit
     ui.state, ui.busy, ui.swap = state, busy, swap
     local parts = { lang, tostring(address(ui.canvas)), tostring(state.address), tostring(state.index),
