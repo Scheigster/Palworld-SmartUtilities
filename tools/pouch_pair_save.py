@@ -112,10 +112,13 @@ def evacuation(level, world, inventory_ids, common):
             "children": children, "totals": dict(totals)}
 
 
-def verify_evacuated(level, world, common, before, *, player=None):
+def verify_evacuated(level, world, common, before, *, player):
     """Compare a new save against a successful audit of the same isolated world."""
     if guid(world) != before["world"] or guid(common) != before["common"]:
         raise ValueError("World or bag changed during evacuation")
+    if not player:
+        raise ValueError("Missing player data")
+    _research(player)
     verify_removed(level, player)
     if any(_raw_guid(child) in level for child in before["children"]):
         raise ValueError("Former child still referenced")

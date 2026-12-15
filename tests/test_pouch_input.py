@@ -160,3 +160,25 @@ def test_native_drag_amount_uses_the_button_selection_and_fails_closed(lua):
         button.GetDisplayDragItemNum=nil
         assert(not adapter.inventory_drag_amount({},button,7))
     """)
+
+
+def test_native_lift_must_match_both_pouch_guids(lua):
+    lua.execute("""
+        local adapter=require("SmartUtility.ue4ss_adapter")
+        local function guid(n)return {A=0,B=0,C=0,D=n} end
+        local function pouch(world,id)
+            return {StaticId={ToString=function()return "SmartUtility_SpherePouch" end},
+                DynamicId={CreatedWorldId=guid(world),LocalIdInCreatedWorld=guid(id)}}
+        end
+        local key={ContainerId={ID=guid(5)},SlotIndex=7}
+        local slot={IsValid=function()return true end,GetItemId=function()return pouch(0,20)end,
+            GetSlotId=function()return key end,GetStackCount=function()return 1 end}
+        local model={IsValid=slot.IsValid,IsLift=function()return true end,SourceItemSlotId=key,
+            SourceLiftItemInfo={Num=1,ItemId=pouch(0,20)}}
+        adapter.tool_lift=function()return false,model end
+        assert(adapter.inventory_drag_amount({},slot,1)==1)
+        model.SourceLiftItemInfo.ItemId=pouch(0,21)
+        assert(not adapter.inventory_drag_amount({},slot,1))
+        model.SourceLiftItemInfo.ItemId=pouch(1,20)
+        assert(not adapter.inventory_drag_amount({},slot,1))
+    """)

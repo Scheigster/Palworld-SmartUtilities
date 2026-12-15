@@ -299,17 +299,23 @@ def test_solo_evacuation_requires_local_parents_and_proves_conservation(pair_api
                    WORLD, inventories, inventories[0])
     with pytest.raises(ValueError):
         evacuation(level + name(POUCH), WORLD, inventories, inventories[0])
+    player = (tag("TechnologyPoint", "IntProperty", struct.pack("<i", 13))
+              + tag("bossTechnologyPoint", "IntProperty", struct.pack("<i", 8))
+              + tag("UnlockedRecipeTechnologyNames", "ArrayProperty", struct.pack("<I", 0), name("NameProperty")))
     for amount in (56, 57, 58):
         cleaned = world([container(PARENT, 4, [slot(2, amount, SPHERE)])], [], [])
         if amount == 57:
-            verify_evacuated(cleaned, WORLD, inventories[0], before)
+            verify_evacuated(cleaned, WORLD, inventories[0], before, player=player)
+            for bad in (None, b"", player + name(POUCH)):
+                with pytest.raises(ValueError):
+                    verify_evacuated(cleaned, WORLD, inventories[0], before, player=bad)
             with pytest.raises(ValueError):
-                verify_evacuated(cleaned + FIRST, WORLD, inventories[0], before)
+                verify_evacuated(cleaned + FIRST, WORLD, inventories[0], before, player=player)
             with pytest.raises(ValueError):
-                verify_evacuated(cleaned, "B" * 32, inventories[0], before)
+                verify_evacuated(cleaned, "B" * 32, inventories[0], before, player=player)
         else:
             with pytest.raises(ValueError):
-                verify_evacuated(cleaned, WORLD, inventories[0], before)
+                verify_evacuated(cleaned, WORLD, inventories[0], before, player=player)
 
 
 def test_live_pair_requires_both_original_parents_and_their_exact_contents(pair_api):

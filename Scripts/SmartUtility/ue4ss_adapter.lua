@@ -868,6 +868,27 @@ function adapter.tool_lift(pc, state)
     return source or false, model
 end
 
+function adapter.inventory_page_key(ui, ctx)
+    local _, model = adapter.tool_lift(ctx.pc, {})
+    assert(is_valid(model) and model:IsLift() == false and ue.address(ui.pc) == ue.address(ctx.pc))
+    assert(ue.address(ui.page:GetOwningPlayer()) == ue.address(ctx.pc))
+    return table.concat({ ue.address(ui.page), ue.address(ui.canvas), ue.address(model) }, ":")
+end
+
+function adapter.inventory_payload(op, button, panel)
+    if not is_valid(op) then return end
+    return safe(function()
+        local original = ue.address(op.Payload)
+        if not original or (button and original ~= ue.address(button)) then return end
+        if panel then
+            if not is_valid(panel) then return end
+            op.Payload = panel
+            if ue.address(op.Payload) ~= ue.address(panel) then return end
+        end
+        return ue.address(op.Payload)
+    end)
+end
+
 function adapter.inventory_drag_amount(pc, button, whole)
     local _, model = adapter.tool_lift(pc, {})
     if not is_valid(model) then return end
@@ -886,8 +907,13 @@ function adapter.inventory_drag_amount(pc, button, whole)
         local info = model.SourceLiftItemInfo
         local id = guid_to_string(actual.ContainerId)
         local count = math.tointeger(info.Num)
+        local held, live = info.ItemId, slot:GetItemId()
+        if held.StaticId:ToString() ~= live.StaticId:ToString() then return end
+        for _, key in ipairs({ "CreatedWorldId", "LocalIdInCreatedWorld" }) do
+            local value = guid_to_string(held.DynamicId[key])
+            if not value or value ~= guid_to_string(live.DynamicId[key]) then return end
+        end
         if id and id == guid_to_string(source.ContainerId) and source.SlotIndex == actual.SlotIndex
-            and info.ItemId.StaticId:ToString() == slot:GetItemId().StaticId:ToString()
             and count and count > 0 and count <= whole and slot:GetStackCount() == whole then return count end
     end)
 end

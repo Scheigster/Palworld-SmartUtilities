@@ -27,10 +27,8 @@ function input.solo(ready, changed)
     local inventory = require("SmartUtility.pouch_inventory")
     return input.new(function(ui)
         return inventory.read(adapter, function(ctx)
-            local _, model = adapter.tool_lift(ctx.pc, {})
-            assert(valid(model) and model:IsLift() == false and address(ui.pc) == address(ctx.pc))
-            assert(address(ui.page:GetOwningPlayer()) == address(ctx.pc) and ready(ctx))
-            return table.concat({ address(ui.page), address(ui.canvas), address(model) }, ":")
+            assert(ready(ctx))
+            return adapter.inventory_page_key(ui, ctx)
         end)
     end, changed)
 end
@@ -167,18 +165,15 @@ end
 function input:start(button, op)
     if not current(self) or not valid(op) or self.ticket or self.toggle then return end
     local area, index, item = endpoint(self, button)
-    if not item or (not item.key and not spheres.by_id[item.id]) or address(op.Payload) ~= address(button) then return end
+    if not item or (not item.key and not spheres.by_id[item.id]) then return end
+    local panel = area ~= "bag" and self.grid.panels[1]
+    if area ~= "bag" and not valid(panel) then return end
+    local payload = adapter.inventory_payload(op, button, panel)
+    if not payload then return end
     local amount = adapter.inventory_drag_amount(self.ui.pc, button, item.count)
     if not amount then return end
-    local payload = button
-    if area ~= "bag" then
-        payload = self.grid.panels[1]
-        if not valid(payload) then return end
-        op.Payload = payload
-        if address(op.Payload) ~= address(payload) then return end
-    end
     self.drag = { area = area, index = index, item = item, amount = amount, sender = address(button),
-        operation = address(op), payload = address(payload), scope = self.view.scope }
+        operation = address(op), payload = payload, scope = self.view.scope }
     enable_sources(self)
     return true
 end
@@ -188,7 +183,7 @@ function input:drop(button, op)
     self.drag = nil
     enable_sources(self)
     if not drag or not current(self) or not valid(op) or drag.operation ~= address(op)
-        or address(op.Payload) ~= drag.payload or self.view.scope ~= drag.scope
+        or adapter.inventory_payload(op) ~= drag.payload or self.view.scope ~= drag.scope
         or adapter.cancelled_drag(self.ui.pc) then return end
     local area, index = endpoint(self, button)
     if drag.area == "bag" then
