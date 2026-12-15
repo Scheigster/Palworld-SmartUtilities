@@ -132,20 +132,23 @@ inline Object resolve(Object manager, const SlotId& key) {
         || !valid(slot) || read<int>(slot, 280) != key.index || read<Guid>(slot, 284) != key.container) return nullptr;
     return slot;
 }
-inline bool marked(Object child, Guid id) {
+inline bool reserved(Object child, Guid id, const Name* names, int size) {
     if (!valid(child) || read<Guid>(child, 56) != id || read<Guid>(child, 248) != Guid{}
-        || read<int>(child, 120) != 10 || read<int>(child, 136) || read<int>(child, 152)) return false;
+        || read<int>(child, 120) != size || read<int>(child, 136) || read<int>(child, 152)) return false;
     const auto ids = read<Array<Name>>(child, 160);
-    return ids.size == 10 && ids.capacity >= ids.size && ids.data
-        && !std::memcmp(ids.data, spheres.data(), spheres.size() * sizeof(Name));
+    return ids.size == size && ids.capacity >= size && ids.data
+        && !std::memcmp(ids.data, names, size * sizeof(Name));
+}
+inline bool marked(Object child, Guid id) {
+    return reserved(child, id, spheres.data(), static_cast<int>(spheres.size()));
 }
 // "SUPOUCHEQUIP" plus the last word of the only accepted UID (0-0-0-1).
 constexpr Guid equipmentId{0x5355504f, 0x55434845, 0x51554950, 1};
 
 inline bool equipment(Object c) {
-    if (!valid(c) || read<Guid>(c, 56) != equipmentId || read<Guid>(c, 248) != Guid{}
-        || read<int>(c, 120) != 1 || read<int>(c, 136) || read<int>(c, 152)) return false;
-    const auto ids = read<Array<Name>>(c, 160);
-    return ids.size == 1 && ids.capacity >= 1 && ids.data && ids.data[0] == pouchName;
+    return reserved(c, equipmentId, &pouchName, 1);
+}
+inline bool emptySlot(Object slot) {
+    return valid(slot) && !read<int>(slot, 340) && !read<Name>(slot, 300) && read<Identity>(slot, 308) == Identity{};
 }
 }

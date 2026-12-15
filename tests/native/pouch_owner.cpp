@@ -4,20 +4,19 @@
 int wmain(int argc, wchar_t** argv) {
     assert(argc == 2 && matchesGameFile(argv[1]));
     assert(!su_owner_start(nullptr));
+    assert(!su_owner_resume_equipment(nullptr));
     assert(!su_owner_begin(nullptr));
     assert(!su_owner_finish(nullptr));
     assert(!su_owner_stop(nullptr));
     assert(!su_owner_ready(nullptr));
     assert(!su_owner_create_equipment(nullptr));
     assert(!su_owner_remove_equipment(nullptr));
-    assert(!canCreate({{}, equipmentId}, false, false));
+    assert(!childIdentity({{}, equipmentId}));
     const Identity id{{}, {1, 2, 3, 4}};
-    assert(canCreate(id, false, false));
-    assert(!canCreate(id, true, false));
-    assert(!canCreate(id, false, true));
-    assert(!canCreate({}, false, false));
-    assert(!canCreate({id.local, id.local}, false, false));
-    assert(!canCreate({id.local, {}}, false, false));
+    assert(childIdentity(id));
+    assert(!childIdentity({}));
+    assert(!childIdentity({id.local, id.local}));
+    assert(!childIdentity({id.local, {}}));
     assert(!fromLoad(0x2ecfa42));
     assert(fromLoad(0x2ecfa40));
     unsigned char child[272]{};

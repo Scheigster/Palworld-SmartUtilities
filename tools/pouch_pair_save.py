@@ -50,6 +50,9 @@ def pair(level: bytes, world: str, *, inventory_ids=()) -> dict:
 def solo_equipment(level, inventory_ids):
     """Return the full equipped identity, or None for a verified empty equipment slot."""
     key = _guid(SOLO_EQUIPMENT)
+    inventory_ids = [guid(value) for value in inventory_ids]
+    if len(inventory_ids) != 6 or len(set(inventory_ids)) != 6:
+        raise ValueError("Expected six distinct player inventories")
     if key in inventory_ids or any(c["child"] == key for c in chests(level).values()):
         raise ValueError("Shared equipment key")
     pouches, _ = _scan(level, require_equipment=True)
@@ -62,8 +65,7 @@ def verify_removed(level: bytes):
         pouches, children = _scan(level)
     except struct.error as exc:
         raise ValueError("Truncated pouch save data") from exc
-    if (pouches or children or POUCH.encode() in level or POUCH.encode("utf-16-le") in level
-            or SOLO_EQUIPMENT in container_records(level)):
+    if pouches or children or POUCH.encode() in level or POUCH.encode("utf-16-le") in level:
         raise ValueError("Pouch records still present")
 
 

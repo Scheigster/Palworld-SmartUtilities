@@ -16,6 +16,7 @@ Identity observed;
 std::array<Identity, 2> restored;
 size_t count;
 std::atomic<bool> enabled{}, failed{};
+bool expectEquipment;
 
 struct Params {
     int count, pad;
@@ -30,8 +31,8 @@ struct Spec { Guid id; int size; uint8_t flags[4]; };
 static_assert(offsetof(Params, belongVtable) == 0x38 && offsetof(Params, initial) == 0x58);
 static_assert(sizeof(Params) == 0x68 && sizeof(Spec) == 24);
 
-bool canCreate(Identity id, bool occupied, bool loading) {
-    return validKey(id) && id.local != equipmentId && !occupied && !loading;
+bool childIdentity(Identity id) {
+    return validKey(id) && id.local != equipmentId;
 }
 bool fromLoad(uintptr_t caller) { return caller == 0x2ecfa40; }
 bool matches(Object instance) {
@@ -77,7 +78,7 @@ __declspec(noinline) void onSerialize(Object obj, void* archive) {
     if (!matches(obj)) return;
     const auto id = read<Identity>(obj, 64);
     Object save = findFirst(L"PalSaveGameManager");
-    if (!testWorld() || !validKey(id) || id.local == equipmentId || count >= restored.size() || (count && restored[0] == id)
+    if (!testWorld() || !childIdentity(id) || count >= restored.size() || (count && restored[0] == id)
         || !valid(save) || !game<bool(*)(Object, int)>(0x3212be0)(save, 2)) {
         failed.store(true);
         return;
@@ -98,7 +99,7 @@ bool install() {
 }
 
 #define ENTRY(name) extern "C" __declspec(dllexport) int name(void*)
-ENTRY(su_owner_start) {
+static int start(bool resume) {
     static const bool ready = install();
     if (!ready || !currentThread() || enabled.load() || findFirst(L"PalItemContainerManager")) return 0;
     auto ids = findFirst(L"PalItemIDManager");
@@ -109,15 +110,30 @@ ENTRY(su_owner_start) {
     count = 0;
     restored = {};
     failed.store(false);
+    expectEquipment = resume;
     enabled.store(true);
     return 1;
 }
+ENTRY(su_owner_start) { return start(false); }
+ENTRY(su_owner_resume_equipment) { return start(true); }
 ENTRY(su_owner_ready) {
     if (!currentThread() || !enabled.load() || failed.load()) return 0;
     const auto session = localSession();
     if (!session.manager) return 0;
     auto c = lookup(session.manager, equipmentId);
-    if (c && !equipment(c)) return 0;
+    if (!expectEquipment && c) return 0;
+    if (expectEquipment) {
+        if (!equipment(c)) return 0;
+        auto slot = resolve(session.manager, {equipmentId, 0});
+        if (!emptySlot(slot)) {
+            if (!slot || read<int>(slot, 340) != 1 || read<Name>(slot, 300) != pouchName) return 0;
+            auto id = read<Identity>(slot, 308);
+            Object item{};
+            if (!childIdentity(id) || !marked(lookup(session.manager, id.local), id.local)
+                || !game<bool(*)(Object, Object*)>(0x2fc4af0)(slot, &item) || !matches(item)
+                || read<Identity>(item, 64) != id) return 0;
+        }
+    }
     for (size_t i = 0; i < count; ++i) {
         const auto key = restored[i].local;
         if (!marked(lookup(session.manager, key), key)) return 0;
@@ -134,17 +150,20 @@ ENTRY(su_owner_stop) {
 ENTRY(su_owner_create_equipment) {
     if (!su_owner_ready(nullptr) || pending.manager) return 0;
     auto session = localSession();
-    return session.manager && createContainer(session.manager, equipmentId, {&pouchName, 1, 1});
+    if (expectEquipment || !session.manager || !createContainer(session.manager, equipmentId, {&pouchName, 1, 1})) return 0;
+    expectEquipment = true;
+    return emptySlot(resolve(session.manager, {equipmentId, 0}));
 }
 ENTRY(su_owner_remove_equipment) {
     if (!su_owner_ready(nullptr) || pending.manager) return 0;
     auto session = localSession();
     if (!session.manager || !equipment(lookup(session.manager, equipmentId))) return 0;
     auto slot = resolve(session.manager, {equipmentId, 0});
-    if (!slot || read<int>(slot, 340) || read<Name>(slot, 300) || read<Identity>(slot, 308) != Identity{}
-        || localSession() != session) return 0;
+    if (!emptySlot(slot) || localSession() != session) return 0;
     game<void(*)(Object, const Guid*)>(0x2fbcbf0)(session.manager, &equipmentId);
-    return lookup(session.manager, equipmentId) == nullptr;
+    if (lookup(session.manager, equipmentId)) return 0;
+    expectEquipment = false;
+    return 1;
 }
 ENTRY(su_owner_begin) {
     if (!su_owner_ready(nullptr) || pending.manager) return 0;
@@ -156,7 +175,7 @@ ENTRY(su_owner_begin) {
         Object s = resolve(session.manager, {session.bagId, i});
         if (!s) return 0;
         if (read<int>(s, 340) > 0 && read<Name>(s, 300)) continue;
-        if (read<int>(s, 340) || read<Name>(s, 300) || read<Identity>(s, 308) != Identity{}) return 0;
+        if (!emptySlot(s)) return 0;
         pending = session;
         destination = i;
         observed = {};
@@ -172,7 +191,7 @@ ENTRY(su_owner_finish) {
     if (!validKey(id) || failed.load() || localSession() != session) return 0;
     Object s = resolve(session.manager, {session.bagId, index});
     if (!s || read<Name>(s, 300) != pouchName || read<int>(s, 340) != 1
-        || read<Identity>(s, 308) != id || !canCreate(id, lookup(session.manager, id.local) != nullptr, false)
+        || read<Identity>(s, 308) != id || !childIdentity(id)
         || !createContainer(session.manager, id.local, {spheres.data(), 10, 10})) {
         failed.store(true);
         return 0;

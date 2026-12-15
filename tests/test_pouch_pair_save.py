@@ -170,17 +170,21 @@ def test_solo_equipment_is_a_reserved_single_slot_with_an_exclusive_parent(pair_
     equipped = slot(0, 1, POUCH, FIRST)
     equipment = container(key, 1, [equipped], permission)
     level = world([common, equipment], children, instances)
-    assert solo_equipment(level, ["4" * 32]) == (ZERO, "1" * 32)
-    assert solo_equipment(world([container(key, 1, [], permission)], [], []), []) is None
+    inventories = [digit * 32 for digit in "456789"]
+    assert solo_equipment(level, inventories) == (ZERO, "1" * 32)
+    assert solo_equipment(world([container(key, 1, [], permission)], [], []), inventories) is None
+    for incomplete in ([], inventories[:5], inventories[:5] + inventories[:1]):
+        with pytest.raises(ValueError):
+            solo_equipment(level, incomplete)
     for bad in [container(key, 1, [equipped]), container(key, 2, [equipped], permission),
                 container(key, 1, [slot(0, 1, "Salad")], permission),
                 container(b"\x55" * 16, 1, [equipped], permission)]:
         with pytest.raises(ValueError):
-            solo_equipment(world([common, bad], children, instances), [])
+            solo_equipment(world([common, bad], children, instances), inventories)
     with pytest.raises(ValueError):
-        solo_equipment(level, ["5355504F554348455155495000000001"])
+        solo_equipment(level, inventories[:5] + ["5355504F554348455155495000000001"])
     with pytest.raises(ValueError):
-        verify_removed(world([container(key, 1, [])], [], []))
+        verify_removed(world([container(key, 1, [], permission)], [], []))
 
 
 def test_live_pair_requires_both_original_parents_and_their_exact_contents(pair_api):
