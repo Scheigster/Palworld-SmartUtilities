@@ -1,8 +1,8 @@
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 package.path = root .. "/../SLib/Scripts/?.lua;" .. package.path
 local ok_lib, version = pcall(require, "SLib.version")
-if not ok_lib or version.major ~= 1 then
-    print("[SmartUtility] SLib 1.x required. Install SLib alongside this mod.\n")
+if not ok_lib or version.major ~= 1 or (version.minor or 0) < 1 then
+    print("[SmartUtility] SLib 1.1 or later (1.x) required. Install SLib alongside this mod.\n")
     return
 end
 

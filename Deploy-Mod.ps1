@@ -34,8 +34,10 @@ $companion = @(
 )
 
 $lib = if ($env:SLIB_ROOT) { $env:SLIB_ROOT } else { Join-Path $PSScriptRoot "..\PalworldSLib" }
-if (!(Test-Path -LiteralPath (Join-Path $mods 'SLib\Scripts\SLib\version.lua') -PathType Leaf)) {
-    throw 'Install SLib before deploying this mod.'
+foreach ($file in 'version.lua', 'pal_ui.lua') {
+    if (!(Test-Path -LiteralPath (Join-Path $mods "SLib\Scripts\SLib\$file") -PathType Leaf)) {
+        throw 'Install SLib 1.1 or later (1.x) before deploying this mod.'
+    }
 }
 . (Join-Path $lib 'tools\Install-ModDirectory.ps1')
 $options = @{ PalworldDir = $PalworldDir; ModName = $ModName; Link = $Link; PreserveConfig = $PreserveConfig }

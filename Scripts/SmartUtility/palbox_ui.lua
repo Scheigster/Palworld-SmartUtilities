@@ -1,5 +1,6 @@
 local adapter = require("SmartUtility.ue4ss_adapter")
 local style = require("SmartUtility.palbox_style")
+local native = require("SLib.pal_ui")
 local picker = require("SmartUtility.palbox_picker")
 local input = require("SmartUtility.palbox_input")
 local widgets = require("SLib.widgets")
@@ -16,7 +17,7 @@ local TEAM = { width = 460, height = 152, first = 21, pitch = 110, top = 44 }
 local BADGE_X, SADDLE_Y, BADGE_SIZE = 4, 53, 24
 local LOCK_SIZE = 20
 local accent, white, muted = rgb(0, 194, 248), rgb(240, 246, 247), rgb(172, 190, 195)
-local label, portrait, rect = style.label, style.portrait, style.rect
+local label, rect = style.label, style.rect
 local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64) }
 
 local function remove_panel(ui)
@@ -236,6 +237,8 @@ local function batch_height(ui)
     -- The base Palbox adds Batch Change Base Pals below Party Pal Presets.
     local row = safe(function() return ui.screen.SizeBox_PresetButton_1 end)
     if not visible(row) then return 0 end
+    local button = safe(function() return ui.screen.WBP_CommonButton_Preset_1 end)
+    if valid(button) and not visible(button) then return 0 end
     local height = safe(function() return row:GetDesiredSize().Y end)
     local padding = safe(function() return row.Slot.Padding.Top + row.Slot.Padding.Bottom end)
     -- The first layout pass can precede Slate's prepass.
@@ -400,21 +403,11 @@ end
 
 local function role(ui, row, x, y)
     local selected = ui.pick and ui.pick.role.key == row.role.key
-    local ring = selected and accent or rgb(40, 50, 56)
     local cx, cy = x + 44, y + 41
-    rect(ui, ring, cx - 36, cy - 36, 72, 72, 1, true)
-    rect(ui, rgb(24, 34, 40), cx - 34, cy - 34, 68, 68, 2, true)
     local title = t(ui.lang, row.role.key)
-    if row.pal then
-        if not portrait(ui, row.pal, cx - 33, cy - 33, 66) then
-            label(ui, row.pal.display_name, x + 4, y + 29, 80, 23, 11, white)
-        end
-    elseif not row.unlocked then
+    local slot = style.portrait(ui, row.pal, cx - 36, cy - 36, 72, selected, row.unlocked and not ui.team)
+    if not row.pal and not row.unlocked then
         label(ui, t(ui.lang, "locked"), x, y + 30, 88, 23, 10, muted)
-    elseif not ui.team then
-        local gray = rgb(84, 99, 104)
-        rect(ui, gray, cx - 8, cy - 1.5, 16, 3, 3)
-        rect(ui, gray, cx - 1.5, cy - 8, 3, 16, 3)
     end
     label(ui, title, cx, y + 89, 0, 0, 13, selected and accent or row.unlocked and white or muted)
     if ui.busy or (ui.team and not row.pal) then return end
@@ -427,6 +420,7 @@ local function role(ui, row, x, y)
     end
     if valid(button) then
         local cell = ui.cells[address(button)]
+        cell.portrait = slot
         if not ui.team then cell.corners = corners(ui, x, y) end
         if row.missing_saddle then
             cell.badge = style.saddle(ui, x + BADGE_X, y + SADDLE_Y, BADGE_SIZE)
@@ -440,16 +434,8 @@ local function draw_panel(ui, hint)
     ui.font_source = valid(base) and safe(function() return base.Text_BoxName end)
     if ui.team then ui.font_source = safe(function() return ui.screen.BP_PalTextBlock_LvText end) end
     local width, height = ui.design.width, ui.design.height
-    if not ui.team then
-        local blur = widgets.construct(ui.tree, "/Script/UMG.BackgroundBlur")
-        if valid(blur) then
-            pcall(function() blur:SetBlurStrength(6) end)
-            pcall(function() blur:SetVisibility(3) end)
-            add(ui.panel, blur, -8, -5, width + 16, height + 10, -2)
-        end
-        rect(ui, rgb(7, 17, 25, 0.85), -8, -5, width + 16, height + 10, -1)
-    end
-    style.party_header(ui, t(ui.lang, hint))
+    if not ui.team then native.party_backdrop(ui) end
+    native.party_header(ui, t(ui.lang, hint))
     if ui.recovery then
         rect(ui, rgb(55, 33, 18, 0.96), -8, height + 5, width + 16, 46, 1)
         local warning = widgets.text(ui.tree, t(ui.lang, "recovery"), 12, rgb(255, 195, 110), true, true)
@@ -514,7 +500,7 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
     ui.was_open = true
     if not valid(ui.canvas) then
         anchor(ui)
-        ui.head = style.party_head(ui)
+        ui.head = native.party_head(ui)
     end
     if not valid(ui.canvas) then
         if not ui.warned then

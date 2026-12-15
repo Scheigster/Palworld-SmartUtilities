@@ -48,6 +48,7 @@ def test_deploy_copy_preserve_and_link(tmp_path):
 
     subprocess.run(["pwsh", "-NoProfile", "-File", str(SLIB / "Deploy-Mod.ps1"),
                     "-PalworldDir", str(tmp_path)], check=True)
+    assert (mods / "SLib/Scripts/SLib/pal_ui.lua").is_file()
     run()
     assert (target / "main.lua").exists() and not companion.exists()
     for name in ("Combat.dll", "MinHook-LICENSE.txt"):
@@ -60,6 +61,18 @@ def test_deploy_copy_preserve_and_link(tmp_path):
     assert target.samefile(REPO_ROOT / "Scripts") and companion.samefile(PACK)
     run("-PalSchema")
     assert not target.samefile(REPO_ROOT / "Scripts") and not companion.samefile(PACK)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows deployment")
+def test_deploy_refuses_slib_without_native_ui(tmp_path):
+    mods = tmp_path / "Mods/NativeMods/UE4SS/Mods"
+    lib = mods / "SLib/Scripts/SLib"
+    lib.mkdir(parents=True)
+    (lib / "version.lua").write_text("return { major = 1, minor = 0 }")
+    result = subprocess.run(["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "Deploy-Mod.ps1"),
+                             "-PalworldDir", str(tmp_path)], capture_output=True)
+    assert result.returncode and b"SLib 1.1" in result.stderr
+    assert not (mods / "SmartUtility").exists()
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows deployment")

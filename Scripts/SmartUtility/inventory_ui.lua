@@ -4,6 +4,7 @@ local slots = require("SmartUtility.tool_slots")
 local store = require("SmartUtility.tool_store")
 local layout = require("SLib.inventory_layout")
 local widgets = require("SLib.widgets")
+local pal = require("SLib.pal_ui")
 local t = require("SmartUtility.i18n").t
 local rgb = require("SmartUtility.slot_manager").srgb_to_linear
 local valid, safe, address, add = widgets.valid, widgets.safe, widgets.address, widgets.add
@@ -84,12 +85,12 @@ local function text(ui, panel, value, x, y, w, h, size, color, align)
     return label
 end
 
-local function button(ui, panel, title, hint, x, y, w, h, fn)
+local function button(ui, panel, title, hint, x, y, w, h, fn, show)
     local btn = widgets.button(ui, title, function()
         if inventory.current(ui) and not ui.busy then fn() end
     end)
     if not valid(btn) then return end
-    pcall(function() btn:SetRenderOpacity(0.001) end)
+    if not show then pcall(function() btn:SetRenderOpacity(0.001) end) end
     if hint then
         pcall(function() btn:SetToolTipText(FText(hint)) end)
         local inner = safe(function() return btn.WBP_PalInvisibleButton end)
@@ -235,11 +236,11 @@ local function picker(ui, role, row)
     local function option(title, n, fn)
         local y = (n - 1) * 38
         rect(ui, panel, dark, 0, y, width, 38, 1)
-        rect(ui, panel, edge, 0, y, width, 1, 2)
-        text(ui, panel, title, 8, y + 7, width - 16, 26, compact and 15 or 13, white)
         if fn then
-            local btn = button(ui, panel, title, title, 0, y, width, 38, fn)
-            ui.options[#ui.options + 1] = { btn = btn, edge = rect(ui, panel, edge, 0, y, 3, 38, 4) }
+            local btn = button(ui, panel, title, title, 0, y, width, 38, fn, true)
+            ui.options[#ui.options + 1] = { btn = btn }
+        else
+            text(ui, panel, title, 8, y + 7, width - 16, 26, 13, white)
         end
     end
     for n = 1, count do
@@ -301,15 +302,9 @@ local function cell(ui, role, row)
     pcall(function() panel:SetVisibility(4) end)
     pcall(function() panel:SetClipping(0) end)
     local wide = role.key == "rod" and ui.lang == "fr"
-    rect(ui, panel, heading, -15, -33, 3, 23, 2)
-    local label = text(ui, panel, title, 1, wide and -29 or -30, 100, 25, wide and 11 or 13, heading, 0)
-    if valid(label) then
-        pcall(function()
-            local font = label.Font
-            font.TypefaceFontName = FName("Regular")
-            label:SetFont(font)
-        end)
-    end
+    local size = wide and 11 or 13
+    local label = text(ui, panel, title, 1, wide and -29 or -30, 100, 25, size, heading, 0)
+    pal.equipment_heading({ tree = ui.tree, panel = panel }, ui.page, label, size)
     c.click = function()
         if state.size ~= 10 or borrowed then return ui.submit(ui, "tool_edit", { home = home }) end
         if drop(ui, role) then return end
@@ -369,7 +364,6 @@ local function place(ui)
         align(c, 0)
         if not c.native then highlight(c, ui.pick == c.role) end
     end
-    for _, opt in ipairs(ui.options) do highlight(opt) end
 end
 
 draw = function(ui)

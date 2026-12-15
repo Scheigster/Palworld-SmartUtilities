@@ -1042,9 +1042,12 @@ def test_palbox_search_retires_stale_clicks_and_preserves_input(lua, tmp_path):
     """)
 
 
-def test_palbox_picker_pages_retire_choices_and_exclude_other_roles(lua, tmp_path):
+@pytest.mark.parametrize("base", [False, True])
+def test_palbox_picker_pages_retire_choices_and_exclude_other_roles(lua, tmp_path, base):
     setup_palbox(lua, tmp_path)
+    lua.globals().base = base
     lua.execute("""
+        screen.Canvas_PalCamp=obj({IsVisible=function() return base end})
         box=container(8)
         for i=0,6 do
             local p=pal(100+i,"Garm")
@@ -1056,13 +1059,20 @@ def test_palbox_picker_pages_retire_choices_and_exclude_other_roles(lua, tmp_pat
         box:Get(7).pal=pal(111,"Eagle")
         timers[300]()
         press_role(5)
-        assert(buttons["Wolf 5"] and not buttons["Wolf 6"] and not buttons.Eagle)
+        assert(buttons["Wolf 4"] and not buttons["Wolf 6"] and not buttons.Eagle)
+        if base then
+            assert(not buttons["Wolf 5"] and window:GetParent().Slot:GetPosition().Y+716+
+                window.size.Y<=640, "the selector must leave the base camp header visible")
+        else
+            assert(buttons["Wolf 5"])
+        end
         local first=buttons["Wolf 0"]
         hovered=first
         timers[16]()
         assert(detail.handle==box:Get(0).pal)
         assert(not buttons[">"].tooltip)
         click(buttons[">"])
+        assert(buttons["Wolf 5"] and buttons["Wolf 6"])
         assert(not detail.handle)
         click(first)
         assert(party:Get(5):IsEmpty() and buttons["<"])
@@ -1210,6 +1220,11 @@ def test_palbox_batch_change_leaves_the_picker_over_the_grid(lua, tmp_path):
         timers[300]()
         assert(root.position.Y==769 and picker_top()==190)
         shown=false
+        timers[300]()
+        assert(root.position.Y==716 and picker_top()==190)
+        -- Outside a base in 1.1 the wrapper is visible but its only button is collapsed.
+        height,shown=0,true
+        screen.WBP_CommonButton_Preset_1=obj({IsVisible=function() return false end})
         timers[300]()
         assert(root.position.Y==716 and picker_top()==190)
         assert(window:GetParent()==popup, "moving the utility row must preserve the open search")
