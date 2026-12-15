@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)] [string]$MinHook,
     [Parameter(Mandatory)] [string]$GameExecutable,
     [Parameter(Mandatory)] [string]$Output,
-    [ValidateSet('chest_trace', 'pouch_guard', 'pouch_owner', 'pouch_weight')] [string]$Probe = 'chest_trace',
+    [ValidateSet('chest_trace', 'pouch_guard', 'pouch_owner', 'pouch_weight', 'pouch_capture')] [string]$Probe = 'chest_trace',
     [ValidatePattern('^[0-9a-fA-F]{32}$')] [string]$TestWorld
 )
 $ErrorActionPreference = 'Stop'
