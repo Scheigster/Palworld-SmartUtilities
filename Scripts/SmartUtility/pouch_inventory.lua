@@ -170,10 +170,7 @@ function inventory.configure(adapter, authorize)
         local permission = slot.Permission
         assert(address(slot) == view.child[i].address and now.slots[i].empty and #permission.PermissionTypeA == 0
             and #permission.PermissionTypeB == 0 and #permission.PermissionItemStaticIds == 0)
-        local name = spheres.list[i].id
-        permission.PermissionItemStaticIds[1] = FName(name)
-        local actual = slot.Permission.PermissionItemStaticIds
-        assert(#actual == 1 and actual[1]:ToString() == name)
+        assert(adapter.restrict_pouch_slot(slot, spheres.list[i].id))
     end
     return true
 end

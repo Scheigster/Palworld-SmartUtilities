@@ -66,7 +66,7 @@ def solo(lua):
         equipped=true
         local input=require("SmartUtility.pouch_input")
         input.solo=function(ready,updated)
-            ui={ready=ready,changed=updated,close=function()closed=true end}
+            ui={ready=ready,changed=updated,close=function()closed=true end,busy=function(self)return self.drag end}
             return ui
         end
         events={}
@@ -99,6 +99,7 @@ def test_unsupported_sessions_do_not_start_hooks(solo, bad):
 def test_activation_binds_the_same_controller_and_applies_settings_after_drag(solo):
     solo.execute("""
         assert(runtime:sync(ctx)==ui and published and reader())
+        assert(seen("ingredient.start") and seen("workshop.start"))
         assert(seen("gain.listen") and seen("gain.enable") and seen("capture.bag_first"))
         events={}
         ui.drag={}
@@ -124,9 +125,27 @@ def test_failed_module_rolls_back_only_started_hooks_and_blocks_reentry(solo):
     solo.execute("""
         refused="cycle.start"
         assert(not runtime:sync(ctx) and problem and not reader and not published)
-        assert(seen("guard.stop") and seen("weight.stop") and not seen("cycle.stop"))
+        assert(not seen("guard.stop") and seen("weight.stop") and not seen("cycle.stop"))
         events={}
         assert(not runtime:sync(ctx) and #events==0)
+        runtime:sync(nil)
+        assert(seen("guard.stop"))
+    """)
+
+
+def test_refused_stop_remains_pending_until_the_session_ends(solo):
+    solo.execute("""
+        assert(runtime:sync(ctx)==ui)
+        refused="cycle.stop"
+        ui.changed(nil,"uncertain")
+        assert(seen("cycle.stop") and not seen("guard.stop"))
+        events={}
+        refused=nil
+        runtime:sync(nil)
+        assert(seen("guard.stop") and seen("cycle.stop") and not seen("weight.stop"))
+        events={}
+        runtime:sync(nil)
+        assert(#events==0)
     """)
 
 
@@ -153,6 +172,7 @@ def test_missing_permissions_are_only_added_to_verified_empty_slots(lua, fault):
         local slots={}
         local function slot(i)
             return {Permission={PermissionTypeA={},PermissionTypeB={},PermissionItemStaticIds={}},
+                IsEmpty=function()return true end,GetStackCount=function()return 0 end,
                 IsValid=function()return true end,GetAddress=function()return i end}
         end
         for i=1,10 do slots[i]=slot(i) end
@@ -173,12 +193,13 @@ def test_missing_permissions_are_only_added_to_verified_empty_slots(lua, fault):
         local last=slots[10].Permission
         if fault=="wrong_item" then last.PermissionItemStaticIds[1]=FName("Fiber") end
         if fault=="type_filter" then last.PermissionTypeA[1]=1 end
-        assert(not pcall(inventory.configure))
+        local adapter=require("SmartUtility.ue4ss_adapter")
+        assert(not pcall(inventory.configure,adapter))
         assert(not slots[1].Permission.PermissionItemStaticIds[1])
         last.PermissionItemStaticIds,last.PermissionTypeA={},{}
         fault=nil
-        assert(inventory.configure())
+        assert(inventory.configure(adapter))
         for i,s in ipairs(slots)do assert(s.Permission.PermissionItemStaticIds[1]:ToString()==catalogue[i].id)end
         reads=0
-        assert(inventory.configure() and reads==1)
+        assert(inventory.configure(adapter) and reads==1)
     """)

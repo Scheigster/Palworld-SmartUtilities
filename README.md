@@ -6,6 +6,8 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **État** — Sur une copie de sauvegarde en solo, les essais ont confirmé la création automatique des quatre cases d’outils, la restauration des quatre Pals utilitaires et l’évacuation des quatre Pals avec deux outils. Utilise une copie pour le premier essai. La [roadmap](docs/ROADMAP.md) détaille les vérifications restantes, notamment en coop.
 
+La [sacoche à sphères](docs/SPHERE_POUCH_PROGRESS.md) reste expérimentale et désactivée. Elle n’est pas incluse dans les archives d’installation. Les essais solo ont porté sur la version Steam 1.0.5. Le build Steam `27199634` est incompatible avec les modules natifs vérifiés. Ne charge pas une sauvegarde contenant des sacoches de test sans les modules et le build correspondants.
+
 ## Réglages en jeu
 
 Installe [DarnMenu](https://www.nexusmods.com/palworld/mods/4245) et [DarnToasts and Panels](https://www.nexusmods.com/palworld/mods/4255) à côté de Smart Utility dans les mods UE4SS. Ils sont recommandés. La page utilise les contrôles de DarnMenu 1.8.11. Ouvre **Échap → Darn Mod Options → Smart Utility** puis valide avec **Apply**. Redémarre le jeu pour les touches, la progression et l’exclusion des bonus. Les autres réglages prennent effet en cours de partie, une fois le geste ou le transfert en cours terminé.

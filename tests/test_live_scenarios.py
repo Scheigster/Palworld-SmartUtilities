@@ -75,6 +75,8 @@ def test_pouch_audit_rechecks_player_and_children_after_restart(tmp_path, monkey
     replayed, checked = [], []
     monkeypatch.setattr(scenarios, "replay", lambda path, _: replayed.append(path))
     monkeypatch.setattr(scenarios, "decode", lambda path, *_: (path.name, path))
+    stamps = {a / "source": 1, b / "source": 2, b / "exit": 3, b / "return": 4}
+    monkeypatch.setattr(scenarios, "save_time", lambda path, _: stamps[path])
     monkeypatch.setattr(scenarios.saves, "container_records", lambda _: {})
     monkeypatch.setattr(scenarios.saves, "inventory", lambda *_: {"Common": {"id": "bag"}})
     monkeypatch.setattr(scenarios.pairs, "evacuation", lambda *_: {"children": {"A": []}, "totals": {"PalSphere": 3}})
@@ -85,6 +87,11 @@ def test_pouch_audit_rechecks_player_and_children_after_restart(tmp_path, monkey
     assert replayed == [a, b]
     assert checked == [b / name for name in ("source", "exit", "return")]
     assert retired == [(a / "source", path) for path in checked]
+    for path in (b / "source", b / "exit", b / "return"):
+        previous, stamps[path] = stamps[path], 1
+        with pytest.raises(ValueError, match="chronological"):
+            scenarios.audit_pouch(a, b, None)
+        stamps[path] = previous
 
 
 def test_session_and_world_must_match_each_observation():

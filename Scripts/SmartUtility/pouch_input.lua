@@ -50,6 +50,10 @@ local function enable_sources(self)
     end
 end
 
+function input:busy()
+    return self.ticket or self.drag or self.press or self.toggle
+end
+
 function input:cancel()
     restore(self)
     if self.ticket then self.gate:cancel(self.ticket) end

@@ -877,6 +877,18 @@ function adapter.pouch_solo(ctx)
         end) == true
 end
 
+function adapter.restrict_pouch_slot(slot, name)
+    return safe(function()
+        if not is_valid(slot) or slot:IsEmpty() ~= true or slot:GetStackCount() ~= 0 then return false end
+        local permission = slot.Permission
+        if #permission.PermissionTypeA ~= 0 or #permission.PermissionTypeB ~= 0
+            or #permission.PermissionItemStaticIds ~= 0 then return false end
+        permission.PermissionItemStaticIds[1] = FName(name)
+        local actual = slot.Permission.PermissionItemStaticIds
+        return #actual == 1 and actual[1]:ToString() == name
+    end)
+end
+
 function adapter.inventory_page_key(ui, ctx)
     local _, model = adapter.tool_lift(ctx.pc, {})
     assert(is_valid(model) and model:IsLift() == false and ue.address(ui.pc) == ue.address(ctx.pc))

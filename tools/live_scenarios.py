@@ -181,6 +181,15 @@ def replay(folder, oodle):
     return f"{sum(len(b['items']) for b in initial['inventory'].values())} occupied slots verified"
 
 
+def save_time(folder, oodle):
+    meta = bridge.decompress(oodle, (folder / "LevelMeta.sav").read_bytes())
+    raw, _ = saves._field(meta, "Timestamp", "Struct", "DateTime")
+    ticks = int.from_bytes(raw, "little", signed=True)
+    if len(raw) != 8 or ticks <= 0:
+        raise ValueError("Invalid world save timestamp")
+    return ticks
+
+
 def audit_pouch(baseline, comparison, oodle):
     """Reconcile a fresh pre-drain audit with the subsequent save or uninstall replay."""
     first, last = open_archive(baseline), open_archive(comparison)
@@ -195,7 +204,12 @@ def audit_pouch(baseline, comparison, oodle):
     common = bags["Common"]["id"]
     audit = pairs.evacuation(level, world["guid"], [bag["id"] for bag in bags.values()], common)
     stages = ("source", "exit", "return") if last["scenario"] == "pouch-uninstall" else ("source",)
+    previous = save_time(baseline / "source", oodle)
     for stage in stages:
+        stamp = save_time(comparison / stage, oodle)
+        if stamp <= previous:
+            raise ValueError("Pouch saves are not in chronological order")
+        previous = stamp
         clean, current = decode(comparison / stage, world, oodle)
         pairs.verify_evacuated(clean, world["guid"], common, audit, player=current)
         pairs.verify_retired(player, current)

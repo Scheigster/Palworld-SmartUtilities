@@ -1,4 +1,4 @@
-// One synchronous server request per trial. Arm the workshop collector for the same call.
+// The server calls this debit for the player's bag before requesting any remainder from the base.
 #include "pouch_plan.hpp"
 #include <intrin.h>
 
@@ -34,11 +34,9 @@ struct Operation {
 };
 Operation* pending;
 bool failed;
+Session listener;
 
-__declspec(noinline) int debit(Object inventory, const Name* type, int amount, Object source) {
-    if (_ReturnAddress() != base + 0x2fb8988 || !currentThread() || !pending)
-        return removeItems(inventory, type, amount, source);
-    auto& op = *pending;
+int charge(Operation& op, Object inventory, const Name* type, int amount, Object source) {
     if (op.seen || inventory != op.inventory || source != op.owner.bag || !type
         || *type != op.stock.type || amount != op.amount || !op.current()) {
         failed = true;
@@ -53,6 +51,30 @@ __declspec(noinline) int debit(Object inventory, const Name* type, int amount, O
     return result == CostResult::Rejected ? 0 : parts.bag + parts.child;
 }
 
+__declspec(noinline) int debit(Object inventory, const Name* type, int amount, Object source) {
+    if (_ReturnAddress() != base + 0x2fb8988 || !currentThread())
+        return removeItems(inventory, type, amount, source);
+    if (pending) return charge(*pending, inventory, type, amount, source);
+    if (!listener.manager || source != listener.bag || !type
+        || std::find(spheres.begin(), spheres.end(), *type) == spheres.end())
+        return removeItems(inventory, type, amount, source);
+    if (failed || listener != localSession() || amount <= 0) return 0;
+    if (emptySlot(resolve(listener.manager, {equipmentId, 0})))
+        return removeItems(inventory, type, amount, source);
+    auto stock = readStock(listener, *type);
+    Operation op{listener, inventory, stock, amount, both};
+    if (!stock.container || !op.current()) {
+        failed = true;
+        return 0;
+    }
+    if (!stock.child || amount <= stock.bag) return removeItems(inventory, type, amount, source);
+    pending = &op;
+    auto submitted = charge(op, inventory, type, amount, source);
+    pending = nullptr;
+    if (!failed && op.confirmed && op.current()) game<void(*)(Object)>(0x31af5d0)(inventory);
+    return submitted;
+}
+
 bool install() {
     if (!initialize()) return false;
     if (hook(0x31a3ac0, "\x48\x89\x5c\x24\x08", debit, removeItems)
@@ -61,9 +83,13 @@ bool install() {
     return false;
 }
 
-bool trial(int bag, int child, int amount) {
+bool installed() {
     static const bool ready = install();
-    if (!ready || !currentThread() || pending || failed) return false;
+    return ready && currentThread() && !pending && !failed && !listener.manager;
+}
+
+bool trial(int bag, int child, int amount) {
+    if (!installed()) return false;
     auto owner = localSession();
     if (!owner.manager) return false;
     const Guid playerId{0, 0, 0, 1}, noBase{};
@@ -87,6 +113,21 @@ bool trial(int bag, int child, int amount) {
 }
 
 #define ENTRY(name) extern "C" __declspec(dllexport) int name(void*)
+ENTRY(su_ingredient_start) {
+    if (!installed()) return 0;
+    const auto session = localSession();
+    if (!session.manager || !equipment(lookup(session.manager, equipmentId))) return 0;
+    listener = session;
+    return 1;
+}
+ENTRY(su_ingredient_ready) {
+    return currentThread() && !failed && !pending && listener.manager && listener == localSession();
+}
+ENTRY(su_ingredient_stop) {
+    if (!currentThread() || !listener.manager || pending) return 0;
+    listener = {};
+    return 1;
+}
 ENTRY(su_ingredient_reject_six) { return trial(2, 3, 6); }
 ENTRY(su_ingredient_take_four) { return trial(2, 3, 4); }
 ENTRY(su_ingredient_take_last) { return trial(0, 1, 1); }

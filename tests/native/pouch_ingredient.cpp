@@ -4,6 +4,9 @@
 
 int wmain(int argc, wchar_t** argv) {
     if (!checkProbeBuild(argc, argv)) return 1;
+    assert(!su_ingredient_start(nullptr) && !su_ingredient_ready(nullptr) && !su_ingredient_stop(nullptr));
+    assert(allocation(2, 1, 4, both).bag == 2 && allocation(2, 1, 4, both).child == 1);
+    assert(!allocation(0, 3, 1, baseOnly).valid());
     assert(!su_ingredient_reject_six(nullptr));
     assert(!su_ingredient_take_four(nullptr));
     assert(!su_ingredient_take_last(nullptr));

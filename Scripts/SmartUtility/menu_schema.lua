@@ -82,8 +82,8 @@ local function schema(lang, warnings, pouch_available)
         tr("Affiche la sphère recommandée sur un Pal sauvage visé. Presser la touche de changement saute directement dessus.",
             "Show the recommended sphere on an aimed wild Pal. Pressing the switch key jumps directly to it."))
     add("sphere_target_rate", tr("Taux cible (%)", "Target capture rate (%)"), "number", nil,
-        tr("Choisit la sphère la moins chère du sac qui atteint au moins ce taux.",
-            "Pick the cheapest owned sphere reaching at least this capture rate.")).dependsOn = "smart_spheres"
+        tr("Choisit la sphère disponible la moins chère qui atteint au moins ce taux.",
+            "Pick the cheapest available sphere reaching at least this capture rate.")).dependsOn = "smart_spheres"
     add("sphere_min_rate", tr("Seuil minimal (%)", "Minimum rate (%)"), "number", nil,
         tr("Évite de proposer une sphère rare si même la plus forte reste sous ce seuil.",
             "Avoid suggesting a rare sphere when even the strongest stays below this floor.")).dependsOn = "smart_spheres"

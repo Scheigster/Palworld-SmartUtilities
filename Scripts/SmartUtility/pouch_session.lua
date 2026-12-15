@@ -4,7 +4,7 @@ local input = require("SmartUtility.pouch_input")
 local session = {}
 session.__index = session
 
-local modules = { "guard", "weight", "cycle", "capture", "workshop", "gain" }
+local modules = { "guard", "weight", "cycle", "capture", "ingredient", "workshop", "gain" }
 
 local function identity(ctx)
     if adapter.pouch_solo(ctx) then
@@ -21,20 +21,22 @@ function session:close(keep_guard)
     self.ui, self.key, self.auto, self.first = nil, nil, nil, nil
     adapter.set_sphere_stock_reader(nil)
     self.publish(false)
-    for i = #self.started, keep_guard and 2 or 1, -1 do
+    for i = #self.started, 1, -1 do
         local module = self.started[i]
+        if keep_guard and module == "guard" then break end
         local ok, stopped = pcall(self.call, module, "stop")
         if not ok or not stopped then
             self.failed = true
             self.report("Cannot stop " .. module)
+        else
+            table.remove(self.started, i)
         end
-        self.started[i] = nil
     end
 end
 
 function session:fail(reason)
     self.failed = true
-    self:close(self.ui ~= nil)
+    self:close(true)
     self.report(tostring(reason))
 end
 
@@ -52,7 +54,7 @@ end
 
 local function settings(self)
     local ui = self.ui
-    if ui and (ui.ticket or ui.drag or ui.press or ui.toggle) then return end
+    if ui and ui:busy() then return end
     local auto, first = self.cfg.sphere_pouch_auto_store, self.cfg.sphere_pouch_consume_first
     if self.first ~= first then check(self, "capture", first and "child_first" or "bag_first") end
     if self.auto ~= auto then check(self, "gain", auto and "enable" or "disable") end
