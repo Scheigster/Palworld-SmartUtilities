@@ -173,7 +173,8 @@ end
 
 local function drop(ui, role, drag)
     local state = ui.state
-    local source = adapter.tool_lift(ui.pc, state)
+    local source, _, home = adapter.tool_lift(ui.pc, state)
+    if home then return end
     if drag then
         trace("Inventory release: role=%s source=%d cursor=%s", role.key, drag.source, tostring(source))
         local entry = state.items[drag.source]
@@ -410,15 +411,25 @@ function inventory.right_click(ui, origin, cell)
     if c and c.remove and adapter.tool_lift(ui.pc, ui.state) == nil then c.remove() end
 end
 
-local function place_lifted_tool(widget)
+local function click_tool(widget)
     local ui = active
     if not ui or ui.busy or ui.drag or ui.dragging then return end
     local c = native_cell(ui, widget)
-    if c then
-        ExecuteInGameThread(function()
-            if inventory.current(ui) and ui.cells[c.row] == c and not ui.busy then c.click() end
-        end)
-    end
+    if not c then return end
+    local state = ui.state
+    local source, model, home = adapter.tool_lift(ui.pc, state)
+    local cursor_id = address(model)
+    if not cursor_id then return end
+    ExecuteInGameThread(function()
+        if not inventory.current(ui) or ui.cells[c.row] ~= c or ui.busy or ui.drag or ui.dragging then return end
+        local current, cursor, held = adapter.tool_lift(ui.pc, ui.state)
+        if current ~= source or home ~= held or address(cursor) ~= cursor_id then return end
+        if c.can_drag and adapter.lift_slot and (source == nil or home == c.role.home) then
+            adapter.click_stored_tool(state, c.native, c.role.home, cursor, home ~= nil)
+        elseif source then
+            c.click()
+        end
+    end)
 end
 
 -- The vanilla button reads IsEnableQuickEquip in OnMouseButtonUp. Reserve
@@ -563,7 +574,7 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh)
             end)
         end
         adapter.install_tool_input({ start = start_native, drop = native_drop, finish = finish_native,
-            preview = preview_mouse, click = place_lifted_tool, release = release_mouse, leave = leave_button,
+            preview = preview_mouse, click = click_tool, release = release_mouse, leave = leave_button,
             panel_changed = panel_changed })
     end
     local ui = active

@@ -6,7 +6,7 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **État** — Sur une copie de sauvegarde en solo, les essais ont confirmé la création automatique des quatre cases d’outils, la restauration des quatre Pals utilitaires et l’évacuation des quatre Pals avec deux outils. Utilise une copie pour le premier essai.
 
-**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.2 à côté de Smart Utility pour reprendre la mise en page native des cases d’outils. SLib 1.1 reste compatible avec l’ancien affichage. Les essais sur Palworld 1.1 couvrent le solo. Le mode hôte reste à vérifier.
+**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.3 à côté de Smart Utility pour sélectionner un outil au clic gauche. Les versions 1.1 et 1.2 restent compatibles sans cette fonction. Les essais sur Palworld 1.1 couvrent le solo. Le mode hôte reste à vérifier.
 
 Smart Spheres fonctionne seul. Si [Sphere Pouch](https://github.com/Scheigster/PalworldSpherePouch) est actif, la suggestion inclut aussi le contenu de la sacoche équipée. Ne pas charger une sauvegarde de laboratoire sans ses modules et son build d’origine.
 
@@ -34,7 +34,7 @@ Le déploiement inclut `Scripts/SmartUtility/Combat.dll` pour la version Steam W
 
 Le mod ajoute quatre cases vides après les six cases natives dès que l’inventaire est disponible. Les armes et les cases verrouillées restent en place. Tu peux y déposer tes outils immédiatement. Pour empêcher la création de nouvelles cases, règle `config.enable_tool_slots = false` dans [config.lua](Scripts/config.lua) avant de démarrer. Les cases déjà créées restent utilisables.
 
-Dans le sac, fais un **clic droit** sur un outil pour le placer dans sa case dédiée. Si elle est occupée, l’ancien outil prend la place du nouveau dans le sac. Tu peux aussi glisser un outil du sac ou d’une case d’arme inactive vers la case correspondante. Un clic gauche sur une case dédiée sans objet en main n’ouvre aucun menu.
+Dans le sac, fais un **clic droit** sur un outil pour le placer dans sa case dédiée. Si elle est occupée, l’ancien outil prend la place du nouveau dans le sac. Tu peux aussi glisser un outil du sac ou d’une case d’arme inactive vers la case correspondante. Avec SLib 1.3, un **clic gauche** sur un outil rangé le prend au curseur. Clique à nouveau sur sa case pour annuler.
 
 Pour le retirer, glisse-le vers une case vide du sac ou une case d’arme vide, débloquée et inactive. Le clic droit sur la case dédiée choisit automatiquement une place, en priorité dans le sac.
 

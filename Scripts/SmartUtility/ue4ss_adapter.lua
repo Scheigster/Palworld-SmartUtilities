@@ -645,11 +645,33 @@ function adapter.tool_lift(pc, state)
     local lifted = safe(function() return model:IsLift() end)
     if lifted == false then return nil, model end
     if lifted ~= true then return false, model end
+    local home
     local source = safe(function()
         local slot, info = model.SourceItemSlotId, model.SourceLiftItemInfo
+        local i = math.tointeger(slot.SlotIndex)
+        if i and i >= 6 and i < state.size and guid_to_string(slot.ContainerId) == state.id then
+            local entry = state.items[i]
+            if info.Num == 1 and entry.id and entry.id == item_identity(info.ItemId) then home = i end
+            return
+        end
         return tool_source(state, slot, info.ItemId, info.Num)
     end)
-    return source or false, model
+    return source or false, model, home
+end
+
+function adapter.click_stored_tool(state, button, index, model, cancel)
+    return safe(function()
+        local ctx = adapter.get_context()
+        if not ctx or ctx.token ~= state.token or ctx.pawn_id ~= state.pawn then return end
+        local live = adapter.tool_snapshot(ctx)
+        if not live or live.address ~= state.address or live.id ~= state.id or live.size ~= 10
+            or live.items[index].id ~= state.items[index].id then return end
+        local slot = live.container:Get(index)
+        local bound = ue.address(inventory.inventory_slot(button))
+        if not bound or bound ~= ue.address(slot) then return end
+        if cancel then model:ResetLiftItem()
+        else inventory.lift_slot(model, slot) end
+    end)
 end
 
 function adapter.move_tool(ctx, state, source, target, log, lifted)

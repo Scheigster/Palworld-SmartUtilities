@@ -153,7 +153,7 @@ def native_buttons(lua, tmp_path):
     """)
 
 
-def test_left_click_without_a_lift_ignores_empty_and_occupied_native_slots(lua, tmp_path):
+def test_left_click_without_a_hud_model_leaves_native_slots_alone(lua, tmp_path):
     native_buttons(lua, tmp_path)
     lua.execute("""
         local empty=assert(native[8])
@@ -256,6 +256,45 @@ def stored_axe(lua, tmp_path):
             hooks[base.."OnDropCanceled_Internal"](native[8],op)
             sample()
         end
+    """)
+
+
+def test_native_tool_click_lifts_and_cancels_without_moving_the_item(lua, tmp_path):
+    stored_axe(lua, tmp_path)
+    lua.execute("""
+        local model=obj({calls=0})
+        function model:IsLift() return self.SourceItemSlotId~=nil end
+        function model:SelectItemSlot(id,kind)
+            assert(not self:IsLift() and kind==0 and id.SlotIndex==8)
+            self.calls=self.calls+1
+            self.SourceItemSlotId=id
+            self.SourceLiftItemInfo={Num=1,ItemId=axe}
+        end
+        function model:ResetLiftItem() self.SourceItemSlotId=nil end
+        local service=obj({GetLiftSlotModel=function() return model end})
+        local utility=obj({GetHUDService=function() return service end})
+        local lookup=StaticFindObject
+        function StaticFindObject(path)
+            if path=="/Script/Pal.Default__PalUtility" then return utility end
+            return lookup(path)
+        end
+        local select_slot=hooks[base.."OnClicked_Internal"]
+        select_slot(native[7])
+        assert(model.calls==0)
+        select_slot(native[8])
+        assert(model:IsLift() and model.calls==1)
+        native[8].IsHovered=function() return true end
+        keys.LeftMouseButton=true sample()
+        keys.LeftMouseButton=false sample()
+        assert(model:IsLift() and swaps==1 and exchanges==0)
+        select_slot(native[8])
+        assert(not model:IsLift() and loadout:Get(8).item==axe)
+        local pending
+        function ExecuteInGameThread(fn) pending=fn end
+        select_slot(native[8])
+        loadout:Get(8).item=item("Axe_Steal",702)
+        pending()
+        assert(not model:IsLift() and model.calls==1)
     """)
 
 
