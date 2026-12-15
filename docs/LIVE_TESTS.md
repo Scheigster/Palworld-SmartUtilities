@@ -1,0 +1,64 @@
+# Essais en jeu — SmartUtility
+
+La procédure commune (UEBridge 1.2.0, `.venv-live` et `live.local.toml` partagés, commandes `doctor`, `status`, `load`, `switch`, `reload`, `title`, `restart`, `snapshot`, `wait-save`, `diff`, `replay`, précautions fenêtre et sécurité) est centralisée dans [`../../PalworldMods/docs/LIVE_TESTS.md`](../../PalworldMods/docs/LIVE_TESTS.md). Ne pas la dupliquer ni la réadapter ici.
+
+Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relevés propres à SmartUtility.
+
+## Scénarios SmartUtility
+
+Exécuter depuis la racine de `PalworldSmartUtility` avec le venv partagé de `PalworldMods` (`tools/live.py` résout `PALWORLD_MODS_ROOT` ou `../PalworldMods`, et lit `PalworldMods/live.local.toml` sauf surcharge locale). Les commandes partent du monde à vérifier et y reviennent en cas de succès. Utiliser `--label` pour nommer l’archive.
+
+```powershell
+V:\Projects\PalworldMods\.venv-live\Scripts\python tools/live.py run party-autosave
+V:\Projects\PalworldMods\.venv-live\Scripts\python tools/live.py run party-reload --label party-check
+V:\Projects\PalworldMods\.venv-live\Scripts\python tools/live.py run world-isolation --other secondary
+V:\Projects\PalworldMods\.venv-live\Scripts\python tools/live.py replay party-check
+```
+
+| Scénario | Preuve recherchée |
+| --- | --- |
+| `party-autosave` | Les neuf InstanceId restent dans l’ordre pendant l’autosave du menu d’équipe et après fermeture. |
+| `party-reload` | Même contrôle, puis comparaison avec la sauvegarde de sortie, l’équipe rechargée et une autosave fraîche. |
+| `world-isolation` | Les deux copies présentent des inventaires distincts. Chaque inventaire concorde avec sa sauvegarde de sortie et le premier est retrouvé au retour. |
+
+## Sonde autonome d’autosave d’équipe (`tools/live_autosave.py`)
+
+Préparer une copie solo réservée avec cinq Pals de combat et quatre utilitaires tous affectés, puis lancer jeu chargé (menus fermés, en arrière-plan) :
+
+```powershell
+V:\Projects\PalworldMods\.venv-live\Scripts\python tools/live_autosave.py `
+  --copy $testWorldFolder `
+  --ue4ss $ue4ssRoot `
+  --game-dir $palworldInstall `
+  --game-pid (Get-Process Palworld-Win64-Shipping).Id `
+  --oodle $oodleDll `
+  --artifacts $newReportDirectory
+```
+
+Le pilote vérifie le joueur, le monde et les neuf identifiants avant d’ouvrir l’inventaire par son action native et de sélectionner l’onglet d’équipe. La CLI exige deux fichiers réécrits après l’observation du menu ouvert, copie et décode l’autosave puis ferme le menu. Le test réussit si les neuf identifiants restent à leurs emplacements dans la sauvegarde et dans l’équipe en mémoire. Toute interruption du menu, changement de monde/conteneur ou sauvegarde différente arrête le test.
+
+## Relevés et validations historiques
+
+### Mesures des scénarios du 15 décembre 2026
+
+Depuis « SU Palbox Pleine », trois `wait-save` entrecoupés de deux `switch` via « SmartUtilityTest », puis un `diff` avant/après, ont pris 140,37 s cumulées dans la CLI. Le parcours `world-isolation --other secondary` a pris 80,99 s et sa première relecture 0,50 s. Les deux parcours ont retrouvé les 203 cases occupées d’origine. La séquence manuelle attend trois autosaves. Le scénario exploite aussi les deux écritures de sortie. La durée dépend du cycle de sauvegarde.
+
+Le journal Codex des six appels réussis donne 809 tokens d’entrée hors cache et 362 générés, contre 611 et 119 pour l’appel groupé. Ces valeurs couvrent les tours d’émission des commandes avec le même lanceur, hors préparation, diagnostic des essais interrompus et relecture. Le contexte de chaque tour influe sur le cache.
+
+Les contrôles en jeu ont couvert les deux scénarios d’équipe et l’isolation des inventaires.
+
+### Mesures des transitions du 15 décembre 2026
+
+Sur Palworld 1.0.5, les boutons du titre étaient déjà activés 2,28 s avant la disparition de l’écran de chargement lors d’une relance. Lancer une partie pendant cette transition a bloqué le jeu sur le titre. Le pilote attend que les widgets `WBP_LoadingScreen_C` et `WBP_LoadingScreen_Transition_C` soient invisibles avant de poursuivre.
+
+Depuis « SU Palbox Pleine », deux exécutions de `switch secondary full` via « SmartUtilityTest » ont pris 39,75 s et 40,61 s dans la CLI, avec 71 et 73 appels Lua internes. Chaque rapport confirme deux sauvegardes de sortie et les deux mondes attendus, menus fermés. Une relance Steam avec chargement de la première copie a pris 45,38 s, avec remise de la fenêtre en arrière-plan. Le rechargement par le titre a pris 21,11 s et le retour au titre seul 4,64 s.
+
+La seconde commande autonome a occupé un appel d’outil et 112 tokens générés dans le journal Codex. En incluant le tour suivant qui lit le résultat compact et demande le rapport, les deux tours totalisent 358 tokens d’entrée hors cache et 133 tokens générés. Le relevé historique de 113 s, 11 appels, 6 043 entrées hors cache et 1 293 tokens générés incluait aussi des contrôles et des recherches parallèles. Cette comparaison mesure le coût pratique des deux parcours, sans isoler le seul effet de la CLI.
+
+### Validation en jeu du 14 décembre 2026
+
+Sur « SU Palbox Pleine », le pilote a ouvert le menu d’équipe à 21 h 16 min 38 s avec Palworld en arrière-plan. L’autosave de 21 h 17 min 01 s contient les mêmes neuf InstanceId aux mêmes emplacements que la sauvegarde de référence. Le pilote a fermé le menu à 21 h 17 min 02 s et retrouvé la même équipe en mémoire.
+
+Un essai complémentaire de rechargement par le titre via UEBridge a écrit une nouvelle sauvegarde à 21 h 23 min 44 s, rechargée ensuite par le jeu. Les neuf InstanceId occupaient les mêmes emplacements dans l’autosave du menu, la sauvegarde de sortie, l’équipe rechargée et l’autosave de 21 h 27 min 20 s. Les indices 5 à 8 correspondaient aux quatre affectations de `state_store.json`, dans l’ordre monture terrestre, aquatique, volante et planeur. Aucun de ces Pals ne figurait dans la Palbox de 3 840 Pals.
+
+Après rechargement, `WBP_PalStatus_C.displayHandles` contenait uniquement les cinq Pals de combat, dans l’ordre de l’équipe. UMG signalait cinq lignes visibles et une sixième masquée dans `PalPanels`. Les neuf identités sont restées en place pendant l’ouverture et après la fermeture du menu. Dans l’autosave de 21 h 29 min 50 s, le contenu de l’équipe, de la Palbox, du sac et de la grille d’équipement était identique à celui de la référence prise avant le retour au titre.

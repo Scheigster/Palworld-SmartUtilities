@@ -7,7 +7,7 @@ from lupa.lua54 import LuaRuntime
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "Scripts"
 sys.path.insert(0, str(REPO_ROOT / "tools"))
-from slib_tools import SLIB
+from slib_tools import LIVE_TOOLS, SLIB
 
 
 @pytest.fixture
@@ -15,7 +15,7 @@ def lua():
     runtime = LuaRuntime(unpack_returned_tuples=True)
     scripts_posix = SCRIPTS_DIR.as_posix()
     lib = SLIB
-    runtime.execute(f'package.path = "{lib.as_posix()}/Scripts/?.lua;{lib.as_posix()}/tools/?.lua;" .. package.path')
+    runtime.execute(f'package.path = "{lib.as_posix()}/Scripts/?.lua;{LIVE_TOOLS.as_posix()}/?.lua;" .. package.path')
     runtime.execute(
         f'package.path = "{scripts_posix}/?.lua;{scripts_posix}/?/init.lua;" .. package.path'
     )

@@ -1,3 +1,0 @@
-ue4ss-bridge==1.2.0
-psutil>=6,<8
-pywin32>=306; sys_platform == "win32"

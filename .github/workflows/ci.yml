@@ -13,15 +13,24 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SLIB_ROOT: ${{ github.workspace }}/.deps/PalworldSLib
+      PALWORLD_MODS_ROOT: ${{ github.workspace }}/.deps/PalworldMods
     steps:
       - uses: actions/checkout@v4
       - name: Check out the tested SLib revision
         uses: actions/checkout@v4
         with:
           repository: Scheigster/PalworldSLib
-          ref: f7e38c3a721dc900d8447d0756752f1ced7efe13
+          ref: 16e2f404ed2635b20f4e3bbe20810d557cc2a7d1
           path: .deps/PalworldSLib
           ssh-key: ${{ secrets.SLIB_READ_KEY }}
+          persist-credentials: false
+      - name: Check out the tested PalworldMods revision
+        uses: actions/checkout@v4
+        with:
+          repository: Scheigster/PalworldMods
+          ref: 597a57060f089f12d93ca8d827e73381f9e58cf7
+          path: .deps/PalworldMods
+          ssh-key: ${{ secrets.PALWORLD_MODS_READ_KEY }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:

@@ -7,7 +7,7 @@ import struct
 import time
 
 from slib_tools import ROOT, SLIB
-from slib_live.bridge import arguments, connect, copy_snapshot, lua_text, reserve, signature, world_and_player
+from palworld_live.bridge import arguments, connect, copy_snapshot, lua_text, reserve, signature, world_and_player
 
 SLOT_ARRAY = b"Slots\0\x0e\0\0\0ArrayProperty\0"
 GUID = b"Guid\0" + bytes(17)

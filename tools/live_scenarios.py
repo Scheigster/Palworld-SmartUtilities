@@ -1,11 +1,11 @@
 from types import SimpleNamespace
 
 import live_autosave as party_save
-from slib_live import probe
-from slib_live.archives import check_isolation, inventory, same
-from slib_live import archives, bridge as bridge
-from slib_live.archives import (UID, capture, changes as changes, check_session as check_session, compare as compare, decode, location as location,
-                                observations, open_archive, read, seal, verify_observation as verify_observation, write)
+from palworld_live import archives, bridge as bridge, probe
+from palworld_live.archives import (UID, capture, changes as changes, check_isolation,
+                                    check_session as check_session, compare as compare, decode,
+                                    inventory, location as location, observations, open_archive,
+                                    read, same, seal, verify_observation as verify_observation, write)
 
 SCENARIOS = ("party-autosave", "party-reload", "world-isolation")
 ISOLATION = ("world-isolation",)

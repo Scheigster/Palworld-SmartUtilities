@@ -3,5 +3,5 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$lib = if ($env:SLIB_ROOT) { $env:SLIB_ROOT } else { Join-Path $PSScriptRoot '..\..\PalworldSLib' }
-& (Join-Path $lib 'tools\Install-LiveTestBridge.ps1') -UE4SSRoot $UE4SSRoot -ModName SmartUtility
+$mods = if ($env:PALWORLD_MODS_ROOT) { $env:PALWORLD_MODS_ROOT } else { Join-Path $PSScriptRoot '..\..\PalworldMods' }
+& (Join-Path $mods 'tools\live_test\Install-LiveTestBridge.ps1') -UE4SSRoot $UE4SSRoot -ModName SmartUtility

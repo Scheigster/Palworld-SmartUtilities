@@ -8,3 +8,4 @@ tools-*.json*
 .ruff_cache/
 live.local.toml
 .venv-live/
+docs-local/

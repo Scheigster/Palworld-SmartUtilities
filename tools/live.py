@@ -1,5 +1,5 @@
 from slib_tools import ROOT
-from slib_live import driver
+from palworld_live import driver
 import live_scenarios
 
 
