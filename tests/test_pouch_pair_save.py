@@ -161,6 +161,25 @@ def test_cleanup_refuses_any_instance_slot_or_marked_child(pair_api):
             verify_removed(world(*data))
 
 
+def test_workbench_output_requires_the_exact_product_permission(pair_api):
+    from pouch_pair_save import EQUIPMENT_PERMISSION, SOLO_EQUIPMENT, solo_stock
+
+    equipped = container(SOLO_EQUIPMENT, 1, [slot(0, 1, POUCH, FIRST)], EQUIPMENT_PERMISSION)
+    children = [container(FIRST, 10, [slot(0, 1, "PalSphere")], MARKER),
+                container(SECOND, 10, [], MARKER)]
+    inventories = [str(i) * 32 for i in range(4, 10)]
+
+    def read(index=5, size=6, permission=EQUIPMENT_PERMISSION):
+        bench = container(b"\x33" * 16, size, [slot(index, 1, POUCH, SECOND, tail=permission)])
+        return solo_stock(world([equipped, bench], children, [dynamic(FIRST), dynamic(SECOND)]), inventories)
+
+    assert read() == ((ZERO, "1" * 32), {"1" * 32: [("PalSphere", 1)], "2" * 32: []})
+    for bad in (dict(index=4), dict(size=7), dict(permission=EQUIPMENT_PERMISSION[:-1]),
+                dict(permission=EQUIPMENT_PERMISSION.replace(b"Pouch", b"Other"))):
+        with pytest.raises(ValueError):
+            read(**bad)
+
+
 def test_workbench_charge_and_new_empty_pouch_must_match(pair_api):
     from pouch_pair_save import verify_workbench
 

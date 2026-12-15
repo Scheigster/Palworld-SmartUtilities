@@ -289,7 +289,12 @@ def _scan(level, *, require_equipment=False):
                 continue
             if count != 1 or identity[0] != ZERO or identity[1] == ZERO or identity in pouches:
                 raise ValueError("Invalid or duplicate saved pouch identity")
-            pouches[identity] = {**saved_item(row), "parent": parent, "child": identity[1]}
+            if capacity == 6 and index == 5 and tail[32:] == EQUIPMENT_PERMISSION:
+                # The convert-item model restricts its output slot to the current product.
+                item = {"slot": index, "static": static, "count": count, "created": identity[0], "local": identity[1]}
+            else:
+                item = saved_item(row)
+            pouches[identity] = {**item, "parent": parent, "child": identity[1]}
 
     if set(pouches) != pouch_instances:
         raise ValueError("Unmatched dynamic pouch record")

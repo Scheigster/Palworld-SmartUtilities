@@ -7,8 +7,10 @@ namespace {
 using namespace pouch;
 using Init = void(*)(Object, const Identity*, Object);
 using Serialize = void(*)(Object, void*);
+using FinishWork = void(*)(Object, Object);
 Init init;
 Serialize serialize;
+FinishWork finishWork;
 Object definition;
 Session pending;
 int destination = -1;
@@ -33,6 +35,10 @@ static_assert(sizeof(Params) == 0x68 && sizeof(Spec) == 24);
 
 bool childIdentity(Identity id) {
     return validKey(id) && id.local != equipmentId;
+}
+bool produced(Object slot, Identity id) {
+    return childIdentity(id) && valid(slot) && read<Name>(slot, 300) == pouchName
+        && read<int>(slot, 340) == 1 && read<Identity>(slot, 308) == id;
 }
 bool fromLoad(uintptr_t caller) { return caller == 0x2ecfa40; }
 bool matches(Object instance) {
@@ -66,6 +72,34 @@ void onInit(Object obj, const Identity* id, Object data) {
     observed = *id;
 }
 
+void onFinishWork(Object model, Object work) {
+    if (!enabled.load() || !currentThread() || failed.load() || !valid(model)
+        || read<Name>(model, 0x290) != pouchName || pending.manager) return finishWork(model, work);
+    auto session = localSession();
+    if (!session.manager || read<Guid>(model, 0x2bc) != Guid{0, 0, 0, 1}
+        || read<int>(model, 0x298) != 1 || read<int>(model, 0x29c) != 1
+        || game<Object(*)(Object)>(0x32e7ac0)(model) != session.manager) return finishWork(model, work);
+    auto output = game<Object(*)(Object)>(0x300dd50);
+    auto slot = output(model);
+    if (!emptySlot(slot)) return finishWork(model, work);
+    SlotId key{read<Guid>(slot, 284), read<int>(slot, 280)};
+    auto station = lookup(session.manager, key.container);
+    if (key.index != 5 || !valid(station) || read<int>(station, 120) != 6
+        || read<Guid>(station, 248) == Guid{} || resolve(session.manager, key) != slot)
+        return finishWork(model, work);
+    pending = session;
+    observed = {};
+    finishWork(model, work);
+    pending = {};
+    const auto id = std::exchange(observed, Identity{});
+    Object item{};
+    if (failed.load() || localSession() != session || !valid(model) || output(model) != slot
+        || lookup(session.manager, key.container) != station || resolve(session.manager, key) != slot
+        || !produced(slot, id) || !game<bool(*)(Object, Object*)>(0x2fc4af0)(slot, &item)
+        || !matches(item) || read<Identity>(item, 64) != id
+        || !createContainer(session.manager, id.local, {spheres.data(), 10, 10})) failed.store(true);
+}
+
 __declspec(noinline) void onSerialize(Object obj, void* archive) {
     const auto caller = reinterpret_cast<uintptr_t>(_ReturnAddress()) - reinterpret_cast<uintptr_t>(base);
     serialize(obj, archive);
@@ -91,6 +125,7 @@ __declspec(noinline) void onSerialize(Object obj, void* archive) {
 bool install() {
     if (!initialize()) return false;
     if (hook(0x2ee2480, "\x0f\x10\x02\x0f\x10", onInit, init)
+        && hook(0x3012d70, "\x48\x89\x5c\x24\x18", onFinishWork, finishWork)
         && hook(0x2eefed0, "\x4c\x8b\xdc\x49\x89", onSerialize, serialize)
         && MH_ApplyQueued() == MH_OK) return true;
     MH_Uninitialize();
@@ -190,8 +225,7 @@ ENTRY(su_owner_finish) {
     const auto id = std::exchange(observed, Identity{});
     if (!validKey(id) || failed.load() || localSession() != session) return 0;
     Object s = resolve(session.manager, {session.bagId, index});
-    if (!s || read<Name>(s, 300) != pouchName || read<int>(s, 340) != 1
-        || read<Identity>(s, 308) != id || !childIdentity(id)
+    if (!produced(s, id)
         || !createContainer(session.manager, id.local, {spheres.data(), 10, 10})) {
         failed.store(true);
         return 0;
