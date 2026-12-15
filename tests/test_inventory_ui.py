@@ -149,6 +149,10 @@ def test_native_cell_binds_the_actual_slot_for_durability_tooltip_and_picker(lua
         assert(axe.parent.layout.w==92 and axe.layout.w==92)
         hooks[base.."OnClicked_Internal"](empty)
         assert(not buttons.Unequip, "retired button still handles clicks")
+        hooks[base.."OnClicked_Internal"](axe)
+        local menu=assert(buttons.Unequip).parent.layout
+        assert(menu.w<=210 and menu.x+menu.w==axe.parent.layout.x-12,
+            "a single unequip action must fit between equipment columns")
     """)
 
 
@@ -386,7 +390,7 @@ def test_four_native_rows_resize_assign_detach_and_retire_clicks(lua, tmp_path):
         local btn=assert(buttons.Pickaxe)
         local panel=btn.parent
         assert(icons==0 and buttons.Grapple and buttons.Axe and buttons["Fishing rod"])
-        assert(math.abs(panel.layout.x-1268)<5 and math.abs(panel.layout.y-315)<2)
+        assert(math.abs(panel.layout.x-1253)<5 and math.abs(panel.layout.y-315)<2)
         scale=0.8
         timers[150]()
         assert(math.abs(panel.layout.y-252)<2)
@@ -458,7 +462,7 @@ def test_missing_equipment_anchors_still_draw_once_without_repeated_scans(lua, t
             ("icons=%d, slot scans=%d, page scans=%d, tree walks=%d, reads=%d"):format(icons,scans,pages,walks,reads))
         local head=buttons.Grapple.parent.layout
         local rod=buttons["Fishing rod"].parent.layout
-        assert(math.abs(head.x-1238)<6 and math.abs(head.y-231)<6 and math.abs(rod.y-652)<6)
+        assert(math.abs(head.x-1225)<6 and math.abs(head.y-231)<6 and math.abs(rod.y-652)<6)
     """)
 
 
@@ -470,10 +474,10 @@ def test_inner_inventory_canvas_rescales_without_recreating_buttons(lua, tmp_pat
             return {X=155,Y=135,w=1704*scale,h=890*scale}
         end
         timers[150]()
-        assert(math.abs(panel.layout.x-1083)<2 and panel.layout.y==97.5)
+        assert(math.abs(panel.layout.x-1070)<2 and panel.layout.y==97.5)
         scale=0.7
         timers[150]()
-        assert(math.abs(panel.layout.x-758)<2 and math.abs(panel.layout.y-67)<2)
+        assert(math.abs(panel.layout.x-749)<2 and math.abs(panel.layout.y-67)<2)
         assert(buttons.Grapple.parent==panel and icons==0 and walks==1)
     """)
 
@@ -695,6 +699,8 @@ def test_tool_labels_and_focus_box_follow_native_size(lua, tmp_path):
             local panel=buttons[name].parent
             local label=labels[name]
             assert(label.layout.y+label.layout.h<0, "title inside slot")
+            local right=panel.layout.x+label.layout.x+label.layout.w
+            assert(1391-15-right>=12, "tool title crowds the equipment divider")
             local found=false
             for _,bar in ipairs(bars) do
                 local b=bar.layout

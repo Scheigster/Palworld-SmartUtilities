@@ -1072,7 +1072,9 @@ function adapter.report_combat(ctx, base, log)
         if pal then
             local effects = safe(function()
                 local id = pal.handle:GetIndividualID()
-                return buffs:GetPassiveSkillsByGranterInstanceID(id):GetArrayNum()
+                local skills = buffs:GetPassiveSkillsByGranterInstanceID(id)
+                if type(skills) == "table" and not skills.GetArrayNum then return #skills end
+                return skills:GetArrayNum()
             end)
             log("Player bonuses: slot=%d pal=%s effects=%s", i, pal.species_id, effects or "unknown")
         elseif not slot then
@@ -1564,7 +1566,7 @@ function adapter.recall_ready(ctx, ticket)
 end
 
 function adapter.mount_recall(base, later, log)
-    local kind = 68 -- EPalActionType::ReturnOtomoPal in Palworld 1.0.5
+    local kind = 68 -- EPalActionType::ReturnOtomoPal
     local pending
     -- OnEndAction calls ThrowPalByOutSide, which summons the selection if it differs
     -- from PreHandle. Match that argument only for our recall, leaving E and the HUD alone.
@@ -1611,6 +1613,9 @@ local function ensure_dismounted(ctx)
     local riding = is_player_riding(ctx)
     if not riding then return riding == false end
     local rider = ctx.rider_comp
+    if not is_valid(rider) then
+        rider = component(safe(function() return ctx.pc:GetDefaultPlayerCharacter() end), "PalRiderComponent")
+    end
     if not is_valid(rider) then return false end
     pcall(function() rider:GetOff(true, false) end)
     riding = is_player_riding(ctx)

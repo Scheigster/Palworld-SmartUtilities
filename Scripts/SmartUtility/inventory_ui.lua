@@ -226,17 +226,19 @@ local function picker(ui, role, row)
     ui.offset = math.min(ui.offset, pages - 1)
     local count = math.min(4, #entries - ui.offset * 4)
     local panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
-    local slot = add(ui.canvas, panel, 0, 0, 302, (count + (pages > 1 and 1 or 0)) * 38, 51)
+    local compact = #entries == 1 and state.items[role.home].id
+    local width = compact and 208 or 302
+    local slot = add(ui.canvas, panel, 0, 0, width, (count + (pages > 1 and 1 or 0)) * 38, 51)
     if not valid(slot) then return end
-    ui.popup = { row = row, slot = slot, panel = panel }
+    ui.popup = { row = row, slot = slot, panel = panel, width = width }
     pcall(function() panel:SetRenderTransformPivot({ X = 0, Y = 0 }) end)
     local function option(title, n, fn)
         local y = (n - 1) * 38
-        rect(ui, panel, dark, 0, y, 302, 38, 1)
-        rect(ui, panel, edge, 0, y, 302, 1, 2)
-        text(ui, panel, title, 8, y + 7, 286, 26, 13, white)
+        rect(ui, panel, dark, 0, y, width, 38, 1)
+        rect(ui, panel, edge, 0, y, width, 1, 2)
+        text(ui, panel, title, 8, y + 7, width - 16, 26, compact and 15 or 13, white)
         if fn then
-            local btn = button(ui, panel, title, title, 0, y, 302, 38, fn)
+            local btn = button(ui, panel, title, title, 0, y, width, 38, fn)
             ui.options[#ui.options + 1] = { btn = btn, edge = rect(ui, panel, edge, 0, y, 3, 38, 4) }
         end
     end
@@ -346,7 +348,7 @@ local function place(ui)
         if not valid(c.slot) or not valid(c.panel) then return end
         local r = ui.rows[c.row]
         local scale = r.w / 92
-        local x = r.x - 1.34 * r.w - offset * scale
+        local x = r.x - 1.5 * r.w - offset * scale
         if x == c.x and r.y == c.y and scale == c.scale then return end
         c.x, c.y, c.scale = x, r.y, scale
         pcall(function()
@@ -362,7 +364,7 @@ local function place(ui)
         local pos = safe(function() return c.slot:GetPosition() end)
         if pos then pcall(function() c.panel:SetRenderTranslation({ X = x - pos.X, Y = r.y - pos.Y }) end) end
     end
-    if ui.popup then align(ui.popup, 314) end
+    if ui.popup then align(ui.popup, ui.popup.width + 12) end
     for _, c in ipairs(ui.cells) do
         align(c, 0)
         if not c.native then highlight(c, ui.pick == c.role) end

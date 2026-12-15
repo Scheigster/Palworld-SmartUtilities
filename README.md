@@ -2,11 +2,11 @@
 
 Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pals de combat. Les montures restent hors de la rotation de combat. Le planeur fonctionne avec le saut normal. Le mod ne simule aucun passif de poids ou de compagnon.
 
-**Cible** — Palworld 1.0.5 sous Windows, UE4SS v4.0.0, solo ou joueur hôte en coop. Les clients distants et les serveurs dédiés ne sont pas pris en charge.
+**Cible** — Palworld 1.1 sous Windows (Steam 27199634), UE4SS v4.0.0, solo ou joueur hôte en coop. Les clients distants et les serveurs dédiés ne sont pas pris en charge.
 
 **État** — Sur une copie de sauvegarde en solo, les essais ont confirmé la création automatique des quatre cases d’outils, la restauration des quatre Pals utilitaires et l’évacuation des quatre Pals avec deux outils. Utilise une copie pour le premier essai. La [roadmap](docs/ROADMAP.md) détaille les vérifications restantes, notamment en coop.
 
-**Dépendance obligatoire** — Installer [SLib 1.x](https://github.com/Scheigster/PalworldSLib) à côté de Smart Utility. La compatibilité avec Palworld 1.1 reste à valider. Les modules natifs ciblent toujours la version 1.0.5.
+**Dépendance obligatoire** — Installer [SLib 1.x](https://github.com/Scheigster/PalworldSLib) à côté de Smart Utility. Les [essais sur la version 1.1](docs/PALWORLD_1_1_COMPATIBILITY.md) couvrent le solo. Le mode hôte reste à vérifier.
 
 Smart Spheres fonctionne seul. Si [Sphere Pouch](https://github.com/Scheigster/PalworldSpherePouch) est actif, la suggestion inclut aussi le contenu de la sacoche équipée. Ne pas charger une sauvegarde de laboratoire sans ses modules et son build d’origine.
 
@@ -28,7 +28,7 @@ Dans **Jeu**, trois options sont activées par défaut, y compris sur un profil 
 - **Imposer l’ordre pacifique** garde le Pal pacifique tant qu’il est sorti et bloque l’ordre d’attaque directe. Le dernier ordre choisi dans la roue est rétabli pour l’équipe au rappel.
 - **Exclure les bonus utilitaires** filtre les passifs transmis au joueur et aux autres Pals, planeur compris. Les effets du Pal sur lui-même sont conservés. Redémarre après un changement de cette option.
 
-Le déploiement inclut `Scripts/SmartUtility/Combat.dll` pour la version Steam Windows 1.0.5 vérifiée. Si la DLL manque, si l’exécutable diffère ou si les hooks échouent, une alerte apparaît. Seul l’ordre pacifique de la roue reste alors pris en charge. Ces protections attendent leur [validation en jeu sur copie](docs/UTILITY_COMBAT.md).
+Le déploiement inclut `Scripts/SmartUtility/Combat.dll` pour la version Steam Windows 1.1 (build 27199634) vérifiée. Si la DLL manque, si l’exécutable diffère ou si les hooks échouent, une alerte apparaît. Seul l’ordre pacifique de la roue reste alors pris en charge. La [validation en jeu](docs/UTILITY_COMBAT.md) couvre les attaques en selle et le changement d’ordre. Les effets des passifs restent à comparer.
 
 ## Outils dans l’inventaire
 
@@ -73,7 +73,7 @@ Pour désactiver à la fois la détection et l’affichage, désactive **Outils 
 
 ## Installation
 
-Prévois Palworld **Steam Windows 1.0.5** avec **UE4SS v4.0.0** et Lua 5.4. Installe d’abord `Mods\SLib` sous UE4SS. Pour une installation manuelle, extrais le dossier `Mods` de l’archive principale dans `<Palworld>\Mods\NativeMods\UE4SS`. Vérifie la présence de `Mods\SmartUtility\enabled.txt`, de `Scripts\main.lua` et de `Scripts\SmartUtility\Combat.dll` dans le mod. L’archive facultative s’extrait au même endroit après installation de PalSchema.
+Prévois Palworld **Steam Windows 1.1 (build 27199634)** avec **UE4SS v4.0.0** et Lua 5.4. Installe d’abord `Mods\SLib` sous UE4SS. Pour une installation manuelle, extrais le dossier `Mods` de l’archive principale dans `<Palworld>\Mods\NativeMods\UE4SS`. Vérifie la présence de `Mods\SmartUtility\enabled.txt`, de `Scripts\main.lua` et de `Scripts\SmartUtility\Combat.dll` dans le mod. L’archive facultative s’extrait au même endroit après installation de PalSchema.
 
 ### Depuis les sources
 

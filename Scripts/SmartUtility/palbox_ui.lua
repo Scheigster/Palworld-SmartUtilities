@@ -14,6 +14,7 @@ local SCREEN = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/WBP_Ingam
 local BOX = { width = 370, height = 140, first = 9, pitch = 88, top = 34 }
 local TEAM = { width = 460, height = 152, first = 21, pitch = 110, top = 44 }
 local BADGE_X, SADDLE_Y, BADGE_SIZE = 4, 53, 24
+local LOCK_SIZE = 20
 local accent, white, muted = rgb(0, 194, 248), rgb(240, 246, 247), rgb(172, 190, 195)
 local label, portrait, rect = style.label, style.portrait, style.rect
 local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64) }
@@ -541,7 +542,7 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
     refresh(ui, completed)
     for _, cell in pairs(ui.cells) do
         local index = adapter.favorite_index(cell.row.pal)
-        style.favorite(ui, cell, index, cell.x + cell.w - BADGE_X - BADGE_SIZE, cell.y + 2, BADGE_SIZE)
+        style.favorite(ui, cell, index, cell.x + cell.w - BADGE_X - LOCK_SIZE, cell.y + 2, LOCK_SIZE)
     end
 end
 

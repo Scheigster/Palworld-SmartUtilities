@@ -208,7 +208,7 @@ def test_title_selection_rechecks_the_active_button_before_start(lua):
             self.IsOpenedLocalWorldMenu=true
             self.CachedLastClickedWorldButton=button
         end
-        function menu:BndEvt__WBP_Title_WorldSelect_WBP_Title_SettingsButton_Start_K2Node_ComponentBoundEvent_2_OnClicked__DelegateSignature()
+        function menu:BndEvt__WBP_Title_WorldSelect_WBP_Title_SettingsButton1_K2Node_ComponentBoundEvent_11_OnClicked__DelegateSignature()
             launches=launches+1
         end
         launches=0

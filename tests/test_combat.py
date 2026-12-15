@@ -283,6 +283,11 @@ def test_diagnostic_reads_player_effects_by_full_granter_id_in_the_saddle(lua, t
         adapter.report_combat(adapter.get_context(),5,log)
         assert(output[1]:find("defense=213") and output[1]:find("attack=122"))
         assert(output[3]:find("slot=5") and output[3]:find("effects=1"))
+        buffs.GetPassiveSkillsByGranterInstanceID=function(_,source)
+            return source==id and {"first","second"} or {}
+        end
+        adapter.report_combat(adapter.get_context(),5,log)
+        assert(output[#output-1]:find("effects=0") and output[#output]:find("effects=2"))
         buffs.GetPassiveSkillsByGranterInstanceID=function() error("unknown") end
         adapter.report_combat(adapter.get_context(),5,log)
         assert(output[#output]:find("effects=unknown"))

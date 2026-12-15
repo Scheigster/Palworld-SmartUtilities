@@ -1012,16 +1012,19 @@ def test_palbox_search_retires_stale_clicks_and_preserves_input(lua, tmp_path):
         assert(search and search.hint:find("Search"))
         local ink=search.WidgetStyle.ColorAndOpacity.SpecifiedColor
         assert(ink and ink.R>0.8 and ink.G>0.8 and ink.B>0.8)
-        assert(search.WidgetStyle.Font.Size==11)
+        assert(search.WidgetStyle.Font.Size==12)
+        local backdrop=false
         local dark=false
         for w in pairs(popup.children) do
+            if w.color and w.color.A>=0.95 and w.position.X<=0 and w.position.Y<=0
+                and w.size.X>=popup.size.X and w.size.Y>=popup.size.Y then backdrop=true end
             if w.color and w.position.X<=search.position.X and w.position.Y<=search.position.Y
                 and w.position.Y+w.size.Y>=search.position.Y+search.size.Y
                 and w.position.X+w.size.X>=search.position.X+search.size.X then
                 if w.color.R<0.05 and w.color.G<0.05 and w.color.B<0.05 then dark=true end
             end
         end
-        assert(dark)
+        assert(backdrop and dark, "the native grid must not show through the search panel")
         search:SetText("gAR")
         buttons={}
         timers[300]()
@@ -1277,7 +1280,7 @@ def test_palbox_favorite_tracks_native_icon_without_interrupting_hover(lua, tmp_
             assert(saddle and hovered==team[5] and menu.enters==1 and not menu.exits)
             if lock then
                 assert(lock.visibility==3 and lock.tint.R==1 and lock.tint.G>0.7 and lock.tint.B<0.05)
-                assert(lock.position.X==69 and lock.position.Y==36 and lock.size.X==24)
+                assert(lock.position.X==73 and lock.position.Y==36 and lock.size.X==20)
                 assert(lock.position.X>saddle.position.X+saddle.size.X)
             end
         end

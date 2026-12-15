@@ -153,16 +153,22 @@ def test_queued_recall_is_not_cut_short_or_restarted(lua, tmp_path):
     """)
 
 
-def test_missing_hook_uses_the_direct_recall_without_waiting_for_an_animation(lua, tmp_path):
+@pytest.mark.parametrize("possessed_mount", [False, True])
+def test_missing_hook_uses_the_direct_recall_without_waiting_for_an_animation(lua, tmp_path, possessed_mount):
     setup_recall(lua, tmp_path, hook_available=False)
+    lua.globals().possessed_mount = possessed_mount
     lua.execute("""
         riding=true
+        if possessed_mount then pc.Pawn=mount end
+        function pc:IsRiding() return riding end
+        function mount:GetComponentByClass() return nil end
         function player:GetComponentByClass()
             return obj({IsRiding=function() return riding end, GetOff=function(_,skip)
                 if skip then riding=false end
                 return true
             end})
         end
+        timers[900]()
         tap()
         assert(not riding and active==-1 and gestures==0 and not timers[50])
     """)

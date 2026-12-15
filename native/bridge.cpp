@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include "combat.hpp"
-#include "palworld_1_0_5.hpp"
+#include "palworld_1_1.hpp"
 
 namespace {
 using Object = void*;
@@ -37,25 +37,25 @@ struct Party {
         if (!valid(pc) || field<uint8_t>(pc, 0x150) != 3 || !(field<uint8_t>(pc, 0x320) & 2)) return;
         const auto isLocal = field<bool(*)(Object)>(field<Object>(pc, 0), 0x768);
         if (!isLocal(pc)) return;
-        holder = reinterpret_cast<Object(*)(Object)>(image + 0x2c07390)(pc);
+        holder = reinterpret_cast<Object(*)(Object)>(image + 0x2c38ed0)(pc);
         if (!valid(holder) || field<Object>(holder, 0x90) != pc) return;
-        auto container = field<Object>(holder, 0x218);
+        auto container = field<Object>(holder, 0x240);
         if (!valid(container)) return;
         count = field<int>(container, 0x88);
         local = true;
         if (resolveActive) {
-            active = reinterpret_cast<Object(*)(Object)>(image + 0x2c8fb20)(holder);
-            pawn = reinterpret_cast<Object(*)(Object)>(image + 0x56047a0)(pc);
+            active = reinterpret_cast<Object(*)(Object)>(image + 0x2cf0260)(holder);
+            pawn = reinterpret_cast<Object(*)(Object)>(image + 0x56f1950)(pc);
         }
     }
 
     int combatSize() const {
-        return reinterpret_cast<int(*)(Object)>(image + 0x2a57360)(holder);
+        return reinterpret_cast<int(*)(Object)>(image + 0x2a702e0)(holder);
     }
 
     Object actor(int index) const {
         // TryGetOtomoActorBySlotIndex resolves the current handle, including reserve actors.
-        return reinterpret_cast<Object(*)(Object, int)>(image + 0x2c8f8c0)(holder, index);
+        return reinterpret_cast<Object(*)(Object, int)>(image + 0x2cf0130)(holder, index);
     }
 };
 
@@ -81,7 +81,7 @@ void grantSkills(Object component, Object source, const void* skills, bool self,
         auto recipient = field<Object>(component, 0x90);
         if (valid(recipient) && recipient != source) {
             // Resolve the recipient's trainer, so the donor may be inactive or still initializing.
-            auto pc = reinterpret_cast<Object(*)(Object)>(image + 0x31523a0)(recipient);
+            auto pc = reinterpret_cast<Object(*)(Object)>(image + 0x31feb10)(recipient);
             if (guard.bonus(Party(pc, false), source, recipient)) return;
         }
     }
@@ -103,9 +103,9 @@ bool install() {
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
                             reinterpret_cast<LPCWSTR>(&install), &pinned)) return false;
     if (MH_Initialize() != MH_OK) return false;
-    if (hook(0x3161b10, "\x48\x89\x5c\x24\x08", playSkill, play)
-        && hook(0x2c8f770, "\x48\x89\x5c\x24\x10", directOrder, order)
-        && hook(0x2cbd740, "\x40\x55\x53\x56\x57", grantSkills, grant)
+    if (hook(0x320f8c0, "\x48\x89\x5c\x24\x08", playSkill, play)
+        && hook(0x2ceffe0, "\x48\x89\x5c\x24\x10", directOrder, order)
+        && hook(0x2cec550, "\x40\x55\x53\x56\x57", grantSkills, grant)
         && MH_ApplyQueued() == MH_OK) return true;
     MH_Uninitialize();
     return false;

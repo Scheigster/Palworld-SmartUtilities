@@ -12,8 +12,8 @@ local WIDTH, HEIGHT, PAGE = 520, 540, 6
 local PARTY_SLOT, BOX_SLOT = 0, 1
 local CLOSE_TEXTURE = "/Game/Pal/Texture/UI/Main_Menu/T_btn_close.T_btn_close"
 local white, muted = rgb(240, 246, 247), rgb(184, 199, 205)
-local edge, focus = rgb(118, 135, 142, 0.6), rgb(0, 194, 248)
-local speed, reserve = rgb(66, 195, 91), rgb(225, 125, 53)
+local edge, focus = rgb(158, 177, 180, 0.32), rgb(0, 194, 248)
+local speed, reserve = rgb(0, 194, 248), rgb(242, 151, 64)
 
 local function gauge(panel, source, x, y, value, fraction, color)
     label(panel, value and ("%g"):format(value) or "—", x, y, 108, 24, 14, white)
@@ -23,12 +23,12 @@ local function gauge(panel, source, x, y, value, fraction, color)
     pcall(function() bar:SetVisibility(3) end)
     pcall(function() bar:SetFillColorAndOpacity(color) end)
     pcall(function() bar:SetPercent(fraction) end)
-    add(panel.panel, bar, x, y + 30, 108, 8, 3)
+    add(panel.panel, bar, x, y + 29, 108, 10, 3)
 end
 
 local function option(panel, title, tooltip, x, y, w, h, action, background, pal)
     local frame = rect(panel, edge, x, y, w, h, 1)
-    local fill = rect(panel, rgb(29, 38, 44), x + 1, y + 1, w - 2, h - 2, 2)
+    local fill = rect(panel, rgb(24, 35, 40), x + 1, y + 1, w - 2, h - 2, 2)
     if valid(fill) and valid(background) then
         pcall(function()
             fill:SetBrush(background.Brush)
@@ -177,7 +177,7 @@ local function results(ui)
         label(panel, t(lang, "none"), 12, 244, WIDTH - 24, 32, 16, muted)
         return
     end
-    label(panel, ("%d / %d"):format(pick.page, pages), 170, 492, 180, 32, 14, white)
+    label(panel, ("%d / %d"):format(pick.page, pages), 208, 492, 104, 32, 14, white)
     local function page(title, x, step)
         option(panel, title, nil, x, 492, 62, 32, function()
             pick.page = pick.page + step
@@ -185,8 +185,8 @@ local function results(ui)
         end)
         label(panel, title, x + 31, 508, 0, 0, 16, white)
     end
-    if pick.page > 1 then page("<", 118, -1) end
-    if pick.page < pages then page(">", 340, 1) end
+    if pick.page > 1 then page("<", 146, -1) end
+    if pick.page < pages then page(">", 312, 1) end
 end
 
 function picker.update(ui, page_changed)
@@ -212,15 +212,16 @@ function picker.draw(ui, refresh)
     pcall(function() panel.panel:SetVisibility(0) end)
     ui.popup = panel.panel
     window(panel, WIDTH, HEIGHT)
+    rect(panel, rgb(8, 19, 25, 0.98), 0, 0, WIDTH, HEIGHT, -1)
     style.header(panel, t(lang, "box_pick", t(lang, key)), WIDTH, HEIGHT, WIDTH - 130)
     close_button(ui, panel, refresh)
     local speed_key = key == "water_mount" and "box_swim" or key == "glider" and "box_glide" or "box_speed"
     local search = widgets.construct(ui.tree, "/Script/UMG.EditableText")
     if valid(search) then
-        rect(panel, edge, 12, 32, 235, 29, 6)
-        rect(panel, rgb(15, 26, 34), 13, 33, 233, 27, 7)
+        rect(panel, rgb(134, 163, 172), 12, 32, 235, 29, 6)
+        rect(panel, rgb(27, 43, 50), 13, 33, 233, 27, 7)
         -- Set the Slate style before AddChildToCanvas constructs the editable widget.
-        pcall(function() search.WidgetStyle.Font.Size = 11 end)
+        pcall(function() search.WidgetStyle.Font.Size = 12 end)
         pcall(function()
             local color = search.WidgetStyle.ColorAndOpacity
             color.SpecifiedColor = white
