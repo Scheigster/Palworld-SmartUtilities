@@ -90,7 +90,7 @@ function inventory.read(adapter, authorize)
     local view = {
         owner = table.concat({ ctx.world, ctx.player, ctx.token, ctx.controller_id, ctx.pawn_id, ctx.box_id,
             address(manager), address(network), address(eq), address(equipped), address(bag), bag_id, size, page }, ":"),
-        bag_size = size, bag = {},
+        world = ctx.world, common = bag_id, bag_size = size, bag = {},
     }
     local containers, seen = { bag = bag, equipment = eq }, {}
     local refs = { equipment = equipped, bag = bag, slots = {} }
@@ -111,6 +111,7 @@ function inventory.read(adapter, authorize)
             if active then refs.slots[i] = { slot = source, empty = entry.count == 0 } end
         end
         item.contents = table.concat(contents, ",")
+        item.piles = entries
         if active then
             view.child, containers.child = entries, child
             refs.contents, refs.child = item.contents, child
