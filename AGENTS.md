@@ -9,4 +9,4 @@ Mod UE4SS Lua 5.4 pour Palworld 1.0.5, solo et hôte Windows. Voir [README.md](R
 - `palbox_picker.lua` gère la recherche dans la Palbox. Différer les clics hors de ProcessEvent. `darn_menu.lua` importe les réglages une fois. `hud_toast.lua` utilise le canal DarnToasts ou le HUD de secours.
 - `state_store.lua` ne sérialise aucun UObject. Le miroir reste à côté de Scripts, hors du dépôt en mode jonction. Le codec MIT est dans `json.lua`.
 - Le compagnon optionnel est dans `PalSchema/SmartUtility`. Maintenir la cohérence des identifiants, des tarifs, des icônes et des traductions. Conserver la forme additive `productDataArray.Items`.
-- Vérifications ciblées depuis la racine avec `pytest -q tests`. Les doubles UE4SS ne remplacent pas la validation sur copie de sauvegarde de la [roadmap](ROADMAP.md).
+- Vérifications ciblées depuis la racine avec `pytest -q tests`. Les doubles UE4SS ne remplacent pas la validation en jeu sur une copie de sauvegarde.

@@ -4,9 +4,9 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **Cible** — Palworld 1.1 sous Windows (Steam 27199634), UE4SS v4.0.0, solo ou joueur hôte en coop. Les clients distants et les serveurs dédiés ne sont pas pris en charge.
 
-**État** — Sur une copie de sauvegarde en solo, les essais ont confirmé la création automatique des quatre cases d’outils, la restauration des quatre Pals utilitaires et l’évacuation des quatre Pals avec deux outils. Utilise une copie pour le premier essai. La [roadmap](docs/ROADMAP.md) détaille les vérifications restantes, notamment en coop.
+**État** — Sur une copie de sauvegarde en solo, les essais ont confirmé la création automatique des quatre cases d’outils, la restauration des quatre Pals utilitaires et l’évacuation des quatre Pals avec deux outils. Utilise une copie pour le premier essai.
 
-**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.1 ou ultérieure de la branche 1.x à côté de Smart Utility. Les [essais sur la version 1.1](docs/PALWORLD_1_1_COMPATIBILITY.md) couvrent le solo. Le mode hôte reste à vérifier.
+**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.1 ou ultérieure de la branche 1.x à côté de Smart Utility. Les essais sur la version 1.1 couvrent le solo ; le mode hôte reste à vérifier.
 
 Smart Spheres fonctionne seul. Si [Sphere Pouch](https://github.com/Scheigster/PalworldSpherePouch) est actif, la suggestion inclut aussi le contenu de la sacoche équipée. Ne pas charger une sauvegarde de laboratoire sans ses modules et son build d’origine.
 
@@ -28,7 +28,7 @@ Dans **Jeu**, trois options sont activées par défaut, y compris sur un profil 
 - **Imposer l’ordre pacifique** garde le Pal pacifique tant qu’il est sorti et bloque l’ordre d’attaque directe. Le dernier ordre choisi dans la roue est rétabli pour l’équipe au rappel.
 - **Exclure les bonus utilitaires** filtre les passifs transmis au joueur et aux autres Pals, planeur compris. Les effets du Pal sur lui-même sont conservés. Redémarre après un changement de cette option.
 
-Le déploiement inclut `Scripts/SmartUtility/Combat.dll` pour la version Steam Windows 1.1 (build 27199634) vérifiée. Si la DLL manque, si l’exécutable diffère ou si les hooks échouent, une alerte apparaît. Seul l’ordre pacifique de la roue reste alors pris en charge. La [validation en jeu](docs/UTILITY_COMBAT.md) couvre les attaques en selle et le changement d’ordre. Les effets des passifs restent à comparer.
+Le déploiement inclut `Scripts/SmartUtility/Combat.dll` pour la version Steam Windows 1.1 (build 27199634) vérifiée. Si la DLL manque, si l’exécutable diffère ou si les hooks échouent, une alerte apparaît. Seul l’ordre pacifique de la roue reste alors pris en charge. La validation en jeu couvre les attaques en selle et le changement d’ordre ; les effets des passifs restent à comparer.
 
 ## Outils dans l’inventaire
 
@@ -49,9 +49,9 @@ Si **4** ouvre « Ordre au Pal », maintiens **Alt gauche** avant de presser **4
 
 Répète le raccourci pour reprendre l’objet précédent. **Changer d’arme**, par exemple à la molette, range automatiquement l’outil et conserve ta nouvelle sélection. Si la grille était pleine, l’objet déplacé retrouve sa case d’origine. Attends la fin du rangement avant de réorganiser la grille. Si tu as déjà remis l’outil dans le sac depuis une case prêtée vide, **Diagnostic** permet de vérifier où il se trouve.
 
-Si la confirmation du rangement a été interrompue mais que l’outil est revenu dans sa case dédiée, réessaie le retrait par clic droit. Tu peux laisser le nouvel occupant de la case d’arme en place si elle était vide avant l’emprunt. Consulte le [guide de reprise](docs/TOOL_SLOTS.md#reprise-et-retrait) si le refus persiste.
+Si la confirmation du rangement a été interrompue mais que l’outil est revenu dans sa case dédiée, réessaie le retrait par clic droit. Tu peux laisser le nouvel occupant de la case d’arme en place si elle était vide avant l’emprunt.
 
-Le glisser-déposer depuis le sac et le retrait par clic droit ont été validés en jeu pour la pioche et la hache, ainsi qu’Alt gauche + 2 pour la pioche. Consulte le [guide des outils](docs/TOOL_SLOTS.md) pour les conflits de touches, la reprise de l’ancien PoC et les essais restants.
+Le glisser-déposer depuis le sac et le retrait par clic droit ont été validés en jeu pour la pioche et la hache, ainsi qu’Alt gauche + 2 pour la pioche.
 
 ### Viser au grappin avec Alt
 
@@ -59,7 +59,7 @@ Place le grappin dans sa case dédiée. À pied ou en chute, maintiens **Alt gau
 
 Relâche Alt sans cliquer pour annuler et ranger le grappin. **Alt gauche + 1** reste disponible pour le garder en main. Si tu le tenais déjà, le maintien contrôle uniquement la visée.
 
-Règle **Maintien (ms)** ou désactive **Viser au maintien** dans DarnMenu. Voir les [priorités et cas particuliers](docs/TOOL_SLOTS.md#grappin-au-maintien).
+Règle **Maintien (ms)** ou désactive **Viser au maintien** dans DarnMenu.
 
 ### Sortir la hache, la pioche ou la canne en visant
 
@@ -67,7 +67,7 @@ Règle **Maintien (ms)** ou désactive **Viser au maintien** dans DarnMenu. Voir
 
 Pour changer de cible, rapproche-toi de l’autre ressource et tourne ton personnage vers elle. **Approche-toi** indique que tu viens de dépasser les 5 m. Pour appeler ta monture, éloigne-toi ou tourne le dos à la ressource. **Diagnostic** affiche la distance, le nombre de ressources proches et la durée du suivi.
 
-À pied ou en selle, vise un tonneau de récupération ou l’eau près d’une ombre de poisson. Le mod [détecte ces cibles jusqu’à 25 m](docs/CONTEXT_TOOLS.md#canne-à-pêche). Quand **[Alt] Sortir la canne** apparaît, un appui bref sur **Alt gauche** équipe la canne sans te faire descendre. Le lancer, la récupération à l’aimant et le mini-jeu restent manuels. La portée du lancer reste celle du jeu.
+À pied ou en selle, vise un tonneau de récupération ou l’eau près d’une ombre de poisson. Le mod détecte ces cibles jusqu’à 25 m. Quand **[Alt] Sortir la canne** apparaît, un appui bref sur **Alt gauche** équipe la canne sans te faire descendre. Le lancer, la récupération à l’aimant et le mini-jeu restent manuels. La portée du lancer reste celle du jeu.
 
 Pour désactiver à la fois la détection et l’affichage, désactive **Outils contextuels** dans DarnMenu. Les raccourcis manuels restent disponibles.
 
@@ -171,13 +171,13 @@ Conserve `base_party_size = 5` pour la cible standard. La limite technique de 1 
 
 Les Pals restent dans la sauvegarde native. Le fichier `SmartUtility/state_store.json` mémorise les identifiants des Pals et l’état de l’évacuation par monde et joueur. Au chargement, le mod peut restaurer les Pals depuis la Palbox vers leurs cases vides et débloquées. Après une évacuation réussie, le marqueur `evacuated` empêche la restauration et la création de nouvelles cases. Un miroir illisible reste intact.
 
-Les journaux JSON sont limités à 1 Mio chacun. Si un fichier est illisible ou trop volumineux, conserve-le avec sa copie `.bak` et `UE4SS.log`. Interromps les transferts et suis le [guide de reprise](docs/TOOL_SLOTS.md#reprise-et-retrait). En cas de restauration incomplète de l’inventaire, quitte sans sauvegarder si possible et repars d’une copie intacte.
+Les journaux JSON sont limités à 1 Mio chacun. Si un fichier est illisible ou trop volumineux, conserve-le avec sa copie `.bak` et `UE4SS.log`, puis interromps les transferts. En cas de restauration incomplète de l’inventaire, quitte sans sauvegarder si possible et repars d’une copie intacte.
 
 Le menu d’équipe conserve les neuf cases dès qu’une case utilitaire est occupée ou illisible. Le mod vérifie que la liste correspond à l’équipe locale avant de séparer les Pals de combat et les Pals utilitaires à l’écran. Les cases sauvegardées restent intactes. Utilise la Palbox pour gérer tes Pals utilitaires.
 
 1. Pour chaque monde et personnage concerné, libère une place par outil dans le sac ou les cases d’arme débloquées et inactives, et une place en Palbox par Pal utilitaire. Descends de ta monture si tu as des outils à rendre.
 2. Hors menu, appuie sur **Ctrl + Maj + E**, relâche puis répète dans les **5 secondes**. Un menu ou un changement de session annule la demande. Le mod vérifie la place disponible, range l’outil en main, rend les outils et rétablit les six cases natives. Il revérifie ensuite la Palbox, rappelle la monture, rend les Pals et ramène l’équipe à cinq. Attends la confirmation, visible même si DarnToasts est muet.
-3. Vérifie les outils, chaque Pal rendu et les cinq Pals de combat. En cas d’échec, certains retours peuvent avoir abouti. Garde le mod installé, vérifie les inventaires et corrige le problème avant de répéter la commande. Après confirmation, sauvegarde et quitte le jeu. Si le miroir est indisponible, le mod ne peut pas mémoriser l’évacuation au prochain lancement. Redémarre complètement Palworld entre deux mondes tant que le [passage par le titre](docs/ROADMAP.md#essais-de-stabilisation-sur-copies) reste à valider.
+3. Vérifie les outils, chaque Pal rendu et les cinq Pals de combat. En cas d’échec, certains retours peuvent avoir abouti. Garde le mod installé, vérifie les inventaires et corrige le problème avant de répéter la commande. Après confirmation, sauvegarde et quitte le jeu. Si le miroir est indisponible, le mod ne peut pas mémoriser l’évacuation au prochain lancement. Redémarre complètement Palworld entre deux mondes tant que le passage par le titre reste à valider.
 4. Jeu fermé, retire `SmartUtility` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles. Le compagnon peut rester installé pour conserver les objets achetés. Le retrait des objets personnalisés déjà possédés n’a pas été validé.
 
 **Compatibilité** — BaseMonitor et PalDumper gardent leurs touches. PalWheel et InstantPalboxSearch restent indépendants. L’essai conjoint à quatre slots reste à faire. Avant de modifier `base_party_size` ou d’ajouter un mod de taille d’équipe comme More Pal Slots, fais un Safe-Shrink. Si la taille de combat détectée diffère de la configuration, les actions sont suspendues. Rétablis la configuration précédente, évacue, sauvegarde et quitte avant de changer de taille.
@@ -189,6 +189,6 @@ python -m pip install pytest lupa
 pytest -q tests
 ```
 
-Voir la [reconstruction de la DLL](docs/UTILITY_COMBAT.md) et les [contrôles avant publication](docs/PRE_RELEASE.md). Les numéros de Palworld et d’UE4SS désignent les prérequis. Identifie une version de test de Smart Utility par son commit Git.
+Les numéros de Palworld et d’UE4SS désignent les prérequis. Identifie une version de test de Smart Utility par son commit Git.
 
 Le miroir utilise [json.lua v0.1.2](https://github.com/rxi/json.lua/tree/v0.1.2), distribué sous licence MIT avec le mod.
