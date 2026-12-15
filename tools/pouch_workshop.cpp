@@ -20,16 +20,29 @@ bool canInclude(Array<Guid> ids, Guid bag, Guid child, uint8_t mode) {
     return matches == 1;
 }
 
+bool sourceList(uintptr_t site) {
+    // The convert-item server reuses its own list for both validation and material transfer.
+    return site == 0x2fa11c0 || site == 0x2fa0445 || site == 0x3006182;
+}
+
+bool insertAfterBag(Array<Guid>& ids, Guid bag, Guid child, uint8_t mode) {
+    if (!canInclude(ids, bag, child, mode)) return false;
+    int index = 0;
+    while (ids.data[index] != bag) ++index;
+    const int size = ids.size++;
+    if (ids.size > ids.capacity) game<void(*)(Array<Guid>*, int)>(0xc006b0)(&ids, size);
+    std::move_backward(ids.data + index + 1, ids.data + size, ids.data + ids.size);
+    ids.data[index + 1] = child;
+    return true;
+}
+
 __declspec(noinline) void includeEquipped(Object context, const Guid* player, Array<Guid>* ids, uint8_t mode) {
     auto site = reinterpret_cast<uintptr_t>(_ReturnAddress()) - reinterpret_cast<uintptr_t>(base);
     collect(context, player, ids, mode);
-    if ((site != 0x2fa11c0 && site != 0x2fa0445) || !currentThread() || !active
+    if (!sourceList(site) || !currentThread() || !active
         || !ids || !player || *player != Guid{0, 0, 0, 1} || !includesInventory(mode) || owner != localSession()) return;
     auto child = readEquipped(owner, {});
-    if (!child.container || !canInclude(*ids, owner.bagId, child.id.local, mode)) return;
-    int index = ids->size++;
-    if (ids->size > ids->capacity) game<void(*)(Array<Guid>*, int)>(0xc006b0)(ids, index);
-    ids->data[index] = child.id.local;
+    if (child.container) insertAfterBag(*ids, owner.bagId, child.id.local, mode);
 }
 bool install() {
     if (!initialize()) return false;

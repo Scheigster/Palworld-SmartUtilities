@@ -16,6 +16,17 @@ int wmain(int argc, wchar_t** argv) {
     assert(!canInclude(ids, bag, {}, 2));
     assert(!canInclude(ids, {5}, child, 2));
     assert(!canInclude({data, 2, 1}, bag, child, 2));
+    assert(sourceList(0x3006182));
+    assert(sourceList(0x2fa11c0) && sourceList(0x2fa0445));
+    assert(!sourceList(0x3006181));
+    data[2] = {6};
+    ids.size = 3;
+    assert(insertAfterBag(ids, bag, child, both));
+    assert(ids.size == 4 && data[0] == baseId && data[1] == bag && data[2] == child && data[3] == Guid{6});
+    assert(!insertAfterBag(ids, bag, child, both));
+    ids.size = 2;
+    assert(!insertAfterBag(ids, bag, child, baseOnly));
+    assert(ids.size == 2 && data[0] == baseId && data[1] == bag);
     data[2] = bag;
     assert(!canInclude({data, 3, 4}, bag, child, 2));
 }
