@@ -213,6 +213,37 @@ def test_solo_stock_preserves_positions_and_separates_equipped_from_carried(pair
                 pair_api(level, WORLD)
 
 
+def test_solo_evacuation_requires_local_parents_and_proves_conservation(pair_api):
+    from pouch_pair_save import EQUIPMENT_PERMISSION, SOLO_EQUIPMENT, evacuation, verify_evacuated
+
+    _, children, instances = experiment()
+    inventories = [digit * 32 for digit in "456789"]
+    equipment = container(SOLO_EQUIPMENT, 1, [slot(0, 1, POUCH, FIRST)], EQUIPMENT_PERMISSION)
+    common = container(PARENT, 4, [slot(1, 1, POUCH, SECOND), slot(2, 47, SPHERE)])
+    level = world([common, equipment], children, instances)
+    before = evacuation(level, WORLD, inventories, inventories[0])
+    assert before["totals"] == {SPHERE: 57}
+    assert before["equipped"] == (ZERO, "1" * 32)
+    assert len(before["pouches"]) == 2
+    missed = container(b"\xaa" * 16, 1, [slot(0, 1, POUCH, SECOND)])
+    with pytest.raises(ValueError, match="outside"):
+        evacuation(world([container(PARENT, 4, []), equipment, missed], children, instances),
+                   WORLD, inventories, inventories[0])
+    with pytest.raises(ValueError):
+        evacuation(level + name(POUCH), WORLD, inventories, inventories[0])
+    for amount in (56, 57, 58):
+        cleaned = world([container(PARENT, 4, [slot(2, amount, SPHERE)])], [], [])
+        if amount == 57:
+            verify_evacuated(cleaned, WORLD, inventories[0], before)
+            with pytest.raises(ValueError):
+                verify_evacuated(cleaned + FIRST, WORLD, inventories[0], before)
+            with pytest.raises(ValueError):
+                verify_evacuated(cleaned, "B" * 32, inventories[0], before)
+        else:
+            with pytest.raises(ValueError):
+                verify_evacuated(cleaned, WORLD, inventories[0], before)
+
+
 def test_live_pair_requires_both_original_parents_and_their_exact_contents(pair_api):
     from pouch_pair_save import verify_live, SPHERES
     state = pair_api(world(*experiment()), WORLD)

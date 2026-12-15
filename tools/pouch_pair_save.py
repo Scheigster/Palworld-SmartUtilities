@@ -1,10 +1,11 @@
 """Reconstruct the sphere pouch A/B experiment from a decoded world save."""
 
+from collections import Counter
 import struct
 
 from pouch_chest_save import _bytes, chests
 from pouch_probe import ZERO, guid, ownership
-from pouch_save import _field, _guid, _name, _records, _string, container_records, dynamic_items, inventory, saved_item
+from pouch_save import _field, _guid, _name, _records, _string, container, container_records, dynamic_items, inventory, saved_item
 
 
 POUCH = "SmartUtility_SpherePouch"
@@ -54,6 +55,12 @@ def solo_equipment(level, inventory_ids):
 
 def solo_stock(level, inventory_ids):
     """Validate all saved children, including unequipped ones, in fixed catalog order."""
+    pouches, children = _solo_owners(level, inventory_ids)
+    equipped = next((identity for identity, item in pouches.items() if item["parent"] == _guid(SOLO_EQUIPMENT)), None)
+    return equipped, children
+
+
+def _solo_owners(level, inventory_ids):
     key = _guid(SOLO_EQUIPMENT)
     inventory_ids = [guid(value) for value in inventory_ids]
     if len(inventory_ids) != 6 or len(set(inventory_ids)) != 6:
@@ -64,8 +71,56 @@ def solo_stock(level, inventory_ids):
     pouches, children = _scan(level, require_equipment=True)
     if children.keys() & (owners | {p["parent"] for p in pouches.values()}):
         raise ValueError("Shared pouch child")
-    equipped = next((identity for identity, item in pouches.items() if item["parent"] == key), None)
-    return equipped, children
+    return pouches, children
+
+
+def _raw_guid(value):
+    return struct.pack("<4I", *(int(value[i:i + 8], 16) for i in range(0, 32, 8)))
+
+
+def _bag_totals(level, common):
+    totals = Counter()
+    for item in container(container_records(level), _raw_guid(common))["items"]:
+        if item["static"] in SPHERES:
+            if item["created"] != ZERO or item["local"] != ZERO:
+                raise ValueError("Unexpected dynamic sphere")
+            totals[item["static"]] += item["count"]
+    return totals
+
+
+def evacuation(level, world, inventory_ids, common):
+    """Audit the whole registry before moving anything. Never use a saved slot as a live endpoint."""
+    ids = [guid(value) for value in inventory_ids]
+    common = guid(common)
+    pouches, children = _solo_owners(level, ids)
+    if common not in ids or not pouches:
+        raise ValueError("Missing bag or pouch")
+    # One equipment permission, one slot and one dynamic record per pouch.
+    if (level.count(POUCH.encode()) != 1 + 2 * len(pouches) or POUCH.encode("utf-16-le") in level
+            or level.count(SOLO_EQUIPMENT) != 1):
+        raise ValueError("Unaccounted pouch reference")
+    totals = _bag_totals(level, common)
+    equipped = None
+    for identity, item in pouches.items():
+        if item["parent"] == _guid(SOLO_EQUIPMENT):
+            equipped = identity
+        elif item["parent"] != common:
+            raise ValueError("Recover every pouch outside the bag and equipment first")
+        for static, count in children[item["child"]]:
+            totals[static] += count
+    return {"world": guid(world), "common": common, "equipped": equipped, "pouches": list(pouches.values()),
+            "children": children, "totals": dict(totals)}
+
+
+def verify_evacuated(level, world, common, before):
+    """Compare a new save against a successful audit of the same isolated world."""
+    if guid(world) != before["world"] or guid(common) != before["common"]:
+        raise ValueError("World or bag changed during evacuation")
+    verify_removed(level)
+    if any(_raw_guid(child) in level for child in before["children"]):
+        raise ValueError("Former child still referenced")
+    if _bag_totals(level, before["common"]) != before["totals"]:
+        raise ValueError("Sphere totals changed during evacuation")
 
 
 def verify_removed(level: bytes):
@@ -74,7 +129,7 @@ def verify_removed(level: bytes):
         pouches, children = _scan(level)
     except struct.error as exc:
         raise ValueError("Truncated pouch save data") from exc
-    if pouches or children or POUCH.encode() in level or POUCH.encode("utf-16-le") in level:
+    if pouches or children or SOLO_EQUIPMENT in level or POUCH.encode() in level or POUCH.encode("utf-16-le") in level:
         raise ValueError("Pouch records still present")
 
 
