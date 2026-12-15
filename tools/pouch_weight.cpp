@@ -121,6 +121,7 @@ ENTRY(su_weight_refresh) {
     game<void(*)(Object)>(0x31af5d0)(inventory);
     return observed && !failed;
 }
+ENTRY(su_weight_ready) { return currentThread() && !failed && currentInventory(); }
 ENTRY(su_weight_start) {
     static const bool ready = install();
     if (!ready || !currentThread() || active) return 0;

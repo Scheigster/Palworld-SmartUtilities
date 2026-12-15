@@ -1,8 +1,9 @@
 #include <cassert>
 #include <pouch_retire.cpp>
+#include "probe_build.hpp"
 
 int wmain(int argc, wchar_t** argv) {
-    assert(argc == 2 && matchesGameFile(argv[1]));
+    if (!checkProbeBuild(argc, argv)) return 1;
     assert(!su_retire_ready(nullptr) && !su_retire_apply(nullptr));
     Name keys[]{1, 2, 3};
     assert(unlockIndex({keys, 3, 3}, 2) == 1);

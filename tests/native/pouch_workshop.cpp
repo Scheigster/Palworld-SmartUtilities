@@ -1,10 +1,12 @@
 #include <cassert>
 #include <pouch_workshop.cpp>
+#include "probe_build.hpp"
 
 int wmain(int argc, wchar_t** argv) {
-    assert(argc == 2 && matchesGameFile(argv[1]));
+    if (!checkProbeBuild(argc, argv)) return 1;
     assert(!su_workshop_start(nullptr));
     assert(!su_workshop_stop(nullptr));
+    assert(!su_workshop_ready(nullptr));
     Guid bag{2}, baseId{3}, child{4};
     Guid data[4]{baseId, bag};
     Array<Guid> ids{data, 2, 4};

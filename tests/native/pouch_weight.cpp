@@ -1,11 +1,13 @@
 #include <cassert>
 #include <pouch_weight.cpp>
+#include "probe_build.hpp"
 
 int wmain(int argc, wchar_t** argv) {
-    assert(argc == 2 && matchesGameFile(argv[1]));
+    if (!checkProbeBuild(argc, argv)) return 1;
     assert(!su_weight_start(nullptr));
     assert(!su_weight_refresh(nullptr));
     assert(!su_weight_stop(nullptr));
+    assert(!su_weight_ready(nullptr));
     Guid keys[9]{{1}, {2}, {3}, {4}, {5}, {6}};
     Array<Guid> native{keys, 6, 9};
     Extras extra{};

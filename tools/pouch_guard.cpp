@@ -120,5 +120,8 @@ ENTRY(su_guard_stop) {
     return !incomplete;
 }
 ENTRY(su_guard_refused_sale) { return currentThread() && refusedSale; }
+ENTRY(su_guard_ready) {
+    return currentThread() && active.load() && !incomplete && session == localSession();
+}
 ENTRY(su_guard_refused_disposal) { return currentThread() && refusedDisposal; }
 ENTRY(su_guard_removed) { return currentThread() && removed; }

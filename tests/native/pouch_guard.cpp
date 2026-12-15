@@ -1,10 +1,12 @@
 #include <cassert>
 #include <pouch_guard.cpp>
+#include "probe_build.hpp"
 
 int wmain(int argc, wchar_t** argv) {
-    assert(argc == 2 && matchesGameFile(argv[1]));
+    if (!checkProbeBuild(argc, argv)) return 1;
     assert(!su_guard_start(nullptr));
     assert(!su_guard_stop(nullptr));
+    assert(!su_guard_ready(nullptr));
     assert(!matchesWorld(L""));
     assert(matchesWorld(SU_WORLD_TEXT(SU_TEST_WORLD)));
     assert(matchesWorld(L"SaveGames/" SU_WORLD_TEXT(SU_TEST_WORLD) L"/"));

@@ -1,8 +1,9 @@
 #include <cassert>
 #include <pouch_owner.cpp>
+#include "probe_build.hpp"
 
 int wmain(int argc, wchar_t** argv) {
-    assert(argc == 2 && matchesGameFile(argv[1]));
+    if (!checkProbeBuild(argc, argv)) return 1;
     assert(!su_owner_start(nullptr));
     assert(!su_owner_resume_equipment(nullptr));
     assert(!su_owner_begin(nullptr));

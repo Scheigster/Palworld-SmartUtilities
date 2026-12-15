@@ -68,3 +68,4 @@ ENTRY(su_workshop_stop) {
     owner = {};
     return 1;
 }
+ENTRY(su_workshop_ready) { return currentThread() && active && owner == localSession(); }

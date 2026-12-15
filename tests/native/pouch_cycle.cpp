@@ -1,10 +1,12 @@
 #include <cassert>
 #include <pouch_cycle.cpp>
+#include "probe_build.hpp"
 
 int wmain(int argc, wchar_t** argv) {
-    assert(argc == 2 && matchesGameFile(argv[1]));
+    if (!checkProbeBuild(argc, argv)) return 1;
     assert(!su_cycle_start(nullptr));
     assert(!su_cycle_stop(nullptr));
+    assert(!su_cycle_ready(nullptr) && !su_cycle_refresh(nullptr));
     Name names[]{22, 99, 44, 11, 33};
     Array<Name> order{names, 5, 5};
     assert(distance(order, 22, 22, true) == INT_MAX);

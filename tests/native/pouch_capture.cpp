@@ -1,8 +1,9 @@
 #include <cassert>
 #include <pouch_capture.cpp>
+#include "probe_build.hpp"
 
 int wmain(int argc, wchar_t** argv) {
-    assert(argc == 2 && matchesGameFile(argv[1]));
+    if (!checkProbeBuild(argc, argv)) return 1;
     assert(!su_capture_start(nullptr));
     assert(!su_capture_stop(nullptr));
     assert(!su_capture_bag_first(nullptr));

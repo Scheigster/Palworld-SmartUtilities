@@ -1,9 +1,17 @@
 #include <cassert>
 #include <pouch_gain.cpp>
+#include "probe_build.hpp"
 
 int wmain(int argc, wchar_t** argv) {
-    assert(argc == 2 && matchesGameFile(argv[1]));
+    if (!checkProbeBuild(argc, argv)) return 1;
     assert(!su_gain_start(nullptr) && !su_gain_finish(nullptr));
+    assert(!su_gain_listen(nullptr) && !su_gain_ready(nullptr) && !su_gain_stop(nullptr));
+    for (int i = 0; i < 10; ++i) spheres[i] = i + 21;
+    for (int i = 0; i < 10; ++i) assert(sphereIndex(i + 21) == i);
+    assert(sphereIndex(31) == -1 && sphereIndex(0) == -1);
+    assert(!eligible(0x317aed1, 21, true) && !eligible(0x317aed2, 31, true));
+    assert(eligible(0x317aed2, 21, true) && eligible(0x30739fb, 30, true));
+    assert(!eligible(0x317aed2, 21, false));
     assert(portion(3, 0, 3, true) == 3);
     assert(portion(3, 2, 3, true) == 1);
     assert(portion(3, 3, 3, true) == 0);

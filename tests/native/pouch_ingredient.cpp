@@ -1,8 +1,9 @@
 #include <cassert>
 #include <pouch_ingredient.cpp>
+#include "probe_build.hpp"
 
 int wmain(int argc, wchar_t** argv) {
-    assert(argc == 2 && matchesGameFile(argv[1]));
+    if (!checkProbeBuild(argc, argv)) return 1;
     assert(!su_ingredient_reject_six(nullptr));
     assert(!su_ingredient_take_four(nullptr));
     assert(!su_ingredient_take_last(nullptr));

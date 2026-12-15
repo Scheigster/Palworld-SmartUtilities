@@ -132,11 +132,33 @@ ENTRY(su_cycle_start) {
     owner = localSession();
     if (!owner.manager) return 0;
     selector = read<Object>(owner.pawn, 0xc00);
-    if (!valid(selector) || game<Container>(0x2c489e0)(selector, 0) != owner.bag || !equipped().container) return 0;
+    if (!valid(selector) || game<Container>(0x2c489e0)(selector, 0) != owner.bag
+        || !equipment(lookup(owner.manager, equipmentId))
+        || (!equipped().container && !emptySlot(resolve(owner.manager, {equipmentId, 0})))) return 0;
     active = true;
     return 1;
 }
 ENTRY(su_cycle_ready) { return currentThread() && !failed && local(selector); }
+ENTRY(su_cycle_refresh) {
+    if (!su_cycle_ready(nullptr) || selecting.container) return 0;
+    if (!selected.container || available(selected)) return 1;
+    if (selected.type != read<Name>(selector, 0x170)) {
+        selected = {};
+        return 1;
+    }
+    const int size = read<int>(owner.bag, 120);
+    if (size <= 0 || size > 1024) return 0;
+    for (int i = 0; i < size; ++i) {
+        auto slot = resolve(owner.manager, {owner.bagId, i});
+        if (!slot) return 0;
+        if (read<Name>(slot, 300) != selected.type) continue;
+        if (read<int>(slot, 340) <= 0 || read<Identity>(slot, 308) != Identity{}) return 0;
+        game<void(*)(Object, int)>(0x2c55770)(selector, i);
+        return local(selector) && !selected.container;
+    }
+    step(selector, true);
+    return local(selector) && !failed && (!selected.container || available(selected));
+}
 ENTRY(su_cycle_child) {
     return su_cycle_ready(nullptr) && selected.container && available(selected)
         && read<Name>(selector, 0x170) == selected.type;
