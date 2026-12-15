@@ -6,7 +6,7 @@ import struct
 from pouch_save import _field, _guid, _name, _string, container, container_records
 
 
-CHEST_TYPES = {"ItemChest", "ItemChest_02", "ItemChest_03"}
+CHEST_TYPES = {"ItemChest", "ItemChest_02", "ItemChest_03", "Box02_Iron"}
 ITEM_MODULE = "EPalMapObjectConcreteModelModuleType::ItemContainer"
 END = _name("None")
 

@@ -84,13 +84,14 @@ def chests(monkeypatch):
     return chests
 
 
-def test_solo_chest_has_the_content_of_its_native_child(chests):
-    decoded = chests(level([chest()], [container()]))
+@pytest.mark.parametrize("kind", ["ItemChest", "Box02_Iron"])
+def test_solo_chest_has_the_content_of_its_native_child(chests, kind):
+    decoded = chests(level([chest(static=kind)], [container()]))
     assert list(decoded) == ["1" * 32]
     saved = decoded["1" * 32]
     assert saved["model"] == "1" * 32
     assert saved["concrete"] == "2" * 32
-    assert saved["static"] == "ItemChest"
+    assert saved["static"] == kind
     assert saved["child"] == "3" * 32
     assert saved["capacity"] == 10
     assert saved["items"] == [

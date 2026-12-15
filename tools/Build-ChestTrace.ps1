@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)] [string]$MinHook,
     [Parameter(Mandatory)] [string]$GameExecutable,
     [Parameter(Mandatory)] [string]$Output,
-    [ValidateSet('chest_trace', 'pouch_guard', 'pouch_owner', 'pouch_weight', 'pouch_capture', 'pouch_cycle')]
+    [ValidateSet('chest_trace', 'pouch_guard', 'pouch_owner', 'pouch_weight', 'pouch_capture', 'pouch_cycle', 'pouch_workshop')]
     [string]$Probe = 'chest_trace',
     [ValidatePattern('^[0-9a-fA-F]{32}$')] [string]$TestWorld
 )
