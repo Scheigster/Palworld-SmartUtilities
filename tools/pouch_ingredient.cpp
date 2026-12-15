@@ -1,5 +1,5 @@
 // One synchronous server request per trial. Arm the workshop collector for the same call.
-#include "pouch_stock.hpp"
+#include "pouch_plan.hpp"
 #include <intrin.h>
 
 namespace {
@@ -11,8 +11,8 @@ static_assert(offsetof(Ingredient, amount) == 8);
 using Consume = uint8_t(*)(Object, const Guid*, const Array<Ingredient>*, uint8_t, const Guid*);
 
 Amounts allocation(int bag, int child, int amount, uint8_t mode) {
-    if ((mode != 0 && mode != 2) || bag < 0 || child < 0 || child > INT_MAX - bag) return {};
-    if (mode == 2) amount = std::min(amount, bag + child);
+    if (!includesInventory(mode) || bag < 0 || child < 0 || child > INT_MAX - bag) return {};
+    if (mode == both) amount = std::min(amount, bag + child);
     return split(bag, child, amount, false);
 }
 
@@ -46,15 +46,8 @@ __declspec(noinline) int debit(Object inventory, const Name* type, int amount, O
     }
     op.seen = true;
     auto parts = allocation(op.stock.bag, op.stock.child, amount, op.mode);
-    for (bool child : {false, true}) {
-        int n = child ? parts.child : parts.bag;
-        if (!n) continue;
-        if (failed || !op.current()) { failed = true; break; }
-        int result = removeItems(inventory, type, n, child ? op.stock.container : source);
-        (child ? op.stock.child : op.stock.bag) -= n;
-        if (result != n || !op.current()) { failed = true; break; }
-        op.confirmed += n;
-    }
+    if (!applyCosts(op.owner, op.stock, parts, [&] { return !failed && op.current(); })) failed = true;
+    else op.confirmed = parts.bag + parts.child;
     return op.confirmed;
 }
 
@@ -76,7 +69,7 @@ bool trial(int bag, int child, int amount) {
     if (!valid(player) || player != game<Object(*)(Object)>(0x2c63ee0)(owner.controller)) return false;
     auto stock = readStock(owner, spheres[0]);
     if (!stock.container || stock.bag != bag || stock.child != child) return false;
-    Operation op{owner, read<Object>(player, 0x638), stock, amount, 0};
+    Operation op{owner, read<Object>(player, 0x638), stock, amount, inventoryOnly};
     if (!op.current()) return false;
     Ingredient item{stock.type, amount};
     const Array<Ingredient> items{&item, 1, 1};

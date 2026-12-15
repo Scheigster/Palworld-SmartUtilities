@@ -1,14 +1,10 @@
 // Isolated AddItem trial. Both destinations are planned before the engine applies either change.
-#include "pouch_stock.hpp"
+#include "pouch_plan.hpp"
 #include <intrin.h>
 
 namespace {
 using namespace pouch;
-struct Item { Name type; Identity identity; int count; float condition; };
-struct Change { Item item; SlotId slot, other; };
 struct Grant { Name type; int count; };
-static_assert(sizeof(Item) == 48 && sizeof(Change) == 88 && offsetof(Change, slot) == 48);
-using Plan = uint8_t(*)(Object, const Guid*, const Array<Item>*, const Array<Stack>*, Array<Change>*, Array<uint8_t>*);
 using Add = uint8_t(*)(Object, const Grant*, const Guid*, void*, void*, void*);
 Plan plan;
 Add add;
@@ -56,7 +52,8 @@ __declspec(noinline) uint8_t route(Object manager, const Guid* bag, const Array<
     if (single) take = std::min(take, 1);
     if (!take) return plan(manager, bag, items, costs, changes, overflow);
     int index = static_cast<int>(std::find(spheres.begin(), spheres.end(), stock.type) - spheres.begin());
-    if (!allowed(resolve(manager, {stock.id.local, index}), stock.type)) return 26;
+    if (!allowed(resolve(manager, {stock.id.local, index}), stock.type))
+        return plan(manager, bag, items, costs, changes, overflow);
     Item item = *items->data;
     item.count = take;
     Array<Item> batch{&item, 1, 1};
@@ -64,6 +61,7 @@ __declspec(noinline) uint8_t route(Object manager, const Guid* bag, const Array<
     if (result >= 2 || overflow->size || !accepted(*changes, stock.id.local, index, stock.type, stock.child + take)
         || !current()) {
         changes->size = overflow->size = 0;
+        if (current()) return plan(manager, bag, items, costs, changes, overflow);
         failed = true;
         return 27;
     }
@@ -87,7 +85,7 @@ __declspec(noinline) uint8_t receive(Object manager, const Grant* grant, const G
         stock.child += stored;
         stock.bag += received - stored;
     }
-    if (!seen || !current()) failed = true;
+    if (result != 0 || !seen || !current()) failed = true;
     return result;
 }
 bool install() {
@@ -107,7 +105,8 @@ ENTRY(su_gain_start) {
     owner = localSession();
     if (!owner.manager) return 0;
     stock = readStock(owner, spheres[0]);
-    if (!stock.container || stock.bag > 7 || stock.child > 7) return 0;
+    if (!stock.container || stock.bag > 7 || stock.child > 7
+        || !allowed(resolve(owner.manager, {stock.id.local, 0}), stock.type)) return 0;
     active = enabled = true;
     single = seen = false;
     received = stored = 0;

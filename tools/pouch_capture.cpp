@@ -1,5 +1,5 @@
 // Manual solo trial. Only capture-specific calls can see the equipped child.
-#include "pouch_stock.hpp"
+#include "pouch_plan.hpp"
 #include <algorithm>
 #include <intrin.h>
 
@@ -57,6 +57,11 @@ int debit(Object data, const Name* type, int amount, bool recovery, void* contex
     auto parts = split(stock.bag, stock.child, amount, childFirst);
     if (!parts.valid() || amount != pending->amount) return 0;
     pending->debited = true;
+    if (parts.bag && parts.child) {
+        if (recovery || !applyCosts(owner, stock, parts, [&] { return current(data); })) failed = true;
+        else pending->confirmed = amount;
+        return pending->confirmed;
+    }
     for (bool child : {childFirst, !childFirst}) {
         int n = child ? parts.child : parts.bag;
         if (!n) continue;
@@ -64,8 +69,8 @@ int debit(Object data, const Name* type, int amount, bool recovery, void* contex
         auto source = child ? stock.container : owner.bag;
         int result{};
         if (recovery) {
-            struct Item { Name name; Identity identity; } item{*type, {}};
-            using Remove = uint8_t(*)(Object, const Guid*, const Item*, int, void*);
+            struct RecoveryItem { Name name; Identity identity; } item{*type, {}};
+            using Remove = uint8_t(*)(Object, const Guid*, const RecoveryItem*, int, void*);
             const auto key = child ? stock.id.local : owner.bagId;
             auto status = game<Remove>(0x2fb96e0)(owner.manager, &key, &item, n, context);
             if (status < 2) result = n;

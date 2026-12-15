@@ -18,4 +18,22 @@ int wmain(int argc, wchar_t** argv) {
     assert(last.bag == 0 && last.child == 1);
     auto baseRemainder = allocation(2, 3, 6, 2);
     assert(baseRemainder.bag == 2 && baseRemainder.child == 3);
+    Expected expected[] = {{{{1}, 0}, 0}, {{{2}, 3}, 1}};
+    Change entries[2]{};
+    entries[0].slot = expected[1].slot;
+    entries[0].item.type = 25;
+    entries[0].item.count = 1;
+    entries[1].slot = expected[0].slot;
+    Array<Change> changes{entries, 2, 2};
+    assert(matchesPlan(changes, expected, 2, 25));
+    assert(!matchesPlan(changes, expected, 1, 25));
+    assert(!matchesPlan(changes, expected, 2, 77));
+    entries[1].slot = entries[0].slot;
+    assert(!matchesPlan(changes, expected, 2, 25));
+    entries[1].slot = expected[0].slot;
+    entries[1].item.count = 1;
+    assert(!matchesPlan(changes, expected, 2, 25));
+    entries[1].item.count = 0;
+    entries[0].item.identity.local = {1};
+    assert(!matchesPlan(changes, expected, 2, 25));
 }

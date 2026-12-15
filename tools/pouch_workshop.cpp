@@ -1,5 +1,5 @@
 // Manual solo trial. Extend the temporary ingredient lookup, preserving the original base containers.
-#include "pouch_native.hpp"
+#include "pouch_stock.hpp"
 #include <intrin.h>
 
 namespace {
@@ -10,7 +10,7 @@ Session owner;
 bool active;
 
 bool canInclude(Array<Guid> ids, Guid bag, Guid child, uint8_t mode) {
-    if ((mode != 0 && mode != 2) || !ids.data || ids.size <= 0 || ids.size > 4096
+    if (!includesInventory(mode) || !ids.data || ids.size <= 0 || ids.size > 4096
         || ids.capacity < ids.size || child == Guid{} || bag == Guid{}) return false;
     int matches = 0;
     for (int i = 0; i < ids.size; ++i) {
@@ -24,16 +24,9 @@ __declspec(noinline) void includeEquipped(Object context, const Guid* player, Ar
     auto site = reinterpret_cast<uintptr_t>(_ReturnAddress()) - reinterpret_cast<uintptr_t>(base);
     collect(context, player, ids, mode);
     if ((site != 0x2fa11c0 && site != 0x2fa0445) || !currentThread() || !active
-        || !ids || !player || *player != Guid{0, 0, 0, 1} || mode == 1 || owner != localSession()) return;
-    auto child = equippedChild(owner);
+        || !ids || !player || *player != Guid{0, 0, 0, 1} || !includesInventory(mode) || owner != localSession()) return;
+    auto child = readEquipped(owner, {});
     if (!child.container || !canInclude(*ids, owner.bagId, child.id.local, mode)) return;
-    for (int i = 0; i < static_cast<int>(spheres.size()); ++i) {
-        auto slot = resolve(owner.manager, {child.id.local, i});
-        if (!slot) return;
-        if (emptySlot(slot)) continue;
-        if (read<Name>(slot, 300) != spheres[i] || read<int>(slot, 340) <= 0
-            || read<Identity>(slot, 308) != Identity{}) return;
-    }
     int index = ids->size++;
     if (ids->size > ids->capacity) game<void(*)(Array<Guid>*, int)>(0xc006b0)(ids, index);
     ids->data[index] = child.id.local;
