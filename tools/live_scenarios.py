@@ -113,7 +113,7 @@ def inventory(folder, world, oodle, *, pair=False, removed=False, observations=(
         result["pair"] = pairs.pair(level, world["guid"], inventory_ids=[b["id"] for b in bags.values()])
         probe.ownership(result["pair"], "PalSphere_Tera")
     if removed:
-        pairs.verify_removed(level)
+        pairs.verify_removed(level, user)
     if observations:
         before, after = observations
         check_session(world["guid"], before, after)

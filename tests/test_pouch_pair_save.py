@@ -161,6 +161,29 @@ def test_cleanup_refuses_any_instance_slot_or_marked_child(pair_api):
             verify_removed(world(*data))
 
 
+def test_solo_research_spends_one_ancient_point_and_blocks_removal(pair_api):
+    from pouch_pair_save import verify_removed, verify_research
+
+    def player(names, ancient, normal=13):
+        recipes = struct.pack("<I", len(names)) + b"".join(name(n) for n in names)
+        return (tag("TechnologyPoint", "IntProperty", struct.pack("<i", normal))
+                + tag("bossTechnologyPoint", "IntProperty", struct.pack("<i", ancient))
+                + tag("UnlockedRecipeTechnologyNames", "ArrayProperty", recipes, name("NameProperty")))
+
+    clean = world([container(PARENT, 10, [])], [], [])
+    locked = player(["Cloth"], 8)
+    unlocked = player(["Cloth", POUCH], 7)
+    verify_research(locked, unlocked)
+    verify_removed(clean, locked)
+    for data in (unlocked, locked + POUCH.encode("utf-16-le")):
+        with pytest.raises(ValueError, match="player"):
+            verify_removed(clean, data)
+    for bad in (player([POUCH], 7), player(["Cloth", POUCH], 8), player(["Cloth", POUCH], 7, 12),
+                player(["Cloth", POUCH, POUCH], 7), unlocked[:-1]):
+        with pytest.raises(ValueError):
+            verify_research(locked, bad)
+
+
 def test_solo_equipment_is_a_reserved_single_slot_with_an_exclusive_parent(pair_api):
     from pouch_pair_save import solo_equipment, verify_removed
     key = struct.pack("<4I", 0x5355504F, 0x55434845, 0x51554950, 1)

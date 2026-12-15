@@ -112,18 +112,47 @@ def evacuation(level, world, inventory_ids, common):
             "children": children, "totals": dict(totals)}
 
 
-def verify_evacuated(level, world, common, before):
+def verify_evacuated(level, world, common, before, *, player=None):
     """Compare a new save against a successful audit of the same isolated world."""
     if guid(world) != before["world"] or guid(common) != before["common"]:
         raise ValueError("World or bag changed during evacuation")
-    verify_removed(level)
+    verify_removed(level, player)
     if any(_raw_guid(child) in level for child in before["children"]):
         raise ValueError("Former child still referenced")
     if _bag_totals(level, before["common"]) != before["totals"]:
         raise ValueError("Sphere totals changed during evacuation")
 
 
-def verify_removed(level: bytes):
+def _research(player):
+    def points(field):
+        data, _ = _field(player, field, "Int")
+        value, = struct.unpack("<i", data)
+        if value < 0:
+            raise ValueError("Invalid technology points")
+        return value
+
+    try:
+        raw, _ = _field(player, "UnlockedRecipeTechnologyNames", "Array", "NameProperty")
+        count, = struct.unpack_from("<I", raw)
+        pos, learned = 4, set()
+        for _ in range(count):
+            name, size = _string(raw[pos:])
+            learned.add(name)
+            pos += size
+        if pos != len(raw) or len(learned) != count:
+            raise ValueError("Invalid unlocked technology list")
+        return learned, points("TechnologyPoint"), points("bossTechnologyPoint")
+    except struct.error as exc:
+        raise ValueError("Malformed technology data") from exc
+
+
+def verify_research(before, after):
+    learned, points, ancient = _research(before)
+    if POUCH in learned or _research(after) != (learned | {POUCH}, points, ancient - 1):
+        raise ValueError("Expected only the pouch unlock and one ancient technology point spent")
+
+
+def verify_removed(level: bytes, player=None):
     """Only covers the experimental slot and dynamic record formats on this build."""
     try:
         pouches, children = _scan(level)
@@ -131,6 +160,8 @@ def verify_removed(level: bytes):
         raise ValueError("Truncated pouch save data") from exc
     if pouches or children or SOLO_EQUIPMENT in level or POUCH.encode() in level or POUCH.encode("utf-16-le") in level:
         raise ValueError("Pouch records still present")
+    if player is not None and (POUCH.encode() in player or POUCH.encode("utf-16-le") in player):
+        raise ValueError("Pouch reference still present in player data")
 
 
 def _holders(sender, recipient, model, snapshot):

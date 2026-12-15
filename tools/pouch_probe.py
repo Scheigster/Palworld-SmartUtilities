@@ -176,8 +176,8 @@ def run(args):
         print("Matched two distinct Common pouches with 3 and 7 Tera spheres in this snapshot.")
     if args.removed:
         from pouch_pair_save import verify_removed
-        verify_removed(level)
-        print("No experimental pouch records or marked children in this world snapshot.")
+        verify_removed(level, user)
+        print("No experimental pouch references in the world or player snapshot.")
     if args.chest:
         from pouch_chest_save import chests
         target = chests(level).get(args.chest)

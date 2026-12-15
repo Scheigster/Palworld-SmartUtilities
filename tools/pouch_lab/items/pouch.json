@@ -2,7 +2,7 @@
   "SmartUtility_SpherePouch": {
     "Type": "Generic",
     "TypeA": "Material",
-    "TypeB": "None",
+    "TypeB": "MaterialProccessing",
     "Rank": 2,
     "IconTexture": "$resource/SUSoloPouchLab/SpherePouch",
     "Rarity": 1,

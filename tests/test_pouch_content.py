@@ -15,6 +15,7 @@ def read(name):
 def test_solo_recipe_and_research_use_the_same_unstackable_item():
     item = read("items/pouch.json")[ITEM]
     assert item["Type"] == "Generic" and item["Rank"] == 2 and item["MaxStackCount"] == 1
+    assert (item["TypeA"], item["TypeB"]) == ("Material", "MaterialProccessing")
     recipe = item["Recipe"]
     assert recipe["Product_Count"] == 1
     assert [(recipe[f"Material{i}_Id"], recipe[f"Material{i}_Count"]) for i in range(1, 5)] == [
