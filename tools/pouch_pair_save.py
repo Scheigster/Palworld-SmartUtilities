@@ -123,6 +123,36 @@ def verify_evacuated(level, world, common, before, *, player=None):
         raise ValueError("Sphere totals changed during evacuation")
 
 
+def verify_workbench(before, after, common):
+    """Audit the first solo craft using materials already available in Common."""
+    verify_removed(before)
+    common = guid(common)
+    costs = {"Leather": 5, "Cloth": 2, "Pal_crystal_S": 5, "PalCrystal_Ex": 1}
+
+    def materials(level):
+        counts = Counter()
+        for item in container(container_records(level), _raw_guid(common))["items"]:
+            if item["static"] in costs:
+                if item["local"] != ZERO or item["created"] != ZERO:
+                    raise ValueError("Unexpected dynamic workbench ingredient")
+                counts[item["static"]] += item["count"]
+        return counts
+
+    spent = materials(before)
+    spent.subtract(materials(after))
+    if spent != costs:
+        raise ValueError("Unexpected workbench material debit")
+    items, children = _scan(after)
+    if len(items) != 1:
+        raise ValueError("Expected one crafted pouch")
+    identity, item = next(iter(items.items()))
+    if (item["parent"] != common or children[identity[1]] or identity[1] == common
+            or identity[1] in {c["child"] for c in chests(after).values()}
+            or _raw_guid(identity[1]) in container_records(before)):
+        raise ValueError("Expected a new empty pouch in the bag")
+    return identity
+
+
 def _research(player):
     def points(field):
         data, _ = _field(player, field, "Int")

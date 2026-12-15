@@ -161,6 +161,32 @@ def test_cleanup_refuses_any_instance_slot_or_marked_child(pair_api):
             verify_removed(world(*data))
 
 
+def test_workbench_charge_and_new_empty_pouch_must_match(pair_api):
+    from pouch_pair_save import verify_workbench
+
+    def bag(amounts, *products):
+        types = ("Leather", "Cloth", "Pal_crystal_S", "PalCrystal_Ex")
+        rows = [slot(i, n, key) for i, (n, key) in enumerate(zip(amounts, types)) if n]
+        return container(PARENT, 10, [*rows, *products])
+
+    before = world([bag([6, 2, 10, 4])], [], [])
+    output = slot(4, 1, POUCH, FIRST)
+    child = container(FIRST, 10, [], MARKER)
+    charged = bag([1, 0, 5, 3], output)
+    after = world([charged], [child], [dynamic(FIRST)])
+    assert verify_workbench(before, after, "4" * 32) == (ZERO, "1" * 32)
+    for bad in [
+        world([bag([1, 0, 5, 4], output)], [child], [dynamic(FIRST)]),
+        world([charged], [container(FIRST, 10, [slot(3, 1, SPHERE)], MARKER)], [dynamic(FIRST)]),
+        world([charged, container(SECOND, 1, [output])], [child], [dynamic(FIRST)]),
+        world([charged], [], [dynamic(FIRST)]),
+    ]:
+        with pytest.raises(ValueError):
+            verify_workbench(before, bad, "4" * 32)
+    with pytest.raises(ValueError):
+        verify_workbench(after, after, "4" * 32)
+
+
 def test_solo_research_spends_one_ancient_point_and_blocks_removal(pair_api):
     from pouch_pair_save import verify_removed, verify_research
 
