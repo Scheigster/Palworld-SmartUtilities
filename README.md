@@ -112,6 +112,7 @@ Pour passer de Smart Utility à Smart Utilities, ferme Palworld et sauvegarde te
 
 - Dans `Mods/SmartUtilities`, recopie les fichiers `state_store.json*`, `tools-*.json*` et `pickaxe-*.json*` depuis l’ancien dossier, s’ils existent. Reprends tes réglages techniques dans le nouveau `Scripts/config.lua`.
 - Dans `Mods/shared`, renomme `SmartUtility_user.lua*` et `SmartUtility_last.lua*` avec le préfixe `SmartUtilities`, y compris les sauvegardes. Si les deux versions d’un fichier existent, conserve celle qui contient tes réglages actifs.
+- Avec DarnMenu, archive les anciens fichiers `DarnMenu_schema_SmartUtility.lua*` hors de `shared`. Retire uniquement l’entrée `SmartUtility` de `DarnMenu_schema_index.lua` et de `DarnToasts_consumers.lua` si elle existe. Pour garder les sections repliées, remplace le préfixe `Smart Utility|` par `Smart Utilities|` dans `DarnMenu_folds.lua`. Le nouveau schéma se crée au chargement du monde.
 - Si tu utilises `mods.txt` ou `mods.json` pour activer le mod, remplace l’entrée `SmartUtility` par `SmartUtilities`. Si tu mets aussi à jour le compagnon PalSchema, déplace son ancien dossier `Mods/PalSchema/mods/SmartUtility` hors de `PalSchema/mods` avant d’installer le nouveau. Les identifiants des quatre objets restent identiques pour les sauvegardes existantes.
 
 1. Ferme complètement Palworld. Sauvegarde `%LOCALAPPDATA%\Pal\Saved\SaveGames`, le dossier `Mods\SmartUtilities` et les fichiers `Mods\shared\SmartUtilities_*.lua*` de UE4SS. En mode jonction, copie aussi la configuration depuis sa cible.

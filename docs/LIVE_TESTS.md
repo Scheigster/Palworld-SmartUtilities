@@ -1,6 +1,6 @@
 # Essais en jeu — SmartUtilities
 
-La procédure commune (UEBridge 1.2.0, `.venv-live` et `live.local.toml` partagés, commandes `doctor`, `status`, `load`, `switch`, `reload`, `title`, `restart`, `snapshot`, `wait-save`, `diff`, `replay`, précautions fenêtre et sécurité) est centralisée dans [`../../PalworldMods/docs/LIVE_TESTS.md`](../../PalworldMods/docs/LIVE_TESTS.md). Ne pas la dupliquer ni la réadapter ici.
+La [procédure commune](../../PalworldMods/docs/LIVE_TESTS.md) couvre la préparation de UEBridge 1.2.0, le lancement isolé avec `launch`, la fenêtre de visualisation `view`, le pilotage des copies et l’arrêt avec `quit`. Ne pas la dupliquer ni la réadapter ici.
 
 Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relevés propres à SmartUtilities.
 
