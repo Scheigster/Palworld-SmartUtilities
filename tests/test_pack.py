@@ -1,7 +1,9 @@
+import hashlib
 import json
 import os
 import shutil
 import subprocess
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -63,15 +65,27 @@ def test_deploy_copy_preserve_and_link(tmp_path):
     assert not target.samefile(REPO_ROOT / "Scripts") and not companion.samefile(PACK)
 
 
+def test_main_requires_slib_1_6(lua):
+    main_lua = (REPO_ROOT / "Scripts/main.lua").as_posix()
+    lua.execute(f"""
+        package.loaded["SLib.version"] = {{ major = 1, minor = 5 }}
+        printed = {{}}
+        print = function(msg) printed[#printed + 1] = tostring(msg) end
+        dofile("{main_lua}")
+        assert(#printed == 1 and printed[1]:find("SLib 1.6", 1, true))
+    """)
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows deployment")
-def test_deploy_refuses_slib_without_native_ui(tmp_path):
+def test_deploy_refuses_slib_older_than_1_6(tmp_path):
     mods = tmp_path / "Mods/NativeMods/UE4SS/Mods"
     lib = mods / "SLib/Scripts/SLib"
     lib.mkdir(parents=True)
-    (lib / "version.lua").write_text("return { major = 1, minor = 0 }")
+    (lib / "pal_ui.lua").write_text("return {}")
+    (lib / "version.lua").write_text("return { major = 1, minor = 5 }")
     result = subprocess.run(["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "Deploy-Mod.ps1"),
-                             "-PalworldDir", str(tmp_path)], capture_output=True)
-    assert result.returncode and b"SLib 1.1" in result.stderr
+                             "-PalworldDir", str(tmp_path)], check=False, capture_output=True)
+    assert result.returncode and b"SLib 1.6" in result.stderr
     assert not (mods / "SmartUtility").exists()
 
 
@@ -98,3 +112,39 @@ def test_distribution_only_copies_runtime_files(tmp_path):
     assert {p.relative_to(target) for p in target.rglob("*") if p.is_file()} == (
         {Path("Scripts") / name for name in runtime} | {Path("enabled.txt")})
     assert {p.relative_to(companion) for p in companion.rglob("*") if p.is_file()} == pack
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows release packaging")
+def test_build_release_produces_clean_main_and_companion_archives(tmp_path):
+    out = tmp_path / "dist"
+    subprocess.run(
+        ["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "tools/Build-Release.ps1"),
+         "-Version", "1.0.0-rc1", "-OutDir", str(out)],
+        env=dict(os.environ, SLIB_ROOT=str(SLIB)),
+        check=True,
+    )
+    main_zip = out / "SmartUtility-v1.0.0-rc1.zip"
+    companion_zip = out / "SmartUtility-PalSchema-v1.0.0-rc1.zip"
+    expected_main = {
+        f"Mods/SmartUtility/Scripts/{p.relative_to(REPO_ROOT / 'Scripts').as_posix()}"
+        for p in (REPO_ROOT / "Scripts").rglob("*") if p.is_file()
+    } | {"Mods/SmartUtility/enabled.txt"}
+    expected_companion = {
+        f"Mods/PalSchema/mods/SmartUtility/{p.relative_to(PACK).as_posix()}"
+        for p in PACK.rglob("*") if p.is_file()
+    }
+    with zipfile.ZipFile(main_zip) as zf:
+        assert set(zf.namelist()) == expected_main
+        assert zf.testzip() is None
+        assert zf.read("Mods/SmartUtility/Scripts/SmartUtility/Combat.dll") == (
+            REPO_ROOT / "Scripts/SmartUtility/Combat.dll"
+        ).read_bytes()
+    with zipfile.ZipFile(companion_zip) as zf:
+        assert set(zf.namelist()) == expected_companion
+        assert zf.testzip() is None
+    lines = (out / "SHA256SUMS.txt").read_text(encoding="utf-8").strip().splitlines()
+    expected_sums = [
+        f"{hashlib.sha256(path.read_bytes()).hexdigest().upper()}  {path.name}"
+        for path in (main_zip, companion_zip)
+    ]
+    assert lines == expected_sums

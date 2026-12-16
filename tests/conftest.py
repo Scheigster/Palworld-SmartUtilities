@@ -1,6 +1,6 @@
+import sys
 from pathlib import Path
 
-import sys
 import pytest
 from lupa.lua54 import LuaRuntime
 

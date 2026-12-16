@@ -6,7 +6,7 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **État** — Sur une copie de sauvegarde en solo, les essais ont confirmé la création automatique des quatre cases d’outils, la restauration des quatre Pals utilitaires et l’évacuation des quatre Pals avec deux outils. Utilise une copie pour le premier essai.
 
-**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.6 à côté de Smart Utility pour les puissances de capture de Palworld 1.1 et la tolérance de dépôt sur les deux cases du Multicutter. La version 1.5 affiche les cases d’outils dès le premier rendu de l’inventaire. La version 1.4 attend le tick suivant et les versions 1.1 à 1.3 utilisent la détection périodique. Le clic gauche sur un outil nécessite au moins la version 1.3. Les essais sur Palworld 1.1 couvrent le solo. Le mode hôte reste à vérifier.
+**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.6 ou ultérieure (1.x) à côté de Smart Utility. Les essais sur Palworld 1.1 couvrent le solo. Le mode hôte reste à vérifier.
 
 Smart Spheres affiche la touche de changement de sphère, l’icône recommandée et le taux de capture estimé sous la barre de vie du Pal sauvage. Pour un alpha, la suggestion rejoint la barre de boss en haut de l’écran. Si plusieurs jauges sont visibles, la priorité va au Pal éligible le plus proche du réticule. La suggestion disparaît quand tu équipes la sphère recommandée.
 
@@ -36,7 +36,7 @@ Le déploiement inclut `Scripts/SmartUtility/Combat.dll` pour la version Steam W
 
 Le mod ajoute quatre cases vides après les six cases natives dès que l’inventaire est disponible. Les armes et les cases verrouillées restent en place. Tu peux y déposer tes outils immédiatement. Pour empêcher la création de nouvelles cases, règle `config.enable_tool_slots = false` dans [config.lua](Scripts/config.lua) avant de démarrer. Les cases déjà créées restent utilisables.
 
-Dans le sac, fais un **clic droit** sur un outil pour le placer dans sa case dédiée. Si elle est occupée, l’ancien outil prend la place du nouveau dans le sac. Tu peux aussi glisser un outil du sac ou d’une case d’arme inactive vers la case correspondante. Avec SLib 1.3, un **clic gauche** sur un outil rangé le prend au curseur. Clique à nouveau sur sa case pour annuler.
+Dans le sac, fais un **clic droit** sur un outil pour le placer dans sa case dédiée. Si elle est occupée, l’ancien outil prend la place du nouveau dans le sac. Tu peux aussi glisser un outil du sac ou d’une case d’arme inactive vers la case correspondante. Un **clic gauche** sur un outil rangé le prend au curseur. Clique à nouveau sur sa case pour annuler.
 
 Le **Plasma Multicutter** se range dans la case **Pioche** ou **Hache**. Un clic droit dans le sac remplace d’abord un Multicutter déjà rangé. Sinon, il choisit la première case libre, Pioche puis Hache. Si les deux sont occupées, il remplace la pioche. Le glisser-déposer permet de choisir la case et de ranger deux Multicutters.
 
@@ -134,7 +134,7 @@ Un portrait barré avec une grotte orange en bas à droite indique un Pal en exp
 
 Le sélecteur classe les montures par vitesse de sprint, ou de nage rapide pour **Eau**, puis par endurance. Il additionne les pourcentages des passifs de déplacement et d’endurance du Pal. En **Eau**, les passifs de nage s’y ajoutent. Par exemple, **Roi des vagues** seul fait passer une nage rapide de 900 à 1 350. Ces estimations excluent les effets temporaires et les compétences partenaires. Pour **Planeur**, le tri utilise la vitesse de vol plané au rang actuel, puis le rang de la compétence sur cinq.
 
-Chaque jauge a une échelle fixe, commune à toutes les Palbox. Son maximum théorique combine le [meilleur score de base du rôle dans Palworld 1.0.5](https://paldb.cc/en/Mounts) et les meilleurs passifs compatibles avec cette statistique, jusqu’à quatre. Un tiret indique une valeur indisponible.
+Chaque jauge a une échelle fixe, commune à toutes les Palbox. Son maximum théorique combine le [meilleur score de base du rôle dans Palworld 1.1](https://paldb.cc/en/Mounts) et les meilleurs passifs compatibles avec cette statistique, jusqu’à quatre. Un tiret indique une valeur indisponible.
 
 Si le tri change la case visée pendant un glissement, recommence le geste. Fermer la Palbox annule un échange encore en attente du rappel.
 

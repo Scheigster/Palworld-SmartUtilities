@@ -379,19 +379,19 @@ def test_palbox_recovery_alert_survives_a_muted_startup(lua, tmp_path):
         hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
         timers[900]()
         open_box()
-        local panel=next(root.children)
-        local warning
-        for w in pairs(panel.children) do
-            if w.text and w.text:find("Unrecognized slots") then warning=w end
+        local function find_warning(node)
+            for w in pairs(node.children or {}) do
+                if w.text and w.text:find("Unrecognized slots") then return w end
+                local nested = find_warning(w)
+                if nested then return nested end
+            end
         end
-        assert(warning)
+        assert(find_warning(next(root.children)))
         press_role(5,"RightMouseButton")
         timers[400]()
         timers[300]()
         assert(box:Get(0).pal==wolf)
-        for w in pairs(next(root.children).children) do
-            assert(not w.text or not w.text:find("Unrecognized slots"))
-        end
+        assert(not find_warning(next(root.children)))
     """)
 
 

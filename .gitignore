@@ -9,3 +9,4 @@ tools-*.json*
 live.local.toml
 .venv-live/
 docs-local/
+dist/
