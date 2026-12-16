@@ -228,7 +228,7 @@ function input.install(current)
         if installed[path] then return true end
         local ok, err = pcall(RegisterHook, path, function(self, _, event, operation)
             local ui = current()
-            if not ui or ui.busy or not ui.panel or not ui.current(ui) then return end
+            if not ui or ui.busy or ui.build or not ui.panel or not ui.current(ui) then return end
             local success, issue = pcall(handler, ui, unwrap(self), event, unwrap(operation), combat)
             if not success then print("[SmartUtilities] Palbox input failed: " .. tostring(issue) .. "\n") end
         end)

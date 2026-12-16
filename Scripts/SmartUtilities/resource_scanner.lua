@@ -3,6 +3,14 @@ local resource = require("SmartUtilities.resource_target")
 local scanner = {}
 local radius = resource.scan_cm
 
+function scanner.near_water(lib, pawn, player)
+    -- Palworld 1.1 object queries: SimpleWater (6) and FishingSpot (13).
+    -- An unsupported query must not disable direct shadow detection.
+    return ue.safe(function()
+        return lib:SphereOverlapActors(pawn, player, resource.direct_fishing_reach_cm, {6, 13}, nil, {pawn}, {})
+    end) ~= false
+end
+
 local function each(array, visit)
     if type(array) == "table" and not array.ForEach then
         for _, value in pairs(array) do visit(ue.unwrap(value)) end

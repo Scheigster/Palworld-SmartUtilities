@@ -45,7 +45,9 @@ local session, operation, pending, paused, confirmation
 local epoch = 0
 local input_pc, master_press, master_unavailable
 local grapple
-local aim_ctx, anchor, aim_skip = nil, nil, 0
+-- Leave the first sample to the native sphere gauge binding.
+local aim_ctx, anchor, aim_skip = nil, nil, 1
+local scan = {}
 local sphere_ctx
 local context_tools = cfg.gestures and cfg.context_tools
 local sync_orders, leave_orders = adapter.utility_orders(cfg, log)
@@ -106,7 +108,8 @@ local function cancel(possession_change)
     grapple = nil
     epoch, pending = epoch + 1, nil
     if not (possession_change and operation and operation.dismount) then set_operation(nil) end
-    aim_ctx, anchor, aim_skip = nil, nil, 0
+    aim_ctx, anchor, aim_skip = nil, nil, 1
+    scan = {}
     sphere_ctx = nil
     adapter.clear_resource_cache()
     tracker:reset()
@@ -376,8 +379,9 @@ local function smart(ctx, double)
     end)
 end
 
-local function select_resource(ctx, report, pressed, aim)
-    local hit = adapter.resource_target(ctx, report, pressed, aim, tracker)
+local function select_resource(ctx, report, pressed, aim, background)
+    local hit = adapter.resource_target(ctx, report, pressed, aim, tracker, background)
+    if background and background.discover ~= nil then return end
     if not resource.same(anchor, hit) then
         anchor = hit and { id = hit.id, key = hit.key, role = hit.role }
     end
@@ -637,7 +641,8 @@ local function wake_menu(page, box, after_setup)
             session.menu_open, pending = true, nil
         end
     end
-    defer_view(mount, after_setup)
+    -- Keep the party read and header construction out of the storage Blueprint's setup pass.
+    defer_view(mount, after_setup and (not box or not EngineTickAvailable))
 end
 
 local poll_generation = 0
@@ -651,11 +656,13 @@ local function start_polling()
                 local changed, issue, locale = poll_config()
                 if issue then notify("settings_error", issue) end
                 if changed then
+                    palbox.invalidate()
                     if update_combat then update_combat() end
                     config_issue = nil
                     lang, context_tools = locale, cfg.gestures and cfg.context_tools
                     if session then session.check_recovery = true end
-                    pending, anchor, aim_ctx, aim_skip = nil, nil, nil, 0
+                    pending, anchor, aim_ctx, aim_skip = nil, nil, nil, 1
+                    scan = {}
                     sphere_ctx = nil
                     tracker:reset()
                     prompt.reset()
@@ -672,32 +679,44 @@ end
 local function sample_prompt()
     local ctx = aim_ctx
     if not ctx or not session or session.paused or operation or grapple or inventory.active() or palbox.active() then
-        anchor, aim_skip = nil, 0
+        anchor, aim_skip = nil, 1
+        scan.pose, scan.discover, scan.idle = nil, nil, nil
         tracker:reset()
         return prompt.hide()
     end
     -- Reproject every input sample independently of the slower world scan.
-    if aim_skip == 0 then
+    local busy = false
+    if scan.discover ~= nil then
+        local fresh = adapter.get_context()
+        if not shortcut_block(fresh) and fresh.box_id == ctx.box_id then
+            adapter.refresh_fishing(fresh, scan.discover)
+        end
+        scan.discover, busy = nil, true
+    elseif aim_skip == 0 then
         if adapter.cursor_menu_open(ctx) then
             anchor, aim_skip = nil, 8
             tracker:reset()
             return prompt.hide()
         end
-        local hit = select_resource(ctx)
-        aim_skip = hit and hit.role == "rod" and 4 or 8
-        if anchor and (anchor.refresh or 0) == 0 then
-            local state = not shortcut_block(ctx) and adapter.tool_snapshot(ctx)
-            local ready, _, resolved = tools.can_draw(state, anchor.role)
-            anchor.ready = ready
-            anchor.draw_kind = resolved and resolved.kind
-            anchor.refresh = 2
-        elseif anchor then
-            anchor.refresh = anchor.refresh - 1
+        select_resource(ctx, nil, nil, nil, scan)
+        busy = true
+        if scan.discover == nil then
+            aim_skip = scan.idle and 12 or 8
+            if anchor then anchor.refresh = (anchor.refresh or 1) - 1 end
         end
     else
         aim_skip = aim_skip - 1
+        if anchor and anchor.refresh == 0 then
+            local fresh = adapter.get_context()
+            local state = not shortcut_block(fresh) and fresh.box_id == ctx.box_id and adapter.tool_snapshot(fresh)
+            local ready, _, resolved = tools.can_draw(state, anchor.role)
+            anchor.ready = ready
+            anchor.draw_kind = resolved and resolved.kind
+            anchor.refresh, busy = 3, true
+        end
     end
     if anchor and anchor.ready then prompt.show(ctx.pc, anchor, lang, log, cfg.caption) else prompt.hide() end
+    return busy
 end
 
 local function begin_grapple(press)
@@ -854,10 +873,10 @@ local function bind_master()
             else log("Cannot bind %s+%s: %s", cfg.caption, name, tostring(err)) end
         end
     end
-    local function sample_spheres(visibility_only)
+    local function sample_spheres(visibility_only, defer_search)
         local available = session and not session.paused and not session.conflict
             and not operation and not grapple and not inventory.active() and not palbox.active()
-        smart_spheres.sample(available and sphere_ctx, cfg, lang, shortcut_block, visibility_only)
+        smart_spheres.sample(available and sphere_ctx, cfg, lang, shortcut_block, visibility_only, defer_search)
     end
     adapter.on_sphere_gauges_updated(function()
         guarded(function() sample_spheres(true) end)
@@ -878,8 +897,8 @@ local function bind_master()
             palbox.sample()
             sample_master()
             sample_grapple()
-            if context_tools then sample_prompt() end
-            sample_spheres(false)
+            local scanning = context_tools and sample_prompt()
+            sample_spheres(false, scanning)
             if not grapple and not operation and not inventory.active() and tools.selection_changed(input_pc, adapter) then
                 local ctx = adapter.get_context()
                 if not shortcut_block(ctx) and not session.paused and not session.conflict then

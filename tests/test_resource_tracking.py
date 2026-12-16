@@ -47,6 +47,23 @@ def nearby(lua, tmp_path):
     """)
 
 
+def test_rejected_candidates_do_not_need_traces_or_projection(lua, tmp_path):
+    nearby(lua, tmp_path)
+    lua.execute("""
+        rootX=-400 single=true
+        local trace=system.LineTraceSingle
+        local checks=0
+        function system:LineTraceSingle(owner,start,finish,...)
+            if finish.X==rootX then checks=checks+1 end
+            return trace(self,owner,start,finish,...)
+        end
+        frames()
+        assert(checks==0 and projected~=rootX)
+        rootX=200 frames()
+        assert(checks>0 and overlay.visibility==3)
+    """)
+
+
 def nearby_ore(lua, tmp_path):
     nearby(lua, tmp_path)
     lua.execute("""

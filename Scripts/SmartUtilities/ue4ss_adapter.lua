@@ -3,6 +3,7 @@ local classifier = require("SmartUtilities.pal_classifier")
 local slots = require("SmartUtilities.slot_definitions")
 local resource = require("SmartUtilities.resource_target")
 local scanner = require("SmartUtilities.resource_scanner")
+local selector = require("SmartUtilities.resource_selector")
 local report_error = require("SmartUtilities.log").write
 local context = require("SLib.context")
 local inventory = require("SLib.inventory")
@@ -1006,6 +1007,28 @@ local function travel_reader(key)
     end
 end
 
+function adapter.party_unchanged(ctx, state)
+    return safe(function()
+        local party = ctx.otomo_container
+        if party:Num() ~= state.size or ctx.palbox_container:Num() ~= state.capacity then return false end
+        local next_pal = 1
+        for i = 0, state.size - 1 do
+            local slot, pal = party:Get(i), state.party[next_pal]
+            if not is_valid(slot) or slot:GetSlotIndex() ~= i then return false end
+            if pal and pal.slot_index == i then
+                if slot:IsEmpty() ~= false or not is_valid(pal.handle) then return false end
+                local handle = slot:GetHandle()
+                if ue.address(handle) ~= ue.address(pal.handle)
+                    or guid_to_string(handle:GetIndividualID().InstanceId) ~= pal.stable_id then return false end
+                next_pal = next_pal + 1
+            elseif slot:IsEmpty() ~= true then
+                return false
+            end
+        end
+        return true
+    end)
+end
+
 function adapter.snapshot(ctx, with_box, picker_key)
     local state = adapter.progression(ctx)
     local enrich = describer()
@@ -1251,12 +1274,15 @@ function adapter.clear_resource_cache()
     fish_cache = nil
 end
 
+local function fish_current(ctx)
+    return fish_cache and fish_cache.pawn == ctx.pawn_id and fish_cache.token == ctx.token
+        and os.clock() < fish_cache.expires
+end
+
 local function fishing_actors(ctx, refresh, over_water)
     -- FindAllOf walks the global object array. Cache discovery only, never visibility or position.
-    local now = os.clock()
-    if refresh or not fish_cache or fish_cache.pawn ~= ctx.pawn_id or fish_cache.token ~= ctx.token
-        or now >= fish_cache.expires then
-        fish_cache = { pawn = ctx.pawn_id, token = ctx.token, expires = now + 1,
+    if refresh or not fish_current(ctx) then
+        fish_cache = { pawn = ctx.pawn_id, token = ctx.token, expires = os.clock() + 1,
             shadows = safe(function() return FindAllOf("PalFishShadow") end) or {} }
     end
     -- The salvage mesh can be non-blocking. Both barrel ranks own this component.
@@ -1271,6 +1297,10 @@ local function fishing_actors(ctx, refresh, over_water)
     return fish_cache.shadows, over_water and fish_cache.barrels or {}
 end
 
+function adapter.refresh_fishing(ctx, water)
+    fishing_actors(ctx, false, water)
+end
+
 local function report_fishing(ctx, shadows, barrels, report)
     local fishing = fishing_component(ctx, equipment_owner(ctx.pc, ctx.pawn))
     local rod = fishing and safe(function() return fishing:GetFishingRodModule() end)
@@ -1279,14 +1309,15 @@ local function report_fishing(ctx, shadows, barrels, report)
         tostring(fishing ~= nil), tostring(is_valid(rod)), tostring(is_valid(native) and native:GetAddress() or "none"))
 end
 
-local function fishing_target(ctx, player, origin, lib, ray, report, ignore)
-    local surface = hit_actor(ray, hit_object(ray.Component))
-    local class = class_name_of(surface)
+local function fishing_target(ctx, player, origin, lib, surface, class, report, ignore, scan)
     local direct_barrel = class:match("^BP_MapObject_TreasureBox_FishingJunkSpot_Junk_Rank%d+_C$") ~= nil
     local over_water = class == "BP_SimpleWater_C"
     local shadows, barrels
     if direct_barrel then
         shadows, barrels = {}, { surface }
+    elseif scan and (not fish_current(ctx) or (over_water and not fish_cache.barrels)) then
+        scan.discover = over_water
+        return
     else
         shadows, barrels = fishing_actors(ctx, report, over_water)
     end
@@ -1430,6 +1461,10 @@ local function nearby_target(tracker, lib, ctx, player, origin, rotation, report
     local width, height
     if is_valid(layout) then width, height = ue.viewport(layout, ctx.pc) end
     for _, item in ipairs(items) do
+        if not report and not selector.score(item, player, yaw, origin, rotation, resource.same(tracker.current, item)) then
+            invalid[item.id] = "outside_cone"
+            goto continue
+        end
         local sight, component = reachability(lib, pawn, player, item)
         local status = sight
         if sight == "no_contact" or sight == "hidden" then
@@ -1449,6 +1484,7 @@ local function nearby_target(tracker, lib, ctx, player, origin, rotation, report
                 tostring(item.key or item.id), item.kind, resource.distance(player, item.point), status, sight,
                 item.actor_class or "-", component or "-")
         end
+        ::continue::
     end
     local now = os.clock()
     local target = tracker:update(now, player, yaw, origin, rotation, visible, invalid)
@@ -1468,7 +1504,7 @@ local function nearby_target(tracker, lib, ctx, player, origin, rotation, report
     return target, not incomplete or #items > 0
 end
 
-function adapter.resource_target(ctx, report, pressed, aim, tracker)
+function adapter.resource_target(ctx, report, pressed, aim, tracker, scan)
     if not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return end
     -- A fishing target can leave the actor list before its cached UObject becomes invalid.
     if pressed and pressed.role == "rod" then fish_cache = nil end
@@ -1489,6 +1525,12 @@ function adapter.resource_target(ctx, report, pressed, aim, tracker)
         if not is_valid(lib) then return end
         local origin, rotation = camera:GetCameraLocation(), camera:GetCameraRotation()
         local player = pawn:K2_GetActorLocation()
+        if scan then
+            local pose = scan.pose
+            scan.idle = pose and pose.x == player.X and pose.y == player.Y and pose.z == player.Z
+                and pose.pitch == rotation.Pitch and pose.yaw == rotation.Yaw
+            scan.pose = { x = player.X, y = player.Y, z = player.Z, pitch = rotation.Pitch, yaw = rotation.Yaw }
+        end
         local scanned = false
         if tracker and not motion.riding then
             local success, nearby, complete = pcall(nearby_target, tracker, lib, ctx, player, origin, rotation, report, aim)
@@ -1519,7 +1561,12 @@ function adapter.resource_target(ctx, report, pressed, aim, tracker)
         elseif not contact and report then
             report("Tool aim: source=ray no blocking hit")
         end
-        local fishing = fishing_target(ctx, player, origin, lib, hit, report, ignore)
+        local surface = hit_actor(hit, hit_object(hit.Component))
+        local class = class_name_of(surface)
+        local fishing
+        if report or class == "BP_SimpleWater_C" or class:find("Fish") or scanner.near_water(lib, pawn, player) then
+            fishing = fishing_target(ctx, player, origin, lib, surface, class, report, ignore, scan)
+        end
         if motion.riding and not fishing and aim and aim.kind ~= "water" then
             aim.kind, aim.reason = nil, "tool_riding"
         end

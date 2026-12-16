@@ -2,7 +2,7 @@ local slots = require("SmartUtilities.tool_slots")
 local resource = { reach_cm = 500, scan_cm = 600, retain_cm = 550 }
 -- Detection only. Palworld still controls the cast.
 resource.water_reach_cm = 2500
-local direct_fishing_reach_cm = 1500
+resource.direct_fishing_reach_cm = 1500
 
 function resource.is_foliage(component)
     return component == "PalFoliageISMComponentBase" or component == "PalFoliageISMComponent"
@@ -55,7 +55,7 @@ end
 
 function resource.fishing_range(player, point, over_water)
     local distance = resource.distance(player, point)
-    return distance <= (over_water and resource.water_reach_cm or direct_fishing_reach_cm), distance
+    return distance <= (over_water and resource.water_reach_cm or resource.direct_fishing_reach_cm), distance
 end
 
 function resource.fishing_radius(width, height, over_water)

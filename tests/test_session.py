@@ -387,6 +387,8 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             pc.bShowMouseCursor=true
             hooks[storage.."SetupInternal"](menu)
             assert(next(root.children))
+            timers[16]()
+            timers[16]()
             timers[900]()
             assert(next(root.children))
         end
@@ -446,6 +448,74 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
     """)
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
     lua.execute("timers[900](); open_box()")
+
+
+def test_idle_palbox_skips_party_details_but_detects_moves_and_failed_reads(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local reads=0
+        local read=combat.TryGetIndividualParameter
+        function combat:TryGetIndividualParameter()
+            reads=reads+1
+            return read(self)
+        end
+        for i=1,10 do timers[300]() end
+        assert(reads>0 and reads<=2, reads)
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        timers[300]()
+        hovered=team[5]
+        timers[16]()
+        assert(detail.handle==wolf)
+        local get=party.Get
+        function party:Get(i) if i~=5 then return get(self,i) end end
+        timers[300]()
+        assert(not next(root.children))
+        party.Get=get
+        timers[300]()
+        assert(next(root.children))
+        close_box()
+    """)
+
+
+def test_palbox_builds_in_batches_and_discards_unfinished_views(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        team={}
+        hooks[storage.."SetupInternal"](menu)
+        assert(not next(team))
+        timers[16]()
+        assert(team[5] and not team[8])
+        close_box()
+        timers[16]()
+        assert(not team[8])
+        team={}
+        hooks[storage.."SetupInternal"](menu)
+        timers[16]()
+        local previous=box
+        box=container(2)
+        timers[16]()
+        assert(not team[8] and not next(root.children))
+        box=previous
+        close_box()
+        open_box()
+        assert(team[5] and team[6] and team[7] and team[8])
+    """)
+
+
+def test_palbox_leaves_native_setup_frame_before_reading_the_party(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        ProcessEventAvailable,EngineTickAvailable=true,true
+        EGameThreadMethod={ProcessEvent=0,EngineTick=1}
+        local pending={}
+        function ExecuteInGameThread(fn, method) pending[method]=fn end
+        hooks[storage.."SetupInternal"](menu)
+        assert(not pending[0] and not next(root.children))
+        assert(pending[1])()
+        assert(next(root.children))
+    """)
 
 
 def test_palbox_opens_before_periodic_poll(lua, tmp_path):

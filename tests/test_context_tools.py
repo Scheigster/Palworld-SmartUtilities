@@ -184,6 +184,64 @@ def setup_fishing(lua, tmp_path):
     """)
 
 
+def test_idle_world_scans_use_separate_ticks_and_slow_down_at_rest(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local t,events,count,overlap=0,{},{}
+        local function record(name)
+            if events[t] then overlap=events[t].." overlapped "..name end
+            events[t]=name
+            count[name]=(count[name] or 0)+1
+        end
+        for _,name in ipairs({"resource_target","tool_snapshot","sphere_target"}) do
+            local f=a[name]
+            a[name]=function(...) record(name) return f(...) end
+        end
+        local find=FindAllOf
+        function FindAllOf(name)
+            if name=="PalFishShadow" then record("discover") end
+            return find(name)
+        end
+        local yaw=0
+        function pc.PlayerCameraManager:GetCameraRotation() return {Yaw=yaw,Pitch=0} end
+        local function run(moving)
+            count={}
+            for i=1,117 do
+                t=t+1 now=now+.016
+                if moving then yaw=yaw+1 end
+                sample()
+            end
+            assert(not overlap, overlap)
+            assert(count.tool_snapshot and count.sphere_target and count.discover)
+            assert(overlay and overlay.visibility==3)
+            return count.resource_target
+        end
+        local idle=run(false)
+        local moving=run(true)
+        assert(idle<moving and moving<=15, idle.."/"..moving)
+    """)
+
+
+def test_dry_ground_skips_fish_discovery_until_water_is_near_or_aimed_at(lua, tmp_path):
+    setup_fishing(lua, tmp_path)
+    lua.execute("""
+        local lib=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+        function lib:SphereOverlapActors() return near_water==true end
+        frames()
+        assert(scans==0 and not overlay)
+        near_water=true
+        frames()
+        assert(scans==1 and overlay.visibility==3)
+        now=2 near_water=false
+        frames()
+        assert(scans==1 and overlay.visibility==1)
+        target=widget("BP_SimpleWater_C")
+        frames()
+        assert(scans==2 and overlay.visibility==3)
+    """)
+
+
 def test_fishing_prompt_before_draw_and_alt_release_equip_once(lua, tmp_path):
     setup_fishing(lua, tmp_path)
     lua.execute("""

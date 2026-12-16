@@ -7,6 +7,7 @@ local logging = require("SmartUtilities.log")
 local log, trace = logging.write, logging.debug
 local smart = {}
 local sphere_anchor, sphere_skip, sphere_jump = nil, 0, nil
+local idle = false
 local sphere_binding = { caption = "2", keys = { "Two", "E_AccentAigu" } }
 
 function smart.refresh_bindings()
@@ -14,6 +15,7 @@ function smart.refresh_bindings()
 end
 
 function smart.reset()
+    idle = false
     sphere_anchor, sphere_skip, sphere_jump = nil, 0, nil
     adapter.clear_sphere_cache()
     sphere_tracker:reset()
@@ -106,10 +108,11 @@ local function handle_ball_changed(ctx, cur_ball, blocked)
     end
 end
 
-function smart.sample(ctx, cfg, lang, blocked, visibility_only)
+function smart.sample(ctx, cfg, lang, blocked, visibility_only, defer_search)
     -- The HUD callback may display a new suggestion, never advance the loadout.
     if visibility_only and sphere_jump then return end
     if not cfg.smart_spheres or not ctx then
+        idle = false
         sphere_anchor, sphere_skip, sphere_jump = nil, 0, nil
         sphere_tracker:reset()
         return sphere_prompt.hide()
@@ -118,10 +121,13 @@ function smart.sample(ctx, cfg, lang, blocked, visibility_only)
         step_sphere_jump(blocked)
         return sphere_prompt.hide()
     end
+    -- Never defer a live binding, a native HUD update or a manual switch.
+    if defer_search and idle then return end
     -- Check the native binding on every sample. Reuse the expensive Pal and
     -- inventory reads only while the same nameplate remains visible.
     local previous = (visibility_only or sphere_skip > 0) and sphere_anchor and sphere_anchor.target
     local target = adapter.sphere_target(ctx, nil, previous)
+    idle = not target and not sphere_anchor
     if not target or adapter.cursor_menu_open(ctx) then
         sphere_anchor, sphere_skip = nil, 0
         sphere_tracker:update(os.clock(), nil)

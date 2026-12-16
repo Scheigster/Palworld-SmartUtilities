@@ -21,6 +21,7 @@ local label, rect = style.label, style.rect
 local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64), focus = accent }
 
 local function remove_panel(ui)
+    ui.build = nil
     picker.release(ui)
     widgets.release(ui)
     ui.cells, ui.pressed, ui.drag, ui.options = {}, nil, nil, nil
@@ -40,6 +41,10 @@ end
 
 function palbox.active()
     return active ~= nil
+end
+
+function palbox.invalidate()
+    if active then active.reuse = 0 end
 end
 
 function palbox.opening(ui)
@@ -111,6 +116,7 @@ function palbox.install(wake)
                 if not owner then return end
                 palbox.close()
                 active = new_view(menu, owner)
+                active.mounting = true
                 wake(active)
             end)
         end
@@ -320,14 +326,14 @@ local function submit(ui, action, row, pal)
 end
 
 local function open_picker(ui, row)
-    if not palbox.current(ui) or ui.busy or not row.unlocked then return end
+    if not palbox.current(ui) or ui.busy or ui.build or not row.unlocked then return end
     local key = row.role.key
     if ui.pick and ui.pick.role.key == key then
         ui.pick = nil
     else
         local state = adapter.snapshot(ui.ctx, true, key)
         if not state then return end
-        ui.state = state
+        ui.state, ui.reuse = state, 0
         ui.pick = { role = row.role, pal = row.pal, unlocked = row.unlocked,
             choices = view.choices(ui.cfg, state, key), page = 1 }
     end
@@ -371,12 +377,34 @@ local function saddle_hint(ui, cell, hovered)
     if valid(cell.hint) then pcall(function() cell.hint:SetVisibility(show and 3 or 1) end) end
 end
 
+local function same_context(ui, ctx)
+    local old = ui.ctx
+    return ctx and old.token == ctx.token and old.box_id == ctx.box_id and old.pawn_id == ctx.pawn_id
+        and old.controller_id == ctx.controller_id and old.holder_id == ctx.holder_id
+        and old.player == ctx.player and old.world == ctx.world
+end
+
+local function favorites(ui)
+    for _, cell in pairs(ui.cells) do
+        local index = adapter.favorite_index(cell.row.pal)
+        style.favorite(ui, cell, index, cell.x + cell.w - BADGE_X - LOCK_SIZE, cell.y + 2, LOCK_SIZE)
+    end
+end
+
 function palbox.sample()
     local ui = active
     if not ui or not ui.panel then return end
     if not palbox.current(ui) then
-        if ui.team then suspend(ui) end
+        if ui.team or ui.build then suspend(ui) end
         return
+    end
+    if ui.build then
+        if detached(ui) or not valid(ui.tree) or not same_context(ui, adapter.get_context()) then
+            return suspend(ui)
+        end
+        ui.build()
+        if ui.build then return end
+        favorites(ui)
     end
     if ui.busy then return end
     local hovered, status = input.hover(ui)
@@ -410,7 +438,7 @@ function palbox.sample()
         ui.hovered_choice = choice
         if choice then adapter.preview_team_pal(ui.ctx, ui.menu, choice.row.pal) end
     else
-        picker.hover(ui, choice)
+        if choice or ui.hovered_choice or ui.pick then picker.hover(ui, choice) end
     end
 end
 
@@ -507,7 +535,20 @@ refresh = function(ui, completed)
     if not valid(ui.layout) then return end
     draw_panel(ui, hint)
     local design = ui.design
-    for i, row in ipairs(rows) do role(ui, row, design.first + (i - 1) * design.pitch, design.top) end
+    local function draw(first, last)
+        for i = first, last do role(ui, rows[i], design.first + (i - 1) * design.pitch, design.top) end
+    end
+    if ui.mounting and not ui.busy then
+        local first = 1
+        ui.build = function()
+            draw(first, math.min(first + 1, #rows))
+            first = first + 2
+            if first > #rows then ui.build = nil end
+        end
+    else
+        draw(1, #rows)
+    end
+    ui.mounting = nil
     if ui.pick then picker.draw(ui, refresh) end
     ui.signature = signature
 end
@@ -518,7 +559,7 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
     if not valid(ui.menu) or (ui.team and ui.was_open and not adapter.menu_open(ctx)) then
         return palbox.close()
     end
-    if detached(ui) or (ui.ctx and ui.ctx.box_id ~= ctx.box_id) then
+    if detached(ui) or (ui.ctx and not same_context(ui, ctx)) then
         suspend(ui)
         ui = active
     end
@@ -543,7 +584,20 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
         return
     end
     if not widgets.install() then return end
-    local state = adapter.snapshot(ctx, false)
+    local state = ui.state
+    if not ui.team and not ui.busy and not busy and not ui.pick and (ui.reuse or 0) > 0
+        and adapter.party_unchanged(ctx, state) then
+        ui.reuse = ui.reuse - 1
+        for _, cell in pairs(ui.cells) do
+            if cell.row.missing_saddle then
+                state.owned = adapter.progression(ctx, "palschema").owned
+                break
+            end
+        end
+    else
+        state = adapter.snapshot(ctx, false)
+        ui.reuse = 4
+    end
     if not state then return suspend(ui) end
     ui.ctx, ui.pc, ui.cfg, ui.lang, ui.mutate = ctx, ctx.pc, cfg, lang, submit_action
     ui.widget_lib = safe(function() return StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary") end)
@@ -573,10 +627,7 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
     local completed = ui.busy and not busy
     ui.state, ui.busy, ui.recovery = state, busy, recovery
     refresh(ui, completed)
-    for _, cell in pairs(ui.cells) do
-        local index = adapter.favorite_index(cell.row.pal)
-        style.favorite(ui, cell, index, cell.x + cell.w - BADGE_X - LOCK_SIZE, cell.y + 2, LOCK_SIZE)
-    end
+    favorites(ui)
 end
 
 return palbox
