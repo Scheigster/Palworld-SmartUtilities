@@ -84,13 +84,7 @@ local function focus_frame(ui, x, y)
 end
 
 local function favorite(ui, cell, index, x, y, size)
-    if cell.portrait then
-        if cell.favorite_index == index then return end
-        if native.favorite(cell.portrait, index) then
-            cell.favorite_index = index
-            return
-        end
-    end
+    -- Species-only portraits have no bound Pal to drive the native favorite badge.
     local asset = FAVORITES[index]
     if asset == cell.favorite_asset then return end
     if valid(cell.lock) then pcall(function() cell.lock:RemoveFromParent() end) end

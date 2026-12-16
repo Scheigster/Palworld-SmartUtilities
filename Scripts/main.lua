@@ -657,12 +657,14 @@ local function wake_menu(page, box, after_setup)
     defer_view(mount, after_setup and (not box or not EngineTickAvailable))
 end
 
-local poll_generation = 0
-local function start_polling()
+local poll_generation, samples_since_poll = 0, 0
+local function start_polling(immediate)
     poll_generation = poll_generation + 1
+    samples_since_poll = 0
     local generation = poll_generation
     local function poll()
         if generation ~= poll_generation then return end
+        samples_since_poll = 0
         guarded(function()
             if not operation and not master_press and not grapple then
                 local changed, issue, locale = poll_config()
@@ -685,7 +687,7 @@ local function start_polling()
         end)
         later(inventory.active() and 150 or palbox.active() and 300 or 900, poll)
     end
-    later(900, poll)
+    if immediate then poll() else later(900, poll) end
 end
 
 local function sample_prompt()
@@ -897,6 +899,12 @@ local function bind_master()
     end)
     local function sample()
         guarded(function()
+            -- A world transition can discard a delayed callback while the game-thread loop survives.
+            samples_since_poll = samples_since_poll + 1
+            if samples_since_poll >= 180 then
+                log("Session poll missing for 180 samples. Restarting polling.")
+                start_polling(true)
+            end
             if confirmation then
                 local ctx = adapter.get_context()
                 local ticket = confirmation

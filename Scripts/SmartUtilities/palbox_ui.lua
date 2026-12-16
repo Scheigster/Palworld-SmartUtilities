@@ -486,7 +486,6 @@ local function role(ui, row, x, y)
     end
     if valid(button) then
         local cell = ui.cells[address(button)]
-        cell.portrait = slot
         if not ui.team then
             cell.selected = selected
             cell.frame = style.focus_frame(ui, x, y)

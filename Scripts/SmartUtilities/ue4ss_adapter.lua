@@ -2266,13 +2266,17 @@ end
 function adapter.recover_menu(ctx, base, log_fn)
     if not adapter.menu_stashed(ctx) then return true end
     local stash = menu_stash
-    if adapter.in_transition(ctx) or native_menu_open(ctx)
-        or (is_valid(stash.widget) and safe(function() return stash.widget:IsActivated() end)) then
+    local active = is_valid(stash.widget) and safe(function() return stash.widget:IsActivated() end)
+    -- A cached CommonUI page can stay activated after it disappears. Only release
+    -- this stale guard when no physical slots were removed.
+    local hidden = active and stash.unchanged and safe(function() return stash.widget:IsVisible() end) == false
+    if adapter.in_transition(ctx) or native_menu_open(ctx) or (active and not hidden) then
         stash.quiet_polls = 0
         return false
     end
     stash.quiet_polls = stash.quiet_polls + 1
     if stash.quiet_polls < 2 then return false end
+    if hidden and log_fn then log_fn("Menu guard [%s]: releasing hidden team page", stash.owner_class) end
     return adapter.restore_utility_slots_after_ui(base, nil, false, stash.quiet_polls == 2 and log_fn or nil)
 end
 

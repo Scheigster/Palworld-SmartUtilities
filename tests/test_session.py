@@ -1505,8 +1505,16 @@ def test_palbox_roles_and_choices_share_native_preview_without_tooltips(lua, tmp
     """)
 
 
-def test_palbox_favorite_tracks_native_icon_without_interrupting_hover(lua, tmp_path):
+@pytest.mark.parametrize("native_portrait", [False, True])
+def test_palbox_favorite_tracks_native_icon_without_interrupting_hover(lua, tmp_path, native_portrait):
     setup_palbox(lua, tmp_path)
+    if native_portrait:
+        lua.execute("""
+            local native=require("SLib.pal_ui")
+            function native.character_slot()
+                return obj({OnUpdateFavorite_Binded=function() end})
+            end
+        """)
     lua.execute("""
         local find,locks=StaticFindObject,{}
         for i=1,3 do
@@ -2147,6 +2155,25 @@ def test_smart_mount_recovers_after_restart_during_team_menu(lua, tmp_path):
     """)
 
 
+def test_hidden_team_page_cannot_keep_occupied_party_blocked(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        local page=widget("WBP_Menu_PalList_C")
+        function page:IsActivated() return true end
+        function page:IsVisible() return false end
+        hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"](page)
+        local adapter=require("SmartUtilities.ue4ss_adapter")
+        assert(adapter.menu_stashed(adapter.get_context()))
+        pc.bShowMouseCursor=false
+        for i=1,3 do timers[900]() end
+        assert(not adapter.menu_stashed(adapter.get_context()), "hidden team page still blocks HUD")
+        assert(party:Num()==9 and party:Get(5).pal==wolf)
+        open_box()
+    """)
+
+
 def test_guard_recovers_only_after_team_ui_and_cursor_are_gone(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
@@ -2257,6 +2284,28 @@ def test_team_menu_preserves_party_if_slots_cannot_be_hidden(lua, tmp_path, fail
         box:Get(0).pal=nil
         bindings[72]()
         assert(active==5 and ground.pal==wolf)
+    """)
+
+
+def test_lost_poll_during_transition_recovers_palbox_and_hud(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        pc.bShowMouseCursor=false
+        function pc.Pawn:IsDead() return true end
+        timers[300]()
+        local lost=assert(timers[900])
+        timers[900]=nil
+        function pc.Pawn:IsDead() return false end
+        local hud=require("SmartUtilities.deployed_hud")
+        local context
+        function hud.sample(ctx) context=ctx end
+        for i=1,200 do timers[16]() end
+        assert(context and context.pawn==pc.Pawn, "mount HUD still suspended")
+        local recovered=assert(timers[900])
+        lost()
+        assert(timers[900]==recovered)
+        open_box()
     """)
 
 
