@@ -4,13 +4,12 @@
 (function () {
     var width = 2640, height = 1100;
     var seams = [952, 1864], slant = 264;
-    var promptY = 605, promptScale = 118;
     var prefix = "Palworld Screenshot 2026.12.17 - 00.";
-    // Prompt rectangles are measured on the original 2560 x 1440 frames.
+    // Align the in-game prompts by translating each entire 2560 x 1440 capture.
     var panels = [
-        { name: "Axe",         time: "20.21.25", x: -824, box: [1323, 814, 247, 54], shift: -10, gamma: 0.41 },
-        { name: "Pickaxe",     time: "19.55.79", x:  -55, box: [1317, 758, 303, 54], shift:  20, gamma: 0.44 },
-        { name: "Fishing Rod", time: "22.17.02", x:  872, box: [1316, 763, 341, 54], shift:  19, gamma: 0.85 }
+        { name: "Axe",         time: "20.21.25", x: -824, y: -236 },
+        { name: "Pickaxe",     time: "19.55.79", x:  -55, y: -180 },
+        { name: "Fishing Rod", time: "22.17.02", x:  872, y: -185 }
     ];
 
     var c = charIDToTypeID, s = stringIDToTypeID;
@@ -60,16 +59,12 @@
     }
 
     function addPanel(index) {
-        var panel = panels[index], box = panel.box;
-        var y = promptY - box[1] - box[3] / 2;
+        var panel = panels[index];
         var group = doc.layerSets.add();
         group.name = (index + 1) + " - " + panel.name;
-        var shot = place(sourceFile(folder, panel), panel.x, y);
+        var shot = place(sourceFile(folder, panel), panel.x, panel.y);
         shot.move(group, ElementPlacement.INSIDE);
         shot.name = "Screenshot - " + panel.name;
-        var prompt = promptCopy(shot, panel.x + box[0], y + box[1], box[2], box[3], panel.shift);
-        prompt.link(shot);
-        addContrast(panel.gamma);
 
         var left = index === 0 ? 0 : seams[index - 1];
         var right = index === seams.length ? width : seams[index];
@@ -91,11 +86,6 @@
         path.remove();
     }
 
-    function moveTo(layer, x, y) {
-        var b = layer.bounds;
-        layer.translate(x - b[0].as("px"), y - b[1].as("px"));
-    }
-
     function place(file, x, y) {
         var d = new ActionDescriptor();
         d.putPath(c("null"), file);
@@ -106,50 +96,9 @@
         var b = layer.bounds;
         var scale = 100 * 2560 / (b[2].as("px") - b[0].as("px"));
         if (Math.abs(scale - 100) > 0.001) layer.resize(scale, scale, AnchorPosition.MIDDLECENTER);
-        moveTo(layer, x, y);
+        b = layer.bounds;
+        layer.translate(x - b[0].as("px"), y - b[1].as("px"));
         return layer;
-    }
-
-    function promptCopy(shot, x, y, w, h, shift) {
-        var prompt = shot.duplicate();
-        doc.activeLayer = prompt;
-        prompt.name = "Interaction prompt";
-        doc.selection.select([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]);
-        var mask = new ActionDescriptor();
-        mask.putClass(c("Nw  "), c("Chnl"));
-        var channel = new ActionReference();
-        channel.putEnumerated(c("Chnl"), c("Chnl"), c("Msk "));
-        mask.putReference(c("At  "), channel);
-        mask.putEnumerated(c("Usng"), c("UsrM"), c("RvlS"));
-        executeAction(c("Mk  "), mask, DialogModes.NO);
-        prompt.resize(promptScale, promptScale, AnchorPosition.MIDDLECENTER);
-        var bounds = prompt.bounds;
-        var scaledWidth = bounds[2].as("px") - bounds[0].as("px");
-        var scaledHeight = bounds[3].as("px") - bounds[1].as("px");
-        moveTo(prompt, Math.round(x + shift + (w - scaledWidth) / 2),
-            Math.round(promptY - scaledHeight / 2));
-        return prompt;
-    }
-
-    function addContrast(gamma) {
-        var channel = new ActionReference();
-        channel.putEnumerated(c("Chnl"), c("Chnl"), c("Cmps"));
-        var levels = new ActionDescriptor();
-        levels.putReference(c("Chnl"), channel);
-        levels.putDouble(c("Gmm "), gamma);
-        var input = new ActionList();
-        input.putInteger(0);
-        input.putInteger(237);
-        levels.putList(c("Inpt"), input);
-        var channels = new ActionList();
-        channels.putObject(c("LvlA"), levels);
-        var adjustment = new ActionDescriptor();
-        adjustment.putList(c("Adjs"), channels);
-        var layer = new ActionDescriptor();
-        layer.putObject(c("Type"), c("Lvls"), adjustment);
-        layer.putBoolean(c("Grup"), true);
-        makeLayer(c("AdjL"), layer);
-        doc.activeLayer.name = "Prompt contrast";
     }
 
     function quad(topLeft, topRight, bottomRight, bottomLeft) {
