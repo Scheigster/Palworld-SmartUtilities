@@ -67,17 +67,11 @@ local function refresh_bindings()
     smart_spheres.refresh_bindings()
 end
 
-local debug_toasts = {
-    tool_selected = true,
-    tool_stowed = true,
-    tool_status = true,
-}
-
 local function message(critical, key, ...)
     local text = i18n.message(lang, cfg.hints, key, ...)
     log("%s", text)
-    if cfg.debug or not debug_toasts[key] then
-        display(text, cfg.toast_duration_frames, critical)
+    if cfg.debug or key == "confirm_shrink" then
+        display("[SmartUtilities] " .. text, cfg.toast_duration_frames, critical)
     end
 end
 

@@ -991,6 +991,7 @@ def test_redrop_same_borrowed_tool_from_bag(lua, tmp_path):
 
 
 def test_manual_bag_return_report_is_read_only_then_shortcut_recovers(lua, tmp_path):
+    lua.execute('require("config").debug=true')
     journal = borrow_into_empty_third_slot(lua, tmp_path)
     before = journal.read_bytes()
     lua.execute("""
@@ -1102,6 +1103,7 @@ def test_interrupted_unrelated_edit_and_native_return_reconcile_together(lua, tm
 
 
 def test_f6_only_guides_manual_recovery_when_original_is_missing(lua, tmp_path):
+    lua.execute('require("config").debug=true')
     journal = borrow_into_empty_third_slot(lua, tmp_path)
     before = journal.read_bytes()
     lua.execute("""
@@ -1116,7 +1118,8 @@ def test_f6_only_guides_manual_recovery_when_original_is_missing(lua, tmp_path):
         loadout:Get(6).item=item("GrapplingGun4",1022)
         toast=nil
         report()
-        assert(toast==nil, "unrelated mismatch")
+        assert(toast:find("Loadout") and not toast:find("bag slot 2")
+            and not toast:find("loadout slot 3"), "unrelated mismatch")
         loadout:Get(6).item=grapple
         report()
         assert(toast:find("bag slot 2") and t("fr","tool_bag_return",2):find("sac, case 2"))
@@ -1331,7 +1334,7 @@ def test_multicutter_shortcuts_preserve_physical_home_across_reloads(lua, tmp_pa
         reload()
         require("SLib.hud_toast").show=function(message) toast=message end
         press(other,"LeftAlt") settle()
-        assert(index==1 and toast:find("No tool assigned"),toast)
+        assert(index==1 and toast==nil,toast)
         press(key,"LeftAlt") settle()
         assert(loadout:Get(index).item==cutter)
         press(key,"LeftAlt") settle()

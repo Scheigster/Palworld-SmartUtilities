@@ -1,3 +1,4 @@
+import pytest
 from test_session import setup_host
 
 
@@ -250,6 +251,46 @@ def test_toasts_use_channel_and_respect_mute_except_for_evacuation(lua, tmp_path
     """)
 
 
+@pytest.mark.parametrize("debug", [False, True])
+def test_only_evacuation_prompt_bypasses_debug_and_every_message_is_prefixed(lua, tmp_path, debug):
+    from test_pickaxe import inventory, start
+
+    lua.globals().debug_enabled = debug
+    lua.execute("""
+        require("config").debug=debug_enabled
+        messages={}
+        require("SLib.hud_toast").connect=function()
+            return function(text,frames,critical)
+                table.insert(messages,{text=text,critical=critical})
+            end
+        end
+    """)
+    start(lua, tmp_path)
+    inventory(lua, unlocked=5)
+    lua.execute("""
+        function wolf:TryGetIndividualParameter()
+            return obj({SaveParameter={CharacterID="Garm", HP={Value=0}}})
+        end
+        press("LeftAlt") timers[300]()
+        assert(active==-1)
+        if debug_enabled then
+            assert(messages[#messages].text=="[SmartUtilities] Pal knocked out")
+        else
+            assert(#messages==0)
+        end
+        evacuate()
+        assert(messages[#messages].text:find("[SmartUtilities] Release and repeat",1,true)==1)
+        assert(messages[#messages].critical)
+        timers[400]()
+        assert(party:Num()==5)
+        if debug_enabled then
+            assert(messages[#messages].text:find("[SmartUtilities] Evacuation complete",1,true)==1)
+        else
+            assert(#messages==1)
+        end
+    """)
+
+
 def test_master_key_gestures_direct_mount_and_confirmation(lua, tmp_path):
     from test_pickaxe import inventory
 
@@ -287,7 +328,7 @@ def test_master_key_gestures_direct_mount_and_confirmation(lua, tmp_path):
 def test_custom_master_reaches_resource_prompt_and_diagnostic(lua, tmp_path):
     from test_context_tools import setup_prompt
 
-    lua.execute('require("config").master_key="LEFT_CONTROL"')
+    lua.execute('require("config").master_key="LEFT_CONTROL"; require("config").debug=true')
     setup_prompt(lua, tmp_path)
     lua.execute("""
         target=tree frames()

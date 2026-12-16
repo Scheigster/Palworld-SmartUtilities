@@ -77,6 +77,58 @@ def test_deployed_mount_must_match_native_actor_and_slot(lua, tmp_path):
     """)
 
 
+def test_hud_stacks_plain_portraits_with_native_ko_and_repeated_key(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        pc.bShowMouseCursor=false
+        party:Get(5).pal,party:Get(7).pal,box:Get(0).pal=wolf,pal(12,"JetDragon"),nil
+        function wolf:TryGetIndividualParameter()
+            return obj({SaveParameter={CharacterID="Garm",HP={Value=0}}})
+        end
+        local lib=StaticFindObject("WidgetBlueprintLibrary")
+        local slots={}
+        function lib:Create()
+            local slot=StaticConstructObject()
+            function slot:SetupByCharacterID()
+                slot.Image_PalDying=StaticConstructObject()
+                slot.Image_Strong=StaticConstructObject()
+                slot.Image_Strong:SetVisibility(4)
+                slots[#slots+1]=slot
+            end
+            return slot
+        end
+        local gauge=obj({WidgetTree=obj({RootWidget=StaticConstructObject()})})
+        function gauge:GetOwningPlayer() return pc end
+        function gauge:GetParent() return root end
+        local find,lookup,key=FindAllOf,StaticFindObject,obj({})
+        function FindAllOf(name)
+            if name=="WBP_Ingame_PalHPGauge_C" then return {gauge} end
+            return find(name)
+        end
+        function StaticFindObject(path)
+            if path:find("T_KeyGuide_Keyboard_Alt") then return key end
+            return lookup(path)
+        end
+        local ctx=require("SmartUtilities.ue4ss_adapter").get_context()
+        require("SmartUtilities.deployed_hud").sample(ctx,{base_party_size=5,gestures=true,caption="Alt"})
+        local panel=assert(next(gauge.WidgetTree.RootWidget.children))
+        assert(#slots==2)
+        local top,bottom=slots[1],slots[2]
+        assert(top.position.X==bottom.position.X and top.position.Y+top.size.Y<bottom.position.Y)
+        assert(top.Image_PalDying.visibility==3 and bottom.Image_PalDying.visibility~=3)
+        assert(top.Image_Strong.visibility==1 and bottom.Image_Strong.visibility==1)
+        local single,double=0,0
+        for w in pairs(panel.children) do
+            if w.texture==key then
+                assert(w.position.X+w.size.X<top.position.X)
+                if w.position.Y<bottom.position.Y then single=single+1 else double=double+1 end
+            end
+        end
+        assert(single==1 and double==2)
+    """)
+
+
 def test_hud_follows_terrain_and_keeps_the_deployed_mount_in_the_saddle(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""

@@ -8,6 +8,12 @@ Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relev
 
 Suivre la [procédure commune d’intégration à l’UI vanilla](../../PalworldMods/docs/VANILLA_UI.md). Pour Smart Spheres, comparer un Pal sauvage et un alpha avec plusieurs types de sphères disponibles et une sphère différente de la recommandation équipée. Vérifier la ligne sous les PV du premier et celle de la barre de boss du second. Éloigner le réticule jusqu’à la fermeture de la jauge, revenir sur la cible, puis passer d’un Pal à l’autre. Contrôler ensemble la visibilité de la jauge, l’identité du Pal et la suggestion. Équiper la sphère recommandée doit masquer uniquement la suggestion.
 
+### HUD en colonne et toasts du 16 décembre 2026
+
+Sur « SU Palbox Pleine », à 2 560 × 1 440 en français, comparer un Pal de combat et la monture Terre à zéro PV. Les deux portraits utilisent le fond rouge natif `Image_PalDying`. Les deux montures occupent une colonne de 92 unités locales avec une touche pour Terre et deux pour Air. L’icône Alpha de Frostallion est absente du HUD utilitaire et présente dans la Palbox et l’équipe, avec les cadenas de favori. Après invocation, un seul portrait reste visible avec son anneau cyan. Aucun masquage observé sur 90 relevés à la montée et 90 à la descente, espacés d’au moins 16 ms. À 1 920 × 1 080, vérifier aussi le remplacement de Terre par Eau en nage.
+
+La sonde UEBridge a exécuté la fonction de notification du mod avec le canal DarnToasts, sans lancer d’évacuation. Hors debug, les messages `ko`, `empty`, `safe` et `inventory_locked` n’ont rien envoyé. Seul `confirm_shrink` a affiché la demande de répétition sous cinq secondes. En debug, le canal a affiché `[SmartUtilities] Pal K.O.`. Les tests Lua couvrent les raccourcis et le HUD de secours quand le canal est muet.
+
 ### HUD permanent et double appui du 16 décembre 2026
 
 Sur la copie « SU Palbox Pleine » en français à 2 560 × 1 440, vérifier les portraits à droite du sélecteur de combat, hors cible d’outil. La sonde UEBridge a exécuté la logique Smart Mount avec un ou deux appels espacés de 80 ms. Les tests Lua couvrent les événements de touche, y compris un second appui commencé avant l’expiration des 300 ms et relâché après, grappin désactivé. Aucun événement clavier Windows envoyé.

@@ -1,7 +1,8 @@
 local adapter = require("SmartUtilities.ue4ss_adapter")
 local manager = require("SmartUtilities.slot_manager")
 local status = require("SmartUtilities.pal_status")
-local style = require("SmartUtilities.palbox_style")
+local native = require("SLib.pal_ui")
+local style = require("SLib.style")
 local widgets = require("SLib.widgets")
 local rgb = require("SLib.color").srgb_to_linear
 local valid, safe, add = widgets.valid, widgets.safe, widgets.add
@@ -30,44 +31,46 @@ function hud.reset()
     current, skip = nil, 0
 end
 
-local function keycap(ui, caption, center, double)
-    if not caption then return end
-    local suffix = ({ Ctrl = "Ctrl", Shift = "Shift", Alt = "Alt" })[caption]
-        or caption:match("^[A-Z0-9]$")
-    local ink, paper = rgb(57, 65, 66), rgb(220, 244, 249)
-    if suffix then
-        local asset = "T_KeyGuide_Keyboard_" .. suffix
-        local texture = safe(function()
-            return StaticFindObject("/Game/Pal/Texture/UI/KeyGuide/keyboard/" .. asset .. "." .. asset)
-        end)
-        if valid(texture) then
-            local image = widgets.construct(ui.tree, "/Script/UMG.Image")
-            local x = center - (double and 28 or 16)
-            if valid(image) and pcall(function() image:SetBrushFromTexture(texture, false) end)
-                and valid(add(ui.panel, image, x, -34, 32, 32, 3)) then
-                if double then
-                    style.rect(ui, paper, center + 5, -27, 21, 18, 3)
-                    style.label(ui, "×2", center + 15, -19, 0, 0, 11, ink)
-                end
-                return
-            end
-        end
-    end
-    local text = caption .. (double and " ×2" or "")
-    local width = math.max(36, #text * 9 + 8)
-    style.rect(ui, paper, center - width / 2, -30, width, 22, 3)
-    style.label(ui, text, center, -19, 0, 0, 12, ink)
+local function key_texture(caption)
+    if not caption or not (caption == "Alt" or caption == "Shift" or caption == "Ctrl"
+        or caption:match("^[A-Z0-9]$")) then return end
+    local asset = "T_KeyGuide_Keyboard_" .. caption
+    return safe(function()
+        return StaticFindObject("/Game/Pal/Texture/UI/KeyGuide/keyboard/" .. asset .. "." .. asset)
+    end)
 end
 
-local function portrait(ui, pal, center, size, double)
-    if not pal then return end
-    local x, y = center - size / 2, 32 - size / 2
-    local slot = style.portrait(ui, pal, x, y, size)
-    if pal.dead or ui.deployed then
-        status.decorate(ui, ui.gauge, slot, x, y, size, pal.dead)
+local function keycap(ui, x, center)
+    local width = ui.key_width
+    if valid(ui.texture) then
+        local image = widgets.construct(ui.tree, "/Script/UMG.Image")
+        if valid(image) and pcall(function() image:SetBrushFromTexture(ui.texture, false) end)
+            and valid(add(ui.panel, image, x, center - width / 2, width, width, 3)) then return end
     end
-    keycap(ui, ui.caption, center, double)
-    return status.bar(ui, ui.gauge.ProgressBar_HPGauge, x, y + size + 7, size, 5)
+    style.rect(ui, rgb(220, 244, 249), x, center - 9, width, 18, 3)
+    style.label(ui, ui.caption, x + width / 2, center - 1, 0, 0, 10, rgb(57, 65, 66))
+end
+
+local size = 32
+local function portrait(ui, pal, center, double)
+    if not pal then return end
+    local x, y = ui.portrait_x, center - size / 2
+    local slot = native.character_slot(ui, pal.species_id, x, y, size)
+    if not valid(slot) then return end
+    -- SetupByCharacterID already applied rarity marks before returning the slot.
+    for _, field in ipairs({ "Image_Strong", "Image_Rare", "Image_Mutant" }) do
+        pcall(function() slot[field]:SetVisibility(1) end)
+    end
+    if pal.dead then
+        pcall(function() slot.Image_PalDying:SetVisibility(3) end)
+    elseif ui.deployed then
+        status.ring(ui, ui.gauge, x, y, size, false)
+    end
+    if ui.caption then
+        keycap(ui, x - 8 - ui.key_width, center)
+        if double then keycap(ui, 0, center) end
+    end
+    return status.bar(ui, ui.gauge.ProgressBar_HPGauge, x + 1, y + size + 4, size - 2, 2.5)
 end
 
 local function identity(pal)
@@ -83,10 +86,14 @@ local function build(ctx, target, gauge, caption)
     local ui = { pc = ctx.pc, tree = tree, panel = panel, gauge = gauge, token = ctx.token, owner = ctx.controller_id,
         caption = caption, deployed = target.deployed, primary = identity(target.primary), double = identity(target.double) }
     panel:SetVisibility(3)
-    ui.hp = portrait(ui, target.primary, 32, 64, false)
-    ui.air_hp = portrait(ui, target.double, target.primary and 110 or 32, 46, true)
+    ui.texture = key_texture(caption)
+    ui.key_width = valid(ui.texture) and 25 or math.max(25, #(caption or "") * 7 + 7)
+    ui.portrait_x = caption and (8 + ui.key_width + (target.double and ui.key_width + 2 or 0)) or 0
+    local paired = target.primary and target.double
+    ui.hp = portrait(ui, target.primary, paired and 16 or 40, false)
+    ui.air_hp = portrait(ui, target.double, paired and 64 or 40, true)
     -- The right cycle key ends at x=288 in the native gauge's local canvas.
-    if not valid(add(parent, panel, 308, 28, 134, 76, 3)) then return end
+    if not valid(add(parent, panel, 300, 20, ui.portrait_x + size, 87, 3)) then return end
     -- Activation can leave the mount portrait on top of the selected combat Pal's name.
     if target.deployed then pcall(function() gauge["Update Otomo List"]() end) end
     return ui

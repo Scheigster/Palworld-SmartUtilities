@@ -20,7 +20,7 @@ Les quatre cases d’outils sont disponibles dès le premier chargement. **Diagn
 
 - Sans DarnMenu, le raccourci de diagnostic se règle avec `config.hotkeys.tool_report` dans [config.lua](Scripts/config.lua).
 - Au premier démarrage avec DarnMenu, les réglages de jeu sont importés une fois dans `Mods/shared/SmartUtilities_user.lua`. Ce fichier reste prioritaire si tu retires DarnMenu. Jeu fermé, tu peux y mettre par exemple `mode_tool_report = "custom"` et `key_tool_report = { key = "D", modifiers = { "CONTROL", "SHIFT" } }`. Les paramètres techniques, dont la taille d’équipe et les profils d’espèces, restent dans `config.lua`.
-- DarnToasts gère le style, la durée et le silence dans sa page **Toasts**. Sans lui, Smart Utilities affiche les messages avec son propre HUD. Les indications contextuelles restent près de la ressource.
+- Hors debug, seule la demande de confirmation avant évacuation s’affiche en toast, même si DarnToasts est muet. Tous les toasts commencent par `[SmartUtilities]`. Les autres messages restent dans `UE4SS.log`. DarnToasts gère le style et la durée. Sans lui, Smart Utilities utilise son propre HUD. Les indications contextuelles restent près de la ressource.
 
 ### Pals utilitaires hors combat
 
@@ -49,7 +49,7 @@ Pour le retirer, glisse-le vers une case vide du sac ou une case d’arme vide, 
 | 3 | Hache | Bouclier |
 | 4 | Canne à pêche | Planeur |
 
-**Alt gauche + 2** commande toujours la case Pioche et **Alt gauche + 3** la case Hache. Si la case visée est vide, le raccourci indique « Aucun outil assigné », même si un Multicutter occupe l’autre case.
+**Alt gauche + 2** commande toujours la case Pioche et **Alt gauche + 3** la case Hache. Si la case visée est vide, le raccourci ne sort aucun outil, même si un Multicutter occupe l’autre case.
 
 Si **4** ouvre « Ordre au Pal », maintiens **Alt gauche** avant de presser **4** pour sortir ou ranger la canne. Le mod suspend la roue pendant l’appui sur Alt gauche. Dans l’inventaire, **R** masque les cases avec l’équipement tant que « Rangement Pratique Groupé » est ouvert.
 
@@ -157,7 +157,7 @@ Si le tri change la case visée pendant un glissement, recommence le geste. Ferm
 | Alt gauche + 5, 6, 7 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
 | Ctrl + Maj + E, deux fois | Évacuer les outils et les Pals utilitaires avant désinstallation (Safe-Shrink) |
 
-À droite du sélecteur de combat, le grand portrait indique la monture du simple appui. Il passe de Terre à Eau quand tu nages. Le petit portrait **×2** indique Air. Chaque portrait affiche les PV et reste visible si le Pal est K.O. Les cases vides ne sont pas affichées. Si Terre ou Eau est vide, seul le double appui appelle Air.
+À droite du sélecteur de combat, les portraits des montures forment une colonne. Une touche indique Terre ou Eau quand tu nages. Deux touches identiques indiquent Air. Chaque portrait affiche les PV et prend un fond rouge si le Pal est K.O. Les badges restent dans la Palbox et le menu d’équipe. Les cases vides sont masquées. Si Terre ou Eau est vide, seul le double appui appelle Air.
 
 Dès qu’une monture est sortie, son portrait entouré de cyan et la touche de rappel restent visibles en selle et après la descente. En selle, un appui bref hors cible de pêche te fait descendre et rappelle la monture. Pour changer directement de monture, utilise **Alt + 5**, **Alt + 6** ou **Alt + 7**.
 
@@ -197,7 +197,7 @@ Les journaux JSON sont limités à 1 Mio chacun. Si un fichier est illisible ou 
 Le menu d’équipe conserve les neuf cases dès qu’une case utilitaire est occupée ou illisible. Le mod vérifie que la liste correspond à l’équipe locale avant de séparer les Pals de combat et les Pals utilitaires à l’écran. Les cases sauvegardées restent intactes. Utilise la Palbox pour gérer tes Pals utilitaires.
 
 1. Pour chaque monde et personnage concerné, libère une place par outil dans le sac ou les cases d’arme débloquées et inactives, et une place en Palbox par Pal utilitaire. Descends de ta monture si tu as des outils à rendre.
-2. Hors menu, appuie sur **Ctrl + Maj + E**, relâche puis répète dans les **5 secondes**. Un menu ou un changement de session annule la demande. Le mod vérifie la place disponible, range l’outil en main, rend les outils et rétablit les six cases natives. Il revérifie ensuite la Palbox, rappelle la monture, rend les Pals et ramène l’équipe à cinq. Attends la confirmation, visible même si DarnToasts est muet.
+2. Hors menu, appuie sur **Ctrl + Maj + E**. À la demande de confirmation, relâche puis répète dans les **5 secondes**. Un menu ou un changement de session annule la demande. Le mod vérifie la place disponible, range l’outil en main, rend les outils et rétablit les six cases natives. Il revérifie ensuite la Palbox, rappelle la monture, rend les Pals et ramène l’équipe à cinq. Vérifie le résultat dans `UE4SS.log`.
 3. Vérifie les outils, chaque Pal rendu et les cinq Pals de combat. En cas d’échec, certains retours peuvent avoir abouti. Garde le mod installé, vérifie les inventaires et corrige le problème avant de répéter la commande. Après confirmation, sauvegarde et quitte le jeu. Si le miroir est indisponible, le mod ne peut pas mémoriser l’évacuation au prochain lancement. Redémarre complètement Palworld entre deux mondes tant que le passage par le titre reste à valider.
 4. Jeu fermé, retire `SmartUtilities` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles. Le compagnon peut rester installé pour conserver les objets achetés. Le retrait des objets personnalisés déjà possédés n’a pas été validé.
 

@@ -4,6 +4,7 @@ from test_pickaxe import inventory, ready, start
 
 @pytest.fixture
 def host(lua, tmp_path):
+    lua.execute('require("config").debug=true')
     start(lua, tmp_path)
     inventory(lua, unlocked=5)
     lua.execute("""

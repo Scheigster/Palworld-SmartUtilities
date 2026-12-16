@@ -1341,6 +1341,7 @@ def open_with_borrowed_pickaxe(lua, tmp_path):
 
 
 def test_native_drag_and_removal_of_other_tool_during_borrow(lua, tmp_path):
+    lua.execute('require("config").debug=true')
     open_with_borrowed_pickaxe(lua, tmp_path)
     lua.execute("""
         release_on(buttons.Grapple,bag:Get(0))
