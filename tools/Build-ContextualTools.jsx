@@ -1,15 +1,16 @@
 #target photoshop
 
-// File > Scripts > Browse. The layered PSD is saved beside the three original PNGs.
+// File > Scripts > Browse. Save a layered PSD and a matching Nexus PNG beside the captures.
 (function () {
-    var width = 2640, height = 1100;
-    var seams = [952, 1864], slant = 264;
+    var width = 1920, height = 1080;
+    var captureWidth = 2560 * 0.9;
+    var seams = [684, 1331], slant = 192;
     var prefix = "Palworld Screenshot 2026.12.17 - 00.";
-    // Align the in-game prompts by translating each entire 2560 x 1440 capture.
+    // Keep the native prompts aligned by moving each capture as a single smart object.
     var panels = [
-        { name: "Axe",         time: "20.21.25", x: -824, y: -236 },
-        { name: "Pickaxe",     time: "19.55.79", x:  -55, y: -180 },
-        { name: "Fishing Rod", time: "22.17.02", x:  872, y: -185 }
+        { name: "Axe",         time: "20.21.25", x: -875, y: -202 },
+        { name: "Pickaxe",     time: "19.55.79", x: -273, y: -151 },
+        { name: "Fishing Rod", time: "22.17.02", x:  378, y: -156 }
     ];
 
     var c = charIDToTypeID, s = stringIDToTypeID;
@@ -35,20 +36,28 @@
         blank.remove();
         var dividers = doc.layerSets.add();
         dividers.name = "Dividers";
-        stripe("Outline", 18, "031720", 85);
-        stripe("Cyan", 10, "00DFF5", 100);
-        stripe("Highlight", 4, "EBFFFF", 100);
+        stripe("Outline", 14, "031720", 85);
+        stripe("Cyan", 8, "00DFF5", 100);
+        stripe("Highlight", 3, "EBFFFF", 100);
         doc.activeLayer = dividers;
 
-        var output = new File(folder + "/Contextual Left Alt.psd");
-        for (var version = 2; output.exists; version++) {
-            output = new File(folder + "/Contextual Left Alt " + version + ".psd");
-        }
+        var base = folder + "/Contextual Left Alt " + width + "x" + height;
+        var version = 1, psd, png;
+        do {
+            var path = base + (version === 1 ? "" : " " + version);
+            psd = new File(path + ".psd");
+            png = new File(path + ".png");
+            version++;
+        } while (psd.exists || png.exists);
         var options = new PhotoshopSaveOptions();
         options.layers = true;
         options.embedColorProfile = true;
-        doc.saveAs(output, options, false, Extension.LOWERCASE);
-        return output.fsName;
+        doc.saveAs(psd, options, false, Extension.LOWERCASE);
+        var exportOptions = new PNGSaveOptions();
+        exportOptions.compression = 6;
+        exportOptions.interlaced = false;
+        doc.saveAs(png, exportOptions, true, Extension.LOWERCASE);
+        return psd.fsName;
     } finally {
         app.displayDialogs = dialogs;
         app.preferences.rulerUnits = units;
@@ -92,9 +101,9 @@
         d.putEnumerated(c("FTcs"), c("QCSt"), c("Qcsa"));
         executeAction(c("Plc "), d, DialogModes.NO);
         var layer = doc.activeLayer;
-        // Photoshop can auto-fit a placed image to the shorter canvas.
+        // Account for Photoshop's optional automatic fitting on placement.
         var b = layer.bounds;
-        var scale = 100 * 2560 / (b[2].as("px") - b[0].as("px"));
+        var scale = 100 * captureWidth / (b[2].as("px") - b[0].as("px"));
         if (Math.abs(scale - 100) > 0.001) layer.resize(scale, scale, AnchorPosition.MIDDLECENTER);
         b = layer.bounds;
         layer.translate(x - b[0].as("px"), y - b[1].as("px"));
