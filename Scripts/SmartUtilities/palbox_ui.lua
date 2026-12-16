@@ -456,7 +456,7 @@ local function role(ui, row, x, y)
     local cx, cy = x + 44, y + 41
     local title = t(ui.lang, row.role.key)
     local slot = style.portrait(ui, row.pal, cx - 36, cy - 36, 72, selected, row.unlocked and not ui.team)
-    if not row.pal and not row.unlocked then
+    if not row.unlocked and not style.locked(ui, cx - 36, cy - 36, 72) then
         label(ui, t(ui.lang, "locked"), x, y + 30, 88, 23, 10, muted)
     end
     if row.pal then
@@ -617,7 +617,7 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
         ui.reuse = ui.reuse - 1
         for _, cell in pairs(ui.cells) do
             if cell.row.missing_saddle then
-                state.owned = adapter.progression(ctx, "palschema").owned
+                state.owned = adapter.essential_items(ctx)
                 break
             end
         end

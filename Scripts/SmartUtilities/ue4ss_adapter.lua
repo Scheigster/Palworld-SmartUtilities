@@ -797,7 +797,8 @@ function adapter.tool_texture(image, name)
     if is_valid(data) then return pcall(function() image:SetBrushFromSoftTexture(data.IconTexture, false) end) end
 end
 
-local function essential_items(inv)
+function adapter.essential_items(ctx)
+    local inv = ctx.inv_data
     local owned, out = {}, {}
     if not is_valid(inv) then return owned end
     local enum = safe(function() return StaticFindObject("/Script/Pal.EPalPlayerInventoryType") end)
@@ -845,21 +846,9 @@ end
 
 function adapter.progression(ctx, unlock_only)
     if unlock_only == "free" then return {} end
-    if unlock_only == "milestones" then return { towers = tower_count(ctx.player_state) } end
-    if unlock_only == "palschema" then return { owned = essential_items(ctx.inv_data) } end
-    local data = safe(function() return FindFirstOf("PalItemIDManager") end)
-    local pack = is_valid(data)
-    for _, role in ipairs(slots.list) do
-        if not pack or not is_valid(safe(function() return data:GetStaticItemData(FName(role.item)) end)) then
-            pack = false
-            break
-        end
-    end
-    if unlock_only == "auto" then
-        if pack then return { owned = essential_items(ctx.inv_data), pack = true } end
-        return { towers = tower_count(ctx.player_state), pack = false }
-    end
-    return { owned = essential_items(ctx.inv_data), towers = tower_count(ctx.player_state), pack = pack }
+    local state = { towers = tower_count(ctx.player_state) }
+    if not unlock_only then state.owned = adapter.essential_items(ctx) end
+    return state
 end
 
 local function describe(pal, database, names, parameters)

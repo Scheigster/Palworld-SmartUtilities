@@ -40,7 +40,6 @@ if math.type(base) ~= "integer" or base < 1 or base > 255 - #slots.list then
 end
 local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
 logging.verbose = cfg.debug
-local display = hud.connect(root, log, "SmartUtilities")
 local lang = cfg.language == "fr" and "fr" or "en"
 local session, operation, pending, paused, confirmation
 local epoch = 0
@@ -67,16 +66,13 @@ local function refresh_bindings()
     smart_spheres.refresh_bindings()
 end
 
-local function message(critical, key, ...)
+local function notify(key, ...)
     local text = i18n.message(lang, cfg.hints, key, ...)
     log("%s", text)
     if cfg.debug or key == "confirm_shrink" then
-        display("[SmartUtilities] " .. text, cfg.toast_duration_frames, critical)
+        hud.show("[SmartUtilities] " .. text, cfg.toast_duration_frames)
     end
 end
-
-local function notify(key, ...) message(false, key, ...) end
-local function evacuation_notice(key, ...) message(true, key, ...) end
 
 local inventory_api = require("SLib.inventory")
 local address = require("SLib.ue4ss_read").address
@@ -160,16 +156,15 @@ local function shortcut_block(ctx)
     return shortcut_context_block(ctx)
 end
 
-local function delayed(ms, fn, origin, report)
-    report = report or notify
+local function delayed(ms, fn, origin)
     local ticket = {}
     local function resume()
         local ctx = adapter.get_context()
-        if blocked(ctx) then return report("invalid") end
+        if blocked(ctx) then return notify("invalid") end
         if origin then
             if not palbox.current(origin) and not inventory.current(origin) then return end
         elseif palbox.active() or adapter.menu_open(ctx) then
-            return report("invalid")
+            return notify("invalid")
         end
         fn(ctx)
     end
@@ -201,18 +196,17 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     if operation or blocked(ctx) or (session.paused and not can_retry_evacuation(ctx, action)) then return end
     if origin and (not palbox.current(origin) or ctx.box_id ~= origin.ctx.box_id) then return end
     local shrink = action == "shrink"
-    if shrink and inventory_api.resize_blocked() then return evacuation_notice("inventory_locked") end
-    local report = shrink and evacuation_notice or notify
+    if shrink and inventory_api.resize_blocked() then return notify("inventory_locked") end
     local state = adapter.snapshot(ctx, action ~= "reorder")
-    if not state then return report("invalid") end
-    if manager.ambiguous_party(state) then return report("duplicate") end
+    if not state then return notify("invalid") end
+    if manager.ambiguous_party(state) then return notify("duplicate") end
     local box_id = ctx.box_id
     local motion = adapter.movement(ctx)
-    if not box_id or motion.spawned == nil or motion.riding == nil then return report("failed") end
+    if not box_id or motion.spawned == nil or motion.riding == nil then return notify("failed") end
     local steps, loadout = {}, nil
     if shrink then
         local plan, missing = manager.build_evacuation_plan(state.party, state.occupied, state.capacity, base)
-        if missing > 0 then return report("full", missing) end
+        if missing > 0 then return notify("full", missing) end
         for _, move in ipairs(plan) do
             steps[#steps + 1] = { party = move.from_otomo_slot, box = move.to_palbox_slot, outgoing = move.stable_id }
         end
@@ -222,45 +216,45 @@ local function mutate(ctx, action, key, chosen, previous, origin)
         if not steps[1] then return end
     elseif action == "assign" then
         local step, reason = manager.assignment(cfg, state, key, chosen, previous and previous.stable_id)
-        if not step then return report(reason) end
+        if not step then return notify(reason) end
         steps[1] = step
     else
         local index = slots.index(key, base)
         local old = manager.find(state.party, index)
-        if (old and old.stable_id) ~= (previous and previous.stable_id) then return report("failed") end
+        if (old and old.stable_id) ~= (previous and previous.stable_id) then return notify("failed") end
         local step = { party = index, outgoing = old and old.stable_id }
-        if not old then return report("empty") end
+        if not old then return notify("empty") end
         for i = 0, state.capacity - 1 do
             if not state.occupied[i] then step.box = i break end
         end
-        if not step.box then return report("full", 1) end
+        if not step.box then return notify("full", 1) end
         steps[1] = step
     end
 
     local other = steps[1] and steps[1].other_party
     local recall_combat = other and other < base and motion.spawned == other
     local function finish(fresh)
-        if fresh.box_id ~= box_id then return report("failed") end
-        if shrink and inventory_api.resize_blocked() then return report("inventory_locked") end
-        if shrink and not tools.ready_for_shrink(root, fresh, adapter, loadout) then return report("tool_layout") end
+        if fresh.box_id ~= box_id then return notify("failed") end
+        if shrink and inventory_api.resize_blocked() then return notify("inventory_locked") end
+        if shrink and not tools.ready_for_shrink(root, fresh, adapter, loadout) then return notify("tool_layout") end
         local movement = adapter.movement(fresh)
         if movement.spawned == nil or movement.spawned >= base or movement.riding == nil
             or movement.spawned == other or ((shrink or recall_combat) and movement.riding) then
-            return report("failed")
+            return notify("failed")
         end
         sync_orders(fresh)
-        if not adapter.apply(fresh, steps, base, shrink) then return report("failed") end
+        if not adapter.apply(fresh, steps, base, shrink) then return notify("failed") end
         if shrink then
             paused = { token = fresh.token, world = fresh.world, player = fresh.player }
             session.paused = true
-            if not mirror(fresh, state.party, true) then return report("safe_no_mirror") end
-            return report("safe")
+            if not mirror(fresh, state.party, true) then return notify("safe_no_mirror") end
+            return notify("safe")
         end
         local after = adapter.snapshot(fresh, false)
-        if not after then return report("failed") end
+        if not after then return notify("failed") end
         if mirror(fresh, after.party) then
             session.recovery = manager.recovery_needed(cfg, after, session.saved, log)
-            report("updated")
+            notify("updated")
         end
     end
     if shrink then
@@ -268,35 +262,35 @@ local function mutate(ctx, action, key, chosen, previous, origin)
             session.tools_removed = true
             loadout = { address = previous_loadout.address, id = previous_loadout.id }
             if fresh.box_id ~= box_id or not tools.ready_for_shrink(root, fresh, adapter, loadout) then
-                return report("failed")
+                return notify("failed")
             end
             local latest = adapter.snapshot(fresh, true)
-            if not latest or manager.ambiguous_party(latest) then return report("failed") end
+            if not latest or manager.ambiguous_party(latest) then return notify("failed") end
             local plan, missing = manager.build_evacuation_plan(latest.party, latest.occupied, latest.capacity, base)
-            if missing > 0 then return report("full", missing) end
-            if #plan ~= #steps then return report("failed") end
+            if missing > 0 then return notify("full", missing) end
+            if #plan ~= #steps then return notify("failed") end
             for i, move in ipairs(plan) do
                 if steps[i].party ~= move.from_otomo_slot or steps[i].outgoing ~= move.stable_id then
-                    return report("failed")
+                    return notify("failed")
                 end
                 steps[i].box = move.to_palbox_slot
             end
             local now = adapter.movement(fresh)
-            if now.spawned == nil or now.riding == nil then return report("failed") end
+            if now.spawned == nil or now.riding == nil then return notify("failed") end
             if #steps > 0 and not session.paused then mirror(fresh, latest.party) end
             recall(fresh, true, now.spawned)
-            delayed(400, finish, nil, report)
+            delayed(400, finish)
         end
         local function check_transfer(ms, fn)
             delayed(ms, function(fresh)
-                if fresh.box_id ~= box_id then return report("failed") end
+                if fresh.box_id ~= box_id then return notify("failed") end
                 fn(fresh)
-            end, nil, report)
+            end)
         end
-        tools.run("tool_evacuate", ctx, root, adapter, report, log, check_transfer, { done = after_tools })
+        tools.run("tool_evacuate", ctx, root, adapter, notify, log, check_transfer, { done = after_tools })
     elseif steps[1].outgoing or steps[1].other_party or motion.spawned >= base then
         recall(ctx, false, motion.spawned, recall_combat)
-        delayed(400, finish, origin, report)
+        delayed(400, finish, origin)
     else
         finish(ctx)
     end
@@ -433,10 +427,10 @@ local function handle(action, press)
         end
         tools.run(action, ctx, root, adapter, notify, log, delayed, report)
     elseif action == "shrink" then
-        if inventory_api.resize_blocked() then return evacuation_notice("inventory_locked") end
+        if inventory_api.resize_blocked() then return notify("inventory_locked") end
         if not confirmation or confirmation.box ~= ctx.box_id then
             confirmation = { box = ctx.box_id }
-            return evacuation_notice("confirm_shrink", cfg.hints.shrink)
+            return notify("confirm_shrink", cfg.hints.shrink)
         end
         if not confirmation.ready then return end
         confirmation = nil
@@ -470,7 +464,7 @@ local function initialize(ctx)
     if (record and record.evacuated)
         or (paused and paused.token == ctx.token and paused.world == ctx.world and paused.player == ctx.player) then
         session.paused = true
-        if not adapter.keep_evacuated(ctx, base) then evacuation_notice("recovery") end
+        if not adapter.keep_evacuated(ctx, base) then notify("recovery") end
         return
     end
     paused = nil
@@ -507,7 +501,7 @@ local function initialize(ctx)
         local after = adapter.snapshot(ctx, false)
         if not after or not mirror(ctx, after.party) then return end
         notify("restored")
-    elseif cfg.progression == "auto" and not state.pack and not state.towers then
+    elseif cfg.progression == "milestones" and not state.towers then
         notify("no_progress")
     end
 end

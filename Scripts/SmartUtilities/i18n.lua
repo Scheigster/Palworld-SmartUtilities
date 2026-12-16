@@ -76,7 +76,6 @@ local strings = {
     flying_mount = { "Air", "Air" },
     glider = { "Planeur", "Glider" },
     towers = { "Boss de tour vaincus  %d / %d", "Tower bosses defeated  %d / %d" },
-    coins = { "Marchand de médailles  ·  %d Dog Coins", "Medal Merchant  ·  %d Dog Coins" },
     unlocked = { "Slot débloqué  ·  %s", "Slot unlocked  ·  %s" },
     empty = { "Aucun Pal assigné", "No Pal assigned" },
     locked = { "Slot verrouillé", "Locked slot" },

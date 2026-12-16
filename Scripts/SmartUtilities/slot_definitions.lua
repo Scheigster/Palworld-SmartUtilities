@@ -1,9 +1,9 @@
 local slots = {
     list = {
-        { key = "ground_mount", mount = true, item = "SmartUtility_Ground", towers = 1, coins = 50 },
-        { key = "water_mount", mount = true, item = "SmartUtility_Water", towers = 3, coins = 100 },
-        { key = "flying_mount", mount = true, item = "SmartUtility_Air", towers = 4, coins = 150 },
-        { key = "glider", item = "SmartUtility_Glider", towers = 2, coins = 75 },
+        { key = "ground_mount", mount = true, towers = 1 },
+        { key = "water_mount", mount = true, towers = 3 },
+        { key = "flying_mount", mount = true, towers = 4 },
+        { key = "glider", towers = 2 },
     },
     by_key = {},
 }

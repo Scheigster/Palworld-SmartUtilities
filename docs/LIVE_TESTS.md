@@ -8,6 +8,14 @@ Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relev
 
 Suivre la [procédure commune d’intégration à l’UI vanilla](../../PalworldMods/docs/VANILLA_UI.md). Pour Smart Spheres, comparer un Pal sauvage et un alpha avec plusieurs types de sphères disponibles et une sphère différente de la recommandation équipée. Vérifier la ligne sous les PV du premier et celle de la barre de boss du second. Éloigner le réticule jusqu’à la fermeture de la jauge, revenir sur la cible, puis passer d’un Pal à l’autre. Contrôler ensemble la visibilité de la jauge, l’identité du Pal et la suggestion. Équiper la sphère recommandée doit masquer uniquement la suggestion.
 
+### Cases verrouillées et notifications du 16 décembre 2026
+
+Sur la copie « SmartUtilityTest » (Steam 27199634, anglais, fenêtre de 2 560 × 1 351, échelle d’application 1), observer la sixième case d’arme de l’inventaire. Dans `WBP_PalInGameMenuItemSlotButton`, `CanvasPanelLineLock` contient un fond sombre et `Line_Lock` à −45°, centré, de taille 108 × 1,5 pour un carré de 76. Les deux teintes ont un alpha de 0,3. L’opacité du panneau passe de 1 sur la case verrouillée à 0 sur la voisine ouverte.
+
+La copie a sept victoires et ses cases supplémentaires sont évacuées. La sonde a monté la vue du mod dans les écrans du joueur et simulé de zéro à quatre victoires à l’entrée de `view.rows`, sans modifier les données du joueur. Après relance sans le pack marchand, la Palbox et l’onglet Équipe ont affiché respectivement quatre, trois, deux, une et zéro diagonale. Chaque trait de 72 × 1,5 suit le diamètre du portrait, ignore les entrées et dépend du panneau de la vue. À chaque changement de seuil, la sonde a lu la visibilité des ancêtres dans le même appel GameThread. L’ancien panneau était détaché et le nouveau visible. Ce contrôle ne mesure pas le délai entre deux frames. Les clics, le renvoi d’un occupant reverrouillé et les cases d’outils sans victoire sont couverts par les tests Lua.
+
+Après une nouvelle relance sans DarnToasts, la sonde a exécuté la fonction `notify` de `main.lua` avec le HUD de SLib. Hors debug, `ko` est resté silencieux et `confirm_shrink` a affiché le raccourci. En debug, `ko` a affiché `[SmartUtilities] Pal knocked out`. Aucune évacuation lancée.
+
 ### HUD après un changement de monde, 16 décembre 2026
 
 Lancer `secondary` sans monture, puis `switch full` sans quitter le jeu. Sur « SmartUtilityTest », attendre le sélecteur vanilla seul. Sur « SU Palbox Pleine », vérifier les textures de Starryon et Frostallion dans la jauge visible du joueur local. Refaire le trajet avec `switch secondary` puis `switch full`. Le test Lua couvre aussi le départ avec le planeur seul.
@@ -18,11 +26,9 @@ Après correction, les deux arrivées dans `full` ont affiché les deux portrait
 
 À 2 560 × 1 440, passer Terre à zéro PV sur la copie et sortir Air. Dans l’équipe puis dans la Palbox, vérifier le portrait rougeâtre sans anneau et les PV vides de Terre, ainsi que l’anneau cyan d’Air. Après rappel, vérifier le fond rouge de Terre sur le HUD et rétablir les PV. Aucun masquage observé pendant les 90 relevés à l’invocation et 90 au rappel, demandés toutes les 16 ms.
 
-### HUD en colonne et toasts du 16 décembre 2026
+### HUD en colonne du 16 décembre 2026
 
 Sur « SU Palbox Pleine », à 2 560 × 1 440 en français, comparer un Pal de combat et la monture Terre à zéro PV. Les deux portraits utilisent le fond rouge natif `Image_PalDying`. Les deux montures occupent une colonne de 92 unités locales avec une touche pour Terre et deux pour Air. L’icône Alpha de Frostallion est absente du HUD utilitaire et présente dans la Palbox et l’équipe, avec les cadenas de favori. Après invocation, un seul portrait reste visible avec son anneau cyan. Aucun masquage observé sur 90 relevés à la montée et 90 à la descente, espacés d’au moins 16 ms. À 1 920 × 1 080, vérifier aussi le remplacement de Terre par Eau en nage.
-
-La sonde UEBridge a exécuté la fonction de notification du mod avec le canal DarnToasts, sans lancer d’évacuation. Hors debug, les messages `ko`, `empty`, `safe` et `inventory_locked` n’ont rien envoyé. Seul `confirm_shrink` a affiché la demande de répétition sous cinq secondes. En debug, le canal a affiché `[SmartUtilities] Pal K.O.`. Les tests Lua couvrent les raccourcis et le HUD de secours quand le canal est muet.
 
 ### HUD permanent et double appui du 16 décembre 2026
 

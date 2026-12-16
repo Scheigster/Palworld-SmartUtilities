@@ -1,18 +1,22 @@
 from conftest import require_mod
 
 
-def test_unlocks_follow_tower_count_or_essential_inventory(lua):
+def test_tower_progression_ignores_old_items_and_keeps_free_mode(lua):
     policy = require_mod(lua, "SmartUtilities.unlock_policy")
-    role = require_mod(lua, "SmartUtilities.slot_definitions").list[4]
-    assert not policy.unlocked(role, "auto", lua.table(towers=1))
-    assert policy.unlocked(role, "auto", lua.table(towers=2))
-    state = lua.table(pack=True, towers=6, owned=lua.table())
-    assert not policy.unlocked(role, "auto", state)
-    assert policy.unlocked(role, "milestones", state)
-    state.owned["SmartUtility_Glider"] = True
-    assert policy.unlocked(role, "auto", state)
-    assert policy.unlocked(role, "free", lua.table())
-    assert not policy.unlocked(role, "palschema", lua.table())
+    roles = require_mod(lua, "SmartUtilities.slot_definitions").list
+    cfg = require_mod(lua, "config")
+    assert cfg.progression == "milestones"
+    state = lua.table(pack=True, owned=lua.table(SmartUtility_Glider=True))
+    thresholds = {"ground_mount": 1, "glider": 2, "water_mount": 3, "flying_mount": 4}
+    for role in roles.values():
+        threshold = thresholds[role.key]
+        assert policy.unlocked(role, "free", lua.table())
+        state.towers = None
+        assert not policy.unlocked(role, cfg.progression, state)
+        state.towers = threshold - 1
+        assert not policy.unlocked(role, cfg.progression, state)
+        state.towers = threshold
+        assert policy.unlocked(role, cfg.progression, state)
 
 
 def test_hybrid_and_variant_gear_respect_exact_character_id(lua):
@@ -120,17 +124,17 @@ def test_invalid_mirror_records_never_overwrite_another_world(lua, tmp_path):
         assert path.read_text() == data
 
 
-def test_ui_displays_unlock_cost_and_filters_by_localized_name(lua):
+def test_ui_displays_tower_progress_and_filters_by_localized_name(lua):
     cfg = require_mod(lua, "config")
     ui = require_mod(lua, "SmartUtilities.view_model")
-    state = lua.table(pack=True, owned=lua.table(), party=lua.table(), box=lua.table_from([
+    state = lua.table(owned=lua.table(), party=lua.table(), box=lua.table_from([
         lua.table(species_id="Eagle", species_name="Galeclaw", display_name="Cloud", stable_id="a"),
         lua.table(species_id="Garm", display_name="Cloud", stable_id="b"),
     ]))
-    assert "75 Dog Coins" in ui.rows(cfg, state, "en")[4].detail
-    assert "75" in ui.rows(cfg, state, "fr")[4].detail
-    state.pack = False
-    assert "2" in ui.rows(cfg, state, "fr")[4].detail
+    assert "? / 2" in ui.rows(cfg, state, "en")[4].detail
+    state.towers = 1
+    assert "1 / 2" in ui.rows(cfg, state, "fr")[4].detail
+    assert ui.rows(cfg, state, "fr")[1].unlocked
     choices = lua.table_from([lua.table(pal=state.box[1])])
     assert len(ui.search(choices, "CLOUD")) == 1
     assert ui.search(choices, "gale")[1].pal.stable_id == "a"

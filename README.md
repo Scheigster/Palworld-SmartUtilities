@@ -14,13 +14,13 @@ Smart Spheres fonctionne seul. Si [Sphere Pouch](https://github.com/Scheigster/P
 
 ## Réglages en jeu
 
-Installe [DarnMenu](https://www.nexusmods.com/palworld/mods/4245) et [DarnToasts and Panels](https://www.nexusmods.com/palworld/mods/4255) à côté de Smart Utilities dans les mods UE4SS. Ils sont recommandés. La page utilise les contrôles de DarnMenu 1.8.11. Ouvre **Échap → Darn Mod Options → Smart Utilities** puis valide avec **Apply**. Redémarre le jeu pour les touches, la progression et l’exclusion des bonus. Les autres réglages prennent effet en cours de partie, une fois le geste ou le transfert en cours terminé.
+Pour régler le mod en jeu, installe [DarnMenu](https://www.nexusmods.com/palworld/mods/4245) à côté de Smart Utilities dans les mods UE4SS. La page utilise les contrôles de DarnMenu 1.8.11. Ouvre **Échap → Darn Mod Options → Smart Utilities** puis valide avec **Apply**. Redémarre le jeu pour les touches, la progression et l’exclusion des bonus. Les autres réglages prennent effet en cours de partie, une fois le geste ou le transfert en cours terminé.
 
 Les quatre cases d’outils sont disponibles dès le premier chargement. **Diagnostic** est facultatif. Active-le dans **Maintenance** et choisis un raccourci pour consigner la grille, la ressource visée et sa distance dans `UE4SS.log`. Pour afficher ce récapitulatif en jeu ainsi que les toasts de mise en main et de rangement des outils, règle `config.debug = true` dans [config.lua](Scripts/config.lua) avant de démarrer.
 
 - Sans DarnMenu, le raccourci de diagnostic se règle avec `config.hotkeys.tool_report` dans [config.lua](Scripts/config.lua).
 - Au premier démarrage avec DarnMenu, les réglages de jeu sont importés une fois dans `Mods/shared/SmartUtilities_user.lua`. Ce fichier reste prioritaire si tu retires DarnMenu. Jeu fermé, tu peux y mettre par exemple `mode_tool_report = "custom"` et `key_tool_report = { key = "D", modifiers = { "CONTROL", "SHIFT" } }`. Les paramètres techniques, dont la taille d’équipe et les profils d’espèces, restent dans `config.lua`.
-- Hors debug, seule la demande de confirmation avant évacuation s’affiche en toast, même si DarnToasts est muet. Tous les toasts commencent par `[SmartUtilities]`. Les autres messages restent dans `UE4SS.log`. DarnToasts gère le style et la durée. Sans lui, Smart Utilities utilise son propre HUD. Les indications contextuelles restent près de la ressource.
+- Le HUD de SLib affiche la confirmation avant évacuation. En mode debug, il affiche aussi les autres messages consignés dans `UE4SS.log`. Chaque toast commence par `[SmartUtilities]` et reste visible pendant `config.toast_duration_frames` images (300 par défaut). Les indications contextuelles restent près de la ressource.
 
 ### Pals utilitaires hors combat
 
@@ -82,12 +82,12 @@ Pour désactiver à la fois la détection et l’affichage, désactive **Outils 
 
 ## Installation
 
-Prévois Palworld **Steam Windows 1.1 (build 27199634)** avec **UE4SS v4.0.0** et Lua 5.4. Installe d’abord `Mods\SLib` sous UE4SS. Pour une installation manuelle, extrais le dossier `Mods` de l’archive principale dans `<Palworld>\Mods\NativeMods\UE4SS`. Vérifie la présence de `Mods\SmartUtilities\enabled.txt`, de `Scripts\main.lua` et de `Scripts\SmartUtilities\Combat.dll` dans le mod. L’archive facultative s’extrait au même endroit après installation de PalSchema.
+Prévois Palworld **Steam Windows 1.1 (build 27199634)** avec **UE4SS v4.0.0** et Lua 5.4. Installe d’abord `Mods\SLib` sous UE4SS. Pour une installation manuelle, extrais le dossier `Mods` de l’archive dans `<Palworld>\Mods\NativeMods\UE4SS`. Vérifie la présence de `Mods\SmartUtilities\enabled.txt`, de `Scripts\main.lua` et de `Scripts\SmartUtilities\Combat.dll` dans le mod.
 
 ### Depuis les sources
 
 1. Ferme Palworld et copie le dossier `%LOCALAPPDATA%\Pal\Saved\SaveGames`.
-2. Depuis la racine du dépôt, déploie SLib puis choisis une des trois commandes Smart Utilities sous PowerShell 7.
+2. Depuis la racine du dépôt, déploie SLib puis choisis une des deux commandes Smart Utilities sous PowerShell 7.
 
 ```pwsh
 # Déployer la bibliothèque depuis le checkout voisin avant le mod
@@ -96,25 +96,26 @@ pwsh -NoProfile -File ..\PalworldSLib\Deploy-Mod.ps1
 # Mod avec filtres natifs, progression par tours
 pwsh -NoProfile -File .\Deploy-Mod.ps1 -PreserveConfig
 
-# Mod avec le compagnon du Marchand de médailles, si PalSchema est installé
-pwsh -NoProfile -File .\Deploy-Mod.ps1 -PalSchema -PreserveConfig
-
-# Développement, avec jonctions NTFS vers les deux dossiers du dépôt
-pwsh -NoProfile -File .\Deploy-Mod.ps1 -Link -PalSchema
+# Développement, avec une jonction NTFS vers les scripts du dépôt
+pwsh -NoProfile -File .\Deploy-Mod.ps1 -Link
 ```
 
-Le déploiement, la compilation native et les tests utilisent le checkout voisin `PalworldSLib` ou le chemin `SLIB_ROOT`. Le script accepte `-PalworldDir` pour une installation personnalisée. Le dossier cible est `Mods\NativeMods\UE4SS\Mods\SmartUtilities`. Le compagnon va dans `Mods\NativeMods\UE4SS\Mods\PalSchema\mods\SmartUtilities`. Omettre `-PalSchema` laisse un compagnon existant en place.
+Le déploiement, la compilation native et les tests utilisent le checkout voisin `PalworldSLib` ou le chemin `SLIB_ROOT`. Le script accepte `-PalworldDir` pour une installation personnalisée. Le dossier cible est `Mods\NativeMods\UE4SS\Mods\SmartUtilities`.
 
 En copie, `-PreserveConfig` conserve le fichier local. Les anciennes options du POC sont ignorées et les réglages absents prennent les valeurs par défaut. En mode `-Link`, la configuration active est celle du dépôt. Le script sauvegarde les anciennes copies dans un dossier `SmartUtilities-backup-*` à la racine du jeu.
 
 ### Mise à jour
 
+Les anciens modes `auto` et `palschema` passent en **Tours**. Les achats passés ne débloquent plus de case. Pour garder toutes les cases ouvertes, choisis **Libre**. Si un Pal occupe une case reverrouillée, le clic droit dans la Palbox permet de le renvoyer.
+
+Si tu avais installé le compagnon PalSchema, retire son fichier `raw/DT_ItemShop.json` dans `Mods/PalSchema/mods/SmartUtilities` (anciennement `SmartUtility`) pour supprimer les offres. **Si une sauvegarde contient des objets achetés, conserve leurs définitions et ressources avec PalSchema.** Leur suppression peut empêcher le chargement. Sans achats, tu peux retirer le dossier du compagnon, jeu fermé.
+
 Pour passer de Smart Utility à Smart Utilities, ferme Palworld et sauvegarde tes fichiers comme indiqué ci-dessous. Déplace ensuite l’ancien dossier `Mods/SmartUtility` hors de `Mods`. Installe la nouvelle version, puis migre les fichiers suivants avant de relancer le jeu.
 
 - Dans `Mods/SmartUtilities`, recopie les fichiers `state_store.json*`, `tools-*.json*` et `pickaxe-*.json*` depuis l’ancien dossier, s’ils existent. Reprends tes réglages techniques dans le nouveau `Scripts/config.lua`.
 - Dans `Mods/shared`, renomme `SmartUtility_user.lua*` et `SmartUtility_last.lua*` avec le préfixe `SmartUtilities`, y compris les sauvegardes. Si les deux versions d’un fichier existent, conserve celle qui contient tes réglages actifs.
-- Avec DarnMenu, archive les anciens fichiers `DarnMenu_schema_SmartUtility.lua*` hors de `shared`. Retire uniquement l’entrée `SmartUtility` de `DarnMenu_schema_index.lua` et de `DarnToasts_consumers.lua` si elle existe. Pour garder les sections repliées, remplace le préfixe `Smart Utility|` par `Smart Utilities|` dans `DarnMenu_folds.lua`. Le nouveau schéma se crée au chargement du monde.
-- Si tu utilises `mods.txt` ou `mods.json` pour activer le mod, remplace l’entrée `SmartUtility` par `SmartUtilities`. Si tu mets aussi à jour le compagnon PalSchema, déplace son ancien dossier `Mods/PalSchema/mods/SmartUtility` hors de `PalSchema/mods` avant d’installer le nouveau. Les identifiants des quatre objets restent identiques pour les sauvegardes existantes.
+- Avec DarnMenu, archive les anciens fichiers `DarnMenu_schema_SmartUtility.lua*` hors de `shared`. Retire uniquement l’entrée `SmartUtility` de `DarnMenu_schema_index.lua` si elle existe. Pour garder les sections repliées, remplace le préfixe `Smart Utility|` par `Smart Utilities|` dans `DarnMenu_folds.lua`. Le nouveau schéma se crée au chargement du monde.
+- Si tu utilises `mods.txt` ou `mods.json` pour activer le mod, remplace l’entrée `SmartUtility` par `SmartUtilities`.
 
 1. Ferme complètement Palworld. Sauvegarde `%LOCALAPPDATA%\Pal\Saved\SaveGames`, le dossier `Mods\SmartUtilities` et les fichiers `Mods\shared\SmartUtilities_*.lua*` de UE4SS. En mode jonction, copie aussi la configuration depuis sa cible.
 2. Mets à jour ensemble les scripts et la DLL. Conserve les fichiers `state_store.json*`, `tools-*.json*` et les éventuels `pickaxe-*.json*` à côté de `Scripts`. Compare ton ancien `config.lua` aux valeurs par défaut. N’utilise pas le hot-reload UE4SS.
@@ -172,18 +173,18 @@ La selle de la variante exacte est exigée par défaut pour les montures. Le pla
 
 ## Progression et configuration
 
-Une nouvelle installation utilise **Auto**. Si ton ancienne configuration forçait le déblocage, elle est importée en **Libre**. Avant de revenir à une progression qui reverrouille des cases, renvoie leurs Pals en Palbox. Le mode Libre conserve les règles de selle.
+Par défaut, le mode **Tours** débloque une case par boss de tour distinct vaincu, quel que soit l’ordre des tours. Dans la Palbox et l’onglet Équipe, une diagonale barre les portraits encore verrouillés.
 
-Le mode `auto` utilise le [compagnon PalSchema](PalSchema/SmartUtilities/) si ses quatre objets existent dans le jeu. Le [Marchand de médailles](https://paldb.cc/en/Medal_Merchant) les vend uniquement en Dog Coins. Le pack [ajoute les offres au stock](https://okaetsu.github.io/PalSchema/docs/dev/types/arrayproperty) sans modifier les autres articles ni la monnaie. Sans compagnon, le nombre de boss de tour distincts vaincus débloque les slots dans cet ordre, quelles que soient les tours choisies.
+| Boss de tour vaincus | Case débloquée |
+| ---: | --- |
+| 1 | Terre |
+| 2 | Planeur |
+| 3 | Eau |
+| 4 | Air |
 
-| Slot | Objet clé | Dog Coins | Boss de tour |
-| --- | --- | ---: | ---: |
-| Terre | Harnais terrestre | 50 | 1 |
-| Planeur | Étui planeur | 75 | 2 |
-| Eau | Harnais aquatique | 100 | 3 |
-| Air | Harnais aérien | 150 | 4 |
+Le mode **Libre** ouvre les quatre cases sans condition de tours. L’option de selle reste indépendante. Les quatre cases d’outils sont gratuites dans les deux modes.
 
-Sans fichier utilisateur DarnMenu, modifie [config.lua](Scripts/config.lua) puis redémarre le jeu. `progression` accepte `auto`, `milestones`, `palschema` et `free`. Le mode `free` ouvre tous les slots et conserve la règle des selles. `language` accepte `auto`, `fr` ou `en`. Les noms de touches sont ceux d’UE4SS. Chaque raccourci peut être désactivé avec `false`.
+Sans fichier utilisateur DarnMenu, modifie [config.lua](Scripts/config.lua) puis redémarre le jeu. `progression` accepte `milestones` (Tours) et `free` (Libre). `language` accepte `auto`, `fr` ou `en`. Les noms de touches sont ceux d’UE4SS. Chaque raccourci peut être désactivé avec `false`.
 
 `allow_hybrid_mounts` autorise les rôles secondaires. Par exemple, une monture volante capable de marcher peut aussi occuper la case Terre. À `false`, seul le rôle principal est autorisé. Les [profils de montures](https://paldb.cc/en/Mounts) peuvent être complétés avec `config.species`. Utilise le CharacterID interne du Pal, par exemple `config.species.MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }`. Le mod ne crée ni selle ni aptitude native.
 
@@ -200,7 +201,7 @@ Le menu d’équipe conserve les neuf cases dès qu’une case utilitaire est oc
 1. Pour chaque monde et personnage concerné, libère une place par outil dans le sac ou les cases d’arme débloquées et inactives, et une place en Palbox par Pal utilitaire. Descends de ta monture si tu as des outils à rendre.
 2. Hors menu, appuie sur **Ctrl + Maj + E**. À la demande de confirmation, relâche puis répète dans les **5 secondes**. Un menu ou un changement de session annule la demande. Le mod vérifie la place disponible, range l’outil en main, rend les outils et rétablit les six cases natives. Il revérifie ensuite la Palbox, rappelle la monture, rend les Pals et ramène l’équipe à cinq. Vérifie le résultat dans `UE4SS.log`.
 3. Vérifie les outils, chaque Pal rendu et les cinq Pals de combat. En cas d’échec, certains retours peuvent avoir abouti. Garde le mod installé, vérifie les inventaires et corrige le problème avant de répéter la commande. Après confirmation, sauvegarde et quitte le jeu. Si le miroir est indisponible, le mod ne peut pas mémoriser l’évacuation au prochain lancement. Redémarre complètement Palworld entre deux mondes tant que le passage par le titre reste à valider.
-4. Jeu fermé, retire `SmartUtilities` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles. Le compagnon peut rester installé pour conserver les objets achetés. Le retrait des objets personnalisés déjà possédés n’a pas été validé.
+4. Jeu fermé, retire `SmartUtilities` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles.
 
 **Compatibilité** — BaseMonitor et PalDumper gardent leurs touches. PalWheel et InstantPalboxSearch restent indépendants. L’essai conjoint à quatre slots reste à faire. Avant de modifier `base_party_size` ou d’ajouter un mod de taille d’équipe comme More Pal Slots, fais un Safe-Shrink. Si la taille de combat détectée diffère de la configuration, les actions sont suspendues. Rétablis la configuration précédente, évacue, sauvegarde et quitte avant de changer de taille.
 

@@ -1,9 +1,9 @@
 -- DarnMenu imports gameplay settings once into Mods/shared/SmartUtilities_user.lua.
--- Technical settings (party size, automatic tool slots, species, fallback HUD duration, debug) stay here.
+-- Technical settings (party size, automatic tool slots, species, HUD duration, debug) stay here.
 local config = require("SmartUtilities.defaults")
 
 -- config.language = "auto"       -- auto, fr, en
--- config.progression = "auto"    -- auto, milestones, palschema, free
+-- config.progression = "milestones" -- milestones, free
 -- config.debug_unlock_all = false
 -- config.base_party_size = 5
 -- config.allow_hybrid_mounts = true

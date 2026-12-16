@@ -62,6 +62,16 @@ local function portrait(ui, pal, x, y, size, selected, plus)
     end
 end
 
+-- CanvasPanelLineLock uses a dark veil and a centered Line_Lock.
+-- On a round portrait the diagonal spans the diameter.
+local function locked(ui, x, y, size)
+    rect(ui, rgb(5, 19, 25, 0.3), x, y, size, size, 4, true)
+    local thickness = 1.5
+    local line = widgets.border(ui.tree, rgb(255, 255, 255, 0.3), true)
+    if not valid(line) or not pcall(function() line:SetRenderTransformAngle(-45) end) then return false end
+    return valid(add(ui.panel, line, x, y + (size - thickness) / 2, size, thickness, 4))
+end
+
 local function saddle(ui, x, y, size)
     local badge = image_for(ui, SADDLE, rgb(255, 77, 65))
     if not badge then return end
@@ -107,4 +117,4 @@ local function hit_area(ui, title, tooltip, x, y, width, height, click)
 end
 
 return { label = label, rect = rect, portrait = portrait, hit_area = hit_area,
-    saddle = saddle, favorite = favorite, focus_frame = focus_frame }
+    locked = locked, saddle = saddle, favorite = favorite, focus_frame = focus_frame }

@@ -25,7 +25,7 @@ for i, word in ipairs({ "Zero", "One", "Two", "Three", "Four", "Five", "Six", "S
 end
 
 settings.defaults = {
-    language = "auto", progression = "auto", allow_hybrid_mounts = true, require_saddle = true,
+    language = "auto", progression = "milestones", allow_hybrid_mounts = true, require_saddle = true,
     auto_mount = true, context_tools = true, smart_spheres = true, sphere_target_rate = 65, sphere_min_rate = 15,
     block_in_arena = true, double_tap_ms = 300,
     block_utility_mount_attacks = true, force_utility_peaceful_order = true,
@@ -42,6 +42,11 @@ local function chord(spec)
     return { key = spec[1], modifiers = { table.unpack(spec, 2) } }
 end
 
+local function progression(mode)
+    if mode == "auto" or mode == "palschema" then return "milestones" end
+    return mode
+end
+
 function settings.import(config)
     if config.hotkeys ~= nil and type(config.hotkeys) ~= "table" then return nil, "hotkeys" end
     if config.tool_keys ~= nil and type(config.tool_keys) ~= "table" then return nil, "tool_keys" end
@@ -53,7 +58,7 @@ function settings.import(config)
         user[k] = v
         if config[k] ~= nil then user[k] = config[k] end
     end
-    if config.debug_unlock_all then user.progression = "free" end
+    user.progression = config.debug_unlock_all and "free" or progression(user.progression)
     if config.grapple_hold_ms == false then user.grapple_enabled, user.grapple_hold_ms = false, 350 end
     if not modifiers[user.master_key] then user.custom_master, user.master_key = user.master_key, "custom" end
     for _, a in ipairs(settings.actions) do
@@ -88,7 +93,7 @@ function settings.import(config)
 end
 
 settings.enums = {
-    language = { "auto", "fr", "en" }, progression = { "auto", "milestones", "palschema", "free" },
+    language = { "auto", "fr", "en" }, progression = { "milestones", "free" },
     master_key = { "LEFT_ALT", "LEFT_CONTROL", "LEFT_SHIFT", "custom" },
 }
 settings.bounds = {
@@ -108,6 +113,7 @@ function settings.resolve(user)
         cfg[k] = v
         if user[k] ~= nil then cfg[k] = user[k] end
     end
+    cfg.progression = progression(cfg.progression)
     for k, values in pairs(settings.enums) do
         local found = false
         for _, v in ipairs(values) do if cfg[k] == v then found = true end end

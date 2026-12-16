@@ -164,7 +164,12 @@ def test_host_rides_and_evacuates_then_restores_from_active_mirror(lua, tmp_path
         party:Get(5).pal,box:Get(0).pal=wolf,nil
     """)
     if not debug_unlock_all:
-        lua.execute("bindings[72]() assert(active==-1)")
+        lua.execute("""
+            bindings[72]()
+            assert(active==-1)
+            assert(loadout:Num()==10)
+            for i=6,9 do assert(loadout:Get(i):IsEmpty()) end
+        """)
         return
     lua.execute("""
         local open=hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"]
@@ -274,6 +279,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             function w:SetBrushFromTexture(value) self.texture=value end
             function w:GetCachedGeometry() return self end
             function w:SetVisibility(value) self.visibility=value end
+            function w:SetRenderTransformAngle(value) self.angle=value end
             function w:SetRenderTransformPivot(value) self.pivot=value end
             function w:SetRenderScale(value) self.scale=value end
             function w:SetRenderTranslation(value) self.translation=value end
@@ -1294,6 +1300,38 @@ def test_palbox_picker_pages_retire_choices_and_exclude_other_roles(lua, tmp_pat
         click(buttons["Wolf 6"])
         assert(party:Get(5).pal==last and box:Get(6):IsEmpty())
         close_box()
+    """)
+
+
+def test_locked_portraits_follow_tower_progress_and_leave_input_to_the_slot(lua, tmp_path):
+    setup_palbox(lua, tmp_path, unlocked=False)
+    lua.execute("""
+        local function marks(expected)
+            local panel=assert(next(root.children))
+            local count=0
+            for w in pairs(panel.children) do
+                assert(w.text~="Locked slot")
+                if w.angle==-45 then
+                    assert(w.visibility==3 and w.size.X==72 and w.size.Y==1.5)
+                    assert(w.position.Y+w.size.Y/2==75)
+                    assert(expected[w.position.X])
+                    count=count+1
+                end
+            end
+            return count
+        end
+        assert(marks({[17]=true,[105]=true,[193]=true,[281]=true})==4)
+        local record=obj({TowerBossDefeatFlag={Items={ForEach=function(_,fn)
+            fn(1,{Key="A",Value=true}) fn(2,{Key="B",Value=true})
+        end}}})
+        function pc.PlayerState:GetRecordData() return record end
+        party:Get(6).pal,box:Get(0).pal=wolf,nil
+        timers[300]()
+        assert(marks({[105]=true,[193]=true})==2)
+        press_role(6)
+        assert(not window)
+        close_box()
+        assert(not next(root.children))
     """)
 
 

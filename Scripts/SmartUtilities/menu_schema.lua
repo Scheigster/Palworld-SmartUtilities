@@ -55,7 +55,7 @@ local function schema(lang, warnings)
     end
     section(tr("Jeu", "Gameplay"))
     add("language", tr("Langue", "Language"), "enum", { "Auto", "Français", "English" })
-    add("progression", "Progression", "enum", { "Auto", tr("Tours", "Towers"), "PalSchema", tr("Libre", "Free") },
+    add("progression", "Progression", "enum", { tr("Tours", "Towers"), tr("Libre", "Free") },
         tr("Renvoyer les Pals avant de reverrouiller leurs cases.", "Return Pals before locking their slots."))
     add("auto_mount", tr("Monter automatiquement", "Auto-mount"), "bool", nil,
         tr("Monte sur le Pal dès son invocation.", "Ride the Pal as soon as it is summoned."))

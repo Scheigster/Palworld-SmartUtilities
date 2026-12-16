@@ -129,7 +129,7 @@ def test_progression_reads_essential_items_and_distinct_tower_flags(lua):
             if kind==2 then out.OutContainer=valid({GetItemSlotArray=function() return array({item}) end}) end
         end})
         local state = adapter.progression({inv_data=inv,player_state=valid({GetRecordData=function() return record end})})
-        assert(state.owned.SkillUnlock_Garm and state.towers == 2 and not state.pack)
+        assert(state.owned.SkillUnlock_Garm and state.towers == 2)
     """)
 
 def test_summon_restores_combat_selection_even_when_activation_fails(lua):

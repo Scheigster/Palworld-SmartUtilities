@@ -39,28 +39,24 @@ function New-CleanZip {
 
 try {
     $ue4ssRoot = Join-Path $staging "Mods\NativeMods\UE4SS"
-    New-Item -ItemType Directory -Force -Path (Join-Path $ue4ssRoot "Mods\PalSchema\mods") | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $ue4ssRoot "Mods") | Out-Null
 
     & pwsh -NoProfile -File $slibDeploy -PalworldDir $staging
     if ($LASTEXITCODE -ne 0) { throw "SLib deployment into staging failed (exit $LASTEXITCODE)." }
 
-    & pwsh -NoProfile -File (Join-Path $repoRoot "Deploy-Mod.ps1") -PalworldDir $staging -PalSchema
+    & pwsh -NoProfile -File (Join-Path $repoRoot "Deploy-Mod.ps1") -PalworldDir $staging
     if ($LASTEXITCODE -ne 0) { throw "SmartUtilities deployment into staging failed (exit $LASTEXITCODE)." }
 
     New-Item -ItemType Directory -Force -Path $outPath | Out-Null
     $mainZip = Join-Path $outPath "SmartUtilities-v$Version.zip"
-    $companionZip = Join-Path $outPath "SmartUtilities-PalSchema-v$Version.zip"
 
     New-CleanZip -BaseDir $ue4ssRoot -SourceDir (Join-Path $ue4ssRoot "Mods\SmartUtilities") -ZipPath $mainZip
-    New-CleanZip -BaseDir $ue4ssRoot -SourceDir (Join-Path $ue4ssRoot "Mods\PalSchema\mods\SmartUtilities") -ZipPath $companionZip
 
-    $checksums = @($mainZip, $companionZip) | ForEach-Object {
-        $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash
-        "$hash  $(Split-Path -Leaf $_)"
-    }
+    $hash = (Get-FileHash -LiteralPath $mainZip -Algorithm SHA256).Hash
+    $checksum = "$hash  $(Split-Path -Leaf $mainZip)"
     $sumsPath = Join-Path $outPath "SHA256SUMS.txt"
-    [IO.File]::WriteAllText($sumsPath, ($checksums -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
-    $checksums | ForEach-Object { Write-Output $_ }
+    [IO.File]::WriteAllText($sumsPath, $checksum + "`n", [Text.UTF8Encoding]::new($false))
+    Write-Output $checksum
 } finally {
     if (Test-Path -LiteralPath $staging) {
         Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue

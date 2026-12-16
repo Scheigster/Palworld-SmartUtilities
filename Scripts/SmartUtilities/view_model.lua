@@ -28,12 +28,10 @@ function view.rows(cfg, state, lang)
         local name, detail, missing = t(lang, "empty"), ""
         if pal then name, detail, missing = view.describe(cfg, state, lang, pal, role) end
         if not unlocked then
-            local cost = t(lang, "coins", role.coins)
-            if policy.mode(cfg.progression, state) == "milestones" then
-                cost = state.towers and t(lang, "towers", state.towers, role.towers) or (t(lang, "no_progress") .. "  ·  ? / " .. role.towers)
-            end
+            local progress = state.towers and t(lang, "towers", state.towers, role.towers)
+                or (t(lang, "no_progress") .. "  ·  ? / " .. role.towers)
             if not pal then name = t(lang, "locked") end
-            detail = (pal and detail .. "\n" or "") .. cost
+            detail = (pal and detail .. "\n" or "") .. progress
         end
         rows[#rows + 1] = { role = role, name = name, detail = detail, unlocked = unlocked, pal = pal,
             missing_saddle = missing }

@@ -18,7 +18,13 @@ def test_import_migrates_legacy_bindings_and_unlocks(lua):
         assert(cfg.hotkeys.flying_mount[1]=="J" and cfg.hotkeys.flying_mount[2]=="SHIFT")
         assert(not cfg.linked.axe and cfg.linked.rod=="P")
         assert(cfg.hotkeys.shrink[1]=="E" and not cfg.hotkeys.menu and not cfg.hotkeys.tool_report)
-        assert(settings.resolve({}).progression=="auto")
+        assert(settings.resolve({}).progression=="milestones")
+        for _,old in ipairs({"auto","palschema"}) do
+            local config={progression=old,auto_mount=false}
+            assert(settings.import(config).progression=="milestones")
+            local cfg=settings.resolve(config)
+            assert(cfg.progression=="milestones" and not cfg.auto_mount)
+        end
     """)
 
 
@@ -70,7 +76,7 @@ def test_broken_bindings_or_optional_menu_cannot_abort_startup(lua, tmp_path):
         for _,bad in ipairs({{hotkeys=1}, {tool_keys={axe=2}}, {hotkeys={shrink=true}},
             {debug_unlock_all="false"}, {species={MyPal={saddle=1}}}, {toast_duration_frames="300"}}) do
             local cfg,_,issue=open("missing",bad,print)
-            assert(issue and cfg.progression=="auto" and cfg.toast_duration_frames==300)
+            assert(issue and cfg.progression=="milestones" and cfg.toast_duration_frames==300)
         end
         local bind=RegisterKeyBind
         function RegisterKeyBind(k,...)
@@ -119,6 +125,9 @@ def test_menu_explains_secondary_roles_and_custom_keys_in_both_languages(lua):
             for _,section in ipairs(page.sections) do
                 for _,opt in ipairs(section.options) do fields[opt.path]=opt end
             end
+            assert(page.defaults.progression=="milestones")
+            local modes=fields.progression.values
+            assert(#modes==2 and modes[1].value=="milestones" and modes[2].value=="free")
             assert(fields.allow_hybrid_mounts.help:find(lang=="fr" and "Terre" or "Ground"))
             assert(fields.custom_master.dependsOn=="master_key" and fields.custom_master.dependsValue=="custom")
             assert(fields.custom_master.help:find(lang=="fr" and "lettre" or "letter"))
@@ -228,31 +237,6 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
     """)
 
 
-def test_toasts_use_channel_and_respect_mute_except_for_evacuation(lua, tmp_path):
-    scripts = tmp_path / "DarnToasts/Scripts"
-    scripts.mkdir(parents=True)
-    (tmp_path / "SmartUtilities").mkdir()
-    (scripts / "ToastLib.lua").write_text("""
-        return {new=function(name,...)
-            assert(name=="SmartUtilities" and select("#",...)==0)
-            return {muted=function() return mute end,notify=function(msg) sent=msg end}
-        end}
-    """)
-    lua.globals().root = (tmp_path / "SmartUtilities").as_posix()
-    lua.execute("""
-        local hud=require("SLib.hud_toast")
-        hud.show=function(msg) fallback=msg end
-        local notify=hud.connect(root,print,"SmartUtilities")
-        notify("Hello",200)
-        assert(sent=="Hello" and not fallback)
-        mute=true
-        notify("Hidden",200)
-        assert(sent=="Hello" and not fallback)
-        notify("Confirm",200,true)
-        assert(fallback:find("Confirm"))
-    """)
-
-
 @pytest.mark.parametrize("debug", [False, True])
 def test_only_evacuation_prompt_bypasses_debug_and_every_message_is_prefixed(lua, tmp_path, debug):
     from test_pickaxe import inventory, start
@@ -261,10 +245,12 @@ def test_only_evacuation_prompt_bypasses_debug_and_every_message_is_prefixed(lua
     lua.execute("""
         require("config").debug=debug_enabled
         messages={}
-        require("SLib.hud_toast").connect=function()
-            return function(text,frames,critical)
-                table.insert(messages,{text=text,critical=critical})
-            end
+        require("config").toast_duration_frames=180
+        local hud=require("SLib.hud_toast")
+        hud.connect=function() error("Unexpected external channel") end
+        hud.show=function(text,frames)
+            assert(frames==180)
+            table.insert(messages,{text=text})
         end
     """)
     start(lua, tmp_path)
@@ -282,7 +268,6 @@ def test_only_evacuation_prompt_bypasses_debug_and_every_message_is_prefixed(lua
         end
         evacuate()
         assert(messages[#messages].text:find("[SmartUtilities] Release and repeat",1,true)==1)
-        assert(messages[#messages].critical)
         timers[400]()
         assert(party:Num()==5)
         if debug_enabled then
@@ -353,36 +338,6 @@ def test_unbound_actions_give_setup_instructions_and_bound_actions_show_real_key
     """)
 
 
-def test_installed_toastlib_registers_consumer_in_isolated_game_tree(lua, tmp_path):
-    import os
-    import shutil
-    from pathlib import Path
-
-    import pytest
-
-    source = Path(os.environ.get("DARN_TOASTS_SCRIPTS",
-        "D:/SteamLibrary/steamapps/common/Palworld/Mods/NativeMods/UE4SS/Mods/DarnToasts/Scripts"))
-    if not (source / "ToastLib.lua").exists():
-        pytest.skip("Optional integration check requires DarnToasts")
-    scripts = tmp_path / "DarnToasts/Scripts"
-    scripts.mkdir(parents=True)
-    (tmp_path / "SmartUtilities").mkdir()
-    (tmp_path / "shared").mkdir()
-    shutil.copy(source / "ToastLib.lua", scripts)
-    lua.globals().root = (tmp_path / "SmartUtilities").as_posix()
-    lua.execute("""
-        function ExecuteWithDelay() end
-        function RegisterHook(path,fn) registered=path return 1,2 end
-        local hud=require("SLib.hud_toast")
-        hud.show=function() fallback=true end
-        local send=hud.connect(root,print,"SmartUtilities")
-        send("Test",200)
-        assert(not fallback and registered)
-        local consumers=dofile(root.."/../shared/DarnToasts_consumers.lua")
-        assert(consumers.SmartUtilities=="channel")
-    """)
-
-
 def test_custom_action_using_master_does_not_also_summon_on_release(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
     lua.execute('require("config").hotkeys.ground_mount={"H","ALT"}')
@@ -413,7 +368,7 @@ def test_damaged_user_settings_keep_last_valid_progression_without_menu(lua, tmp
     assert path.read_text() == "return { broken"
 
 
-def test_palbox_recovery_alert_survives_a_muted_startup(lua, tmp_path):
+def test_palbox_recovery_alert_survives_a_quiet_startup(lua, tmp_path):
     from test_session import setup_palbox
 
     setup_palbox(lua, tmp_path)
