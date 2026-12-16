@@ -4,6 +4,10 @@ La procédure commune (UEBridge 1.2.0, `.venv-live` et `live.local.toml` partag�
 
 Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relevés propres à SmartUtility.
 
+## Interfaces en jeu
+
+Suivre la [procédure commune d’intégration à l’UI vanilla](../../PalworldMods/docs/VANILLA_UI.md). Pour Smart Spheres, comparer un Pal sauvage et un alpha avec plusieurs types de sphères disponibles et une sphère différente de la recommandation équipée. Vérifier la ligne sous les PV du premier et celle de la barre de boss du second. Éloigner le réticule jusqu’à la fermeture de la jauge, revenir sur la cible, puis passer d’un Pal à l’autre. Contrôler ensemble la visibilité de la jauge, l’identité du Pal et la suggestion. Équiper la sphère recommandée doit masquer uniquement la suggestion.
+
 ## Scénarios SmartUtility
 
 Exécuter depuis la racine de `PalworldSmartUtility` avec le venv partagé de `PalworldMods` (`tools/live.py` résout `PALWORLD_MODS_ROOT` ou `../PalworldMods`, et lit `PalworldMods/live.local.toml` sauf surcharge locale). Les commandes partent du monde à vérifier et y reviennent en cas de succès. Utiliser `--label` pour nommer l’archive.
