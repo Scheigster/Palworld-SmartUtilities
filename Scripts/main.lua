@@ -2,44 +2,44 @@ local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Script
 package.path = root .. "/../SLib/Scripts/?.lua;" .. package.path
 local ok_lib, version = pcall(require, "SLib.version")
 if not ok_lib or version.major ~= 1 or (version.minor or 0) < 6 then
-    print("[SmartUtility] SLib 1.6 or later (1.x) required. Install SLib alongside this mod.\n")
+    print("[SmartUtilities] SLib 1.6 or later (1.x) required. Install SLib alongside this mod.\n")
     return
 end
 
-local slots = require("SmartUtility.slot_definitions")
-local manager = require("SmartUtility.slot_manager")
-local policy = require("SmartUtility.unlock_policy")
-local store = require("SmartUtility.state_store")
-local adapter = require("SmartUtility.ue4ss_adapter")
+local slots = require("SmartUtilities.slot_definitions")
+local manager = require("SmartUtilities.slot_manager")
+local policy = require("SmartUtilities.unlock_policy")
+local store = require("SmartUtilities.state_store")
+local adapter = require("SmartUtilities.ue4ss_adapter")
 local hud = require("SLib.hud_toast")
-local menu = require("SmartUtility.darn_menu")
-local palbox = require("SmartUtility.palbox_ui")
-local i18n = require("SmartUtility.i18n")
+local menu = require("SmartUtilities.darn_menu")
+local palbox = require("SmartUtilities.palbox_ui")
+local i18n = require("SmartUtilities.i18n")
 local t = i18n.t
-local tools = require("SmartUtility.tools")
-local hold = require("SmartUtility.grapple_hold")
-local inventory = require("SmartUtility.inventory_ui")
-local resource = require("SmartUtility.resource_target")
-local tracker = require("SmartUtility.resource_tracker").new()
-local prompt = require("SmartUtility.resource_prompt")
-local smart_spheres = require("SmartUtility.smart_spheres")
+local tools = require("SmartUtilities.tools")
+local hold = require("SmartUtilities.grapple_hold")
+local inventory = require("SmartUtilities.inventory_ui")
+local resource = require("SmartUtilities.resource_target")
+local tracker = require("SmartUtilities.resource_tracker").new()
+local prompt = require("SmartUtilities.resource_prompt")
+local smart_spheres = require("SmartUtilities.smart_spheres")
 
 local path = root .. "/state_store.json"
-local logging = require("SmartUtility.log")
+local logging = require("SmartUtilities.log")
 local log, trace = logging.write, logging.debug
 
 local loaded, config = pcall(require, "config")
 if not loaded or type(config) ~= "table" then
-    return log("Smart Utility disabled. Check Scripts/config.lua: %s", tostring(config))
+    return log("Smart Utilities disabled. Check Scripts/config.lua: %s", tostring(config))
 end
 local base = config.base_party_size
 if base == nil then base = 5 end
 if math.type(base) ~= "integer" or base < 1 or base > 255 - #slots.list then
-    return log("Smart Utility disabled. Invalid base_party_size: %s", tostring(base))
+    return log("Smart Utilities disabled. Invalid base_party_size: %s", tostring(base))
 end
 local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
 logging.verbose = cfg.debug
-local display = hud.connect(root, log, "SmartUtility")
+local display = hud.connect(root, log, "SmartUtilities")
 local lang = cfg.language == "fr" and "fr" or "en"
 local session, operation, pending, paused, confirmation
 local epoch = 0
@@ -49,10 +49,10 @@ local aim_ctx, anchor, aim_skip = nil, nil, 0
 local sphere_ctx
 local context_tools = cfg.gestures and cfg.context_tools
 local sync_orders, leave_orders = adapter.utility_orders(cfg, log)
-local update_combat, combat_error = require("SmartUtility.combat").open(root, cfg)
+local update_combat, combat_error = require("SmartUtilities.combat").open(root, cfg)
 if combat_error then log("Native combat filters unavailable: %s", combat_error)
 else log("Native combat filters ready") end
-local sync_mount_hud = update_combat and require("SmartUtility.mount_hud").install(cfg, log)
+local sync_mount_hud = update_combat and require("SmartUtilities.mount_hud").install(cfg, log)
 
 local function recall(ctx, ...)
     adapter.recall(ctx, base, ...)

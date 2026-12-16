@@ -3,8 +3,8 @@ from test_session import setup_host
 
 def test_three_independent_protections_on_existing_and_new_profiles(lua):
     lua.execute("""
-        local settings = require("SmartUtility.settings")
-        local schema = require("SmartUtility.menu_schema")
+        local settings = require("SmartUtilities.settings")
+        local schema = require("SmartUtilities.menu_schema")
         local defaults = require("config")
         local old = assert(settings.resolve({auto_mount=false}))
         local keys = {"block_utility_mount_attacks", "force_utility_peaceful_order", "exclude_utility_bonuses"}
@@ -87,12 +87,12 @@ def test_native_filters_load_before_world_and_only_live_flags_change(lua):
     lua.execute("""
         local calls={}
         package.loadlib=function(path,name)
-            assert(path=="mod/Scripts/SmartUtility/Combat.dll")
+            assert(path=="mod/Scripts/SmartUtilities/Combat.dll")
             return function(arg) calls[#calls+1]=name return arg end
         end
         local cfg={base_party_size=6,block_utility_mount_attacks=true,force_utility_peaceful_order=true,
                    exclude_utility_bonuses=true}
-        local update=assert(require("SmartUtility.combat").open("mod",cfg))
+        local update=assert(require("SmartUtilities.combat").open("mod",cfg))
         assert(table.concat(calls,",")=="su_start,"..string.rep("su_combat_slot,",6)..
             "su_exclude_bonuses,su_block_attacks,su_force_peace")
         calls={}
@@ -215,11 +215,11 @@ def test_mount_hud_restores_detached_guide_without_overwriting_vanilla_changes(l
 
 
 def test_mount_hud_tracks_live_attack_option_independently_of_peace(lua, tmp_path):
-    root = tmp_path / "SmartUtility"
+    root = tmp_path / "SmartUtilities"
     root.mkdir()
     shared = tmp_path / "shared"
     shared.mkdir()
-    settings = shared / "SmartUtility_user.lua"
+    settings = shared / "SmartUtilities_user.lua"
     settings.write_text("return {force_utility_peaceful_order=false}")
     start_mounted_hud(lua, root)
     lua.execute("timers[900]() check(0)")
@@ -247,7 +247,7 @@ def test_orders_restore_on_failed_summon_and_before_map_load(lua, tmp_path):
 def test_order_guard_handles_live_disable_and_unreadable_or_foreign_slots(lua, tmp_path):
     start_host(lua, tmp_path)
     lua.execute("""
-        local adapter=require("SmartUtility.ue4ss_adapter")
+        local adapter=require("SmartUtilities.ue4ss_adapter")
         local cfg={base_party_size=5,force_utility_peaceful_order=true}
         local sync=adapter.utility_orders(cfg,print)
         local ctx=adapter.get_context()
@@ -277,7 +277,7 @@ def test_diagnostic_reads_player_effects_by_full_granter_id_in_the_saddle(lua, t
             GetComponentByClass=function() return buffs end})
         pc.GetDefaultPlayerCharacter=function() return player end
         active,riding=5,true
-        local adapter=require("SmartUtility.ue4ss_adapter")
+        local adapter=require("SmartUtilities.ue4ss_adapter")
         local output={}
         local function log(fmt,...) output[#output+1]=fmt:format(...) end
         adapter.report_combat(adapter.get_context(),5,log)

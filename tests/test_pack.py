@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from conftest import REPO_ROOT, SLIB, require_mod
 
-PACK = REPO_ROOT / "PalSchema" / "SmartUtility"
+PACK = REPO_ROOT / "PalSchema" / "SmartUtilities"
 
 
 def read(relative):
@@ -24,10 +24,10 @@ def test_medal_shop_appends_four_localized_key_items(lua):
         "SmartUtility_Water": 100, "SmartUtility_Air": 150,
     }
     assert len(items) == len(offers) == 4
-    for role in require_mod(lua, "SmartUtility.slot_definitions").list.values():
+    for role in require_mod(lua, "SmartUtilities.slot_definitions").list.values():
         item = items[role.item]
         assert item["TypeA"] == "Essential" and item["MaxStackCount"] == 1
-        assert item["IconTexture"].startswith("$resource/SmartUtility/")
+        assert item["IconTexture"].startswith("$resource/SmartUtilities/")
         icon = PACK / "resources/images" / (Path(item["IconTexture"]).name + ".png")
         assert icon.read_bytes().startswith(b"\x89PNG")
         for lang in ("fr", "en"):
@@ -40,8 +40,8 @@ def test_medal_shop_appends_four_localized_key_items(lua):
 def test_deploy_copy_preserve_and_link(tmp_path):
     mods = tmp_path / "Mods/NativeMods/UE4SS/Mods"
     (mods / "PalSchema/mods").mkdir(parents=True)
-    target = mods / "SmartUtility/Scripts"
-    companion = mods / "PalSchema/mods/SmartUtility"
+    target = mods / "SmartUtilities/Scripts"
+    companion = mods / "PalSchema/mods/SmartUtilities"
     deploy = REPO_ROOT / "Deploy-Mod.ps1"
 
     def run(*options):
@@ -54,7 +54,7 @@ def test_deploy_copy_preserve_and_link(tmp_path):
     run()
     assert (target / "main.lua").exists() and not companion.exists()
     for name in ("Combat.dll", "MinHook-LICENSE.txt"):
-        assert (target / "SmartUtility" / name).read_bytes() == (REPO_ROOT / "Scripts/SmartUtility" / name).read_bytes()
+        assert (target / "SmartUtilities" / name).read_bytes() == (REPO_ROOT / "Scripts/SmartUtilities" / name).read_bytes()
     (target / "config.lua").write_text("return { language='en' }")
     run("-PreserveConfig", "-PalSchema")
     assert "language='en'" in (target / "config.lua").read_text()
@@ -63,6 +63,27 @@ def test_deploy_copy_preserve_and_link(tmp_path):
     assert target.samefile(REPO_ROOT / "Scripts") and companion.samefile(PACK)
     run("-PalSchema")
     assert not target.samefile(REPO_ROOT / "Scripts") and not companion.samefile(PACK)
+
+
+@pytest.mark.parametrize(("legacy_path", "options"), [
+    ("SmartUtility", []),
+    ("PalSchema/mods/SmartUtility", ["-PalSchema"]),
+])
+def test_deploy_rejects_duplicate_legacy_installation(tmp_path, legacy_path, options):
+    mods = tmp_path / "Mods/NativeMods/UE4SS/Mods"
+    legacy = mods / legacy_path
+    legacy.mkdir(parents=True)
+    marker = legacy / "existing-data"
+    marker.write_text("keep")
+    result = subprocess.run(
+        ["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "Deploy-Mod.ps1"),
+         "-PalworldDir", str(tmp_path), *options],
+        check=False, capture_output=True,
+    )
+    assert result.returncode and b"Move the existing SmartUtility" in result.stderr
+    assert marker.read_text() == "keep"
+    assert not (mods / "SmartUtilities").exists()
+    assert not (mods / "PalSchema/mods/SmartUtilities").exists()
 
 
 def test_main_requires_slib_1_6(lua):
@@ -86,7 +107,7 @@ def test_deploy_refuses_slib_older_than_1_6(tmp_path):
     result = subprocess.run(["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "Deploy-Mod.ps1"),
                              "-PalworldDir", str(tmp_path)], check=False, capture_output=True)
     assert result.returncode and b"SLib 1.6" in result.stderr
-    assert not (mods / "SmartUtility").exists()
+    assert not (mods / "SmartUtilities").exists()
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows deployment")
@@ -99,16 +120,16 @@ def test_distribution_only_copies_runtime_files(tmp_path):
     deploy = shutil.copy(REPO_ROOT / "Deploy-Mod.ps1", source)
     runtime = {p.relative_to(source / "Scripts") for p in (source / "Scripts").rglob("*") if p.is_file()}
     pack = {p.relative_to(PACK) for p in PACK.rglob("*") if p.is_file()}
-    for extra in ("Scripts/debug.lua", "Scripts/SmartUtility/test.lua", "Scripts/SmartUtility/Combat.pdb",
-                  "Scripts/SmartUtility/setting.bak", "Scripts/config.lua.tmp", "PalSchema/SmartUtility/raw/dev.json",
-                  "PalSchema/SmartUtility/resources/images/draft.png"):
+    for extra in ("Scripts/debug.lua", "Scripts/SmartUtilities/test.lua", "Scripts/SmartUtilities/Combat.pdb",
+                  "Scripts/SmartUtilities/setting.bak", "Scripts/config.lua.tmp", "PalSchema/SmartUtilities/raw/dev.json",
+                  "PalSchema/SmartUtilities/resources/images/draft.png"):
         (source / extra).write_text("development only")
     subprocess.run(["pwsh", "-NoProfile", "-File", str(SLIB / "Deploy-Mod.ps1"),
                     "-PalworldDir", str(game)], check=True)
     subprocess.run(["pwsh", "-NoProfile", "-File", str(deploy), "-PalworldDir", str(game), "-PalSchema"],
                    env=dict(os.environ, SLIB_ROOT=str(SLIB)), check=True)
-    target = mods / "SmartUtility"
-    companion = mods / "PalSchema/mods/SmartUtility"
+    target = mods / "SmartUtilities"
+    companion = mods / "PalSchema/mods/SmartUtilities"
     assert {p.relative_to(target) for p in target.rglob("*") if p.is_file()} == (
         {Path("Scripts") / name for name in runtime} | {Path("enabled.txt")})
     assert {p.relative_to(companion) for p in companion.rglob("*") if p.is_file()} == pack
@@ -123,21 +144,21 @@ def test_build_release_produces_clean_main_and_companion_archives(tmp_path):
         env=dict(os.environ, SLIB_ROOT=str(SLIB)),
         check=True,
     )
-    main_zip = out / "SmartUtility-v1.0.0-rc1.zip"
-    companion_zip = out / "SmartUtility-PalSchema-v1.0.0-rc1.zip"
+    main_zip = out / "SmartUtilities-v1.0.0-rc1.zip"
+    companion_zip = out / "SmartUtilities-PalSchema-v1.0.0-rc1.zip"
     expected_main = {
-        f"Mods/SmartUtility/Scripts/{p.relative_to(REPO_ROOT / 'Scripts').as_posix()}"
+        f"Mods/SmartUtilities/Scripts/{p.relative_to(REPO_ROOT / 'Scripts').as_posix()}"
         for p in (REPO_ROOT / "Scripts").rglob("*") if p.is_file()
-    } | {"Mods/SmartUtility/enabled.txt"}
+    } | {"Mods/SmartUtilities/enabled.txt"}
     expected_companion = {
-        f"Mods/PalSchema/mods/SmartUtility/{p.relative_to(PACK).as_posix()}"
+        f"Mods/PalSchema/mods/SmartUtilities/{p.relative_to(PACK).as_posix()}"
         for p in PACK.rglob("*") if p.is_file()
     }
     with zipfile.ZipFile(main_zip) as zf:
         assert set(zf.namelist()) == expected_main
         assert zf.testzip() is None
-        assert zf.read("Mods/SmartUtility/Scripts/SmartUtility/Combat.dll") == (
-            REPO_ROOT / "Scripts/SmartUtility/Combat.dll"
+        assert zf.read("Mods/SmartUtilities/Scripts/SmartUtilities/Combat.dll") == (
+            REPO_ROOT / "Scripts/SmartUtilities/Combat.dll"
         ).read_bytes()
     with zipfile.ZipFile(companion_zip) as zf:
         assert set(zf.namelist()) == expected_companion

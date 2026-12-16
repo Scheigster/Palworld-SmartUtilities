@@ -3,7 +3,7 @@ from test_session import setup_host
 
 def test_sphere_selector_picks_cheapest_above_target_and_blocks_waste(lua):
     lua.execute("""
-        local spheres = require("SmartUtility.sphere_selector")
+        local spheres = require("SmartUtilities.sphere_selector")
         local owned = { PalSphere = 20, PalSphere_Giga = 15, PalSphere_Master = 10, PalSphere_Exotic = 5 }
 
         local low = { id = "p1", level = 4, hp_ratio = 0.2 }
@@ -27,7 +27,7 @@ def test_sphere_selector_picks_cheapest_above_target_and_blocks_waste(lua):
 
 def test_sphere_selector_prefers_native_rates_and_marks_already_selected(lua):
     lua.execute("""
-        local spheres = require("SmartUtility.sphere_selector")
+        local spheres = require("SmartUtilities.sphere_selector")
         local owned = { PalSphere = 10, PalSphere_Mega = 8, PalSphere_Legend = 4 }
         local pal = {
             id = "p1", level = 50, hp_ratio = 1.0,
@@ -43,7 +43,7 @@ def test_sphere_selector_prefers_native_rates_and_marks_already_selected(lua):
 
 def test_sphere_selector_plans_shortest_cycle_direction(lua):
     lua.execute("""
-        local spheres = require("SmartUtility.sphere_selector")
+        local spheres = require("SmartUtilities.sphere_selector")
         local owned = { "PalSphere", "PalSphere_Mega", "PalSphere_Giga", "PalSphere_Master", "PalSphere_Exotic" }
         local dir, steps = spheres.plan_cycle(owned, "PalSphere", "PalSphere_Exotic")
         assert(dir == "previous" and steps == 1)
@@ -63,7 +63,7 @@ def test_sphere_selector_plans_shortest_cycle_direction(lua):
 
 def test_sphere_tracker_respects_manual_override_until_a_different_target(lua):
     lua.execute("""
-        local tracker = require("SmartUtility.sphere_tracker").new()
+        local tracker = require("SmartUtilities.sphere_tracker").new()
         local a = { id = "pal_a", level = 20, hp_ratio = 0.3, point = { X = 0, Y = 0, Z = 100 } }
         local b = { id = "pal_b", level = 40, hp_ratio = 0.3, point = { X = 10, Y = 0, Z = 100 } }
 
@@ -109,7 +109,7 @@ def test_adapter_reads_inventory_and_steps_spheres(lua, tmp_path):
                 end,
             })
         end
-        local adapter = require("SmartUtility.ue4ss_adapter")
+        local adapter = require("SmartUtilities.ue4ss_adapter")
         local ctx = assert(adapter.get_context())
         local inv = assert(adapter.sphere_inventory(ctx, true))
         assert(inv.current == "PalSphere" and inv.counts.PalSphere_Master == 6)
@@ -149,8 +149,8 @@ def test_adapter_reads_inventory_and_steps_spheres(lua, tmp_path):
 
 def test_smart_spheres_settings_and_menu_schema(lua):
     lua.execute("""
-        local settings = require("SmartUtility.settings")
-        local schema = require("SmartUtility.menu_schema")
+        local settings = require("SmartUtilities.settings")
+        local schema = require("SmartUtilities.menu_schema")
         local cfg = assert(settings.resolve({}))
         assert(cfg.smart_spheres == true and cfg.sphere_target_rate == 65 and cfg.sphere_min_rate == 15)
         assert(not settings.resolve({ smart_spheres = "yes" }))
@@ -350,7 +350,7 @@ def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_
         for _ = 1, 12 do sample_fn() end
         assert(loadout.NowEquipBallItemID == "PalSphere_Mega", "Exhaustion must not trigger another jump")
         owned_counts.PalSphere = 25
-        require("SmartUtility.ue4ss_adapter").invalidate_sphere_stock()
+        require("SmartUtilities.ue4ss_adapter").invalidate_sphere_stock()
         loadout:ChangePrevBallLoadout()
         for _ = 1, 5 do sample_fn() end
         assert(loadout.NowEquipBallItemID == "PalSphere_Master")
@@ -358,7 +358,7 @@ def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_
         eq_idx = 1
         loadout.NowEquipBallItemID = owned_order[1]
         for _ = 1, 12 do sample_fn() end
-        require("SmartUtility.smart_spheres").reset()
+        require("SmartUtilities.smart_spheres").reset()
         timers[900]()
         sample_fn()
         -- C++ advances PalSphere -> PalSphere_Mega without firing a Lua hook.
@@ -381,7 +381,7 @@ def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_
 def test_sphere_target_follows_visible_local_gauges_and_rejects_occluded_pals(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""
-        local adapter = require("SmartUtility.ue4ss_adapter")
+        local adapter = require("SmartUtilities.ue4ss_adapter")
         local cliff = obj({ GetClass = function() return obj({ GetFName = function() return "StaticMeshActor" end }) end })
         local function make_wild(x, species)
             return obj({
@@ -493,8 +493,8 @@ def test_sphere_target_follows_visible_local_gauges_and_rejects_occluded_pals(lu
 
 def test_palworld_11_spheres_use_localized_names_and_capture_levels(lua):
     lua.execute("""
-        local spheres=require("SmartUtility.sphere_selector")
-        local t=require("SmartUtility.i18n").t
+        local spheres=require("SmartUtilities.sphere_selector")
+        local t=require("SmartUtilities.i18n").t
         for _,entry in ipairs({
             {"PalSphere_Tera", "Hyper", "Hyper", 27},
             {"PalSphere_Ancient_1", "Astrale", "Sol", 58},

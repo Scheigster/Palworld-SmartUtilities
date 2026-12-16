@@ -13,7 +13,7 @@ if (-not (Test-Path -LiteralPath $slibDeploy -PathType Leaf)) {
     throw "Missing SLib deploy script: $slibDeploy"
 }
 
-$staging = Join-Path ([IO.Path]::GetTempPath()) ("SmartUtility-release-" + [guid]::NewGuid().ToString("N"))
+$staging = Join-Path ([IO.Path]::GetTempPath()) ("SmartUtilities-release-" + [guid]::NewGuid().ToString("N"))
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 function New-CleanZip {
@@ -45,14 +45,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "SLib deployment into staging failed (exit $LASTEXITCODE)." }
 
     & pwsh -NoProfile -File (Join-Path $repoRoot "Deploy-Mod.ps1") -PalworldDir $staging -PalSchema
-    if ($LASTEXITCODE -ne 0) { throw "SmartUtility deployment into staging failed (exit $LASTEXITCODE)." }
+    if ($LASTEXITCODE -ne 0) { throw "SmartUtilities deployment into staging failed (exit $LASTEXITCODE)." }
 
     New-Item -ItemType Directory -Force -Path $outPath | Out-Null
-    $mainZip = Join-Path $outPath "SmartUtility-v$Version.zip"
-    $companionZip = Join-Path $outPath "SmartUtility-PalSchema-v$Version.zip"
+    $mainZip = Join-Path $outPath "SmartUtilities-v$Version.zip"
+    $companionZip = Join-Path $outPath "SmartUtilities-PalSchema-v$Version.zip"
 
-    New-CleanZip -BaseDir $ue4ssRoot -SourceDir (Join-Path $ue4ssRoot "Mods\SmartUtility") -ZipPath $mainZip
-    New-CleanZip -BaseDir $ue4ssRoot -SourceDir (Join-Path $ue4ssRoot "Mods\PalSchema\mods\SmartUtility") -ZipPath $companionZip
+    New-CleanZip -BaseDir $ue4ssRoot -SourceDir (Join-Path $ue4ssRoot "Mods\SmartUtilities") -ZipPath $mainZip
+    New-CleanZip -BaseDir $ue4ssRoot -SourceDir (Join-Path $ue4ssRoot "Mods\PalSchema\mods\SmartUtilities") -ZipPath $companionZip
 
     $checksums = @($mainZip, $companionZip) | ForEach-Object {
         $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash

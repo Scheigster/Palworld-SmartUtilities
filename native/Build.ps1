@@ -2,12 +2,12 @@
 param(
     [string]$MinHook,
     [string]$GameExecutable,
-    [string]$Output = (Join-Path $PSScriptRoot '..\Scripts\SmartUtility\Combat.dll')
+    [string]$Output = (Join-Path $PSScriptRoot '..\Scripts\SmartUtilities\Combat.dll')
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $commit = 'c3fcafdc10146beb5919319d0683e44e3c30d537'
-$work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) "SmartUtility-$([guid]::NewGuid())")
+$work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) "SmartUtilities-$([guid]::NewGuid())")
 if (!$MinHook) {
     $MinHook = Join-Path $work 'minhook'
     git clone --quiet --depth 1 --branch v1.3.4 https://github.com/TsudaKageyu/minhook.git $MinHook

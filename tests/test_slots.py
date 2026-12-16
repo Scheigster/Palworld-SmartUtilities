@@ -2,8 +2,8 @@ from conftest import require_mod
 
 
 def test_unlocks_follow_tower_count_or_essential_inventory(lua):
-    policy = require_mod(lua, "SmartUtility.unlock_policy")
-    role = require_mod(lua, "SmartUtility.slot_definitions").list[4]
+    policy = require_mod(lua, "SmartUtilities.unlock_policy")
+    role = require_mod(lua, "SmartUtilities.slot_definitions").list[4]
     assert not policy.unlocked(role, "auto", lua.table(towers=1))
     assert policy.unlocked(role, "auto", lua.table(towers=2))
     state = lua.table(pack=True, towers=6, owned=lua.table())
@@ -16,7 +16,7 @@ def test_unlocks_follow_tower_count_or_essential_inventory(lua):
 
 
 def test_hybrid_and_variant_gear_respect_exact_character_id(lua):
-    classify = require_mod(lua, "SmartUtility.pal_classifier")
+    classify = require_mod(lua, "SmartUtilities.pal_classifier")
     cfg = require_mod(lua, "config")
     pal = lua.table(species_id="BOSS_IceHorse_Dark")
     assert classify.accepts(pal, "ground_mount", cfg)
@@ -32,7 +32,7 @@ def test_hybrid_and_variant_gear_respect_exact_character_id(lua):
 
 
 def test_assignment_and_summon_revalidate_against_current_party(lua):
-    m = require_mod(lua, "SmartUtility.slot_manager")
+    m = require_mod(lua, "SmartUtilities.slot_manager")
     cfg = require_mod(lua, "config")
     cfg.progression = "free"
     state = lua.table(owned=lua.table())
@@ -52,7 +52,7 @@ def test_assignment_and_summon_revalidate_against_current_party(lua):
 
 
 def test_restore_never_overwrites_or_uses_old_box_indices(lua):
-    m = require_mod(lua, "SmartUtility.slot_manager")
+    m = require_mod(lua, "SmartUtilities.slot_manager")
     cfg = require_mod(lua, "config")
     cfg.progression = "free"
     gale = lua.table(slot_index=119, stable_id="ga", species_id="Eagle")
@@ -70,7 +70,7 @@ def test_restore_never_overwrites_or_uses_old_box_indices(lua):
 
 def test_duplicate_identity_refused_by_assignment_and_restore(lua):
     lua.execute("""
-        local manager=require("SmartUtility.slot_manager")
+        local manager=require("SmartUtilities.slot_manager")
         local cfg={base_party_size=5,progression="free",require_saddle=false}
         local state={party={},box={{slot_index=0,stable_id="x",species_id="Garm"},
             {slot_index=1,stable_id="x",species_id="Garm"}}}
@@ -82,7 +82,7 @@ def test_duplicate_identity_refused_by_assignment_and_restore(lua):
 
 
 def test_smart_mount_priority_and_double_tap(lua):
-    smart = require_mod(lua, "SmartUtility.slot_manager").smart
+    smart = require_mod(lua, "SmartUtilities.slot_manager").smart
     assert smart(lua.table(riding=True, swimming=True), True, False) == "recall"
     assert smart(lua.table(swimming=True, falling=True), True, False) == "water_mount"
     assert smart(lua.table(falling=True), True, False) == "flying_mount"
@@ -93,7 +93,7 @@ def test_smart_mount_priority_and_double_tap(lua):
 
 def test_mirror_is_scoped_and_corruption_is_preserved(lua, tmp_path):
     import json
-    store = require_mod(lua, "SmartUtility.state_store")
+    store = require_mod(lua, "SmartUtilities.state_store")
     path = tmp_path / "state_store.json"
     assert store.save(str(path), "w1", "player", 5, lua.table(glider="ga"))
     assert store.save(str(path), "w2", "player", 6, lua.table(glider="other"))
@@ -108,7 +108,7 @@ def test_mirror_is_scoped_and_corruption_is_preserved(lua, tmp_path):
 def test_invalid_mirror_records_never_overwrite_another_world(lua, tmp_path):
     import json
 
-    store = require_mod(lua, "SmartUtility.state_store")
+    store = require_mod(lua, "SmartUtilities.state_store")
     path = tmp_path / "state_store.json"
     for fields in ({"base": "5"}, {"evacuated": "false"}, {"slots": {"glider": ""}},
                    {"slots": {"glider": "x", "ground_mount": "x"}}):
@@ -121,7 +121,7 @@ def test_invalid_mirror_records_never_overwrite_another_world(lua, tmp_path):
 
 def test_ui_displays_unlock_cost_and_filters_by_localized_name(lua):
     cfg = require_mod(lua, "config")
-    ui = require_mod(lua, "SmartUtility.view_model")
+    ui = require_mod(lua, "SmartUtilities.view_model")
     state = lua.table(pack=True, owned=lua.table(), party=lua.table(), box=lua.table_from([
         lua.table(species_id="Eagle", species_name="Galeclaw", display_name="Cloud", stable_id="a"),
         lua.table(species_id="Garm", display_name="Cloud", stable_id="b"),
@@ -137,7 +137,7 @@ def test_ui_displays_unlock_cost_and_filters_by_localized_name(lua):
 
 
 def test_base_change_requires_recovery_only_while_old_slots_are_in_use(lua):
-    m = require_mod(lua, "SmartUtility.slot_manager")
+    m = require_mod(lua, "SmartUtilities.slot_manager")
     saved = lua.table(base=6, slots=lua.table(glider="ga"))
     assert m.layout_conflict(5, 6, 9, saved)
     assert m.layout_conflict(5, 5, 10, saved)
@@ -148,7 +148,7 @@ def test_base_change_requires_recovery_only_while_old_slots_are_in_use(lua):
 
 
 def test_palbox_assignment_uses_unique_instance_not_filtered_position(lua):
-    manager = require_mod(lua, "SmartUtility.slot_manager")
+    manager = require_mod(lua, "SmartUtilities.slot_manager")
     cfg = require_mod(lua, "config")
     cfg.progression = "free"
     shown = lua.table(stable_id="chosen", slot_index=0)
@@ -171,7 +171,7 @@ def test_palbox_assignment_uses_unique_instance_not_filtered_position(lua):
 
 def test_drop_preserves_both_positions_even_when_the_box_is_sorted(lua):
     lua.execute("""
-        local manager = require("SmartUtility.slot_manager")
+        local manager = require("SmartUtilities.slot_manager")
         local cfg = {base_party_size=5, progression="free", require_saddle=false}
         local pal = {slot_index=23, stable_id="wolf", species_id="Garm"}
         local state = {capacity=30, occupied={[23]=true}, box={pal},
@@ -196,7 +196,7 @@ def test_drop_preserves_both_positions_even_when_the_box_is_sorted(lua):
 
 def test_picker_ranks_eligible_mounts_by_role_speed_then_stamina(lua):
     lua.execute("""
-        local view = require("SmartUtility.view_model")
+        local view = require("SmartUtilities.view_model")
         local cfg = {base_party_size=5, progression="free", require_saddle=true, allow_hybrid_mounts=true}
         local state = {party={}, owned={SkillUnlock_WeaselDragon=true}, box={}}
         local function add(id, species, sprint, swim, stamina)
@@ -224,7 +224,7 @@ def test_picker_ranks_eligible_mounts_by_role_speed_then_stamina(lua):
 
 def test_expedition_blocks_assignment_drop_and_restore_before_recall(lua):
     lua.execute("""
-        local manager = require("SmartUtility.slot_manager")
+        local manager = require("SmartUtilities.slot_manager")
         local cfg = {base_party_size=5, progression="free"}
         local pal = {species_id="Alpaca",stable_id="a",slot_index=0,expedition=true}
         local state = {party={},box={pal},capacity=1}
@@ -237,7 +237,7 @@ def test_expedition_blocks_assignment_drop_and_restore_before_recall(lua):
 
 def test_picker_gauges_use_game_records_even_for_one_result(lua):
     lua.execute("""
-        local view = require("SmartUtility.view_model")
+        local view = require("SmartUtilities.view_model")
         local cfg = {base_party_size=5, progression="free", allow_hybrid_mounts=true}
         local function gauge(key, pal)
             pal.stable_id="only"
@@ -257,8 +257,8 @@ def test_picker_gauges_use_game_records_even_for_one_result(lua):
 
 
 def test_solmora_lux_inherits_water_mount_but_needs_its_own_saddle(lua):
-    classify = require_mod(lua, "SmartUtility.pal_classifier")
-    travel = require_mod(lua, "SmartUtility.travel_stats")
+    classify = require_mod(lua, "SmartUtilities.pal_classifier")
+    travel = require_mod(lua, "SmartUtilities.travel_stats")
     cfg = require_mod(lua, "config")
     pal = lua.table(species_id="KingSunfish_Thunder", swim_dash=1300, stamina=220)
     assert classify.accepts(pal, "water_mount", cfg)

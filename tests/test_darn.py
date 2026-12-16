@@ -3,7 +3,7 @@ from test_session import setup_host
 
 def test_import_migrates_legacy_bindings_and_unlocks(lua):
     lua.execute("""
-        local settings = require("SmartUtility.settings")
+        local settings = require("SmartUtilities.settings")
         local user = settings.import({
             debug_unlock_all=true, auto_mount=false, grapple_hold_ms=false,
             tool_keys={axe=false, rod="P"},
@@ -23,7 +23,7 @@ def test_import_migrates_legacy_bindings_and_unlocks(lua):
 
 def test_invalid_or_duplicate_bindings_fail_as_a_group(lua):
     lua.execute("""
-        local settings = require("SmartUtility.settings")
+        local settings = require("SmartUtilities.settings")
         local cfg, err = settings.resolve({mode_water_mount="custom",key_water_mount={key="ONE",modifiers={"ALT"}}})
         assert(not cfg and err:find("tool_grapple") and err:find("water_mount"))
         assert(not settings.resolve({master_key="custom",custom_master="ONE"}))
@@ -59,13 +59,13 @@ def test_invalid_technical_settings_never_resize_or_start_native_hooks(lua, tmp_
 def test_broken_bindings_or_optional_menu_cannot_abort_startup(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
     writers = tmp_path / "DarnMenu/Scripts"
-    (tmp_path / "SmartUtility").mkdir()
+    (tmp_path / "SmartUtilities").mkdir()
     writers.mkdir(parents=True)
     (writers / "writers.lua").write_text('return {readState=function() error("unavailable") end, write=function() end}')
     lua.globals().main = (scripts / "main.lua").as_posix()
     lua.execute("""
         local config=require("config")
-        local open=require("SmartUtility.darn_menu").open
+        local open=require("SmartUtilities.darn_menu").open
         for _,bad in ipairs({{hotkeys=1}, {tool_keys={axe=2}}, {hotkeys={shrink=true}},
             {debug_unlock_all="false"}, {species={MyPal={saddle=1}}}, {toast_duration_frames="300"}}) do
             local cfg,_,issue=open("missing",bad,print)
@@ -77,7 +77,7 @@ def test_broken_bindings_or_optional_menu_cannot_abort_startup(lua, tmp_path):
             bind(k,...)
         end
         local root=main:match("^(.*)/Scripts/")
-        local cfg=open(root.."/SmartUtility",config,print)
+        local cfg=open(root.."/SmartUtilities",config,print)
         assert(cfg.progression=="free")
         dofile(main)
         assert(timers[900] and bindings["69:2+4"])
@@ -86,8 +86,8 @@ def test_broken_bindings_or_optional_menu_cannot_abort_startup(lua, tmp_path):
 
 def test_conflicts_ignore_disabled_keys_and_prioritize_internal_duplicates(lua):
     lua.execute("""
-        local settings=require("SmartUtility.settings")
-        local schema=require("SmartUtility.menu_schema")
+        local settings=require("SmartUtilities.settings")
+        local schema=require("SmartUtilities.menu_schema")
         local _,_,draft=settings.resolve({master_key="custom",custom_master="ONE",
             key_tool_rod="TWO",mode_tool_axe="off"})
         local warnings,signature=schema.conflicts("en",draft,{One={Jump=true},Three={Attack=true},
@@ -110,10 +110,12 @@ def test_conflicts_ignore_disabled_keys_and_prioritize_internal_duplicates(lua):
 
 def test_menu_explains_secondary_roles_and_custom_keys_in_both_languages(lua):
     lua.execute("""
-        local schema=require("SmartUtility.menu_schema")
+        local schema=require("SmartUtilities.menu_schema")
         for _,lang in ipairs({"fr","en"}) do
             local fields={}
-            for _,section in ipairs(schema.build(lang).sections) do
+            local page=schema.build(lang)
+            assert(page.tab=="Smart Utilities" and page.target=="SmartUtilities_user")
+            for _,section in ipairs(page.sections) do
                 for _,opt in ipairs(section.options) do fields[opt.path]=opt end
             end
             assert(fields.allow_hybrid_mounts.help:find(lang=="fr" and "Terre" or "Ground"))
@@ -150,22 +152,22 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
     scripts = mods / "DarnMenu/Scripts"
     scripts.mkdir(parents=True)
     (mods / "shared").mkdir()
-    (mods / "SmartUtility").mkdir()
+    (mods / "SmartUtilities").mkdir()
     shutil.copy(source / "writers.lua", scripts)
-    lua.globals().root = (mods / "SmartUtility").as_posix()
+    lua.globals().root = (mods / "SmartUtilities").as_posix()
     lua.globals().source = source.as_posix()
     lua.execute("""
         package.path=source.."/?.lua;"..package.path
-        local menu=require("SmartUtility.darn_menu")
+        local menu=require("SmartUtilities.darn_menu")
         local writers=require("writers")
         local schemas=require("schemas")
         local dir=root.."/../shared/"
-        local path=dir.."SmartUtility_user.lua"
+        local path=dir.."SmartUtilities_user.lua"
         local cfg, poll, _, refresh=menu.open(root, {debug_unlock_all=true,language="fr"},print)
         assert(cfg.progression=="free")
         assert(writers.read(path).progression=="free")
         local list=schemas.loadAll(dir,print)
-        assert(#list==1 and list[1].target=="SmartUtility_user")
+        assert(#list==1 and list[1].target=="SmartUtilities_user")
         local n=0
         for _,section in ipairs(list[1].sections) do
             for _,opt in ipairs(section.options) do
@@ -218,7 +220,7 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
     """)
     (scripts / "writers.lua").unlink()
     lua.execute("""
-        local cfg=require("SmartUtility.darn_menu").open(root, {},print)
+        local cfg=require("SmartUtilities.darn_menu").open(root, {},print)
         assert(not cfg.auto_mount and cfg.progression=="milestones")
     """)
 
@@ -226,18 +228,18 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
 def test_toasts_use_channel_and_respect_mute_except_for_evacuation(lua, tmp_path):
     scripts = tmp_path / "DarnToasts/Scripts"
     scripts.mkdir(parents=True)
-    (tmp_path / "SmartUtility").mkdir()
+    (tmp_path / "SmartUtilities").mkdir()
     (scripts / "ToastLib.lua").write_text("""
         return {new=function(name,...)
-            assert(name=="SmartUtility" and select("#",...)==0)
+            assert(name=="SmartUtilities" and select("#",...)==0)
             return {muted=function() return mute end,notify=function(msg) sent=msg end}
         end}
     """)
-    lua.globals().root = (tmp_path / "SmartUtility").as_posix()
+    lua.globals().root = (tmp_path / "SmartUtilities").as_posix()
     lua.execute("""
         local hud=require("SLib.hud_toast")
         hud.show=function(msg) fallback=msg end
-        local notify=hud.connect(root,print,"SmartUtility")
+        local notify=hud.connect(root,print,"SmartUtilities")
         notify("Hello",200)
         assert(sent=="Hello" and not fallback)
         mute=true
@@ -300,7 +302,7 @@ def test_custom_master_reaches_resource_prompt_and_diagnostic(lua, tmp_path):
 
 def test_unbound_actions_give_setup_instructions_and_bound_actions_show_real_keys(lua):
     lua.execute("""
-        local i=require("SmartUtility.i18n")
+        local i=require("SmartUtilities.i18n")
         local msg=i.message("en", {}, "tool_layout")
         assert(msg:find("Darn Mod Options") and msg:find("config.lua") and not msg:find("F5"))
         msg=i.message("fr", {tool_report="Ctrl+K"}, "tool_layout")
@@ -321,20 +323,20 @@ def test_installed_toastlib_registers_consumer_in_isolated_game_tree(lua, tmp_pa
         pytest.skip("Optional integration check requires DarnToasts")
     scripts = tmp_path / "DarnToasts/Scripts"
     scripts.mkdir(parents=True)
-    (tmp_path / "SmartUtility").mkdir()
+    (tmp_path / "SmartUtilities").mkdir()
     (tmp_path / "shared").mkdir()
     shutil.copy(source / "ToastLib.lua", scripts)
-    lua.globals().root = (tmp_path / "SmartUtility").as_posix()
+    lua.globals().root = (tmp_path / "SmartUtilities").as_posix()
     lua.execute("""
         function ExecuteWithDelay() end
         function RegisterHook(path,fn) registered=path return 1,2 end
         local hud=require("SLib.hud_toast")
         hud.show=function() fallback=true end
-        local send=hud.connect(root,print,"SmartUtility")
+        local send=hud.connect(root,print,"SmartUtilities")
         send("Test",200)
         assert(not fallback and registered)
         local consumers=dofile(root.."/../shared/DarnToasts_consumers.lua")
-        assert(consumers.SmartUtility=="channel")
+        assert(consumers.SmartUtilities=="channel")
     """)
 
 
@@ -353,16 +355,16 @@ def test_custom_action_using_master_does_not_also_summon_on_release(lua, tmp_pat
 
 
 def test_damaged_user_settings_keep_last_valid_progression_without_menu(lua, tmp_path):
-    root = tmp_path / "SmartUtility"
+    root = tmp_path / "SmartUtilities"
     root.mkdir()
     shared = tmp_path / "shared"
     shared.mkdir()
-    path = shared / "SmartUtility_user.lua"
+    path = shared / "SmartUtilities_user.lua"
     path.write_text("return { broken")
-    (shared / "SmartUtility_last.lua").write_text('return { progression="free" }')
+    (shared / "SmartUtilities_last.lua").write_text('return { progression="free" }')
     lua.globals().root = root.as_posix()
     lua.execute("""
-        local cfg,_,issue=require("SmartUtility.darn_menu").open(root,{},print)
+        local cfg,_,issue=require("SmartUtilities.darn_menu").open(root,{},print)
         assert(issue and cfg.progression=="free")
     """)
     assert path.read_text() == "return { broken"
@@ -408,12 +410,12 @@ def test_unbound_and_remapped_tool_keys_do_not_reserve_the_orders_wheel(lua, tmp
 
 
 def test_repeated_controller_restarts_keep_native_conflicts_out_of_toasts(lua, tmp_path):
-    scripts = setup_host(lua, tmp_path / "SmartUtility")
+    scripts = setup_host(lua, tmp_path / "SmartUtilities")
     writers = tmp_path / "DarnMenu/Scripts/writers.lua"
     writers.parent.mkdir(parents=True)
     writers.write_text("""
         return {
-            readState=function() return {value={"SmartUtility"}} end,
+            readState=function() return {value={"SmartUtilities"}} end,
             write=function(path,page)
                 if page.sections then
                     pages=(pages or 0)+1

@@ -491,7 +491,7 @@ def test_inconsistent_tool_record_blocks_removal_and_is_preserved(lua, tmp_path,
     path.write_text(data)
     lua.execute("evacuate() settle() assert(loadout:Num()==10 and swaps==0)")
     assert path.read_text() == data
-    store = lua.eval('require("SmartUtility.tool_store")')
+    store = lua.eval('require("SmartUtilities.tool_store")')
     record, journal, err = store.load(tmp_path.as_posix(), lua.table(world="a" * 32, player="0-0-0-1"))
     assert not record and not journal and err
 
@@ -1054,13 +1054,13 @@ def test_full_grid_other_assignment_preserves_both_endpoints_and_previous_tool(l
 def test_interrupted_unrelated_edit_and_native_return_reconcile_together(lua, tmp_path):
     journal = borrow_into_empty_third_slot(lua, tmp_path)
     lua.execute("""
-        local save=require("SmartUtility.tool_store").save
-        require("SmartUtility.tool_store").save=function(path,rec)
+        local save=require("SmartUtilities.tool_store").save
+        require("SmartUtilities.tool_store").save=function(path,rec)
             if rec.edit then return save(path,rec) end
             return false
         end
         choose(6,nil)
-        require("SmartUtility.tool_store").save=save
+        require("SmartUtilities.tool_store").save=save
         assert(bag:Get(0).item==grapple)
     """)
     assert json.loads(journal.read_text())["edit"]["home"] == 6
@@ -1080,7 +1080,7 @@ def test_f6_only_guides_manual_recovery_when_original_is_missing(lua, tmp_path):
     journal = borrow_into_empty_third_slot(lua, tmp_path)
     before = journal.read_bytes()
     lua.execute("""
-        local t=require("SmartUtility.i18n").t
+        local t=require("SmartUtilities.i18n").t
         require("SLib.hud_toast").show=function(message) toast=message end
         loadout:Get(2).item=nil
         index=0 reload()
@@ -1107,7 +1107,7 @@ def test_alt_four_protects_rod_before_native_orders_and_releases_plain_four(lua,
         choose(9,4)
         local muted,changes=false,0
         function pc:SetDisablePartnerInstructionsFlag(name,value)
-            assert(name=="SmartUtility" and type(value)=="boolean")
+            assert(name=="SmartUtilities" and type(value)=="boolean")
             muted,changes=value,changes+1
         end
         for i=1,2 do
@@ -1136,7 +1136,7 @@ def test_live_key_table_refresh_and_reserved_modifiers_do_not_block_plain_orders
         end
         local calls=0
         function pc:SetDisablePartnerInstructionsFlag(name,value)
-            assert(name=="SmartUtility")
+            assert(name=="SmartUtilities")
             calls=calls+1
             muted=value
         end
@@ -1201,7 +1201,7 @@ def test_azerty_order_wheel_does_not_consume_physical_alt_four(lua, tmp_path):
         end
         local guarded=false
         function pc:SetDisablePartnerInstructionsFlag(name,value)
-            assert(name=="SmartUtility")
+            assert(name=="SmartUtilities")
             guarded=value
         end
         report()
@@ -1273,7 +1273,7 @@ def test_unarmed_player_can_evacuate_stored_tools_to_bag(lua, tmp_path):
 
 def test_multicutter_is_a_single_tool_with_two_compatible_homes(lua):
     lua.execute("""
-        local slots=require("SmartUtility.tool_slots")
+        local slots=require("SmartUtilities.tool_slots")
         assert(slots.kind("LaserMiningTool")=="multicutter" and slots.is_tool("laserminingtool"))
         for _,id in ipairs({"LaserMiningTool_2","LaserMiningTool_Test","Recipe_LaserMiningTool",
             "Blueprint_FishingRod_01_2","Axe_Schematic","MetalDetector","FishingRod_Old"}) do

@@ -1,4 +1,4 @@
-local adapter = require("SmartUtility.ue4ss_adapter")
+local adapter = require("SmartUtilities.ue4ss_adapter")
 local function observe_party(ctx)
     local snapshot = assert(adapter.snapshot(ctx, false), "Unreadable party")
     assert(snapshot.size == 9 and #snapshot.party == 9, "Expected nine party slots")

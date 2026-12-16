@@ -71,6 +71,7 @@ def run(args, *, call=None, include_meta=False, emit=print):
     verify_party(baseline)
     script = lua_text(Path(__file__).with_suffix(".lua").resolve().as_posix())
     code = (
+        # The shared live driver checks this key before changing worlds.
         "assert(not UEB.smart_utility_test or UEB.smart_utility_test().finished, 'Test already running'); "
         f"UEB.smart_utility_test = assert(loadfile({script}))("
         f"{lua_text((ROOT / 'Scripts').as_posix())}, {lua_text((SLIB / 'Scripts').as_posix())}, "

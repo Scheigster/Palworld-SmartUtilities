@@ -350,7 +350,7 @@ def test_network_fallback_requires_the_local_controller(host, owner):
             return find(name)
         end
     """)
-    assert host.eval('require("SmartUtility.ue4ss_adapter").get_context() ~= nil') == (owner == "pc")
+    assert host.eval('require("SmartUtilities.ue4ss_adapter").get_context() ~= nil') == (owner == "pc")
 
 
 @pytest.mark.parametrize("change", [
@@ -377,7 +377,7 @@ def test_input_error_and_stale_callback_keep_pending_transfer_locked(lua, tmp_pa
         press("Two","LeftAlt")
         local first=timers[40]
         assert(exchanges==1 and first)
-        local inv=require("SmartUtility.inventory_ui")
+        local inv=require("SmartUtilities.inventory_ui")
         local original=inv.sample
         inv.sample=function() error("UI sampling failed") end
         sample()
@@ -428,7 +428,7 @@ def test_failed_confirmation_releases_only_its_own_lock(host):
     host.execute("""
         evacuate()
         local first=timers[400]
-        local adapter=require("SmartUtility.ue4ss_adapter")
+        local adapter=require("SmartUtilities.ue4ss_adapter")
         local get_context=adapter.get_context
         adapter.get_context=function() error("context unavailable") end
         first()

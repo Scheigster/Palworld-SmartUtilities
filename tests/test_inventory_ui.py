@@ -286,7 +286,7 @@ def test_left_click_without_a_hud_model_leaves_native_slots_alone(lua, tmp_path)
 def test_french_rod_heading_fits_without_shortening_the_tooltip(lua, tmp_path):
     screen(lua, tmp_path)
     lua.execute("""
-        local inventory=require("SmartUtility.inventory_ui")
+        local inventory=require("SmartUtilities.inventory_ui")
         local ui=inventory.active_page()
         local lib=ui.widget_lib
         local create=lib.Create
@@ -329,13 +329,13 @@ def test_native_sections_follow_each_equipment_row_and_release_on_close(lua, tmp
         local first=assert(sections.Grapple)
         assert(sections.Pickaxe and sections.Axe and sections["Fishing rod"])
         assert(not labels.Grapple, "duplicated fallback title")
-        local ui=require("SmartUtility.inventory_ui").active_page()
+        local ui=require("SmartUtilities.inventory_ui").active_page()
         assert(math.abs(ui.cells[1].x-1278)<0.1, "drop bounds differ from the native section")
         timers[150]()
         assert(sections.Grapple==first and first.parent==host)
         hooks[base.."OnClicked_Internal"](native[8])
         assert(sections.Grapple==first and first.parent==host and not next(buttons))
-        require("SmartUtility.inventory_ui").poll(ui.ctx,root,"fr",ui.keys,ui.submit,false)
+        require("SmartUtilities.inventory_ui").poll(ui.ctx,root,"fr",ui.keys,ui.submit,false)
         assert(sections.Canne and sections.Pioche and sections.Grappin and sections.Hache)
         hidden=true timers[150]()
         for _,section in pairs(sections) do assert(not section.parent) end
@@ -586,7 +586,7 @@ def test_native_incoming_drop_uses_event_target_without_slate_coordinates(lua, t
 def test_fallback_reuses_equipment_art_and_marks_a_broken_tool(lua, tmp_path):
     screen(lua, tmp_path)
     lua.execute("""
-        local inventory=require("SmartUtility.inventory_ui")
+        local inventory=require("SmartUtilities.inventory_ui")
         local ui=inventory.active_page()
         local construct=StaticConstructObject
         local copies={}
@@ -1085,7 +1085,7 @@ def test_left_click_after_cancelled_drag_does_not_assign_a_tool(lua, tmp_path):
         local widget=obj({MyItemSlotWidget=obj({targetSlot=bag:Get(0)})})
         lift.reset=true
         hooks[base.."OnDragDetected"](widget)
-        require("SmartUtility.inventory_ui").cancel_drag()
+        require("SmartUtilities.inventory_ui").cancel_drag()
         local panel=buttons.Grapple.parent
         click(buttons.Grapple)
         assert(panel.parent and swaps==0 and bag:Get(0).item==tool)
@@ -1098,7 +1098,7 @@ def test_native_hover_wins_when_slate_platform_position_is_outside(lua, tmp_path
         click(buttons.Grapple)
         timers[40]()
         buttons={} timers[150]()
-        local ui=require("SmartUtility.inventory_ui").active_page()
+        local ui=require("SmartUtilities.inventory_ui").active_page()
         function ui.lib:GetMousePositionOnPlatform() return {X=0,Y=0} end
         function ui.slate:IsUnderLocation() return false end
         buttons.Grapple.GetCachedGeometry=function() return {} end
@@ -1111,7 +1111,7 @@ def test_native_hover_wins_when_slate_platform_position_is_outside(lua, tmp_path
 def test_drop_and_remove_use_viewport_position_during_mouse_capture(lua, tmp_path):
     lifted_tool(lua, tmp_path)
     lua.execute("""
-        local ui=require("SmartUtility.inventory_ui").active_page()
+        local ui=require("SmartUtilities.inventory_ui").active_page()
         function ui.lib:GetViewportWidgetGeometry() return {X=80,Y=30} end
         function ui.lib:GetMousePositionOnViewport() return {X=1220,Y=140} end
         function ui.lib:GetMousePositionOnPlatform() return {X=0,Y=0} end
@@ -1237,7 +1237,7 @@ def viewport_pickaxe(lua, tmp_path):
     lifted_tool(lua, tmp_path, missing=True)
     lua.execute("""
         local base="/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
-        local ui=require("SmartUtility.inventory_ui").active_page()
+        local ui=require("SmartUtilities.inventory_ui").active_page()
         function ui.canvas:GetCachedGeometry() return {X=0,Y=0,w=1920,h=1080} end
         function ui.lib:GetViewportWidgetGeometry() return {X=0,Y=0} end
         function ui.slate:AbsoluteToLocal() return {X=0/0,Y=0/0} end

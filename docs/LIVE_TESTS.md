@@ -1,8 +1,8 @@
-# Essais en jeu — SmartUtility
+# Essais en jeu — SmartUtilities
 
 La procédure commune (UEBridge 1.2.0, `.venv-live` et `live.local.toml` partagés, commandes `doctor`, `status`, `load`, `switch`, `reload`, `title`, `restart`, `snapshot`, `wait-save`, `diff`, `replay`, précautions fenêtre et sécurité) est centralisée dans [`../../PalworldMods/docs/LIVE_TESTS.md`](../../PalworldMods/docs/LIVE_TESTS.md). Ne pas la dupliquer ni la réadapter ici.
 
-Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relevés propres à SmartUtility.
+Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relevés propres à SmartUtilities.
 
 ## Interfaces en jeu
 
@@ -17,9 +17,9 @@ Essai sur « SU Palbox Pleine », Steam 1.1 build 27199634, français, 2560 × 1
 - **Cases utilitaires.** Sur le menu réel, la sonde a forcé la selle manquante, la récupération, le survol et les deux verdicts de dépôt. Vérifier le disque `FocusedFrame` derrière le portrait, la présence du verrou et la lecture simultanée de l’indication en en-tête et de l’avertissement sous les cases. Aucun échange de Pal pendant cet essai.
 - **Inventaire.** Capturer les quatre cases natives. Dans la vue de sonde uniquement, masquer ces quatre sections et simuler l’indisponibilité des boutons d’outils. Les quatre sections de secours ont réutilisé `Canvas_EquipmentSlots`. Vérifier le focus sur la pioche et le symbole de réparation du Multicutter à 0/850. La sonde a demandé le focus au bouton UMG. Les gestes physiques de drag-and-drop et les autres résolutions restent à vérifier en jeu.
 
-## Scénarios SmartUtility
+## Scénarios SmartUtilities
 
-Exécuter depuis la racine de `PalworldSmartUtility` avec le venv partagé de `PalworldMods` (`tools/live.py` résout `PALWORLD_MODS_ROOT` ou `../PalworldMods`, et lit `PalworldMods/live.local.toml` sauf surcharge locale). Les commandes partent du monde à vérifier et y reviennent en cas de succès. Utiliser `--label` pour nommer l’archive.
+Exécuter depuis la racine de `Palworld-SmartUtilities` avec le venv partagé de `PalworldMods` (`tools/live.py` résout `PALWORLD_MODS_ROOT` ou `../PalworldMods`, et lit `PalworldMods/live.local.toml` sauf surcharge locale). Les commandes partent du monde à vérifier et y reviennent en cas de succès. Utiliser `--label` pour nommer l’archive.
 
 ```powershell
 V:\Projects\PalworldMods\.venv-live\Scripts\python tools/live.py run party-autosave

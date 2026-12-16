@@ -190,7 +190,7 @@ def test_fishing_prompt_before_draw_and_alt_release_equip_once(lua, tmp_path):
         frames()
         assert(overlay and overlay.visibility==3 and labels.Alt and labels["Equip fishing rod"])
         assert(projected==1100 and loadout:Get(9).item==rod)
-        assert(require("SmartUtility.i18n").t("fr","draw_rod")=="Sortir la canne")
+        assert(require("SmartUtilities.i18n").t("fr","draw_rod")=="Sortir la canne")
         keys.LeftAlt=true sample()
         assert(index==1 and exchanges==0)
         keys.LeftAlt=false sample() settle() frames()
@@ -421,7 +421,7 @@ def test_fishing_preserves_manual_chords_and_blocks_switch_during_cast(lua, tmp_
 def test_fishing_requires_visible_in_range_shadow_near_reticle(lua, tmp_path):
     setup_fishing(lua, tmp_path)
     lua.execute("""
-        local adapter=require("SmartUtility.ue4ss_adapter")
+        local adapter=require("SmartUtilities.ue4ss_adapter")
         local ctx=adapter.get_context()
         local function aim() return adapter.resource_target(ctx) end
         assert(aim().role=="rod")
@@ -729,7 +729,7 @@ def test_foliage_base_rejects_debris_and_missing_instances(lua, tmp_path):
     lua.execute("""
         trunk=widget("PalFoliageISMComponentBase")
         target=tree
-        local adapter=require("SmartUtility.ue4ss_adapter")
+        local adapter=require("SmartUtilities.ue4ss_adapter")
         local ctx=adapter.get_context()
         for _, name in ipairs({"BrokenTree01_Branch", "SM_pal_b00_tree_ConiferForestPack_Branch", "Palm_Yucca_Seedling"}) do
             trunk.StaticMesh=obj({GetFName=function() return name end})
@@ -752,7 +752,7 @@ def test_meteor_bone_and_crystal_nodes_show_prompt_and_equip_pickaxe(lua, tmp_pa
         assert(loadout:Get(index).item==pick and overlay.visibility==1 and not timers[300])
         press("Two","LeftAlt") settle()
 
-        local resource=require("SmartUtility.resource_target")
+        local resource=require("SmartUtilities.resource_target")
         assert(resource.role("BP_MapObject_DamagableBone0001_C", "StaticMeshComponent", "", -1)=="pickaxe")
         assert(resource.role("BP_MapObject_Yakushima_Crystal_C", "StaticMeshComponent", "", -1)=="pickaxe")
         assert(not resource.role("BP_MapObject_PickupItem_MeteorDrop_C", "StaticMeshComponent", "", -1))
@@ -797,7 +797,7 @@ def test_grass_and_ground_root_foliage_do_not_trigger_axe(lua, tmp_path, mesh):
         trunk=widget("PalFoliageISMComponentBase")
         trunk.StaticMesh=obj({GetFName=function() return mesh_name end})
         target,instance=tree,1
-        local adapter=require("SmartUtility.ue4ss_adapter")
+        local adapter=require("SmartUtilities.ue4ss_adapter")
         assert(not adapter.resource_target(adapter.get_context()), mesh_name)
     """)
 
@@ -849,7 +849,7 @@ def test_native_multicutter_suppresses_both_prompts_and_draws(lua, tmp_path):
 
 def test_palworld_11_harvestable_actors_and_sunreach_foliage(lua):
     lua.execute("""
-        local resource=require("SmartUtility.resource_target")
+        local resource=require("SmartUtilities.resource_target")
         for _,id in ipairs({"0018","0020","0021","0022"}) do
             assert(resource.role("BP_MapObject_DamagableRock"..id.."_C","StaticMeshComponent","",-1)=="pickaxe")
         end
@@ -880,7 +880,7 @@ def test_native_multicutter_displaced_by_a_loan_is_not_a_stored_tool(lua, tmp_pa
 def test_prompt_follows_only_the_interaction_for_its_actor(lua, tmp_path):
     setup_prompt(lua, tmp_path)
     lua.execute("""
-        local prompt=require("SmartUtility.resource_prompt")
+        local prompt=require("SmartUtilities.resource_prompt")
         local build=StaticConstructObject
         local canvas=build()
         local box=obj({IsVisible=function() return true end})

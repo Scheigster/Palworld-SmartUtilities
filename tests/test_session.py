@@ -2050,7 +2050,7 @@ def test_team_menu_never_truncates_if_the_last_slot_is_unreadable(lua, tmp_path)
         assert(party:Num()==9 and party:Get(8)==last)
         before_load_map()
         assert(party:Num()==9 and party:Get(8)==last)
-        assert(not require("SmartUtility.ue4ss_adapter").menu_stashed({token=party:GetAddress()}))
+        assert(not require("SmartUtilities.ue4ss_adapter").menu_stashed({token=party:GetAddress()}))
     """)
 
 

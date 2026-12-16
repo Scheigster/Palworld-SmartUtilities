@@ -234,7 +234,7 @@ def test_offscreen_tree_stops_claiming_alt_when_a_rock_is_visible(lua, tmp_path)
 
 def test_player_position_outweighs_camera_for_thirty_seconds(lua):
     lua.execute("""
-        local tracker=require("SmartUtility.resource_tracker").new()
+        local tracker=require("SmartUtilities.resource_tracker").new()
         local player={X=0,Y=0,Z=0}
         local camera={X=-300,Y=60,Z=0}
         local side={id="a",role="axe",point={X=20,Y=95,Z=0}}
@@ -249,7 +249,7 @@ def test_player_position_outweighs_camera_for_thirty_seconds(lua):
 
 def test_switch_requires_a_sustained_advantage(lua):
     lua.execute("""
-        local tracker=require("SmartUtility.resource_tracker").new()
+        local tracker=require("SmartUtilities.resource_tracker").new()
         local a={id="a",role="axe",point={X=410,Y=0,Z=0}}
         local b={id="b",role="pickaxe",point={X=80,Y=0,Z=0}}
         local function step(now,items)
@@ -266,7 +266,7 @@ def test_switch_requires_a_sustained_advantage(lua):
 
 def test_small_player_turn_near_cone_boundary_does_not_flicker(lua):
     lua.execute("""
-        local tracker=require("SmartUtility.resource_tracker").new()
+        local tracker=require("SmartUtilities.resource_tracker").new()
         local a={id="a",role="axe",point={X=400,Y=0,Z=0}}
         local function step(now,angle)
             return tracker:update(now,{X=0,Y=0,Z=0},angle,{X=-300,Y=60,Z=0},{Yaw=angle,Pitch=0},{a})
@@ -294,7 +294,7 @@ def test_reachable_rock_remains_available_when_foliage_is_unreadable(lua, tmp_pa
 
 def test_visual_grace_does_not_authorize_alt_or_hide_a_confirmed_loss(lua):
     lua.execute("""
-        local tracker=require("SmartUtility.resource_tracker").new()
+        local tracker=require("SmartUtilities.resource_tracker").new()
         local player={X=0,Y=0,Z=0}
         local a={id="a",role="axe",point={X=530,Y=0,Z=0}}
         local function step(now,items,invalid)
