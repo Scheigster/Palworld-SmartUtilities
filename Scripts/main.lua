@@ -474,7 +474,8 @@ local function initialize(ctx)
         return
     end
     paused = nil
-    if combat_error and (cfg.block_utility_mount_attacks or cfg.exclude_utility_bonuses or cfg.force_utility_peaceful_order) then
+    if combat_error and (cfg.block_utility_mount_attacks or cfg.exclude_utility_bonuses
+        or cfg.force_utility_peaceful_order or cfg.block_utility_work) then
         notify("combat_unavailable")
         combat_error = nil
     end

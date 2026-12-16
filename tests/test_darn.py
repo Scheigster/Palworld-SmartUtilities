@@ -196,8 +196,10 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
         refresh({Five={Jump=true}})
         assert(controls().key_ground_mount.note=="Conflit")
         assert(writers.apply(path,{auto_mount=false, progression="milestones", key_ground_mount="H",
-            block_utility_mount_attacks=false, force_utility_peaceful_order=false, exclude_utility_bonuses=false}))
+            block_utility_mount_attacks=false, force_utility_peaceful_order=false,
+            block_utility_work=false, exclude_utility_bonuses=false}))
         poll()
+        assert(cfg.block_utility_work == false)
         assert(not cfg.block_utility_mount_attacks and not cfg.force_utility_peaceful_order and cfg.exclude_utility_bonuses)
         assert(not cfg.auto_mount and cfg.progression=="free" and cfg.linked.ground_mount=="Five")
         assert(not controls().key_ground_mount.note)

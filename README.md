@@ -24,10 +24,11 @@ Les quatre cases d’outils sont disponibles dès le premier chargement. **Diagn
 
 ### Pals utilitaires hors combat
 
-Dans **Jeu**, trois options sont activées par défaut, y compris sur un profil existant.
+Dans **Jeu**, quatre options sont activées par défaut, y compris sur un profil existant.
 
 - **Bloquer les attaques en selle** désactive les trois attaques des montures utilitaires et masque leurs raccourcis à l’écran. Les commandes de vol et de descente restent visibles.
 - **Imposer l’ordre pacifique** garde le Pal pacifique tant qu’il est sorti et bloque l’ordre d’attaque directe. Le dernier ordre choisi dans la roue est rétabli pour l’équipe au rappel.
+- **Bloquer le travail des utilitaires** empêche les Pals des quatre cases utilitaires de prendre une tâche en base ou en exploration, même sur ordre direct. Active cette option et clique sur **Apply** pour interrompre une tâche en cours. Le Pal revient te suivre. Ses aptitudes restent intactes et les autres Pals peuvent toujours travailler.
 - **Exclure les bonus utilitaires** filtre les passifs transmis au joueur et aux autres Pals, planeur compris. Les effets du Pal sur lui-même sont conservés. Redémarre après un changement de cette option.
 
 Le déploiement inclut `Scripts/SmartUtilities/Combat.dll` pour la version Steam Windows 1.1 (build 27199634) vérifiée. Si la DLL manque, si l’exécutable diffère ou si les hooks échouent, une alerte apparaît. Seul l’ordre pacifique de la roue reste alors pris en charge. La validation en jeu couvre les attaques en selle et le changement d’ordre ; les effets des passifs restent à comparer.

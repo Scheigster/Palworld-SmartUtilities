@@ -3,7 +3,7 @@ local t = require("SmartUtilities.i18n").t
 
 local live = { auto_mount = true, context_tools = true, smart_spheres = true,
     sphere_target_rate = true, sphere_min_rate = true, block_in_arena = true, double_tap_ms = true,
-    block_utility_mount_attacks = true, force_utility_peaceful_order = true,
+    block_utility_mount_attacks = true, force_utility_peaceful_order = true, block_utility_work = true,
     grapple_enabled = true, grapple_hold_ms = true, require_saddle = true, allow_hybrid_mounts = true,
     gestures = true, language = true }
 
@@ -73,6 +73,9 @@ local function schema(lang, warnings)
     add("force_utility_peaceful_order", tr("Imposer l’ordre pacifique", "Force peaceful orders"), "bool", nil,
         tr("Garde le Pal utilitaire pacifique jusqu’au rappel, puis rétablit l’ordre de l’équipe.",
             "Keep the utility Pal peaceful until recalled, then restore the party order."))
+    add("block_utility_work", tr("Bloquer le travail des utilitaires", "Block utility Pal work"), "bool", nil,
+        tr("Empêche les Pals utilitaires de travailler dans les bases et en exploration.",
+            "Prevent utility Pals from working at bases and while exploring."))
     add("exclude_utility_bonuses", tr("Exclure les bonus utilitaires", "Exclude utility bonuses"), "bool", nil,
         tr("Empêche les Pals utilitaires de renforcer le joueur et son équipe. Redémarrage requis.",
             "Prevent utility Pals from buffing the player and party. Restart required."))

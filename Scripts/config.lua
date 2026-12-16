@@ -16,6 +16,7 @@ local config = require("SmartUtilities.defaults")
 -- config.block_in_arena = true
 -- config.block_utility_mount_attacks = true
 -- config.force_utility_peaceful_order = true
+-- config.block_utility_work = true
 -- config.exclude_utility_bonuses = true  -- Restart to rebuild passive effects.
 -- config.double_tap_ms = 300
 -- config.grapple_hold_ms = 350  -- Hold the master key to aim. Set false to disable.

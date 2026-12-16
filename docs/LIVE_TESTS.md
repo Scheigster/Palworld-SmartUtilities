@@ -102,6 +102,20 @@ Le pilote vérifie le joueur, le monde et les neuf identifiants avant d’ouvrir
 
 ## Relevés et validations historiques
 
+### Travail des Pals utilitaires, 16 décembre 2026
+
+Sur Palworld Steam Windows 1.1 (27199634), charger la copie « SU Palbox Pleine » près du réfrigérateur. Vérifier `Native combat filters ready` et la nouvelle option activée dans **Jeu** sur un profil sans clé `block_utility_work`. Invoquer sans monter. Pour chaque mesure, contrôler `GetSpawnedOtomoID()`, l’acteur de la case, son `CharacterParameterComponent:GetWork()`, `IsAssignedFixed()` et l’action de son contrôleur via `ActionsComp:GetCurrentAction_BP()`.
+
+La [sonde de travail](../tools/check_utility_work.lua) échoue si une tâche est réservée, même quand l’animation reste celle du suivi. Sur la copie vérifiée par le pilote, appeler depuis `Driver.call` le code Lua `return assert(loadfile(path))(ctx, 6)` avec le chemin absolu de la sonde et le contexte courant de `SLib.context`. Utiliser l’indice 6 pour la case Eau et 7 pour Air avec une équipe de combat de cinq Pals. Répéter la lecture pendant au moins 15 secondes pour couvrir la sortie de veille.
+
+1. Frostallion en case 8 est resté en suivi (`BP_AIAction_OtomoFollow_C`) sans travail. En désactivant le réglage à chaud, le même acteur a rejoint le réfrigérateur en six secondes (`BP_AIAction_Worker_Working_C`, `PalWorkOnlyJoin`). Après réactivation, il a libéré le poste et repris le suivi sans rappel.
+2. Sur le même réfrigérateur, appeler `SetOtomoWorkActionFixedAssign` sur la racine d’IA du Pal. Avec le blocage, aucune affectation. Sans le blocage, `IsAssignedFixed()` est passé à vrai. Réactiver le réglage a supprimé l’affectation et rétabli le suivi. La monte et le rappel ont aussi été vérifiés avec le blocage.
+3. En case 1, Anubis a pris une tâche de production (`PalWorkProgress`) malgré le blocage des utilitaires.
+4. En case 7, la monture aquatique (`FairyDragon_Water`) pouvait réserver une plantation tout en suivant le joueur. Avec le filtre de réservation, aucun des 14 relevés après invocation n’a montré de tâche. Après désactivation, le Pal a rejoint une plantation et travaillé dessus.
+5. Avec le blocage, l’ordre direct sur la scierie (`BP_BuildObject_StationDeforest2_C`) a laissé la monture aquatique libre. Sans le blocage, le même Pal est passé à `BP_AIAction_Worker_Working_C` avec affectation fixe. Après réactivation, les deux lectures suivantes ont confirmé la libération du poste.
+
+Ces essais couvrent le solo en base. La coupe d’un arbre en exploration, la récolte sauvage, la cuisson et une partie avec un second joueur restent à vérifier séparément.
+
 ### Multicutter et catalogue du 15 décembre 2026
 
 Relevé sur Palworld 1.1 Steam, build 27199634, avec la copie « SU Palbox Pleine ». Les tables chargées ont été lues par UEBridge. Les références de meshes et les textes anglais ont été recoupés dans le paquet du jeu.

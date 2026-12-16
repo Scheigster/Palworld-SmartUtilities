@@ -13,9 +13,17 @@ using Object = void*;
 using Play = bool (*)(Object, int);
 using Grant = void (*)(Object, Object, const void*, bool, bool, bool);
 using Order = void (*)(Object);
+using Reserve = uint8_t (*)(Object, Object, const void*, const void*);
+using FixedAssign = void (*)(Object, Object, bool*);
+using Tick = void (*)(Object, float);
 Play play;
 Grant grant;
 Order order;
+Order fieldWork, campWork;
+Reserve reserve;
+FixedAssign fixedAssign;
+Tick tick;
+std::atomic_bool refreshPending{};
 std::atomic<Protection> current{};
 unsigned char* image{};
 
@@ -75,13 +83,75 @@ void directOrder(Object holder) {
     order(holder);
 }
 
+Object actionPawn(Object action) {
+    if (!valid(action)) return nullptr;
+    return reinterpret_cast<Object(*)(Object)>(image + 0x2d55d30)(action);
+}
+
+Object trainer(Object actor) {
+    if (!valid(actor)) return nullptr;
+    return reinterpret_cast<Object(*)(Object)>(image + 0x31feb10)(actor);
+}
+
+bool preventWork(Object action) {
+    const auto guard = current.load();
+    if (!guard.work) return false;
+    auto worker = actionPawn(action);
+    return guard.blockWork(Party(trainer(worker), false), worker);
+}
+
+void follow(Object action) {
+    reinterpret_cast<Order>(image + 0x28292d0)(action);
+}
+
+void chooseFieldAction(Object action) { (preventWork(action) ? follow : fieldWork)(action); }
+void chooseCampAction(Object action) { (preventWork(action) ? follow : campWork)(action); }
+
+void tickOtomo(Object action, float delta) {
+    // The game only dispatches a new child when its decision changes. Replay a
+    // pending work decision once on Apply, even if the Pal stays in the same base.
+    if (refreshPending.load()) {
+        auto worker = actionPawn(action);
+        const Party party(trainer(worker), true);
+        if (party.local && worker && worker == party.active && refreshPending.exchange(false)) {
+            const auto guard = current.load();
+            const auto decision = field<uint8_t>(action, 0x48);
+            if (guard.refreshWork(party, worker, decision)) {
+                auto work = decision == Protection::fieldWork ? fieldWork : campWork;
+                (guard.work ? follow : work)(action);
+            }
+        }
+    }
+    tick(action, delta);
+}
+
+uint8_t reserveWork(Object manager, Object handle, const void* slot, const void* options) {
+    // The base can reserve a worker independently of the Pal's current AI action.
+    const auto guard = current.load();
+    if (guard.work && valid(handle)) {
+        auto worker = reinterpret_cast<Object(*)(Object)>(image + 0x301e3c0)(handle);
+        constexpr uint8_t noAssignableSlot = 5;
+        if (guard.blockWork(Party(trainer(worker), false), worker)) return noAssignableSlot;
+    }
+    return reserve(manager, handle, slot, options);
+}
+
+void assignWork(Object action, Object target, bool* assigned) {
+    // Fixed assignment also reserves a target after dispatching the work action.
+    if (preventWork(action)) {
+        *assigned = false;
+        return;
+    }
+    fixedAssign(action, target, assigned);
+}
+
 void grantSkills(Object component, Object source, const void* skills, bool self, bool extra, bool notify) {
     const auto guard = current.load();
     if (guard.bonuses && valid(component) && valid(source)) {
         auto recipient = field<Object>(component, 0x90);
         if (valid(recipient) && recipient != source) {
             // Resolve the recipient's trainer, so the donor may be inactive or still initializing.
-            auto pc = reinterpret_cast<Object(*)(Object)>(image + 0x31feb10)(recipient);
+            auto pc = trainer(recipient);
             if (guard.bonus(Party(pc, false), source, recipient)) return;
         }
     }
@@ -106,6 +176,11 @@ bool install() {
     if (hook(0x320f8c0, "\x48\x89\x5c\x24\x08", playSkill, play)
         && hook(0x2ceffe0, "\x48\x89\x5c\x24\x10", directOrder, order)
         && hook(0x2cec550, "\x40\x55\x53\x56\x57", grantSkills, grant)
+        && hook(0x2829310, "\x48\x89\x5c\x24\x08", chooseFieldAction, fieldWork)
+        && hook(0x2829210, "\x48\x89\x5c\x24\x08", chooseCampAction, campWork)
+        && hook(0x342c9c0, "\x48\x89\x5c\x24\x08", reserveWork, reserve)
+        && hook(0x2d61c70, "\x48\x8b\xc4\x48\x89", assignWork, fixedAssign)
+        && hook(0x2d5ca70, "\x48\x8b\xc4\x48\x89", tickOtomo, tick)
         && MH_ApplyQueued() == MH_OK) return true;
     MH_Uninitialize();
     return false;
@@ -117,6 +192,7 @@ bool install() {
 #define LUA_ENTRY(name) extern "C" __declspec(dllexport) int name(void*)
 LUA_ENTRY(su_start) {
     current.store({});
+    refreshPending.store(false);
     static const bool ready = install();
     return ready ? 1 : 0;
 }
@@ -132,4 +208,10 @@ OPTION(su_block_attacks, attacks, true)
 OPTION(su_allow_attacks, attacks, false)
 OPTION(su_force_peace, peaceful, true)
 OPTION(su_allow_combat, peaceful, false)
+OPTION(su_block_work, work, true)
+OPTION(su_allow_work, work, false)
+LUA_ENTRY(su_refresh_work) {
+    refreshPending.store(true);
+    return 0;
+}
 OPTION(su_exclude_bonuses, bonuses, true)

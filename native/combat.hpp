@@ -2,7 +2,7 @@
 
 struct Protection {
     int base;
-    bool attacks, peaceful, bonuses;
+    bool attacks, peaceful, bonuses, work;
 
     bool utility(const auto& party, const void* actor, int roles) const {
         if (!actor || !party.local || base < 1 || party.count != base + 4) return false;
@@ -25,6 +25,16 @@ struct Protection {
 
     bool directOrder(const auto& party) const {
         return peaceful && utility(party, party.active, 4);
+    }
+
+    bool blockWork(const auto& party, const void* worker) const {
+        return work && utility(party, worker, 4);
+    }
+
+    static constexpr int fieldWork = 1, campWork = 2;
+    bool refreshWork(const auto& party, const void* worker, int decision) const {
+        return (decision == fieldWork || decision == campWork) && worker == party.active
+            && utility(party, worker, 4);
     }
 
     bool bonus(const auto& party, const void* source, const void* recipient) const {

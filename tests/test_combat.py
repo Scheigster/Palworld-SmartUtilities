@@ -1,13 +1,14 @@
 from test_session import setup_host
 
 
-def test_three_independent_protections_on_existing_and_new_profiles(lua):
+def test_independent_protections_on_existing_and_new_profiles(lua):
     lua.execute("""
         local settings = require("SmartUtilities.settings")
         local schema = require("SmartUtilities.menu_schema")
         local defaults = require("config")
         local old = assert(settings.resolve({auto_mount=false}))
-        local keys = {"block_utility_mount_attacks", "force_utility_peaceful_order", "exclude_utility_bonuses"}
+        local keys = {"block_utility_mount_attacks", "force_utility_peaceful_order",
+                      "block_utility_work", "exclude_utility_bonuses"}
         for _,lang in ipairs({"fr", "en"}) do
             local fields = {}
             for _,section in ipairs(schema.build(lang).sections) do
@@ -91,10 +92,10 @@ def test_native_filters_load_before_world_and_only_live_flags_change(lua):
             return function(arg) calls[#calls+1]=name return arg end
         end
         local cfg={base_party_size=6,block_utility_mount_attacks=true,force_utility_peaceful_order=true,
-                   exclude_utility_bonuses=true}
+                   block_utility_work=true,exclude_utility_bonuses=true}
         local update=assert(require("SmartUtilities.combat").open("mod",cfg))
         assert(table.concat(calls,",")=="su_start,"..string.rep("su_combat_slot,",6)..
-            "su_exclude_bonuses,su_block_attacks,su_force_peace")
+            "su_exclude_bonuses,su_block_attacks,su_force_peace,su_block_work")
         calls={}
         cfg.exclude_utility_bonuses=false
         update()
@@ -105,6 +106,13 @@ def test_native_filters_load_before_world_and_only_live_flags_change(lua):
         cfg.force_utility_peaceful_order=false
         update()
         assert(table.concat(calls,",")=="su_allow_attacks,su_allow_combat")
+        calls={}
+        cfg.block_utility_work=false
+        update()
+        update()
+        cfg.block_utility_work=true
+        update()
+        assert(table.concat(calls,",")=="su_allow_work,su_refresh_work,su_block_work,su_refresh_work")
     """)
 
 

@@ -15,6 +15,7 @@ return {
     block_in_arena = options.block_in_arena,
     block_utility_mount_attacks = options.block_utility_mount_attacks,
     force_utility_peaceful_order = options.force_utility_peaceful_order,
+    block_utility_work = options.block_utility_work,
     exclude_utility_bonuses = options.exclude_utility_bonuses,
     double_tap_ms = options.double_tap_ms,
     grapple_hold_ms = options.grapple_hold_ms,
