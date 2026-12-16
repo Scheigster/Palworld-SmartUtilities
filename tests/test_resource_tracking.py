@@ -79,6 +79,7 @@ def nearby_ore(lua, tmp_path):
 
 
 def test_ore_overlap_without_contact_immediately_cancels_prompt_and_alt(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     nearby_ore(lua, tmp_path)
     lua.execute("""
         frames()
@@ -106,6 +107,7 @@ def test_hidden_ore_mesh_with_lingering_collision_is_not_mineable(lua, tmp_path)
 
 
 def test_f6_identifies_ore_when_only_the_lower_trace_hits(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     nearby_ore(lua, tmp_path)
     lua.execute("""
         local trace,lines=system.LineTraceSingle,{}
@@ -136,6 +138,7 @@ def test_standing_against_a_trunk_accepts_only_that_instance(lua, tmp_path):
 
 
 def test_f6_overlay_and_alt_use_the_same_nearby_instance(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     nearby(lua, tmp_path)
     lua.execute("""
         frames()
@@ -158,6 +161,7 @@ def test_f6_overlay_and_alt_use_the_same_nearby_instance(lua, tmp_path):
 
 
 def test_player_scan_falls_back_to_pawn_sweeps_if_overlap_api_fails(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     nearby(lua, tmp_path)
     lua.execute("""
         trunk.StaticMesh.GetFName=function() return "BrokenTree01" end
@@ -200,6 +204,7 @@ def test_blocked_destroyed_or_reused_instance_cancels_alt(lua, tmp_path):
 
 
 def test_missing_scan_and_visual_range_never_equip_or_mount(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     nearby(lua, tmp_path)
     lua.execute("""
         single=true frames()
@@ -222,6 +227,7 @@ def test_missing_scan_and_visual_range_never_equip_or_mount(lua, tmp_path):
 
 
 def test_camera_can_leave_and_reenter_view_without_new_selection(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     nearby(lua, tmp_path)
     lua.execute("""
         frames()

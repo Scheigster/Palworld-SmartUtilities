@@ -55,6 +55,24 @@ def test_normal_tool_use_keeps_debug_details_out_of_the_log(lua, tmp_path):
     """)
 
 
+@pytest.mark.parametrize("debug", [False, True])
+def test_tool_shortcut_toasts_require_debug(lua, tmp_path, debug):
+    lua.globals().debug_enabled = debug
+    lua.execute('require("config").debug = debug_enabled')
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        require("SLib.hud_toast").show=function(message) toast=message end
+        press("Two","LeftAlt") settle()
+        assert(index==4 and loadout:Get(4).item==pick)
+        if debug_enabled then assert(toast:find("In hand")) else assert(toast==nil,toast) end
+        toast=nil
+        press("Two","LeftAlt") settle()
+        assert(index==1 and loadout:Get(7).item==pick)
+        if debug_enabled then assert(toast:find("Tool stowed.",1,true)) else assert(toast==nil,toast) end
+    """)
+
+
 def test_switch_through_all_roles_and_restore_full_grid(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""
@@ -696,7 +714,10 @@ def test_older_native_save_mid_swap_recovers_exact_displaced_item(lua, tmp_path)
     """)
 
 
-def test_diagnostic_omits_binding_warnings_and_preserves_native_bindings(lua, tmp_path):
+@pytest.mark.parametrize("debug", [False, True])
+def test_diagnostic_toast_requires_debug_and_preserves_native_bindings(lua, tmp_path, debug):
+    lua.globals().debug_enabled = debug
+    lua.execute('require("config").debug = debug_enabled')
     ready(lua, tmp_path)
     lua.execute("""
         local find=FindFirstOf
@@ -708,7 +729,11 @@ def test_diagnostic_omits_binding_warnings_and_preserves_native_bindings(lua, tm
         end
         require("SLib.hud_toast").show=function(message) toast=message end
         report()
-        assert(toast:find("Loadout") and not toast:find("Keys shared") and not toast:find("DirectAttackOrder"))
+        if debug_enabled then
+            assert(toast:find("Loadout") and not toast:find("Keys shared") and not toast:find("DirectAttackOrder"))
+        else
+            assert(toast==nil,toast)
+        end
         assert(mapping.MainKey.KeyName=="LeftAlt" and mapping.SecondaryKey.KeyName=="Three")
         assert(swaps==0 and selections==0)
     """)
@@ -1089,8 +1114,9 @@ def test_f6_only_guides_manual_recovery_when_original_is_missing(lua, tmp_path):
         assert(toast:find("loadout slot 3") and t("fr","tool_missing",3):find("case d’arme 3"))
         bag:Get(1).item=pick
         loadout:Get(6).item=item("GrapplingGun4",1022)
+        toast=nil
         report()
-        assert(not toast:find("put it back") and not toast:find("Tool found"), "unrelated mismatch")
+        assert(toast==nil, "unrelated mismatch")
         loadout:Get(6).item=grapple
         report()
         assert(toast:find("bag slot 2") and t("fr","tool_bag_return",2):find("sac, case 2"))
@@ -1125,6 +1151,7 @@ def test_alt_four_protects_rod_before_native_orders_and_releases_plain_four(lua,
 
 
 def test_live_key_table_refresh_and_reserved_modifiers_do_not_block_plain_orders(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     ready(lua, tmp_path)
     lua.execute("""
         local find=FindFirstOf

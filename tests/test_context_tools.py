@@ -70,6 +70,7 @@ def test_alt_draws_once_and_switches_from_tree_to_ore_without_mounting(lua, tmp_
 
 
 def test_f6_explains_stump_distance_and_equipped_tool_in_french(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     lua.execute('require("config").language="fr"')
     setup_aim(lua, tmp_path)
     lua.execute("""
@@ -86,6 +87,7 @@ def test_f6_explains_stump_distance_and_equipped_tool_in_french(lua, tmp_path):
 
 
 def test_f6_explains_range_ground_and_obstructions(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     setup_aim(lua, tmp_path)
     lua.execute("""
         require("SLib.hud_toast").show=function(message) toast=message end
@@ -259,6 +261,7 @@ def test_fishing_prompt_before_draw_and_alt_release_equip_once(lua, tmp_path):
 
 
 def test_mounted_fishing_uses_rider_loadout_and_keeps_mount(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     setup_fishing(lua, tmp_path)
     lua.execute("""
         require("SLib.hud_toast").show=function(message) toast=message end
@@ -289,6 +292,7 @@ def test_mounted_fishing_uses_rider_loadout_and_keeps_mount(lua, tmp_path):
 
 @pytest.mark.parametrize("rank", [1, 2])
 def test_salvage_barrel_under_reticle_takes_priority_over_fish(lua, tmp_path, rank):
+    lua.execute('require("config").debug = true')
     lua.execute('require("config").language="fr"')
     setup_fishing(lua, tmp_path)
     lua.globals().rank = rank
@@ -317,6 +321,7 @@ def test_salvage_barrel_under_reticle_takes_priority_over_fish(lua, tmp_path, ra
 
 
 def test_salvage_with_water_hit_and_no_fish_rechecks_visibility_and_identity(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     setup_fishing(lua, tmp_path)
     lua.execute("""
         require("SLib.hud_toast").show=function(message) toast=message end
@@ -412,6 +417,7 @@ def test_fishing_prompt_and_alt_at_recorded_offsets_and_further_inland(lua, tmp_
 
 
 def test_fishing_from_inland_uses_same_range_for_f6_prompt_and_alt(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     setup_fishing(lua, tmp_path)
     lua.execute("""
         require("SLib.hud_toast").show=function(message) toast=message end
@@ -546,6 +552,7 @@ def test_fishing_tracks_closest_shadow_and_cancels_on_change_or_loss(lua, tmp_pa
 
 
 def test_fishing_report_compares_shadow_with_native_rod_without_equipping(lua, tmp_path):
+    lua.execute('require("config").debug = true')
     setup_fishing(lua, tmp_path)
     lua.execute("""
         local lines={}
@@ -864,6 +871,7 @@ def test_grass_and_ground_root_foliage_do_not_trigger_axe(lua, tmp_path, mesh):
 @pytest.mark.parametrize("resource", ["tree", "rock", "stump"])
 @pytest.mark.parametrize("other", ["empty", "dedicated", "second"])
 def test_multicutter_prompt_and_draw_use_the_same_physical_slot(lua, tmp_path, home, resource, other):
+    lua.execute('require("config").debug = true')
     lua.execute('require("config").language="fr"')
     setup_prompt(lua, tmp_path)
     lua.execute("""
