@@ -140,6 +140,7 @@ def setup_prompt(lua, tmp_path):
                 function slot:SetAnchors() end
                 function slot:SetAlignment() end
                 function slot:SetSize(size) child.width=size.X end
+                function slot:SetAutoSize(value) child.auto=value end
                 function slot:SetZOrder() end
                 child.slot=slot
                 self.first=self.first or child
@@ -873,4 +874,64 @@ def test_native_multicutter_displaced_by_a_loan_is_not_a_stored_tool(lua, tmp_pa
         assert(loadout:Get(index).item==pick and loadout:Get(8).item==axe)
         press("Two","LeftAlt") settle()
         assert(loadout:Get(4).item==native)
+    """)
+
+
+def test_prompt_follows_only_the_interaction_for_its_actor(lua, tmp_path):
+    setup_prompt(lua, tmp_path)
+    lua.execute("""
+        local prompt=require("SmartUtility.resource_prompt")
+        local build=StaticConstructObject
+        local canvas=build()
+        local box=obj({IsVisible=function() return true end})
+        function box:AddChildToVerticalBox(row) self.row=row return obj({}) end
+        local owner=widget("Ore")
+        local indicator=obj({IndicatorVerticalBox=box,IsVisible=function() return true end,
+            ["Interactive Object"]=obj({GetOwner=function() return owner end})})
+        local listener=obj({GetOwningPlayer=function() return pc end,WidgetTree=obj({RootWidget=canvas}),
+            WBP_PalInteractiveObjectIndicatorCanvas=indicator})
+        local find=FindAllOf
+        function FindAllOf(cls)
+            if cls=="WBP_PalHUD_InGame_InputListener_C" then return {listener} end
+            return find(cls)
+        end
+        local lib=StaticFindObject("WidgetBlueprintLibrary")
+        local create=lib.Create
+        local lookup=StaticFindObject
+        local interact=obj({})
+        function StaticFindObject(path)
+            if path:find("WBP_Ingame_Interact_C") then return interact end
+            return lookup(path)
+        end
+        function lib:Create(player,class,...)
+            if class~=interact then return create(self,player,class,...) end
+            local row=build()
+            row.WidgetTree=obj({})
+            row.CanvasPanel_btn=build()
+            row.KeyGuide=build()
+            row.BP_PalTextBlock_C_101=build()
+            function row:SetInteractText(s) self.caption=s end
+            function row:RemoveFromParent() self.removed=true end
+            return row
+        end
+        local hit={role="pickaxe",id=owner:GetAddress(),point={X=50}}
+        prompt.show(pc,hit,"fr",print,"Alt")
+        assert(box.row and box.row.visibility==3 and not projected and roots==0)
+        owner=widget("Pickup")
+        hit.distance=520
+        indicator.CanvasPanel_1=obj({
+            IsVisible=function() return true end,
+            RenderTransform={Translation={X=670,Y=370}},
+            Slot=obj({GetAlignment=function() return {X=0,Y=0.5} end}),
+            GetDesiredSize=function() return {X=147,Y=48} end})
+        prompt.show(pc,hit,"fr",print,"Ctrl")
+        assert(box.row.removed and projected==50 and canvas.first.auto and roots==0)
+        assert(canvas.first.position.Y+48<=346, "too-far hint overlaps pickup action")
+        indicator.CanvasPanel_1.RenderTransform.Translation.X=200
+        hit.distance=380
+        prompt.show(pc,hit,"fr",print,"Ctrl")
+        assert(canvas.first.position.Y==336)
+        assert(labels.Ctrl and labels.Ctrl.value=="Ctrl")
+        prompt.hide()
+        assert(canvas.first.visibility==1)
     """)

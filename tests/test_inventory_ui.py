@@ -583,6 +583,44 @@ def test_native_incoming_drop_uses_event_target_without_slate_coordinates(lua, t
     """)
 
 
+def test_fallback_reuses_equipment_art_and_marks_a_broken_tool(lua, tmp_path):
+    screen(lua, tmp_path)
+    lua.execute("""
+        local inventory=require("SmartUtility.inventory_ui")
+        local ui=inventory.active_page()
+        local construct=StaticConstructObject
+        local copies={}
+        function StaticConstructObject(...)
+            local w=construct(...)
+            function w:SetBrush(brush) copies[brush]=self end
+            function w:SetColorAndOpacity(color) self.tint=color end
+            function w:SetVisibility(v) self.visibility=v end
+            return w
+        end
+        local function art() return obj({Brush={},ColorAndOpacity={}}) end
+        local repair=art()
+        local ref=obj({Base=art(),FocusFrame=art(),OverlayRepair=obj({
+            GetChildrenCount=function() return 1 end,GetChildAt=function() return repair end})})
+        ui.equipment={obj({}),ref,obj({}),obj({})}
+        for i,button in ipairs(ui.equipment) do
+            function button:GetCachedGeometry() return {X=1380,Y=150*i,w=76,h=76} end
+        end
+        loadout:Get(7).TryGetDynamicItemData=function(_,out)
+            out.OutDynamicItemData=obj({Durability=0,MaxDurability=120})
+            return true
+        end
+        drop_on(loadout:Get(4),buttons.Pickaxe)
+        buttons={}
+        timers[150]()
+        assert(copies[ref.Base.Brush] and copies[repair.Brush].visibility==3)
+        local focus=assert(copies[ref.FocusFrame.Brush])
+        assert(focus.visibility==1)
+        buttons.Pickaxe.HasKeyboardFocus=function() return true end
+        timers[150]()
+        assert(focus.visibility==3 and swaps==1)
+    """)
+
+
 def test_fallback_durability_uses_the_instance_even_at_zero(lua, tmp_path):
     screen(lua, tmp_path)
     lua.execute("""

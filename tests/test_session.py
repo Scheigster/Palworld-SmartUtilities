@@ -429,7 +429,8 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             timers[16]()
             local count, color=0,nil
             for w in pairs(next(root.children).children) do
-                if w.visibility==3 and w.color and math.max(w.color.R,w.color.G,w.color.B)>0.6 and w.color.A==1 then
+                if w.visibility==3 and w.color and w.size and math.min(w.size.X,w.size.Y)==3
+                    and math.max(w.color.R,w.color.G,w.color.B)>0.6 and w.color.A==1 then
                     count,color=count+1,w.color
                 end
             end
@@ -668,6 +669,32 @@ def test_palbox_drag_converts_controller_pixels_to_scaled_canvas(lua, tmp_path):
         assert(red.R>red.G)
         operation=nil
         corners(nil,0)
+        close_box()
+    """)
+
+
+def test_palbox_highlight_copies_the_box_frame_without_rebinding_the_slot(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local brush={}
+        cell.FocusedFrame=obj({Brush=brush,ColorAndOpacity={}})
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        timers[300]()
+        hovered=team[5]
+        timers[16]()
+        local frame
+        for w in pairs(next(root.children).children) do
+            if w.brush==brush and w.visibility==3 then frame=w end
+        end
+        assert(frame and frame.tint.B>frame.tint.R and detail.handle==wolf)
+        hovered=nil
+        timers[16]()
+        assert(frame.visibility==1)
+        drag_box()
+        hovered=team[5]
+        timers[16]()
+        assert(frame.visibility==3 and frame.tint.G>frame.tint.B)
+        assert(visual.TargetSlot==box:Get(1))
         close_box()
     """)
 
@@ -966,6 +993,47 @@ def test_palbox_picker_close_icon_only_dismisses_picker(lua, tmp_path, native_br
     """)
 
 
+def test_picker_uses_passive_close_art_and_restores_role_focus(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local lib=StaticFindObject("WidgetBlueprintLibrary")
+        local create,find=lib.Create,StaticFindObject
+        local cls=obj({})
+        local art=obj({WBP_PalInvisibleButton=obj({})})
+        function art:SetVisibility(v) self.visibility=v end
+        function art:AnmEvent_Hover() self.hot=true end
+        function art:AnmEvent_Unhover() self.hot=false end
+        function StaticFindObject(path)
+            if path:find("WBP_Menu_btn_C") then return cls end
+            return find(path)
+        end
+        function lib:Create(pc,cl,...)
+            if cl==cls then return art end
+            local w=create(self,pc,cl,...)
+            function w:SetUserFocus(player) focused=self end
+            return w
+        end
+        choose_ground()
+        hovered=buttons.Close
+        timers[16]()
+        assert(art.visibility==3 and art.hot)
+        hovered=nil
+        timers[16]()
+        assert(not art.hot)
+        click(buttons.Close)
+        timers[50]()
+        assert(focused==team[5])
+        choose_ground()
+        click(buttons.Close)
+        local pending=timers[50]
+        focused=nil
+        choose_ground()
+        pending()
+        assert(not focused, "a previous close stole focus from the reopened picker")
+        close_box()
+    """)
+
+
 def test_expedition_keeps_preview_and_picker_without_swapping(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
@@ -1073,6 +1141,20 @@ def test_palbox_search_retires_stale_clicks_and_preserves_input(lua, tmp_path):
         local ink=search.WidgetStyle.ColorAndOpacity.SpecifiedColor
         assert(ink and ink.R>0.8 and ink.G>0.8 and ink.B>0.8)
         assert(search.WidgetStyle.Font.Size==12)
+        assert(search.WidgetStyle.Font.FontObject==native_title.Font.FontObject)
+        local focused=false
+        function search:HasKeyboardFocus() return focused end
+        local function focused_border()
+            timers[16]()
+            for w in pairs(popup.children) do
+                if w.color and w.position.Y<=search.position.Y and w.position.Y>=28
+                    and w.color.B>0.8 and w.color.R<0.1 then return true end
+            end
+        end
+        focused=true
+        assert(focused_border())
+        focused=false
+        assert(not focused_border())
         local backdrop=false
         local dark=false
         for w in pairs(popup.children) do
@@ -1444,7 +1526,10 @@ def test_palbox_missing_saddle_uses_red_generic_icon_until_exact_variant_is_owne
             for w in pairs(next(root.children).children) do
                 if w.visibility==3 then
                     for child in pairs(w.children or {}) do
-                        if child.text=="Missing saddle" and child.visibility==3 then return true end
+                        if child.text=="Missing saddle" and child.visibility==3 then
+                            assert(w.Slot:GetPosition().Y+26<=34, "hint overlaps slots or recovery")
+                            return true
+                        end
                     end
                 end
             end

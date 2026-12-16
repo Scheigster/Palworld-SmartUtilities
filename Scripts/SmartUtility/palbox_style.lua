@@ -63,8 +63,24 @@ local function portrait(ui, pal, x, y, size, selected, plus)
 end
 
 local function saddle(ui, x, y, size)
-    local badge = image_for(ui, SADDLE, rgb(255, 48, 48))
-    if badge and valid(add(ui.panel, badge, x, y, size, size, 4)) then return badge end
+    local badge = image_for(ui, SADDLE, rgb(255, 77, 65))
+    if not badge then return end
+    rect(ui, rgb(255, 109, 91), x - 1, y - 1, size + 2, size + 2, 4, true)
+    if valid(add(ui.panel, badge, x, y, size, size, 4)) then
+        rect(ui, rgb(150, 27, 24), x + size - 8, y - 3, 13, 13, 4, true)
+        label(ui, "!", x + size - 1, y + 3, 0, 0, 9, rgb(255, 255, 255))
+        return badge
+    end
+end
+
+local function focus_frame(ui, x, y)
+    -- FocusedFrame is a filled disc behind the portrait in the native slot.
+    local frame = native.image(ui, ui.focus_source, x + 5, y + 2, 78, 78, 2)
+    if valid(frame) then
+        frame:SetVisibility(1)
+        pcall(function() frame:SetRenderOpacity(1) end)
+        return frame
+    end
 end
 
 local function favorite(ui, cell, index, x, y, size)
@@ -97,4 +113,4 @@ local function hit_area(ui, title, tooltip, x, y, width, height, click)
 end
 
 return { label = label, rect = rect, portrait = portrait, hit_area = hit_area,
-    saddle = saddle, favorite = favorite }
+    saddle = saddle, favorite = favorite, focus_frame = focus_frame }

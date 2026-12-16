@@ -16,6 +16,13 @@ local CLOSE_TEXTURE = "/Game/Pal/Texture/UI/Main_Menu/T_btn_close.T_btn_close"
 local white, muted = rgb(240, 246, 247), rgb(184, 199, 205)
 local edge, focus = rgb(158, 177, 180, 0.32), rgb(0, 194, 248)
 local speed, reserve = rgb(0, 194, 248), rgb(242, 151, 64)
+local search_edge = rgb(129, 158, 163, 0.65)
+
+local function highlighted(button)
+    return widgets.hovered(button) or (valid(button) and safe(function()
+        return button:HasKeyboardFocus() or button:HasFocusedDescendants()
+    end) == true)
+end
 
 local function gauge(panel, source, x, y, value, fraction, color)
     label(panel, value and ("%g"):format(value) or "—", x, y, 108, 24, 14, white)
@@ -35,7 +42,14 @@ local function option(panel, title, tooltip, x, y, w, h, action, background, pal
         rect(panel, rgb(24, 35, 40), x + 1, y + 1, w - 2, h - 2, 2)
     end
     local button = style.hit_area(panel, title, tooltip, x, y, w, h, action)
-    panel.options[#panel.options + 1] = { frame = frame, button = button, tint = tint,
+    local wash = background and native.image(panel, background.base, x, y, w, h, 2)
+    if valid(wash) then
+        pcall(function()
+            wash:SetColorAndOpacity(rgb(0, 194, 248, 0.12))
+            wash:SetVisibility(1)
+        end)
+    end
+    panel.options[#panel.options + 1] = { frame = frame, button = button, tint = tint, wash = wash,
         id = pal and pal.stable_id, index = pal and pal.slot_index }
 end
 
@@ -96,17 +110,36 @@ local function show_detail(ui, item)
 end
 
 function picker.hover(ui, choice)
+    if valid(ui.close_art) then
+        local active = highlighted(ui.close_button)
+        if ui.close_active ~= active then
+            ui.close_active = active
+            pcall(function()
+                if active then ui.close_art:AnmEvent_Hover() else ui.close_art:AnmEvent_Unhover() end
+            end)
+        end
+    end
+    if valid(ui.search_edge) then
+        local active = highlighted(ui.search)
+        if active ~= ui.search_active then
+            ui.search_active = active
+            pcall(function() ui.search_edge:SetBrushColor(active and focus or search_edge) end)
+        end
+    end
     for _, item in ipairs(ui.options or {}) do
-        if item.id and widgets.hovered(item.button) then
+        if item.id and highlighted(item.button) then
             choice = item
             break
         end
     end
     for _, item in ipairs(ui.options or {}) do
-        local hover = item == choice
+        local hover = item == choice or (not item.id and highlighted(item.button))
         if hover ~= item.hover and valid(item.frame) then
             item.hover = hover
-            if item.tint then
+            if valid(item.wash) then pcall(function() item.wash:SetVisibility(hover and 3 or 1) end) end
+            if item.arrow then
+                pcall(function() item.frame.ArrowHover:SetVisibility(hover and 3 or 1) end)
+            elseif item.tint then
                 pcall(function() item.frame:SetColorAndOpacity(hover and focus or item.tint) end)
             else
                 pcall(function() item.frame:SetBrushColor(hover and focus or edge) end)
@@ -119,12 +152,19 @@ function picker.hover(ui, choice)
     if choice then show_detail(ui, choice) end
 end
 
-local function close_button(ui, panel, refresh)
-    local x, size = WIDTH - 28, 28
+local function close_icon(ui, panel, x, size)
+    local art = widgets.blueprint(ui.pc, "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/WBP_Menu_btn")
+    if valid(art) and valid(safe(function() return art.WBP_PalInvisibleButton end))
+        and valid(add(panel.panel, art, x, 0, size, size, 3)) then
+        art:SetVisibility(3)
+        ui.close_art = art
+        return
+    end
     rect(panel, edge, x, 0, size, size, 1)
     rect(panel, rgb(136, 49, 49), x + 1, 1, size - 2, size - 2, 2)
     local icon = widgets.construct(ui.tree, "/Script/UMG.Image")
-    local source = valid(ui.screen) and safe(function() return ui.screen.Close end)
+    local source = native.child(safe(function() return ui.screen.WBP_Menu_btn.WidgetTree.RootWidget end), "Close")
+        or safe(function() return ui.screen.Close end)
     local painted = valid(icon) and valid(source) and pcall(function() icon:SetBrush(source.Brush) end)
     if valid(icon) and not painted then
         local texture = safe(function() return StaticFindObject(CLOSE_TEXTURE) end)
@@ -136,10 +176,33 @@ local function close_button(ui, panel, refresh)
     else
         label(panel, "×", x, 0, size, size, 18, white)
     end
-    local close = t(ui.lang, "close")
-    style.hit_area(panel, close, close, x, 0, size, size, function()
+end
+
+local function close_button(ui, panel, refresh)
+    local x, size = WIDTH - 28, 28
+    close_icon(ui, panel, x, size)
+    local close, pick = t(ui.lang, "close"), ui.pick
+    ui.close_button = style.hit_area(panel, close, close, x, 0, size, size, function()
+        if not ui.current(ui) or ui.busy or ui.pick ~= pick then return end
         ui.pick = nil
         refresh(ui)
+        -- Slate cannot focus the replacement button until the next layout pass.
+        local origin, replacement = ui.ctx, ui.panel
+        ExecuteInGameThreadWithDelay(50, function()
+            if not ui.current(ui) or ui.busy or ui.pick or ui.panel ~= replacement then return end
+            local ctx = adapter.get_context()
+            if not ctx or ctx.token ~= origin.token or ctx.pawn_id ~= origin.pawn_id
+                or ctx.controller_id ~= origin.controller_id or ctx.box_id ~= origin.box_id then return end
+            for _, cell in pairs(ui.cells) do
+                if cell.row.role.key == pick.role.key and valid(cell.button) then
+                    pcall(function()
+                        local inner = cell.button.WBP_PalInvisibleButton
+                        local button = valid(inner) and inner or cell.button
+                        button:SetUserFocus(ui.pc)
+                    end)
+                end
+            end
+        end)
     end)
 end
 
@@ -147,6 +210,8 @@ function picker.release(ui)
     picker.clear(ui)
     if ui.results then widgets.release(ui.results) end
     ui.results, ui.search, ui.popup = nil, nil, nil
+    ui.search_edge, ui.search_active = nil, nil
+    ui.close_button, ui.close_art, ui.close_active = nil, nil, nil
 end
 
 local function results(ui)
@@ -178,11 +243,11 @@ local function results(ui)
         option(panel, pal.display_name, tooltip, 12, y, WIDTH - 24, height, assign, background, pal)
         style.portrait(panel, pal, 18, y + 5, height - 10)
         y = y + (height - 64) / 2
-        label(panel, pal.display_name, 82, y + 7, 172, 25, 15, white, true)
+        label(panel, pal.display_name, 76, y + 7, 178, 25, 15, pal.expedition and muted or white, true)
         local detail = t(lang, "level", pal.level) .. "  ·  #" .. (pal.slot_index + 1)
-        label(panel, detail, 82, y + 33, 172, 22, 12, muted, true)
+        label(panel, detail, 76, y + 33, 178, 22, 12, muted, true)
         gauge(panel, hp, 264, y + 11, row.speed, row.speed_fraction, speed)
-        gauge(panel, hunger, 388, y + 11, row.reserve, row.reserve_fraction, reserve)
+        gauge(panel, hunger, 382, y + 11, row.reserve, row.reserve_fraction, reserve)
     end
     if pages == 0 then
         label(panel, t(lang, "none"), 12, layout.height / 2 - 16, WIDTH - 24, 32, 16, muted)
@@ -190,14 +255,23 @@ local function results(ui)
     end
     label(panel, ("%d / %d"):format(pick.page, pages), 208, layout.footer, 104, 32, 14, white)
     local function page(title, x, step)
-        local button = widgets.button(panel, title, function()
+        local function change()
+            if not ui.current(ui) or ui.busy or ui.pick ~= pick or ui.results ~= panel then return end
             pick.page = pick.page + step
             picker.update(ui, true)
-        end)
-        add(panel.panel, button, x, layout.footer, 62, 32, 5)
-        panel.options[#panel.options + 1] = { button = button }
+        end
+        local arrow = widgets.blueprint(ui.pc, "/Game/Pal/Blueprint/UI/UserInterface/Common/WBP_Common_NumArrow")
+        if valid(arrow) and valid(safe(function() return arrow.ArrowHover end))
+            and valid(add(panel.panel, arrow, x + 13, layout.footer + 4, 16, 24, 3)) then
+            arrow:SetVisibility(3)
+            if step > 0 then arrow:SetRenderScale({ X = -1, Y = 1 }) end
+            local button = style.hit_area(panel, title, nil, x, layout.footer, 42, 32, change)
+            panel.options[#panel.options + 1] = { button = button, frame = arrow, arrow = true }
+        else
+            add(panel.panel, widgets.button(panel, title, change), x, layout.footer, 42, 32, 5)
+        end
     end
-    if pick.page > 1 then page("<", 146, -1) end
+    if pick.page > 1 then page("<", 166, -1) end
     if pick.page < pages then page(">", 312, 1) end
 end
 
@@ -239,9 +313,19 @@ function picker.draw(ui, refresh)
     local speed_key = key == "water_mount" and "box_swim" or key == "glider" and "box_glide" or "box_speed"
     local search = widgets.construct(ui.tree, "/Script/UMG.EditableText")
     if valid(search) then
-        rect(panel, rgb(134, 163, 172), 12, 32, 235, 29, 6)
-        rect(panel, rgb(27, 43, 50), 13, 33, 233, 27, 7)
+        ui.search_edge = rect(panel, search_edge, 12, 32, 248, 29, 6)
+        rect(panel, rgb(17, 30, 36), 13, 33, 246, 27, 7)
+        local preset = safe(function() return ui.screen.WBP_CommonButton_Preset.WidgetTree.RootWidget end)
+        local source = native.child(native.child(preset, "Overlay_Default"), "Base")
+        native.image(panel, source, 13, 33, 246, 27, 7)
         -- Set the Slate style before AddChildToCanvas constructs the editable widget.
+        if valid(ui.font_source) then
+            pcall(function()
+                local font = search.WidgetStyle.Font
+                font.FontObject = ui.font_source.Font.FontObject
+                font.TypefaceFontName = ui.font_source.Font.TypefaceFontName
+            end)
+        end
         pcall(function() search.WidgetStyle.Font.Size = 12 end)
         pcall(function()
             local color = search.WidgetStyle.ColorAndOpacity
@@ -250,13 +334,13 @@ function picker.draw(ui, refresh)
         end)
         pcall(function() search:SetClipping(1) end)
     end
-    if valid(add(panel.panel, search, 19, 37, 221, 20, 8)) then
+    if valid(add(panel.panel, search, 18, 35, 236, 24, 8)) then
         ui.search = search
         pcall(function() search:SetHintText(FText(t(lang, "search"))) end)
         if pick.query then pcall(function() search:SetText(FText(pick.query)) end) end
     end
     label(panel, t(lang, speed_key), 264, 36, 108, 22, 12, muted)
-    label(panel, t(lang, key == "glider" and "box_rank" or "box_stamina"), 388, 36, 108, 22, 12, muted)
+    label(panel, t(lang, key == "glider" and "box_rank" or "box_stamina"), 382, 36, 108, 22, 12, muted)
     results(ui)
 end
 

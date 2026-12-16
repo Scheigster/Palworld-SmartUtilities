@@ -203,28 +203,73 @@ end
 
 local function fallback_button(ui, c, title, item, index)
     local panel, role = c.art, c.role
-    c.edge = rect(ui, panel, edge, 0, 0, 92, 92, 0)
-    rect(ui, panel, dark, 1, 1, 90, 90, 1)
+    local ref = ui.equipment and ui.equipment[c.row]
+    local art = { panel = panel, tree = ui.tree }
+    local function copy(field, z)
+        local source = valid(ref) and safe(function() return ref[field] end)
+        return pal.image(art, source, 0, 0, 92, 92, z)
+    end
+    local base = copy("Base", 0)
+    if not base then rect(ui, panel, dark, 1, 1, 90, 90, 0) end
+    local body = valid(ref) and safe(function() return ref.Base:GetParent() end)
+    local frame = pal.image(art, pal.child(body, "Frame"), 0, 0, 92, 92, 2)
+    c.focus = copy("FocusFrame", 8)
+    if not frame or not c.focus then c.edge = rect(ui, panel, edge, 0, 0, 92, 92, -1) end
     local hint
     if item then
         local info = adapter.tool_details(ui.ctx, ui.state, index)
+        local shade = rarity[info.rarity] or edge
+        local gradient = pal.child(pal.child(body, "CanvasPanelRarety"), "Image_RarityGrd_1")
+        local tint = pal.image(art, gradient, 0, 1, 92, 91, 1)
+        if valid(tint) then
+            -- The native rarity animation dims the gradient independently of the bottom line.
+            local gain = info.rarity == 4 and 0.7 or 0.5
+            pcall(function()
+                tint:SetColorAndOpacity({ R = shade.R * gain, G = shade.G * gain, B = shade.B * gain, A = 0.3 })
+            end)
+        end
         icon(ui, panel, role, item)
-        rect(ui, panel, rarity[info.rarity] or edge, 0, 88, 92, 4, 4)
+        rect(ui, panel, shade, 0, 88, 92, 4, 4)
         if info.weight then
+            local plate = valid(ref) and safe(function() return ref.WeightnumBase end)
+            pal.image(art, plate, 0, 0, 39, 17, 4)
             local weight = ("%.1f"):format(info.weight)
             if ui.lang == "fr" then weight = weight:gsub("%.", ",") end
-            text(ui, panel, weight, 3, 0, 50, 20, 11, white, 0)
+            local label = text(ui, panel, weight, 3, -2, 50, 20, 11, white, 0)
+            if valid(ref) and valid(label) then
+                pcall(function()
+                    label:SetFont(ref.Text_ItemWeight.Font)
+                    local font = label.Font
+                    font.Size = font.Size * 92 // 76
+                    label:SetFont(font)
+                    label:SetColorAndOpacity(ref.Text_ItemWeight.ColorAndOpacity)
+                end)
+            end
         end
         c.detail_index, c.durability, c.max = index, info.durability, info.max
         if info.durability and info.max and info.max > 0 then
             rect(ui, panel, white, 1, 83, 90 * math.min(1, math.max(0, info.durability / info.max)), 3, 4)
+            if info.durability <= 0 then
+                local repair = valid(ref) and safe(function() return ref.OverlayRepair end)
+                local count = valid(repair) and safe(function() return repair:GetChildrenCount() end) or 0
+                local painted
+                for i = 0, count - 1 do
+                    local source = safe(function() return repair:GetChildAt(i) end)
+                    local size = safe(function()
+                        if source.Slot.HorizontalAlignment == 2 then return source.Brush.ImageSize.X * 92 / 76 end
+                    end) or 92
+                    local inset = (92 - size) / 2
+                    painted = pal.image(art, source, inset, inset, size, size, 6) or painted
+                end
+                if not painted then rect(ui, panel, rgb(255, 40, 35, 0.32), 0, 0, 92, 92, 6) end
+            end
         end
     else
         local shortcut = ui.keys["tool_" .. role.key]
         hint = title .. (shortcut and ("  ·  " .. shortcut) or "")
             .. "\n" .. t(ui.lang, "tool_choose")
     end
-    return drop_button(ui, c.panel, title, hint, c.click)
+    return drop_button(ui, c.outer, title, hint, c.click)
 end
 
 local function fallback_panel(ui, c, title)
@@ -233,13 +278,26 @@ local function fallback_panel(ui, c, title)
     local outer = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
     local panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
     if not valid(add(outer, panel, 0, 0, 92, 92, 0)) then return end
-    local slot = add(ui.canvas, outer, 0, 0, 92, 92, 50)
-    if not valid(slot) then return end
-    c.panel, c.art, c.slot = outer, panel, slot
+    c.outer, c.art = outer, panel
     pcall(function() outer:SetVisibility(4) end)
     pcall(function() panel:SetRenderTransformPivot({ X = 0, Y = 0 }) end)
     pcall(function() panel:SetVisibility(4) end)
     pcall(function() panel:SetClipping(0) end)
+    if not c.native and ui.equipment then
+        local ref = ui.equipment[c.row]
+        local row = layout.equipment_row(ui.page.Canvas_EquipmentSlots, ref)
+        if row then
+            c.panel = pal.equipment_section(ui, ref, title, outer)
+            if c.panel then
+                c.host, c.local_size = ui.page.Canvas_EquipmentSlots, row.w
+                panel:SetRenderScale({ X = row.w / 92, Y = row.w / 92 })
+                return outer
+            end
+        end
+    end
+    local slot = add(ui.canvas, outer, 0, 0, 92, 92, 50)
+    if not valid(slot) then return end
+    c.panel, c.slot = outer, slot
     local label = text(ui, panel, title, 1, -30, 100, 25, 13, heading, 0)
     pal.equipment_heading({ tree = ui.tree, panel = panel }, ui.page, label, 13)
     return outer
@@ -271,6 +329,7 @@ local function cell(ui, role, row)
             c.btn, c.hit = c.native, add(c.panel, c.native, 0, 0, 92, 92, 10)
         else
             c.btn, c.hit = fallback_button(ui, c, t(ui.lang, role.key), item, index)
+            if c.local_size and valid(c.hit) then c.hit:SetSize({ X = c.local_size, Y = c.local_size }) end
         end
     end
     ui.cells[#ui.cells + 1] = c
@@ -283,7 +342,9 @@ local function highlight(c)
     local hover = valid(c.btn) and safe(function() return c.btn:IsHovered() end)
     local focus = valid(c.btn) and safe(function() return c.btn:HasKeyboardFocus() or c.btn:HasFocusedDescendants() end)
     local color = (focus or hover) and cyan or edge
-    if c.color ~= color and valid(c.edge) then
+    if c.color ~= color and valid(c.focus) then
+        if pcall(function() c.focus:SetVisibility((focus or hover) and 3 or 1) end) then c.color = color end
+    elseif c.color ~= color and valid(c.edge) then
         if pcall(function() c.edge:SetBrushColor(color) end) then c.color = color end
     end
     return hover

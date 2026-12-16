@@ -18,7 +18,7 @@ local BADGE_X, SADDLE_Y, BADGE_SIZE = 4, 53, 24
 local LOCK_SIZE = 20
 local accent, white, muted = rgb(0, 194, 248), rgb(240, 246, 247), rgb(172, 190, 195)
 local label, rect = style.label, style.rect
-local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64) }
+local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64), focus = accent }
 
 local function remove_panel(ui)
     picker.release(ui)
@@ -359,11 +359,12 @@ local function saddle_hint(ui, cell, hovered)
     -- The transparent native button owns clicks and drops. Draw the hint outside its tree.
     if show and not valid(cell.hint) then
         local hint = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel")
-        local x = math.min(cell.x + BADGE_X, ui.design.width - 156)
-        if not valid(add(ui.panel, hint, x, cell.y + cell.h, 156, 30, 70)) then return end
+        local x = ui.design.width - 162
+        if not valid(add(ui.panel, hint, x, 1, 160, 26, 70)) then return end
         local panel = { panel = hint, tree = ui.tree, font_source = ui.font_source }
-        rect(panel, rgb(9, 19, 26, 0.98), 0, 0, 156, 30, 1)
-        label(panel, t(ui.lang, "saddle"), 78, 15, 0, 0, 13, white)
+        rect(panel, rgb(13, 23, 30, 0.95), 0, 0, 160, 26, 1)
+        rect(panel, colors.deny, 0, 3, 3, 20, 2)
+        label(panel, t(ui.lang, "saddle"), 82, 13, 0, 0, 13, white)
         cell.hint = hint
     end
     cell.show_hint = show
@@ -381,12 +382,20 @@ function palbox.sample()
     local hovered, status = input.hover(ui)
     local choice
     for _, cell in pairs(ui.cells) do
-        if not ui.drag and cell.row.pal and widgets.hovered(cell.button) then choice = cell end
+        local hot = not ui.drag and widgets.hovered(cell.button)
+        if hot and cell.row.pal then choice = cell end
         saddle_hint(ui, cell, cell == choice)
         local state = cell == hovered and status or nil
-        if cell.corners and state ~= cell.highlight then
+        if cell.frame and not state and (hot or cell.selected) then state = "focus" end
+        if state ~= cell.highlight then
             cell.highlight = state
-            for _, part in ipairs(cell.corners) do
+            if valid(cell.frame) then
+                pcall(function()
+                    if state then cell.frame:SetColorAndOpacity(colors[state]) end
+                    cell.frame:SetVisibility(state and 3 or 1)
+                end)
+            end
+            for _, part in ipairs(cell.corners or {}) do
                 if valid(part) then
                     pcall(function()
                         if state then part:SetBrushColor(colors[state]) end
@@ -425,7 +434,11 @@ local function role(ui, row, x, y)
     if valid(button) then
         local cell = ui.cells[address(button)]
         cell.portrait = slot
-        if not ui.team then cell.corners = corners(ui, x, y) end
+        if not ui.team then
+            cell.selected = selected
+            cell.frame = style.focus_frame(ui, x, y)
+            if not cell.frame then cell.corners = corners(ui, x, y) end
+        end
         if row.missing_saddle then
             cell.badge = style.saddle(ui, x + BADGE_X, y + SADDLE_Y, BADGE_SIZE)
         end
@@ -436,14 +449,30 @@ local function draw_panel(ui, hint)
     local list = not ui.team and safe(function() return ui.screen.WBP_BoxPalList end)
     local base = valid(list) and safe(function() return list.WBP_BoxPalListBase end)
     ui.font_source = valid(base) and safe(function() return base.Text_BoxName end)
+    ui.focus_source = valid(base) and safe(function()
+        return base.WBP_BoxPalScrollList.MyBlock.WrapBox_92:GetChildAt(0).FocusedFrame
+    end)
     if ui.team then ui.font_source = safe(function() return ui.screen.BP_PalTextBlock_LvText end) end
     local width, height = ui.design.width, ui.design.height
     if not ui.team then native.party_backdrop(ui) end
     native.party_header(ui, t(ui.lang, hint))
     if ui.recovery then
-        rect(ui, rgb(55, 33, 18, 0.96), -8, height + 5, width + 16, 46, 1)
+        local notice = { tree = ui.tree, panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel") }
+        if not valid(add(ui.panel, notice.panel, 0, height + 8, width, 48, 2)) then return end
+        notice.panel:SetVisibility(3)
+        local base_image = safe(function() return ui.screen.PalBoxBase end)
+        native.backdrop(notice, width, 48, base_image)
+        rect(notice, rgb(255, 170, 72), 0, 3, 3, 42, 1)
         local warning = widgets.text(ui.tree, t(ui.lang, "recovery"), 12, rgb(255, 195, 110), true, true)
-        add(ui.panel, warning, 2, height + 9, width - 4, 40, 2)
+        if valid(ui.font_source) and valid(warning) then
+            pcall(function()
+                warning:SetFont(ui.font_source.Font)
+                local font = warning.Font
+                font.Size = 12
+                warning:SetFont(font)
+            end)
+        end
+        add(notice.panel, warning, 12, 3, width - 20, 44, 2)
     end
 end
 
