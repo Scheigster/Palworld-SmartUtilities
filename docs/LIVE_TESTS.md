@@ -8,6 +8,12 @@ Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relev
 
 Suivre la [procédure commune d’intégration à l’UI vanilla](../../PalworldMods/docs/VANILLA_UI.md). Pour Smart Spheres, comparer un Pal sauvage et un alpha avec plusieurs types de sphères disponibles et une sphère différente de la recommandation équipée. Vérifier la ligne sous les PV du premier et celle de la barre de boss du second. Éloigner le réticule jusqu’à la fermeture de la jauge, revenir sur la cible, puis passer d’un Pal à l’autre. Contrôler ensemble la visibilité de la jauge, l’identité du Pal et la suggestion. Équiper la sphère recommandée doit masquer uniquement la suggestion.
 
+### Icônes de rôle du 16 décembre 2026
+
+Sur « SU Palbox Pleine » (Steam 27199634, anglais, 2 560 × 1 351), ouvrir la Palbox, puis l’onglet Équipe et revenir à la Palbox. Dans la fiche vanilla, `Image_PartnerSkill` et `Image_PartnerSkill_Sq` sont distinctes des cadres. Sous les jauges, vérifier les ressources des quatre images dans l’ordre Terre, Eau, Air, Planeur. Les textures `T_icon_skill_pal_017`, `019`, `018` et `008` correspondent au rôle de la case, même pour une monture hybride.
+
+Après relance complète, les deux panneaux ont affiché les quatre silhouettes sans fond ni cadre. UEBridge a relevé les images en visibilité 3 (sans interception des entrées), avec leurs ancêtres visibles. À la réouverture de la Palbox, un nouveau panneau portait les quatre images. Les relevés après transition ne mesurent pas le délai entre deux frames. Les tests Lua couvrent les teintes de sélection et de verrouillage ainsi que le retour au libellé localisé si une texture manque.
+
 ### Cases verrouillées et notifications du 16 décembre 2026
 
 Sur la copie « SmartUtilityTest » (Steam 27199634, anglais, fenêtre de 2 560 × 1 351, échelle d’application 1), observer la sixième case d’arme de l’inventaire. Dans `WBP_PalInGameMenuItemSlotButton`, `CanvasPanelLineLock` contient un fond sombre et `Line_Lock` à −45°, centré, de taille 108 × 1,5 pour un carré de 76. Les deux teintes ont un alpha de 0,3. L’opacité du panneau passe de 1 sur la case verrouillée à 0 sur la voisine ouverte.

@@ -290,6 +290,11 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
         local teamClass, windowClass = obj({}), obj({})
         local saddle="T_itemicon_Essential_SkillUnlock_Saddle"
         saddle_texture=obj({})
+        skill_icons={}
+        for _,id in ipairs({"017","019","018","008"}) do
+            local asset="T_icon_skill_pal_"..id
+            skill_icons["/Game/Pal/Texture/UI/InGame/SkillIcon/"..asset.."."..asset]=obj({skill=id})
+        end
         local layout=obj({GetMousePositionOnPlatform=function() return {X=1,Y=1} end})
         local slate=obj({IsUnderLocation=function(_,geometry) return geometry==under_mouse end})
         local teamName = "WBP_IngameMenu_PalBox_PalList"
@@ -297,6 +302,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
         boxPath = "/Game/Pal/Blueprint/UI/Thumbnails/Character/Base/WBP_PalCharacterSlotButtonBase.WBP_PalCharacterSlotButtonBase_C:"
         function StaticFindObject(path)
             if path..":"==teamPath then return teamClass end
+            if path:find("/SkillIcon/") then return skill_icons[path] end
             if path=="/Game/Others/InventoryItemIcon/Texture/"..saddle.."."..saddle then return saddle_texture end
             if path:find("SlateBlueprintLibrary") then return slate end
             if path:find("WidgetLayoutLibrary") then return layout end
@@ -1308,9 +1314,14 @@ def test_locked_portraits_follow_tower_progress_and_leave_input_to_the_slot(lua,
     lua.execute("""
         local function marks(expected)
             local panel=assert(next(root.children))
-            local count=0
+            local count,icons=0,0
             for w in pairs(panel.children) do
                 assert(w.text~="Locked slot")
+                if w.texture and w.texture.skill then
+                    local left=({["017"]=17,["019"]=105,["018"]=193,["008"]=281})[w.texture.skill]
+                    assert((w.tint.R<0.6)==(expected[left] or false))
+                    icons=icons+1
+                end
                 if w.angle==-45 then
                     assert(w.visibility==3 and w.size.X==72 and w.size.Y==1.5)
                     assert(w.position.Y+w.size.Y/2==75)
@@ -1318,6 +1329,7 @@ def test_locked_portraits_follow_tower_progress_and_leave_input_to_the_slot(lua,
                     count=count+1
                 end
             end
+            assert(icons==4)
             return count
         end
         assert(marks({[17]=true,[105]=true,[193]=true,[281]=true})==4)
@@ -1508,13 +1520,11 @@ def test_palbox_roles_and_choices_share_native_preview_without_tooltips(lua, tmp
         local labels, portrait={},nil
         for widget in pairs(panel.children) do
             if widget.text then labels[widget.text]=widget end
-            if widget.texture and widget.texture~=saddle_texture then portrait=widget end
+            if widget.texture and widget.texture~=saddle_texture and not widget.texture.skill then portrait=widget end
         end
-        assert(labels["Utility Pals"] and labels.Ground and labels.Glider)
-        local title=labels["Utility Pals"]
+        local title=assert(labels["Utility Pals"])
         assert(title.Font.Size==12 and title.Font.LetterSpacing==120 and title.Font.TypefaceFontName=="Medium")
         assert(title.tint.SpecifiedColor.R>0.93 and title.tint.SpecifiedColor.G==1)
-        assert(labels.Ground.Font.TypefaceFontName=="Palbox" and native_title.Font.Size==14)
         assert(portrait and portrait.brush.DrawAs==4 and portrait.visibility==3)
         assert(not labels.Garm and not team[5].tooltip)
         assert(team[5].opacity<0.004)
@@ -1590,12 +1600,50 @@ def test_palbox_favorite_tracks_native_icon_without_interrupting_hover(lua, tmp_
     """)
 
 
-def test_palbox_centers_role_title_and_empty_cross_on_portrait(lua, tmp_path):
+def test_palbox_shows_partner_skill_icons_under_each_role(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
+        local function icons()
+            local found={}
+            for w in pairs(next(root.children).children) do
+                assert(w.text~="Ground" and w.text~="Water" and w.text~="Air" and w.text~="Glider")
+                if w.texture and w.texture.skill then
+                    assert(w.visibility==3 and w.size.X==w.size.Y)
+                    assert(math.abs(w.position.Y+w.size.Y/2-148)<=1)
+                    local i=math.floor(w.position.X/88)+1
+                    assert(not found[i] and math.abs(w.position.X+w.size.X/2-(53+(i-1)*88))<=2)
+                    found[i]=w
+                end
+            end
+            for i,id in ipairs({"017","019","018","008"}) do
+                assert(found[i] and found[i].texture.skill==id)
+            end
+            return found
+        end
+        local initial=icons()
+        choose_ground()
+        local selected=icons()
+        assert(selected[1].tint.R==0 and selected[1].tint.B>0.9)
+        assert(selected[2].tint.R==initial[1].tint.R and selected[2].tint.R>0.8)
+        close_box()
+    """)
+
+
+def test_palbox_centers_fallback_role_title_and_empty_cross_on_portrait(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        for path,texture in pairs(skill_icons) do
+            if texture.skill=="017" then skill_icons[path]=nil end
+        end
+        local warnings=0
+        local original=print
+        print=function(s) if s:find("ground_mount") then warnings=warnings+1 end end
+        open_box()
         local panel=next(root.children)
-        local circle,title,horizontal,vertical
+        local circle,title,horizontal,vertical,water
         for w in pairs(panel.children) do
+            if w.texture and w.texture.skill=="019" then water=w end
             if w.position.X<88 then
                 if w.size.X==72 and w.size.Y==72 then circle=w end
                 if w.text=="Ground" then title=w end
@@ -1605,11 +1653,16 @@ def test_palbox_centers_role_title_and_empty_cross_on_portrait(lua, tmp_path):
         end
         local x,y=circle.position.X+36,circle.position.Y+36
         assert(title.auto_size and title.alignment.X==0.5 and title.alignment.Y==0.5)
+        assert(title.Font.TypefaceFontName=="Palbox" and native_title.Font.Size==14)
         assert(title.position.X==x and title.position.Y>y+36)
         assert(horizontal and vertical)
         for _,w in ipairs({horizontal,vertical}) do
             assert(w.position.X+w.size.X/2==x and w.position.Y+w.size.Y/2==y)
         end
+        assert(water)
+        choose_ground()
+        print=original
+        assert(warnings==1)
         close_box()
     """)
 
@@ -1945,13 +1998,15 @@ def test_team_empty_slots_are_inert_and_closed_status_cannot_reopen(lua, tmp_pat
         local roles={}
         for w in pairs(panel.children) do
             if w.text then roles[w.text]=w end
+            if w.texture and w.texture.skill then roles[w.texture.skill]=w end
             assert(w.texture~=saddle_texture)
         end
         local title=assert(roles["Utility Pals"])
         assert(title.Font.Size==14 and title.Font.LetterSpacing==120 and title.Font.TypefaceFontName=="Medium")
         local cyan=title.tint.SpecifiedColor
         assert(cyan.R<0.4 and cyan.G>0.85 and cyan.B==1)
-        assert(roles.Ground and roles.Water and roles.Air and roles.Glider and not roles["+"] and not roles["No Pal assigned"])
+        assert(roles["017"] and roles["019"] and roles["018"] and roles["008"])
+        assert(not roles["+"] and not roles["No Pal assigned"])
         assert(not next(buttons))
         pc.bShowMouseCursor=false
         timers[300]()

@@ -11,6 +11,7 @@ local rgb = require("SmartUtilities.slot_manager").srgb_to_linear
 local valid, safe, address, add = widgets.valid, widgets.safe, widgets.address, widgets.add
 local palbox = {}
 local active, detail_hook
+local missing_icons = {}
 local MENU = "/Game/Pal/Blueprint/UI/PalStorage/WBP_PalStorageMenu.WBP_PalStorageMenu_C"
 local SCREEN = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/WBP_IngameMenu_PalBox.WBP_IngameMenu_PalBox_C"
 local BOX = { width = 370, height = 162, first = 9, pitch = 88, top = 34 }
@@ -475,7 +476,14 @@ local function role(ui, row, x, y)
             status_ui.ring(ui, status_ui.gauge(ui.pc), cx - 36, cy - 36, 72)
         end
     end
-    label(ui, title, cx, y + 112, 0, 0, 13, selected and accent or row.unlocked and white or muted)
+    local tint = selected and accent or row.unlocked and white or muted
+    if not style.role_icon(ui, row.role.key, cx, y + 114, tint) then
+        if not missing_icons[row.role.key] then
+            print("[SmartUtilities] Using text for unavailable role icon: " .. row.role.key .. "\n")
+            missing_icons[row.role.key] = true
+        end
+        label(ui, title, cx, y + 112, 0, 0, 13, tint)
+    end
     if ui.busy or (ui.team and not row.pal) then return end
     local button = ui.native and input.button(ui, row, x, y, 88, 122)
     if not valid(button) and (row.unlocked or row.pal) then

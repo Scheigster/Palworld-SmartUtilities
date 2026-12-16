@@ -8,6 +8,14 @@ local label, rect, round = style.label, style.rect, style.round
 local SADDLE = "/Game/Others/InventoryItemIcon/Texture/T_itemicon_Essential_SkillUnlock_Saddle"
 local LOCK = "/Game/Pal/Texture/UI/Main_Menu/T_icon_PalLock"
 local FAVORITES = { LOCK, LOCK .. "_2", LOCK .. "_3" }
+local SKILL_ICON = "/Game/Pal/Texture/UI/InGame/SkillIcon/T_icon_skill_pal_"
+-- The native silhouettes have different transparent margins.
+local ROLE_ICONS = {
+    ground_mount = { id = "017", size = 29, dx = -1, dy = 0 },
+    water_mount = { id = "019", size = 32, dx = 0, dy = 0 },
+    flying_mount = { id = "018", size = 27, dx = -1, dy = 0 },
+    glider = { id = "008", size = 32, dx = 1, dy = 1 },
+}
 
 local function image_for(ui, asset, tint)
     local path = asset .. "." .. asset:match("[^/]+$")
@@ -25,6 +33,15 @@ local function image_for(ui, asset, tint)
         image:SetVisibility(3)
     end)
     if ok then return image end
+end
+
+local function role_icon(ui, key, cx, cy, tint)
+    local icon = ROLE_ICONS[key]
+    if not icon then return false end
+    local image = image_for(ui, SKILL_ICON .. icon.id, tint)
+    if not image then return false end
+    local x, y = cx + icon.dx - icon.size / 2, cy + icon.dy - icon.size / 2
+    return valid(add(ui.panel, image, x, y, icon.size, icon.size, 3))
 end
 
 local function fallback_icon(ui, pal, x, y, size)
@@ -116,5 +133,5 @@ local function hit_area(ui, title, tooltip, x, y, width, height, click)
     return button
 end
 
-return { label = label, rect = rect, portrait = portrait, hit_area = hit_area,
+return { label = label, rect = rect, portrait = portrait, role_icon = role_icon, hit_area = hit_area,
     locked = locked, saddle = saddle, favorite = favorite, focus_frame = focus_frame }
