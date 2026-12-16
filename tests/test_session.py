@@ -1854,13 +1854,13 @@ def test_utility_header_matches_the_native_party_column(lua, tmp_path, party_men
         assert(edge and edge.size.Y==(party_menu and 32 or 28) and edge.color.A==frame.ColorAndOpacity.A)
         if party_menu then
             -- The bottom of the native party list already marks the top of the utility row.
-            for _,mark in pairs(marks) do assert(mark.position.Y==150) end
-            for _,key in ipairs({"10,150","444,150"}) do
+            for _,mark in pairs(marks) do assert(mark.position.Y==172) end
+            for _,key in ipairs({"10,172","444,172"}) do
                 local mark=assert(marks[key])
                 assert(mark.size.Y==2 and mark.color.R==1 and mark.color.G==1 and mark.color.B==1 and mark.color.A==1)
             end
         else
-            for _,key in ipairs({"2,34","362,34","2,137","362,137"}) do
+            for _,key in ipairs({"2,34","362,34","2,159","362,159"}) do
                 local mark=assert(marks[key])
                 assert(mark.size.Y==3 and math.abs(mark.color.A-0.3)<0.001)
             end
@@ -1890,7 +1890,7 @@ def test_team_empty_slots_are_inert_and_closed_status_cannot_reopen(lua, tmp_pat
         timers[1]()
         local panel=assert(next(root.children))
         assert(root.position.X==148 and root.position.Y==800)
-        assert(root.size.X==460 and root.size.Y==152 and panel.scale.X==1)
+        assert(root.size.X==460 and root.size.Y==174 and panel.scale.X==1)
         local layout=StaticFindObject("WidgetLayoutLibrary")
         function layout:GetViewportSize() return {X=3440,Y=1440} end
         function layout:GetViewportScale() return 4/3 end

@@ -5,6 +5,7 @@ local picker = require("SmartUtilities.palbox_picker")
 local input = require("SmartUtilities.palbox_input")
 local widgets = require("SLib.widgets")
 local view = require("SmartUtilities.view_model")
+local status_ui = require("SmartUtilities.pal_status")
 local t = require("SmartUtilities.i18n").t
 local rgb = require("SmartUtilities.slot_manager").srgb_to_linear
 local valid, safe, address, add = widgets.valid, widgets.safe, widgets.address, widgets.add
@@ -12,8 +13,8 @@ local palbox = {}
 local active, detail_hook
 local MENU = "/Game/Pal/Blueprint/UI/PalStorage/WBP_PalStorageMenu.WBP_PalStorageMenu_C"
 local SCREEN = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/PalBox/WBP_IngameMenu_PalBox.WBP_IngameMenu_PalBox_C"
-local BOX = { width = 370, height = 140, first = 9, pitch = 88, top = 34 }
-local TEAM = { width = 460, height = 152, first = 21, pitch = 110, top = 44 }
+local BOX = { width = 370, height = 162, first = 9, pitch = 88, top = 34 }
+local TEAM = { width = 460, height = 174, first = 21, pitch = 110, top = 44 }
 local BADGE_X, SADDLE_Y, BADGE_SIZE = 4, 53, 24
 local LOCK_SIZE = 20
 local accent, white, muted = rgb(0, 194, 248), rgb(240, 246, 247), rgb(172, 190, 195)
@@ -22,6 +23,7 @@ local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64), focus = acc
 
 local function remove_panel(ui)
     ui.build = nil
+    ui.bars = {}
     picker.release(ui)
     widgets.release(ui)
     ui.cells, ui.pressed, ui.drag, ui.options = {}, nil, nil, nil
@@ -442,6 +444,13 @@ function palbox.sample()
     end
 end
 
+local function update_bars(bars, pal)
+    if not bars or not pal then return end
+    local v = adapter.vitals(pal)
+    status_ui.update(bars.hp, v.hp)
+    status_ui.update(bars.food, v.food)
+end
+
 local function role(ui, row, x, y)
     local selected = ui.pick and ui.pick.role.key == row.role.key
     local cx, cy = x + 44, y + 41
@@ -450,13 +459,33 @@ local function role(ui, row, x, y)
     if not row.pal and not row.unlocked then
         label(ui, t(ui.lang, "locked"), x, y + 30, 88, 23, 10, muted)
     end
-    label(ui, title, cx, y + 89, 0, 0, 13, selected and accent or row.unlocked and white or muted)
+    if row.pal then
+        local source = ui.team and safe(function() return ui.screen.WBP_Menu_PalList end) or ui.last
+        local hp = safe(function() return source[ui.team and "ProgressBar_219" or "Gauge_HP"] end)
+        local food = safe(function() return source[ui.team and "ProgressBar_Hunger" or "Gauge_Hunger"] end)
+        local bars = {
+            hp = status_ui.bar(ui, hp, x + 8, y + 84, 72, 12),
+            food = status_ui.bar(ui, food, x + 8, y + 98, 72, 3, true),
+        }
+        ui.bars[row.role.key] = bars
+        update_bars(bars, row.pal)
+        if row.pal.dead or row.deployed then
+            status_ui.ring(ui, status_ui.gauge(ui.pc), cx - 36, cy - 36, 72, row.pal.dead)
+        end
+        if row.pal.dead then
+            if valid(slot) then
+                pcall(function() slot.WBP_PalCommonCharacterIcon:SetColorAndOpacity(rgb(164, 77, 89)) end)
+            end
+            label(ui, "K.O.", cx, y + 89, 0, 0, 10, white)
+        end
+    end
+    label(ui, title, cx, y + 112, 0, 0, 13, selected and accent or row.unlocked and white or muted)
     if ui.busy or (ui.team and not row.pal) then return end
-    local button = ui.native and input.button(ui, row, x, y, 88, 100)
+    local button = ui.native and input.button(ui, row, x, y, 88, 122)
     if not valid(button) and (row.unlocked or row.pal) then
-        button = style.hit_area(ui, title, nil, x, y, 88, 100, function() ui.open(row) end)
+        button = style.hit_area(ui, title, nil, x, y, 88, 122, function() ui.open(row) end)
         if valid(button) then
-            ui.cells[address(button)] = { button = button, row = row, x = x, y = y, w = 88, h = 100 }
+            ui.cells[address(button)] = { button = button, row = row, x = x, y = y, w = 88, h = 122 }
         end
     end
     if valid(button) then
@@ -506,6 +535,7 @@ end
 
 refresh = function(ui, completed)
     local rows = view.rows(ui.cfg, ui.state, ui.lang)
+    local deployed = adapter.deployed_mount(ui.ctx, ui.cfg.base_party_size)
     local parts = { tostring(ui.busy), tostring(ui.native), ui.lang, tostring(ui.recovery) }
     for _, row in ipairs(rows) do
         local id = row.pal and row.pal.stable_id
@@ -514,7 +544,8 @@ refresh = function(ui, completed)
                 ui.pick = nil
             end
         end
-        parts[#parts + 1] = tostring(id) .. row.name .. row.detail .. tostring(row.unlocked)
+        row.deployed = deployed and deployed.stable_id == id
+        parts[#parts + 1] = tostring(id) .. row.name .. row.detail .. tostring(row.unlocked) .. tostring(row.deployed)
     end
     -- If the assignment left the occupant unchanged, refresh availability but keep the filter and page.
     if completed and ui.pick then
@@ -527,6 +558,7 @@ refresh = function(ui, completed)
     if ui.pick then parts[#parts + 1] = ui.pick.role.key end
     local signature = table.concat(parts, "|") .. hint
     if ui.signature == signature and valid(ui.panel) then
+        for _, row in ipairs(rows) do update_bars(ui.bars[row.role.key], row.pal) end
         picker.update(ui)
         return place(ui)
     end

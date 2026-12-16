@@ -8,6 +8,25 @@ Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relev
 
 Suivre la [procédure commune d’intégration à l’UI vanilla](../../PalworldMods/docs/VANILLA_UI.md). Pour Smart Spheres, comparer un Pal sauvage et un alpha avec plusieurs types de sphères disponibles et une sphère différente de la recommandation équipée. Vérifier la ligne sous les PV du premier et celle de la barre de boss du second. Éloigner le réticule jusqu’à la fermeture de la jauge, revenir sur la cible, puis passer d’un Pal à l’autre. Contrôler ensemble la visibilité de la jauge, l’identité du Pal et la suggestion. Équiper la sphère recommandée doit masquer uniquement la suggestion.
 
+### Montures et alimentation du 16 décembre 2026
+
+Copie « SU Palbox Pleine », Steam 1.1 build 27199634, français. Fermer tous les menus. Relever les neuf InstanceId et les quantités du sac de nourriture (conteneur FoodEquip). Dans la copie uniquement, abaisser la satiété d’un seul utilitaire rangé avec `SetFullStomach`, puis attendre la consommation native avant de passer au suivant. Ne déclencher aucune action de nourrissage. Smart Pal Feeding était actif pendant le test.
+
+| Case | Satiété avant le repas | Satiété après le repas | Yakisoba restants |
+| --- | ---: | ---: | ---: |
+| Terre | 12 | 333 | 24 |
+| Eau | 10 | 200 | 23 |
+| Air | 10 | 331 | 22 |
+| Planeur | 10 | 150 | 21 |
+
+Le sac contenait initialement 25 yakisoba et un ragoût. À chaque étape, une seule portion a disparu et les huit autres valeurs de satiété sont restées identiques. Le ragoût est resté dans le sac. La satiété de Frostallion a aussi diminué pendant son déploiement.
+
+Pour le rappel, amener les PV de Starryon à zéro sur la copie et vérifier `IsDead()`. Blesser légèrement Frostallion pour rendre le remplissage de sa jauge visible. L’invoquer, monter puis descendre sans rappeler. Vérifier le portrait de combat sélectionné, le portrait utilitaire et sa touche. Ouvrir successivement les Pals dans l’équipe et la Palbox de base. Vérifier les jauges, les anneaux rouge et cyan, les marques Alpha et Favori, puis refermer. Déclencher la branche Smart Mount hors cible d’outil et contrôler la disparition du portrait sans changement du Pal sélectionné. Rétablir les PV des deux Pals sur la copie.
+
+Résultat sur le HUD local et les deux menus à 1 920 × 1 080 (échelle 1) et 1 600 × 900 (0,833). La sonde a relevé l’état de monte, la case déployée et la présence du portrait dans le canvas de la jauge native. Le portrait est revenu au premier relevé après la descente (16 à 24 ms de temps de jeu sur deux essais) et a disparu au premier relevé après le rappel (17 à 42 ms). Ces délais bornent les observations. La sonde a invoqué la fonction Smart Mount du mod via UEBridge. Les tests Lua couvrent l’appui et le relâchement d’Alt. Aucun événement clavier Windows envoyé.
+
+Un crash moteur lors du passage de l’inventaire à l’équipe après changement de résolution n’a pas été reproduit après relance, sur quatre ouvertures de l’équipe et deux de la Palbox à 1 600 × 900. Cause indéterminée.
+
 ### Indications, Palbox et inventaire du 16 décembre 2026
 
 Essai sur « SU Palbox Pleine », Steam 1.1 build 27199634, français, 2560 × 1440, échelle Slate 1,333. PalboxSearchbar et PalBoxReorganized128x30 étaient actifs. Chaque modification du rendu a été suivie d’une relance complète. Les captures restent hors dépôt.

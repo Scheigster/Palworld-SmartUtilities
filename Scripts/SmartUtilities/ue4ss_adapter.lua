@@ -114,6 +114,25 @@ local function read_slot_entry(slot, idx, with_passives)
     }
 end
 
+local function fraction(value, maximum)
+    if value and maximum and maximum > 0 and value >= 0 then return math.min(value / maximum, 1) end
+end
+
+function adapter.vitals(pal)
+    local param = is_valid(pal.handle) and safe(function() return pal.handle:TryGetIndividualParameter() end)
+    local result = { hp = pal.dead and 0 or nil }
+    if not is_valid(param) then return result end
+    if not pal.dead then
+        -- Both buffed HP values use the same FixedPoint64 scale.
+        local hp = safe(function() return param:GetHP().Value end)
+        local maximum = safe(function() return param:GetMaxHP_withBuff().Value end)
+        result.hp = fraction(hp, maximum)
+    end
+    result.food = fraction(safe(function() return param:GetFullStomach() end),
+        safe(function() return param:GetMaxFullStomach() end))
+    return result
+end
+
 local function inspect(container, idx, with_passives)
     if not is_valid(container) or idx < 0 or idx >= (safe(function() return container:Num() end) or 0) then return end
     local slot = safe(function() return container:Get(idx) end)
@@ -1079,10 +1098,30 @@ local function spawned_slot(holder)
     return nil
 end
 
+adapter.spawned_slot = spawned_slot
+
+function adapter.deployed_mount(ctx, base)
+    local index = spawned_slot(ctx.holder)
+    if not slots.mount_at(index, base) or not adapter.layout_matches(ctx, base) then return end
+    local _, pal = inspect(ctx.otomo_container, index)
+    if not pal or pal.dead then return end
+    local actor = ue.address(safe(function() return pal.handle:TryGetIndividualActor() end))
+    if actor and actor == ue.address(safe(function() return ctx.holder:TryGetOtomoActorBySlotIndex(index) end)) then
+        return pal
+    end
+end
+
+function adapter.returned_to_rider(ctx, previous, base)
+    if not ctx.pawn_id or is_player_riding(ctx) ~= false
+        or ue.address(safe(function() return ctx.pc:GetDefaultPlayerCharacter() end)) ~= ctx.pawn_id then return false end
+    local mount = adapter.deployed_mount(ctx, base)
+    return mount and (previous == ctx.pawn_id
+        or previous == ue.address(safe(function() return mount.handle:TryGetIndividualActor() end)))
+end
+
 function adapter.on_utility_mount(ctx, base)
     local index = spawned_slot(ctx.holder)
-    local role = index and slots.list[index - base + 1]
-    if not role or not role.mount or not ctx.pawn_id or not adapter.layout_matches(ctx, base) then return false end
+    if not slots.mount_at(index, base) or not ctx.pawn_id or not adapter.layout_matches(ctx, base) then return false end
     return safe(function()
         local function controlled(i)
             return ue.address(ctx.holder:TryGetOtomoActorBySlotIndex(i)) == ctx.pawn_id

@@ -56,11 +56,27 @@ def setup_recall(lua, tmp_path, *, hook_available=True):
     """)
 
 
+@pytest.mark.parametrize("index", [6, 7])
+def test_alt_recalls_deployed_mount_before_checking_knocked_out_ground_pal(lua, tmp_path, index):
+    setup_recall(lua, tmp_path)
+    lua.globals().index = index
+    lua.execute("""
+        function wolf:TryGetIndividualParameter()
+            return obj({SaveParameter={CharacterID="Garm", HP={Value=0}}})
+        end
+        local deployed=pal(10,"IceHorse")
+        party:Get(index).pal,active=deployed,index
+        tap()
+        assert(gestures==1 and gesture.slot==index and gesture.target==mount)
+        finish_return(mount,deployed)
+        assert(active==-1 and selected==2)
+    """)
+
+
 def test_alt_on_foot_plays_recall_on_the_player_for_the_deployed_mount(lua, tmp_path):
     setup_recall(lua, tmp_path)
     lua.execute("""
         tap()
-        timers[300]()
         check_gesture()
         finish_return(mount,wolf)
         assert(active==-1 and selected==2, "Alt must leave Anubis in the party")
@@ -72,7 +88,7 @@ def test_alt_on_foot_plays_recall_on_the_player_for_the_deployed_mount(lua, tmp_
 def test_only_the_local_utility_recall_skips_the_follow_up_summon(lua, tmp_path):
     setup_recall(lua, tmp_path)
     lua.execute("""
-        tap() timers[300]()
+        tap()
         finish_return(mount,wolf,obj({}))
         assert(active==2, "another controller must be unaffected")
         finish_return(obj({}),combat)
@@ -86,7 +102,7 @@ def test_only_the_local_utility_recall_skips_the_follow_up_summon(lua, tmp_path)
 def test_old_controller_cannot_consume_the_new_controllers_return(lua, tmp_path):
     setup_recall(lua, tmp_path)
     lua.execute("""
-        tap() timers[300]()
+        tap()
         local old=pc
         pc=obj(setmetatable({}, {__index=old}))
         finish_return(mount,wolf,old)
@@ -97,7 +113,7 @@ def test_old_controller_cannot_consume_the_new_controllers_return(lua, tmp_path)
 @pytest.mark.parametrize("cancel", ["timers[3000]()", "before_load_map()"])
 def test_cancelled_gesture_does_not_affect_later_vanilla_returns(lua, tmp_path, cancel):
     setup_recall(lua, tmp_path)
-    lua.execute("tap() timers[300]()")
+    lua.execute("tap()")
     lua.execute(cancel)
     lua.execute("""
         finish_return(mount,wolf)
@@ -105,10 +121,10 @@ def test_cancelled_gesture_does_not_affect_later_vanilla_returns(lua, tmp_path, 
     """)
 
 
-@pytest.mark.parametrize("change", ["before_load_map()", "active=-1", "active=2", 'party:Get(5).pal=pal(10,"Garm")'])
-def test_pending_alt_recall_cannot_summon_or_recall_a_replacement(lua, tmp_path, change):
+@pytest.mark.parametrize("change", ["before_load_map()", "active=5", "active=2", 'party:Get(5).pal=pal(10,"Garm")'])
+def test_pending_ground_summon_cannot_summon_or_recall_a_replacement(lua, tmp_path, change):
     setup_recall(lua, tmp_path)
-    lua.execute("tap()")
+    lua.execute("active=-1; tap()")
     lua.execute(change)
     lua.execute("""
         local before=active
@@ -120,7 +136,7 @@ def test_pending_alt_recall_cannot_summon_or_recall_a_replacement(lua, tmp_path,
 @pytest.mark.parametrize("selection", ['"unreadable"', "1.5", "0/0"])
 def test_invalid_selection_never_reaches_native_slot_lookup(lua, tmp_path, selection):
     setup_recall(lua, tmp_path)
-    lua.execute("tap() timers[300]()")
+    lua.execute("tap()")
     lua.execute(f"function holder:GetSelectedOtomoID() return {selection} end")
     lua.execute("""
         local lookup=holder.GetOtomoIndividualHandle
@@ -144,9 +160,9 @@ def test_queued_recall_is_not_cut_short_or_restarted(lua, tmp_path):
         function actions:IsActiveActionType(kind,include_queue)
             return include_queue and queued==kind
         end
-        tap() timers[300]()
+        tap()
         check_gesture()
-        tap() timers[300]()
+        tap()
         check_gesture()
         finish_return(mount,wolf)
         assert(active==-1 and selected==2)
@@ -182,7 +198,7 @@ def test_invalidated_actions_are_not_queried_after_play(lua, tmp_path):
             if not self:IsValid() then invalid_read=true end
             return false
         end
-        tap() timers[300]()
+        tap()
         assert(not invalid_read and active==-1)
     """)
 
@@ -290,4 +306,16 @@ def test_dismount_never_finishes_a_stale_recall(lua, tmp_path, change):
         local before=active
         advance()
         assert(not timers[50] and gestures==0 and active==before and not forced)
+    """)
+
+
+def test_alt_is_ready_immediately_when_mount_returns_control_to_rider(lua, tmp_path):
+    setup_recall(lua, tmp_path)
+    lua.execute("""
+        pc.Pawn,riding=mount,true
+        timers[900]()
+        pc.Pawn,riding=player,false
+        hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
+        tap()
+        check_gesture()
     """)

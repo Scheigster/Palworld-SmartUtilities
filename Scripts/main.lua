@@ -22,6 +22,7 @@ local inventory = require("SmartUtilities.inventory_ui")
 local resource = require("SmartUtilities.resource_target")
 local tracker = require("SmartUtilities.resource_tracker").new()
 local prompt = require("SmartUtilities.resource_prompt")
+local deployed_hud = require("SmartUtilities.deployed_hud")
 local smart_spheres = require("SmartUtilities.smart_spheres")
 
 local path = root .. "/state_store.json"
@@ -122,6 +123,7 @@ local function cancel(possession_change)
     adapter.clear_resource_cache()
     tracker:reset()
     prompt.reset()
+    deployed_hud.reset()
     smart_spheres.reset()
     tools.stop_watching()
     adapter.guard_orders(nil, log)
@@ -131,10 +133,14 @@ local function cancel(possession_change)
     inventory.close()
 end
 
-local function current(ctx)
-    return session and ctx and ctx.token == session.token and ctx.pawn_id == session.pawn
+local function same_owner(ctx)
+    return session and ctx and ctx.token == session.token
         and ctx.controller_id == session.controller and ctx.holder_id == session.holder
         and ctx.player == session.player and ctx.world == session.world
+end
+
+local function current(ctx)
+    return same_owner(ctx) and ctx.pawn_id == session.pawn
 end
 
 local function blocked(ctx)
@@ -306,8 +312,7 @@ local play_mount_recall, clear_mount_recall = adapter.mount_recall(base, later, 
 
 local function recall_mount(ctx, movement)
     local index = movement.spawned
-    local role = slots.list[index - base + 1]
-    if not play_mount_recall or not role or not role.mount then return recall(ctx, true) end
+    if not play_mount_recall or not slots.mount_at(index, base) then return recall(ctx, true) end
     if not movement.riding then
         if not play_mount_recall(ctx, index) then recall(ctx, true) end
         return
@@ -365,11 +370,16 @@ local function mount(ctx, key, switching, expected)
 end
 
 local function smart(ctx, double)
+    local movement = adapter.movement(ctx)
+    if movement.spawned == nil or movement.riding == nil then return notify("failed") end
+    if slots.mount_at(movement.spawned, base) then
+        pending = nil
+        return recall_mount(ctx, movement)
+    end
     local state = adapter.snapshot(ctx, false)
     if not state then return notify("invalid") end
     local index = slots.index("ground_mount", base)
     local ground = manager.find(state.party, index)
-    local movement = adapter.movement(ctx)
     local key = manager.smart(movement, ground, double or pending ~= nil)
     pending = nil
     if key ~= "ground_mount" then return mount(ctx, key) end
@@ -903,6 +913,7 @@ local function bind_master()
             end
             inventory.sample(input_pc)
             palbox.sample()
+            deployed_hud.sample(input_pc, cfg)
             sample_master()
             sample_grapple()
             local scanning = context_tools and sample_prompt()
@@ -999,7 +1010,12 @@ local restart_ok, restart_err = pcall(RegisterHook, "/Script/Engine.PlayerContro
     ExecuteInGameThread(function()
         if epoch ~= ticket then return end
         cancel(true)
-        session, input_pc = nil, nil
+        local ctx = adapter.get_context()
+        if same_owner(ctx) and adapter.returned_to_rider(ctx, session.pawn, base) then
+            session.pawn, input_pc = ctx.pawn_id, ctx.pc
+        else
+            session, input_pc = nil, nil
+        end
         start_polling()
     end)
 end)
