@@ -106,7 +106,9 @@ local function handle_ball_changed(ctx, cur_ball, blocked)
     end
 end
 
-function smart.sample(ctx, cfg, lang, blocked)
+function smart.sample(ctx, cfg, lang, blocked, visibility_only)
+    -- The HUD callback may display a new suggestion, never advance the loadout.
+    if visibility_only and sphere_jump then return end
     if not cfg.smart_spheres or not ctx then
         sphere_anchor, sphere_skip, sphere_jump = nil, 0, nil
         sphere_tracker:reset()
@@ -116,52 +118,53 @@ function smart.sample(ctx, cfg, lang, blocked)
         step_sphere_jump(blocked)
         return sphere_prompt.hide()
     end
-    -- Detect player-initiated sphere switches by observing NowEquipBallItemID directly.
-    -- This works even when Palworld calls ChangeNextBallLoadout in native C++ bypassing ProcessEvent.
-    if sphere_anchor and sphere_anchor.last_ball then
+    -- Check the native binding on every sample. Reuse the expensive Pal and
+    -- inventory reads only while the same nameplate remains visible.
+    local previous = (visibility_only or sphere_skip > 0) and sphere_anchor and sphere_anchor.target
+    local target = adapter.sphere_target(ctx, nil, previous)
+    if not target or adapter.cursor_menu_open(ctx) then
+        sphere_anchor, sphere_skip = nil, 0
+        sphere_tracker:update(os.clock(), nil)
+        return sphere_prompt.hide()
+    end
+    if visibility_only and target == previous then return end
+    if target ~= previous then sphere_skip = 0 end
+    if sphere_anchor and sphere_anchor.target.id ~= target.id then sphere_anchor = nil end
+    -- Native sphere cycling can bypass ProcessEvent.
+    if not visibility_only and sphere_anchor and sphere_anchor.last_ball then
         local cur_ball = adapter.current_sphere(ctx)
         if cur_ball and cur_ball ~= sphere_anchor.last_ball then
-            if not adapter.cursor_menu_open(ctx) and not blocked(ctx) then
-                handle_ball_changed(ctx, cur_ball, blocked)
-                if sphere_jump then return end
-            else
-                sphere_anchor.last_ball = cur_ball
+            if blocked(ctx) then
+                sphere_anchor, sphere_skip = nil, 0
+                return sphere_prompt.hide()
             end
+            handle_ball_changed(ctx, cur_ball, blocked)
+            if sphere_jump then return end
         end
     end
     if sphere_skip == 0 then
-        if adapter.cursor_menu_open(ctx) or blocked(ctx) then
-            sphere_anchor, sphere_skip = nil, 10
-            sphere_tracker:reset()
-            return sphere_prompt.hide()
-        end
-        local inv = adapter.sphere_inventory(ctx)
+        local inv = not blocked(ctx) and adapter.sphere_inventory(ctx)
         if not inv or #inv.owned < 2 then
-            sphere_anchor, sphere_skip = nil, 10
-            sphere_tracker:reset()
+            sphere_anchor, sphere_skip = { target = target }, 10
             return sphere_prompt.hide()
         end
         local now = os.clock()
-        local target = sphere_tracker:update(now, adapter.sphere_target(ctx))
-        if target then
-            local choice = spheres.choose(target, inv.counts, inv.current, {
-                target_rate = cfg.sphere_target_rate, min_rate = cfg.sphere_min_rate, bonuses = target.bonuses,
-            })
-            local visible = choice ~= nil and not choice.already_selected
-                and not sphere_tracker:is_suppressed(target.id, now)
-            sphere_anchor = {
-                target = target, choice = choice, loadout_id = inv.loadout_id,
-                last_ball = inv.current, visible = visible,
-            }
-        else
-            sphere_anchor = nil
-        end
+        target = sphere_tracker:update(now, target)
+        local choice = spheres.choose(target, inv.counts, inv.current, {
+            target_rate = cfg.sphere_target_rate, min_rate = cfg.sphere_min_rate, bonuses = target.bonuses,
+        })
+        local visible = choice ~= nil and not choice.already_selected
+            and not sphere_tracker:is_suppressed(target.id, now)
+        sphere_anchor = {
+            target = target, choice = choice, loadout_id = inv.loadout_id,
+            last_ball = inv.current, visible = visible,
+        }
         sphere_skip = 10
     else
         sphere_skip = sphere_skip - 1
     end
     if sphere_anchor and sphere_anchor.visible and not sphere_jump then
-        sphere_prompt.show(ctx.pc, sphere_anchor.target, sphere_anchor.choice, lang, log,
+        sphere_anchor.visible = sphere_prompt.show(sphere_anchor.target, sphere_anchor.choice, lang, log,
             sphere_binding.caption, adapter.sphere_texture)
     else
         sphere_prompt.hide()

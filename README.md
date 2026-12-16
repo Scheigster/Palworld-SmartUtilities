@@ -8,6 +8,8 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.6 à côté de Smart Utility pour les puissances de capture de Palworld 1.1 et la tolérance de dépôt sur les deux cases du Multicutter. La version 1.5 affiche les cases d’outils dès le premier rendu de l’inventaire. La version 1.4 attend le tick suivant et les versions 1.1 à 1.3 utilisent la détection périodique. Le clic gauche sur un outil nécessite au moins la version 1.3. Les essais sur Palworld 1.1 couvrent le solo. Le mode hôte reste à vérifier.
 
+Smart Spheres affiche la touche de changement de sphère, l’icône recommandée et le taux de capture estimé sous la barre de vie du Pal sauvage. Pour un alpha, la suggestion rejoint la barre de boss en haut de l’écran. Si plusieurs jauges sont visibles, la priorité va au Pal éligible le plus proche du réticule. La suggestion disparaît quand tu équipes la sphère recommandée.
+
 Smart Spheres fonctionne seul. Si [Sphere Pouch](https://github.com/Scheigster/PalworldSpherePouch) est actif, la suggestion inclut aussi le contenu de la sacoche équipée. Ne pas charger une sauvegarde de laboratoire sans ses modules et son build d’origine.
 
 ## Réglages en jeu

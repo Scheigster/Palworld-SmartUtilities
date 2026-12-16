@@ -61,7 +61,7 @@ def test_sphere_selector_plans_shortest_cycle_direction(lua):
     """)
 
 
-def test_sphere_tracker_hysteresis_and_manual_override_suppression(lua):
+def test_sphere_tracker_respects_manual_override_until_a_different_target(lua):
     lua.execute("""
         local tracker = require("SmartUtility.sphere_tracker").new()
         local a = { id = "pal_a", level = 20, hp_ratio = 0.3, point = { X = 0, Y = 0, Z = 100 } }
@@ -69,7 +69,7 @@ def test_sphere_tracker_hysteresis_and_manual_override_suppression(lua):
 
         local cur = assert(tracker:update(1.0, a))
         assert(cur.id == "pal_a" and cur.since == 1.0)
-        assert(tracker:update(1.2, nil).id == "pal_a")
+        assert(not tracker:update(1.2, nil))
         assert(not tracker:update(1.3, nil))
 
         tracker:update(2.0, a)
@@ -171,7 +171,7 @@ def test_smart_spheres_settings_and_menu_schema(lua):
     """)
 
 
-def test_main_loop_detects_cpp_sphere_switch_without_hooks_or_findallof(lua, tmp_path):
+def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
     lua.globals().main = (scripts / "main.lua").as_posix()
     lua.execute("""
@@ -239,13 +239,32 @@ def test_main_loop_detects_cpp_sphere_switch_without_hooks_or_findallof(lua, tmp
             end,
         })
 
-        local kismet = obj({
-            SphereTraceMultiForObjects = function(_, _, _, _, _, _, _, _, _, hits)
-                hits[1] = { ImpactPoint = { X = 800, Y = 0, Z = 100 }, HitObjectHandle = { Actor = wild_pal } }
-                return true
-            end,
-            LineTraceSingle = function() return false end,
+        local kismet = obj({ LineTraceSingle = function() return false end })
+        local visible, row, prompt_pos = false, nil, nil
+        local panel = obj({ AddChildToCanvas = function(_, child)
+            row = child
+            return obj({
+                SetAnchors = function() end, SetAlignment = function() end,
+                SetPosition = function(_, p) prompt_pos = p end,
+                SetSize = function() end, SetZOrder = function() end,
+            })
+        end })
+        local gauge = obj({
+            IsVisible = function() return true end,
+            WidgetTree = obj({ RootWidget = panel }),
+            BPPalTextBlock_HP = obj({ Font = {} }),
+            Image_Base = obj({ Brush = {}, ColorAndOpacity = {} }), Image_Frame = obj({ Brush = {}, ColorAndOpacity = {} }),
         })
+        local plate = obj({ IsVisible = function() return visible end, WBP_EnemyGauge = gauge })
+        local canvas = obj({
+            GetOwningPlayer = function() return pc end, IsVisible = function() return true end,
+            DisplayedPalGaugeMap = { ForEach = function(_, visit) visit(wild_pal, plate) end },
+        })
+        local find = FindAllOf
+        function FindAllOf(class)
+            if class == "WBP_PalNPCHPGaugeCanvas_C" then return { canvas } end
+            return find(class)
+        end
         local layout = obj({
             GetViewportSize = function() return { X = 1920, Y = 1080 } end,
             GetViewportScale = function() return 1 end,
@@ -254,7 +273,7 @@ def test_main_loop_detects_cpp_sphere_switch_without_hooks_or_findallof(lua, tmp
                 return true
             end,
         })
-        local prompt_visible, prompt_texts, prompt_pos, loaded_icon = false, {}, nil, nil
+        local prompt_texts, loaded_icon = {}, nil
         local orig_find_first = FindFirstOf
         function FindFirstOf(name)
             if name == "PalItemIDManager" then
@@ -270,41 +289,28 @@ def test_main_loop_detects_cpp_sphere_switch_without_hooks_or_findallof(lua, tmp
         function StaticFindObject(path)
             if path == "/Script/Engine.Default__KismetSystemLibrary" then return kismet end
             if path == "/Script/UMG.Default__WidgetLayoutLibrary" then return layout end
-            if path == "/Script/UMG.Default__WidgetBlueprintLibrary" then
-                return obj({
-                    Create = function()
-                        return obj({
-                            WidgetTree = obj({}),
-                            SetVisibility = function(_, v) prompt_visible = (v == 3) end,
-                            AddToViewport = function() end,
-                            RemoveFromParent = function() prompt_visible = false end,
-                        })
-                    end,
-                })
-            end
             return orig_find(path)
         end
-        local slot_count = 0
         local orig_construct = StaticConstructObject
         function StaticConstructObject(class, outer, name, flags)
             local w = orig_construct(class, outer, name, flags)
-            local add = function(_, _, _)
-                slot_count = slot_count + 1
-                local is_row = slot_count == 1
-                return obj({
-                    SetPosition = function(_, p) if is_row then prompt_pos = p end end,
-                    SetSize = function() end,
-                    SetZOrder = function() end,
-                })
+            w.ForceLayoutPrepass = function() end
+            w.GetDesiredSize = function() return { X = 24 } end
+            w.SetRenderScale = function() end
+            w.AddChildToCanvas = function(_, child)
+                child.Slot = obj({ SetAutoSize = function() end, SetAnchors = function() end, SetAlignment = function() end,
+                    SetPosition = function() end, SetSize = function() end, SetZOrder = function() end })
+                return child.Slot
             end
-            w.AddChild = add
-            w.AddChildToCanvas = add
+            w.SetBrush = function() end
+            w.RemoveFromParent = function(self) self.visible = false end
             w.SetBrushColor = function() end
             w.SetBrushFromSoftTexture = function(_, tex) loaded_icon = tostring(tex) end
-            w.SetVisibility = function() end
+            w.SetVisibility = function(self, v) self.visible = v == 3 end
             w.SetText = function(_, txt) prompt_texts[#prompt_texts + 1] = tostring(txt) end
             w.SetColorAndOpacity = function() end
-            w.SetFont = function() end
+            w.SetFont = function(self, font) self.Font = font end
+            w.SetRenderOpacity = function() end
             w.SetJustification = function() end
             w.SetShadowOffset = function() end
             w.SetBlurStrength = function() end
@@ -319,13 +325,25 @@ def test_main_loop_detects_cpp_sphere_switch_without_hooks_or_findallof(lua, tmp
         dofile(main)
         timers[900]()
         sample_fn()
-        assert(prompt_visible, "Expected 3D sphere prompt to be visible on wild Pal")
+        assert(not row, "No detached prompt before the nameplate appears")
+        visible = true
+        local sync = hooks["/Game/Pal/Blueprint/UI/NPCHPGauge/WBP_PalNPCHPGaugeCanvas."
+            .. "WBP_PalNPCHPGaugeCanvas_C:Update Visibility Pal HPGauges"]
+        assert(sync, "Missing native gauge update hook")
+        sync(canvas)
+        assert(row and row.visible, "The native update must not wait for the next input sample")
+        visible = false
+        sample_fn()
+        assert(not row.visible, "No grace period after the native gauge closes")
+        visible = true
+        sample_fn()
+        assert(row.visible, "Reopen immediately even during the inventory cooldown")
         assert(loaded_icon == "Tex:PalSphere_Master", "Expected native sphere icon, got: " .. tostring(loaded_icon))
         local joined = table.concat(prompt_texts, " | ")
         assert(joined:find("%%"), "Expected capture rate percentage in prompt, got: " .. joined)
         assert(not joined:find("Ultra") and not joined:find("×"),
             "Expected icon-only prompt without name or stock count, got: " .. joined)
-        assert(prompt_pos and prompt_pos.Y >= 546, "Expected prompt positioned below Pal feet")
+        assert(prompt_pos and prompt_pos.Y > 30, "Place the row below the native HP bar")
 
         owned_counts.PalSphere = 0
         loadout:ChangeNextBallLoadout()
@@ -349,18 +367,18 @@ def test_main_loop_detects_cpp_sphere_switch_without_hooks_or_findallof(lua, tmp
         assert(loadout.NowEquipBallItemID == "PalSphere_Master",
             "Expected direct jump to PalSphere_Master, got " .. tostring(loadout.NowEquipBallItemID))
         for _ = 1, 12 do sample_fn() end
-        assert(not prompt_visible, "Expected prompt to hide once recommended sphere is equipped")
+        assert(not row.visible, "Expected prompt to hide once recommended sphere is equipped")
 
         -- Player presses A again manually to step away from recommendation (Master -> Exotic).
         loadout:ChangeNextBallLoadout()
         for _ = 1, 14 do sample_fn() end
         assert(loadout.NowEquipBallItemID == "PalSphere_Exotic",
             "Manual press when already on recommended sphere must cycle freely")
-        assert(not prompt_visible, "Manual override should suppress re-prompting on the same Pal")
+        assert(not row.visible, "Manual override should suppress re-prompting on the same Pal")
     """)
 
 
-def test_sweep_and_overlap_detect_pal_in_front_of_cliff_and_reject_occluded(lua, tmp_path):
+def test_sphere_target_follows_visible_local_gauges_and_rejects_occluded_pals(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""
         local adapter = require("SmartUtility.ue4ss_adapter")
@@ -398,24 +416,27 @@ def test_sweep_and_overlap_detect_pal_in_front_of_cliff_and_reject_occluded(lua,
         local front_pal = make_wild(900, "Kitsunebi")
         local far_pal = make_wild(9000, "JetDragon")
         local behind_cliff_pal = make_wild(2400, "Anubis")
-        local sweep_actors = { front_pal }
-        local sweep_enabled = true
         local cliff_x = 1800
-
+        local function gauge(visible)
+            return obj({ IsVisible = function() return visible end, WBP_EnemyGauge = obj({ IsVisible = function() return true end }) })
+        end
+        local near, far = gauge(true), gauge(false)
+        local entries = { [front_pal] = near, [far_pal] = far }
+        local canvas = obj({
+            GetOwningPlayer = function() return pc end,
+            IsVisible = function() return true end,
+            DisplayedPalGaugeMap = { ForEach = function(_, visit)
+                for actor, widget in pairs(entries) do visit(actor, widget) end
+            end },
+        })
+        local find = FindAllOf
+        function FindAllOf(class)
+            if class == "WBP_PalNPCHPGaugeCanvas_C" then
+                return { obj({ GetOwningPlayer = function() return nil end }), canvas }
+            end
+            return find(class)
+        end
         local kismet = obj({
-            SphereTraceMultiForObjects = function(_, _, _, _, _, _, _, _, _, hits)
-                if not sweep_enabled then error("unavailable") end
-                if #sweep_actors == 0 then return false end
-                for i, a in ipairs(sweep_actors) do
-                    local loc = a:K2_GetActorLocation()
-                    hits[i] = { ImpactPoint = loc, HitObjectHandle = { Actor = a } }
-                end
-                return true
-            end,
-            SphereOverlapActors = function(_, _, _, _, _, _, _, out)
-                for i, a in ipairs(sweep_actors) do out[i] = a end
-                return #sweep_actors > 0
-            end,
             LineTraceSingle = function(_, _, _, finish, _, _, _, _, hit)
                 if finish.X > cliff_x then
                     hit.ImpactPoint = { X = cliff_x, Y = 0, Z = 50 }
@@ -428,8 +449,8 @@ def test_sweep_and_overlap_detect_pal_in_front_of_cliff_and_reject_occluded(lua,
         local layout = obj({
             GetViewportSize = function() return { X = 1920, Y = 1080 } end,
             GetViewportScale = function() return 1 end,
-            ProjectWorldLocationToWidgetPosition = function(_, _, _, pos)
-                pos.ScreenPosition = { X = 975, Y = 545 }
+            ProjectWorldLocationToWidgetPosition = function(_, _, point, pos)
+                pos.ScreenPosition = { X = point.X == 9000 and 960 or 975, Y = 545 }
                 return true
             end,
         })
@@ -446,23 +467,27 @@ def test_sweep_and_overlap_detect_pal_in_front_of_cliff_and_reject_occluded(lua,
         })
 
         local ctx = assert(adapter.get_context())
-        -- 1) Sweep finds front_pal in front of the 18m cliff, anchored below center.
         local found = assert(adapter.sphere_target(ctx))
-        assert(found.species_id == "Kitsunebi" and found.point.Z < 0)
-        -- 2) Sweep detects distant Pals up to 120m when clear of obstacles.
+        assert(found.species_id == "Kitsunebi" and found.gauge == near.WBP_EnemyGauge)
+        entries[front_pal] = gauge(false)
+        assert(not adapter.sphere_target(ctx), "Hidden nameplates cannot offer a switch")
         cliff_x = 15000
-        sweep_actors = { far_pal }
+        entries[far_pal] = gauge(true)
         assert(assert(adapter.sphere_target(ctx)).species_id == "JetDragon")
+        entries[front_pal] = near
+        assert(adapter.sphere_target(ctx, nil, found).species_id == "JetDragon",
+            "The more centered visible Pal wins even while the old suggestion is cached")
         cliff_x = 1800
-        -- 3) Sweep rejects pal hidden behind the 18m cliff.
-        sweep_actors = { behind_cliff_pal }
-        assert(adapter.sphere_target(ctx) == nil)
-        -- 3) Overlap fallback also finds front_pal and rejects occluded pal without FindAllOf.
-        sweep_enabled = false
-        sweep_actors = { front_pal }
-        assert(assert(adapter.sphere_target(ctx)).species_id == "Kitsunebi")
-        sweep_actors = { behind_cliff_pal }
-        assert(adapter.sphere_target(ctx) == nil)
+        entries = { [behind_cliff_pal] = near }
+        assert(not adapter.sphere_target(ctx), "A lingering gauge behind a cliff is not a target")
+        entries = {}
+        local boss = obj({ IsVisible = function() return true end })
+        local boss_plate = obj({ IsVisible = function() return true end, WBP_IngameBossHP = boss })
+        canvas.DisplayedBossUGaugeMap = { ForEach = function(_, visit) visit(front_pal, boss_plate) end }
+        assert(assert(adapter.sphere_target(ctx)).gauge == boss, "Alpha Pals use the separate boss bar")
+        entries = { [front_pal] = near }
+        canvas.GetOwningPlayer = function() return obj({}) end
+        assert(not adapter.sphere_target(ctx), "Do not reuse another player's HUD")
     """)
 
 

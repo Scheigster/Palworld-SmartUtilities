@@ -10,8 +10,8 @@ local sphere_rate_probe
 local sphere_bonuses_cache
 local sphere_inv_cache
 local stock = require("SLib.sphere_stock")
-local sphere_sweep_objects = { 2, 3, 6, 7, 8, 9, 10 }
-local cached_kismet, cached_layout, cached_pal_util, cached_pal_class
+local cached_kismet, cached_layout, cached_pal_util, cached_canvas
+local canvas_retry = 0
 
 local function get_kismet()
     if not is_valid(cached_kismet) then
@@ -34,18 +34,31 @@ local function get_pal_util()
     return is_valid(cached_pal_util) and cached_pal_util or nil
 end
 
-local function get_pal_class()
-    if not is_valid(cached_pal_class) then
-        cached_pal_class = safe(function() return StaticFindObject("/Script/Pal.PalCharacter") end)
-    end
-    return is_valid(cached_pal_class) and cached_pal_class or nil
+local on_update, hooked
+local update_path = "/Game/Pal/Blueprint/UI/NPCHPGauge/WBP_PalNPCHPGaugeCanvas."
+    .. "WBP_PalNPCHPGaugeCanvas_C:Update Visibility Pal HPGauges"
+
+function adapter.on_sphere_gauges_updated(callback)
+    on_update = callback
 end
 
-local function each_ue_array(array, visit)
-    if type(array) == "table" and not array.ForEach then
-        for _, value in pairs(array) do visit(unwrap(value)) end
-    elseif array and array.ForEach then
-        array:ForEach(function(_, value) visit(unwrap(value)) end)
+local function gauge_canvas(pc)
+    local function owned(canvas)
+        return is_valid(canvas) and ue.address(canvas:GetOwningPlayer()) == ue.address(pc)
+    end
+    if owned(cached_canvas) then return cached_canvas end
+    if os.clock() < canvas_retry then return end
+    canvas_retry = os.clock() + 0.5
+    for _, canvas in ipairs(FindAllOf("WBP_PalNPCHPGaugeCanvas_C") or {}) do
+        if owned(canvas) then
+            cached_canvas = canvas
+            if on_update and not hooked then
+                hooked = pcall(RegisterHook, update_path, function(self)
+                    if cached_canvas and ue.address(unwrap(self)) == ue.address(cached_canvas) then on_update() end
+                end)
+            end
+            return canvas
+        end
     end
 end
 
@@ -55,7 +68,8 @@ end
 
 function adapter.clear_sphere_cache()
     sphere_bonuses_cache, sphere_inv_cache = nil, nil
-    cached_kismet, cached_layout, cached_pal_util, cached_pal_class = nil, nil, nil, nil
+    cached_kismet, cached_layout, cached_pal_util, cached_canvas = nil, nil, nil, nil
+    canvas_retry = 0
 end
 
 adapter.sphere_texture = require("SLib.inventory").item_texture
@@ -198,7 +212,7 @@ local function read_player_bonuses(ctx)
     return bonuses
 end
 
-local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
+local function inspect_wild_pal(ctx, actor, loc, player_loc, report)
     if not is_valid(actor) then return nil end
     local actor_id = ue.address(actor)
     local owner_pawn = engine.equipment_owner(ctx.pc, ctx.pawn)
@@ -206,8 +220,6 @@ local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
     if safe(function() return actor.bHidden end) == true
         or safe(function() return actor:IsActorBeingDestroyed() end) == true then return nil end
     if safe(function() return actor:IsPlayerControlled() end) == true then return nil end
-    local loc = safe(function() return actor:K2_GetActorLocation() end) or (hit and hit.ImpactPoint)
-    if not loc then return nil end
     local distance = resource.distance(player_loc, loc)
     if distance > spheres.reach_cm then return nil end
     local param_comp = safe(function() return actor:GetCharacterParameterComponent() end)
@@ -249,8 +261,6 @@ local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
         if ez and ez > 10 then z_extent = math.min(ez, 180) end
     end
     local center = { X = loc.X, Y = loc.Y, Z = loc.Z + z_extent * 0.3 }
-    -- Anchor near the Pal's feet so the compact prompt sits below the Pal, clear of name and IV HUD.
-    local point = { X = loc.X, Y = loc.Y, Z = loc.Z - z_extent * 0.55 }
     if report and not sphere_rate_probe then
         local setting = safe(function() return FindFirstOf("PalGameSetting") end)
         local has_setting_fn = is_valid(setting) and safe(function() return setting.CalcCaptureRate ~= nil end) == true
@@ -264,7 +274,7 @@ local function inspect_wild_pal(ctx, actor, hit, player_loc, report)
         lucky = safe(function() return save_param.IsRarePal end) == true,
         predator = species_id:match("^PREDATOR_") ~= nil,
         bonuses = read_player_bonuses(ctx),
-        center = center, point = point, distance = distance,
+        center = center, distance = distance,
     }
 end
 
@@ -277,134 +287,78 @@ local function has_line_of_sight(lib, pawn, origin, pal, ignore)
     local obstacle = engine.hit_actor(sight, engine.hit_object(sight.Component))
     if ue.address(obstacle) == pal.id then return true end
     local hit_dist = sight.ImpactPoint and resource.distance(origin, sight.ImpactPoint) or 0
-    return hit_dist >= cam_dist - 120, engine.class_name_of(obstacle)
+    return hit_dist >= cam_dist - 120
 end
 
-local function sweep_pal_target(ctx, lib, player, origin, finish, ignore, report)
-    local hits = {}
-    local ok, contacted = pcall(function()
-        return lib:SphereTraceMultiForObjects(ctx.pawn, origin, finish, 150, sphere_sweep_objects, false,
-            ignore, 0, hits, true, engine.trace_color, engine.trace_color, 0)
-    end)
-    if not ok or type(contacted) ~= "boolean" then return nil, false, 0 end
-    if not contacted then return nil, true, 0 end
+-- The HUD owns both the binding and the lifetime of a nameplate. Several can
+-- be visible in combat, but only the one closest to the reticle gets the key.
+local function visible_target(ctx, previous, report)
+    local canvas = gauge_canvas(ctx.pc)
+    if not canvas or not canvas:IsVisible() then return end
     local layout = get_layout_lib()
-    local width, height
-    if layout then width, height = ue.viewport(layout, ctx.pc) end
-    local best, seen, hit_count = nil, {}, 0
-    each_ue_array(hits, function(h)
-        hit_count = hit_count + 1
-        local comp = engine.hit_object(h.Component)
-        local actor = engine.hit_actor(h, comp)
-        local id = ue.address(actor)
-        if not id or seen[id] then return end
-        seen[id] = true
-        local pal = inspect_wild_pal(ctx, actor, h, player, report)
-        if not pal then return end
-        local offset = pal.distance
-        if layout and width then
-            local pos = {}
-            if layout:ProjectWorldLocationToWidgetPosition(ctx.pc, pal.center, pos, true) then
-                offset = resource.reticle_distance(pos.ScreenPosition or pos, width, height)
-            end
-        end
-        if best and offset >= best.offset then return end
-        local clear = has_line_of_sight(lib, ctx.pawn, origin, pal, ignore)
-        if clear then
-            pal.offset = offset
-            best = pal
-        end
-    end)
-    return best, true, hit_count
-end
-
-local function overlap_pal_target(ctx, lib, player, origin, ignore, report)
-    local actors = {}
-    local ok, overlapped = pcall(function()
-        return lib:SphereOverlapActors(ctx.pawn, player, spheres.reach_cm, sphere_sweep_objects,
-            get_pal_class(), ignore, actors)
-    end)
-    if not ok or overlapped ~= true then return nil, 0 end
-    local layout = get_layout_lib()
-    if not layout then return nil, 0 end
+    if not layout then return end
     local width, height = ue.viewport(layout, ctx.pc)
-    if not width then return nil, 0 end
-    local minor = math.min(width, height)
-    local owner_id = ue.address(engine.equipment_owner(ctx.pc, ctx.pawn))
-    local candidates, total = {}, 0
-    -- Project positions first so non-aimed actors never pay parameter reads.
-    each_ue_array(actors, function(actor)
-        total = total + 1
-        if not is_valid(actor) then return end
-        local id = ue.address(actor)
-        if not id or id == ctx.pawn_id or id == owner_id then return end
-        local loc = safe(function() return actor:K2_GetActorLocation() end)
-        if not loc then return end
-        local distance = resource.distance(player, loc)
-        if distance > spheres.reach_cm then return end
-        local probe = { X = loc.X, Y = loc.Y, Z = loc.Z + 60 }
-        local pos = {}
-        if not layout:ProjectWorldLocationToWidgetPosition(ctx.pc, probe, pos, true) then return end
-        local offset = resource.reticle_distance(pos.ScreenPosition or pos, width, height)
-        local radius = minor * (distance < 1000 and 0.13 or 0.08)
-        if offset <= radius then
-            candidates[#candidates + 1] = { actor = actor, offset = offset }
-        end
-    end)
-    table.sort(candidates, function(a, b) return a.offset < b.offset end)
-    for _, cand in ipairs(candidates) do
-        local pal = inspect_wild_pal(ctx, cand.actor, nil, player, report)
-        if pal and has_line_of_sight(lib, ctx.pawn, origin, pal, ignore) then
-            pal.offset = cand.offset
-            return pal, total
+    if not width then return end
+    local candidates = {}
+    local function consider(key, value, boss)
+        local widget = unwrap(value)
+        if not is_valid(widget) or not widget:IsVisible() then return end
+        if not boss and widget.chachedFriendFlag then return end
+        local gauge = boss and widget.WBP_IngameBossHP or widget.WBP_EnemyGauge
+        local actor = unwrap(key)
+        if not is_valid(gauge) or not gauge:IsVisible() or not is_valid(actor) then return end
+        local loc = actor:K2_GetActorLocation()
+        local pos = ue.project(layout, ctx.pc, loc, width, height)
+        if pos then
+            candidates[#candidates + 1] = {
+                actor = actor, gauge = gauge, loc = loc, boss = boss,
+                offset = resource.reticle_distance(pos, width, height),
+            }
         end
     end
-    return nil, total
+    canvas.DisplayedPalGaugeMap:ForEach(function(key, value) consider(key, value, false) end)
+    if canvas.DisplayedBossUGaugeMap then
+        canvas.DisplayedBossUGaugeMap:ForEach(function(key, value) consider(key, value, true) end)
+    end
+    if #candidates == 0 then return end
+    table.sort(candidates, function(a, b) return a.offset < b.offset end)
+    local function matches(candidate)
+        return previous and previous.id == ue.address(candidate.actor)
+            and ue.address(previous.gauge) == ue.address(candidate.gauge)
+    end
+    if matches(candidates[1]) then return previous end
+    local lib = get_kismet()
+    local camera = ctx.pc.PlayerCameraManager
+    if not lib or not is_valid(camera) then return end
+    local origin, player = camera:GetCameraLocation(), ctx.pawn:K2_GetActorLocation()
+    local ignore = { ctx.pawn }
+    local rider = engine.equipment_owner(ctx.pc, ctx.pawn)
+    if is_valid(rider) and ue.address(rider) ~= ctx.pawn_id then ignore[2] = rider end
+    for _, candidate in ipairs(candidates) do
+        local pal = inspect_wild_pal(ctx, candidate.actor, candidate.loc, player, report)
+        if pal and has_line_of_sight(lib, ctx.pawn, origin, pal, ignore) then
+            pal.gauge, pal.boss_bar = candidate.gauge, candidate.boss
+            return pal
+        end
+    end
 end
 
-function adapter.sphere_target(ctx, report)
-    if not ctx or not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return nil end
-    local started = report and os.clock()
-    local ok, target = pcall(function()
-        local camera = ctx.pc.PlayerCameraManager
-        if not is_valid(camera) then return nil end
-        local lib = get_kismet()
-        if not lib then return nil end
-        local origin, rotation = camera:GetCameraLocation(), camera:GetCameraRotation()
-        local player = ctx.pawn:K2_GetActorLocation()
-        local pitch, yaw = math.rad(rotation.Pitch), math.rad(rotation.Yaw)
-        local horizontal = math.cos(pitch) * spheres.reach_cm
-        local finish = {
-            X = origin.X + horizontal * math.cos(yaw),
-            Y = origin.Y + horizontal * math.sin(yaw),
-            Z = origin.Z + spheres.reach_cm * math.sin(pitch),
-        }
-        local ignore = { ctx.pawn }
-        local rider = engine.equipment_owner(ctx.pc, ctx.pawn)
-        if is_valid(rider) and ue.address(rider) ~= ctx.pawn_id then ignore[#ignore + 1] = rider end
-
-        -- Fast path: single native physics sweep along camera ray (0 hits = instant exit).
-        local pal, sweep_ok, hit_count = sweep_pal_target(ctx, lib, player, origin, finish, ignore, report)
-        local source = "sweep"
-        if not sweep_ok then
-            pal, hit_count = overlap_pal_target(ctx, lib, player, origin, ignore, report)
-            source = "overlap"
+function adapter.sphere_target(ctx, report, previous)
+    if not ctx or not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return end
+    local ok, target = pcall(visible_target, ctx, previous, report)
+    if not ok then
+        if report then report("Sphere aim failed: %s", tostring(target)) end
+        return
+    end
+    if report then
+        if target then
+            report("Sphere aim: pal=%s lv=%d dist=%.0f cm probe=(%s)",
+                target.species_id, target.level, target.distance, tostring(sphere_rate_probe or "none"))
+        else
+            report("Sphere aim: no eligible visible gauge")
         end
-        if report then
-            local elapsed_ms = (os.clock() - started) * 1000
-            if pal then
-                report("Sphere aim: source=%s hits=%d pal=%s lv=%d hp=%.0f%% boss=%s lucky=%s dist=%.0f cm dt=%.2f ms probe=(%s)",
-                    source, hit_count, pal.species_id, pal.level, pal.hp_ratio * 100, tostring(pal.boss),
-                    tostring(pal.lucky), pal.distance, elapsed_ms, tostring(sphere_rate_probe or "none"))
-            else
-                report("Sphere aim: source=%s sweep_ok=%s hits=%d none dt=%.2f ms",
-                    source, tostring(sweep_ok), hit_count, elapsed_ms)
-            end
-        end
-        return pal
-    end)
-    if ok then return target end
-    if report then report("Sphere aim failed: %s", tostring(target)) end
+    end
+    return target
 end
 
 return function(shared)

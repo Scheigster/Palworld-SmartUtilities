@@ -1,7 +1,6 @@
 local tracker = {}
 tracker.__index = tracker
 
-tracker.grace_s = 0.25
 tracker.suppress_s = 4.0
 
 function tracker.new()
@@ -38,14 +37,10 @@ function tracker:update(now, hit)
         local entry = {}
         for k, v in pairs(hit) do entry[k] = v end
         entry.since = same and self.current.since or now
-        entry.seen = now
         if self.suppressed_id and self.suppressed_id ~= hit.id then
             self.suppressed_id, self.suppressed_until = nil, nil
         end
         self.current = entry
-        return self.current
-    end
-    if self.current and now - (self.current.seen or 0) <= tracker.grace_s then
         return self.current
     end
     self.current = nil

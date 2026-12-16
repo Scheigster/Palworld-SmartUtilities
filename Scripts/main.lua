@@ -854,6 +854,14 @@ local function bind_master()
             else log("Cannot bind %s+%s: %s", cfg.caption, name, tostring(err)) end
         end
     end
+    local function sample_spheres(visibility_only)
+        local available = session and not session.paused and not session.conflict
+            and not operation and not grapple and not inventory.active() and not palbox.active()
+        smart_spheres.sample(available and sphere_ctx, cfg, lang, shortcut_block, visibility_only)
+    end
+    adapter.on_sphere_gauges_updated(function()
+        guarded(function() sample_spheres(true) end)
+    end)
     local function sample()
         guarded(function()
             if confirmation then
@@ -871,10 +879,7 @@ local function bind_master()
             sample_master()
             sample_grapple()
             if context_tools then sample_prompt() end
-            local available = session and not session.paused and not session.conflict
-                and not operation and not grapple and not inventory.active() and not palbox.active()
-                and not (anchor and anchor.ready)
-            smart_spheres.sample(available and sphere_ctx, cfg, lang, shortcut_block)
+            sample_spheres(false)
             if not grapple and not operation and not inventory.active() and tools.selection_changed(input_pc, adapter) then
                 local ctx = adapter.get_context()
                 if not shortcut_block(ctx) and not session.paused and not session.conflict then
