@@ -128,6 +128,17 @@ La [sonde de travail](../tools/check_utility_work.lua) échoue si une tâche est
 
 Ces essais couvrent le solo en base. La coupe d’un arbre en exploration, la récolte sauvage, la cuisson et une partie avec un second joueur restent à vérifier séparément.
 
+### Sélection directe des outils du 17 décembre 2026
+
+Sur la copie solo « SU Palbox Pleine », Palworld 1.1 Steam 27199634, en anglais à 2 560 × 1 440, relever les dix identifiants de `WeaponLoadout`, l’index sélectionné et l’objet en main. Le sélecteur démarre avec six entrées dans `spawnedWeaponsArray`. Sélectionner la case 9 à ce stade donne le bon index et un acteur factice. Après extension à dix entrées, `OnUpdateWeaponLoadoutSlot` prépare l’acteur de la case ciblée. Attendre la confirmation de son index et de son DynamicId avant de sélectionner la case. Vérifier ensuite l’identité en main.
+
+- Grille pleine, enchaîner grappin, Multicutter, canne et hache puis ranger la hache. Contrôler le retour à l’objet initial et les dix cases après chaque action. Les deux sens de défilement natif depuis la hache ont ramené la sélection dans la plage débloquée.
+- Grille vide, sélectionner une case native vide, déclencher la commande contextuelle de coupe et essayer chaque raccourci par son action Lua. Le Multicutter est prioritaire pour la coupe. Chaque rangement a rétabli les mains nues. Après remise des objets à leur place, la comparaison des sauvegardes a relevé zéro changement d’inventaire sur 182 cases occupées.
+- Sauvegarder avec la hache en main, recharger puis redémarrer complètement. Vérifier que l’acteur est recréé et correspond au même exemplaire.
+- Dans `WBP_Ingame_WeaponChange_C` du joueur, contrôler les enfants de `VerticalBox_List` et le focus de `CachedSelectedWeaponListWidget`. La liste conserve ses cinq lignes ou la ligne mains nues. Une ligne native supplémentaire reçoit le focus, puis disparaît au rangement.
+
+Le pilote appelle les actions Lua sur le GameThread. Les entrées physiques, la récolte, le lancer du grappin, la pêche et la coop restent à valider avec cette sélection.
+
 ### Multicutter et catalogue du 15 décembre 2026
 
 Relevé sur Palworld 1.1 Steam, build 27199634, avec la copie « SU Palbox Pleine ». Les tables chargées ont été lues par UEBridge. Les références de meshes et les textes anglais ont été recoupés dans le paquet du jeu.

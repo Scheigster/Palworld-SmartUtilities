@@ -9,6 +9,7 @@ local delays = { 40, 60, 150 }
 local evacuation_hand_delays = { 100, 150, 250, 250 }
 local hand_poll = { 250 }
 local max_hand_polls = 10
+local direct = require("SmartUtilities.direct_tools")
 local equipped
 
 function tools.ready_for_shrink(root, ctx, adapter, expected)
@@ -28,6 +29,7 @@ local function watch(s, swap)
 end
 
 function tools.stop_watching()
+    direct.clear()
     equipped = nil
 end
 
@@ -44,7 +46,7 @@ function tools.resume(root, ctx, adapter, expand, notify)
     end
     if rec and rec.legacy then return true end
     local loan = rec and (rec.swap or rec.last_swap)
-    if not expand and not loan then return true end
+    if not expand and not loan and not rec then return true end
     local s = adapter.tool_snapshot(ctx)
     if not s then return false end
     if not s.address or s.unlocked < 1 or s.unlocked > 6 or (rec and rec.container ~= s.id)
@@ -66,6 +68,14 @@ function tools.resume(root, ctx, adapter, expand, notify)
         end
         return true
     end
+    if s.direct and s.index >= 6 and not rec.swap and not rec.edit and slots.pair(s, loan) ~= "out" then
+        local ok, issue = direct.resume(s, rec, adapter)
+        if not ok then
+            logging.write("Cannot restore selected tool: %s", tostring(issue))
+            notify("tool_recovery")
+        end
+        return true
+    end
     if not loan or rec.edit then return true end
     -- ClientRestart can finish after the player has already scrolled. The
     -- loan identifies what to watch. Auto-stow still verifies the new hand.
@@ -76,6 +86,7 @@ function tools.resume(root, ctx, adapter, expand, notify)
 end
 
 function tools.selection_changed(pc, adapter)
+    direct.sample(pc, adapter)
     if not equipped then return false end
     if equipped.skip > 0 then
         equipped.skip = equipped.skip - 1
@@ -305,7 +316,9 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     end
     if rec.legacy and not removing then return notify("tool_legacy") end
     local swap = rec.swap
-    if returning and (not hold or not swap or swap.tool ~= hold.id or swap.home ~= slots.by_key.grapple.home
+    local use_direct = s.direct and not swap and not rec.legacy
+    if returning and use_direct and (not hold or s.index ~= slots.by_key.grapple.home or s.selected ~= hold.id) then return end
+    if returning and not use_direct and (not hold or not swap or swap.tool ~= hold.id or swap.home ~= slots.by_key.grapple.home
         or slots.pair(s, swap) ~= "out") then return end
     if not swap then equipped = nil end
     if not editing and not resize_only and s.held ~= s.selected
@@ -318,7 +331,8 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         attempt = attempt or 1
         delayed(schedule[attempt], function(owner)
             local after, issue = adapter.tool_snapshot(owner, with_bag)
-            if not after or after.address ~= address or after.id ~= rec.container or after.size ~= size
+            if not after or after.pawn ~= s.pawn or after.controller ~= s.controller or after.token ~= s.token
+                or after.address ~= address or after.id ~= rec.container or after.size ~= size
                 or after.unlocked ~= unlocked or after.bag_address ~= bag or after.bag_id ~= s.bag_id then
                 return fail(issue or "Inventory changed")
             end
@@ -402,7 +416,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         if choice and choice.invalid_drop then return notify("tool_invalid_drop") end
         if not choice or not choice.home then return notify("tool_recovery") end
         local home, source = choice.home, choice.source
-        if slots.reserved(swap, home, source or choice.target, choice.id) then return notify("tool_stow_first") end
+        if (use_direct and home == s.index) or slots.reserved(swap, home, source or choice.target, choice.id) then return notify("tool_stow_first") end
         local role = slots.list[home - 5]
         if not role or choice.container ~= s.id or choice.address ~= address or choice.bag ~= s.bag_id or choice.bag_address ~= bag
             or choice.expected ~= s.items[home].id then return notify("tool_recovery") end
@@ -507,6 +521,11 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         return
     end
     if removing then
+        if use_direct and s.index >= 6 then
+            local occupied, free = evacuation_slots(s)
+            if #occupied > #free then return notify("tool_full", #occupied - #free) end
+            return direct.select(s, nil, adapter, confirm, notify, fail, evacuate)
+        end
         if swap then
             -- A loan into an empty slot frees one destination when it returns.
             -- With a displaced item the home slot already counts as occupied.
@@ -515,6 +534,11 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             return stow(s, ctx, evacuate)
         end
         return evacuate(s, ctx)
+    end
+    if returning and use_direct then
+        local target = hold.previous_index
+        if target and target >= 0 and s.items[target].id ~= hold.previous then return notify("tool_recovery") end
+        return direct.select(s, target, adapter, confirm, notify, fail, function() trace("Grapple returned") end)
     end
     if returning then
         -- A previous utility tool went home before the grapple borrowed its slot.
@@ -536,6 +560,19 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     end
     if swap and role.home == swap.home then return stow(s, ctx, function() notify("tool_stowed") end) end
     if not s.items[role.home].id then return notify("tool_empty") end
+    if use_direct then
+        local stowing = s.index == role.home
+        local target = not stowing and role.home or nil
+        return direct.select(s, target, adapter, confirm, notify, fail, function(after)
+            if hold then hold.ready = true
+            elseif stowing then notify("tool_stowed")
+            else notify("tool_selected", after.items[target].name, target + 1) end
+        end, function(previous)
+            if rec.return_to and rec.return_to.index == previous.index and rec.return_to.id == previous.id then return true end
+            rec.return_to = previous
+            return store.save(path, rec)
+        end)
+    end
     if swap then return stow(s, ctx, borrow) end
     borrow(s, ctx)
 end

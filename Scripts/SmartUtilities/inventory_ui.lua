@@ -306,17 +306,18 @@ end
 local function cell(ui, role, row)
     local home, state = role.home, ui.state
     local borrowed = ui.swap and ui.swap.home == home
+    local active = borrowed or (state.direct and state.index == home)
     local index = borrowed and ui.swap.index or home
     local item = state.items[index]
     if item and not item.id then item = nil end
     local title = t(ui.lang, role.key == "rod" and "rod_heading" or role.key)
     local c = { role = role, row = row }
     c.click = function()
-        if state.size == 10 and not borrowed then drop(ui, role) end
+        if state.size == 10 and not active then drop(ui, role) end
     end
     if state.size == 10 then c.native = adapter.tool_button(ui, index) end
     if c.native then
-        c.can_drag = item ~= nil and not borrowed and not ui.busy
+        c.can_drag = item ~= nil and not active and not ui.busy
         pcall(function() c.native.IsEnableDragDrop = c.can_drag and not ui.receiving end)
         if ui.equipment and pal.equipment_section then
             c.panel = pal.equipment_section(ui, ui.equipment[row], title, c.native)

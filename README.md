@@ -54,9 +54,11 @@ Pour le retirer, glisse-le vers une case vide du sac ou une case d’arme vide, 
 
 Si **4** ouvre « Ordre au Pal », maintiens **Alt gauche** avant de presser **4** pour sortir ou ranger la canne. Le mod suspend la roue pendant l’appui sur Alt gauche. Dans l’inventaire, **R** masque les cases avec l’équipement tant que « Rangement Pratique Groupé » est ouvert.
 
-Répète le raccourci pour reprendre l’objet précédent. **Changer d’arme**, par exemple à la molette, range automatiquement l’outil et conserve ta nouvelle sélection. Si la grille était pleine, l’objet déplacé retrouve sa case d’origine. Attends la fin du rangement avant de réorganiser la grille. Si tu as déjà remis l’outil dans le sac depuis une case prêtée vide, **Diagnostic** permet de vérifier où il se trouve.
+Tu peux sortir un outil **les mains nues**, même si toutes tes cases d’armes sont vides. Les raccourcis et les actions contextuelles sélectionnent l’outil dans sa case dédiée. Chaque objet garde sa place dans l’inventaire. Quand la liste du HUD apparaît, une ligne supplémentaire indique l’outil actif.
 
-Si la confirmation du rangement a été interrompue mais que l’outil est revenu dans sa case dédiée, réessaie le retrait par clic droit. Tu peux laisser le nouvel occupant de la case d’arme en place si elle était vide avant l’emprunt.
+Répète le raccourci de l’outil actif pour reprendre l’objet initial ou retrouver les mains nues, même après avoir changé d’outil. Tu peux aussi changer d’arme à la molette. Range l’outil avant de le déplacer dans l’inventaire.
+
+Si une ancienne sauvegarde contient un emprunt en cours, termine le rangement avant de réorganiser tes cases. **Diagnostic** permet de vérifier où se trouve l’outil.
 
 Le glisser-déposer depuis le sac et le retrait par clic droit ont été validés en jeu pour la pioche et la hache, ainsi qu’Alt gauche + 2 pour la pioche.
 
