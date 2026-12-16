@@ -127,7 +127,7 @@ Ouvre **Pals dans l’équipe** avec **P** par défaut. Sous **Relâcher le Pal*
 
 Dans les deux menus, le cadenas de favori apparaît en haut à droite du portrait. Une selle rouge en bas à gauche indique qu’il manque la selle de cette variante. Survole la selle pour afficher **Selle manquante**.
 
-La barre verte indique les PV et le trait orange la satiété. Un portrait assombri entouré de rouge avec la mention **K.O.** signale un Pal à soigner. L’anneau cyan indique la monture sortie. Le sac de nourriture alimente aussi les quatre Pals utilitaires, même quand ils sont rangés.
+La barre verte indique les PV et le trait orange la satiété. Un portrait assombri entouré de rouge avec une barre de PV vide signale un Pal K.O. L’anneau cyan indique la monture sortie. Le sac de nourriture alimente aussi les quatre Pals utilitaires, même quand ils sont rangés.
 
 ### Dans la Palbox
 
@@ -151,13 +151,15 @@ Si le tri change la case visée pendant un glissement, recommence le geste. Ferm
 
 | Touche par défaut | Action |
 | --- | --- |
-| Alt gauche bref | Si une action d’outil est affichée, elle reste prioritaire. Sinon, rappeler la monture sortie, même après en être descendu. Sans monture sortie, appeler Terre au sol (Air si Terre est vide), Eau en nage ou Air en chute. |
+| Alt gauche bref | Si une action d’outil est affichée, elle reste prioritaire. Sinon, rappeler la monture sortie, même après en être descendu. Sans monture sortie, appeler Eau en nage ou Terre au sol et dans les airs. |
 | Alt gauche maintenu | Viser avec le grappin assigné ou déjà en main. Clic gauche pour lancer, relâchement sans clic pour annuler. |
-| Alt gauche deux fois au sol | Sans monture sortie, appeler Air dans les 300 ms. |
+| Alt gauche deux fois | Sans monture sortie, appeler Air au sol, dans les airs ou en nage. Commencer le second appui dans les 300 ms suivant le premier relâchement. |
 | Alt gauche + 5, 6, 7 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
 | Ctrl + Maj + E, deux fois | Évacuer les outils et les Pals utilitaires avant désinstallation (Safe-Shrink) |
 
-À pied, le portrait de la monture sortie apparaît à droite du sélecteur de combat, avec ses PV, son anneau cyan et la touche de rappel. En selle, un appui bref hors cible de pêche te fait descendre et rappelle la monture. Pour changer directement de monture, utilise **Alt + 5**, **Alt + 6** ou **Alt + 7**.
+À droite du sélecteur de combat, le grand portrait indique la monture du simple appui. Il passe de Terre à Eau quand tu nages. Le petit portrait **×2** indique Air. Chaque portrait affiche les PV et reste visible si le Pal est K.O. Les cases vides ne sont pas affichées. Si Terre ou Eau est vide, seul le double appui appelle Air.
+
+Dès qu’une monture est sortie, son portrait entouré de cyan et la touche de rappel restent visibles en selle et après la descente. En selle, un appui bref hors cible de pêche te fait descendre et rappelle la monture. Pour changer directement de monture, utilise **Alt + 5**, **Alt + 6** ou **Alt + 7**.
 
 **Smart Mount** se déclenche au relâchement d’**Alt gauche**. Maintenir la touche ne répète pas l’action. AltGr reste disponible. Dans DarnMenu, choisis Alt, Ctrl ou Maj gauche, ou **Autre** pour capturer une lettre, un chiffre ou une touche de fonction. Avec **Principale + touche**, les raccourcis suivent ce choix. Par exemple, si tu remplaces Alt par Ctrl, **Alt + 4** devient **Ctrl + 4**. En mode **Personnalisé**, choisis le raccourci complet, par exemple **Maj + R** ou **R** seul. Il reste identique si tu changes la touche principale. **Désactivé** supprime le raccourci direct.
 

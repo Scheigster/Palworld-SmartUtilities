@@ -470,13 +470,7 @@ local function role(ui, row, x, y)
         ui.bars[row.role.key] = bars
         update_bars(bars, row.pal)
         if row.pal.dead or row.deployed then
-            status_ui.ring(ui, status_ui.gauge(ui.pc), cx - 36, cy - 36, 72, row.pal.dead)
-        end
-        if row.pal.dead then
-            if valid(slot) then
-                pcall(function() slot.WBP_PalCommonCharacterIcon:SetColorAndOpacity(rgb(164, 77, 89)) end)
-            end
-            label(ui, "K.O.", cx, y + 89, 0, 0, 10, white)
+            status_ui.decorate(ui, status_ui.gauge(ui.pc), slot, cx - 36, cy - 36, 72, row.pal.dead)
         end
     end
     label(ui, title, cx, y + 112, 0, 0, 13, selected and accent or row.unlocked and white or muted)

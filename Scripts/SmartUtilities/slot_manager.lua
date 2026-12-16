@@ -190,10 +190,10 @@ function manager.restore(cfg, state, saved)
     return plan
 end
 
-function manager.smart(movement, has_ground, double)
-    if movement.riding then return "recall" end
+function manager.smart(movement, double, base)
+    if movement.riding or slots.mount_at(movement.spawned, base) then return "recall" end
+    if double then return "flying_mount" end
     if movement.swimming then return "water_mount" end
-    if movement.falling or not has_ground or double then return "flying_mount" end
     return "ground_mount"
 end
 

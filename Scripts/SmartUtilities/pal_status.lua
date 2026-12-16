@@ -29,6 +29,13 @@ function status.ring(ui, gauge, x, y, size, dead)
     end
 end
 
+function status.decorate(ui, gauge, portrait, x, y, size, dead)
+    status.ring(ui, gauge, x, y, size, dead)
+    if dead and valid(portrait) then
+        pcall(function() portrait.WBP_PalCommonCharacterIcon:SetColorAndOpacity(rgb(164, 77, 89)) end)
+    end
+end
+
 function status.bar(ui, source, x, y, width, height, food)
     local bar = widgets.construct(ui.tree, "/Script/UMG.ProgressBar")
     if not valid(bar) then return end

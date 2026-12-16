@@ -49,7 +49,7 @@ local grapple
 -- Leave the first sample to the native sphere gauge binding.
 local aim_ctx, anchor, aim_skip = nil, nil, 1
 local scan = {}
-local sphere_ctx
+local sphere_ctx, mount_ctx
 local context_tools = cfg.gestures and cfg.context_tools
 local sync_orders, leave_orders = adapter.utility_orders(cfg, log)
 local update_combat, combat_error = require("SmartUtilities.combat").open(root, cfg)
@@ -119,11 +119,11 @@ local function cancel(possession_change)
     if not (possession_change and operation and operation.dismount) then set_operation(nil) end
     aim_ctx, anchor, aim_skip = nil, nil, 1
     scan = {}
-    sphere_ctx = nil
+    sphere_ctx, mount_ctx = nil, nil
     adapter.clear_resource_cache()
     tracker:reset()
     prompt.reset()
-    deployed_hud.reset()
+    if not possession_change then deployed_hud.reset() end
     smart_spheres.reset()
     tools.stop_watching()
     adapter.guard_orders(nil, log)
@@ -371,20 +371,17 @@ end
 
 local function smart(ctx, double)
     local movement = adapter.movement(ctx)
+    local repeat_tap = double or pending ~= nil
+    pending = nil
     if movement.spawned == nil or movement.riding == nil then return notify("failed") end
-    if slots.mount_at(movement.spawned, base) then
-        pending = nil
-        return recall_mount(ctx, movement)
-    end
+    local key = manager.smart(movement, repeat_tap, base)
+    if key == "recall" then return recall_mount(ctx, movement) end
+    if repeat_tap then return mount(ctx, key) end
     local state = adapter.snapshot(ctx, false)
     if not state then return notify("invalid") end
-    local index = slots.index("ground_mount", base)
-    local ground = manager.find(state.party, index)
-    local key = manager.smart(movement, ground, double or pending ~= nil)
-    pending = nil
-    if key ~= "ground_mount" then return mount(ctx, key) end
-    -- Wait only on the ground, so the first press cannot mount and consume the second as a dismount.
-    local ticket = { id = ground.stable_id, spawned = movement.spawned }
+    local pal = manager.find(state.party, slots.index(key, base))
+    -- Even an empty or knocked-out slot must leave the second tap available for flight.
+    local ticket = { id = pal and pal.stable_id, spawned = movement.spawned }
     pending = ticket
     later(cfg.double_tap_ms, function()
         if pending ~= ticket then return end
@@ -393,6 +390,7 @@ local function smart(ctx, double)
         local reason = shortcut_block(fresh)
         if reason then return trace("Smart Mount cancelled: %s", reason) end
         if adapter.movement(fresh).spawned ~= ticket.spawned then return end
+        if not ticket.id then return notify("empty") end
         mount(fresh, key, false, ticket.id)
     end)
 end
@@ -542,7 +540,7 @@ end
 tick = function()
     local ctx = adapter.get_context()
     if sync_mount_hud then sync_mount_hud(ctx) end
-    aim_ctx, sphere_ctx = nil, nil
+    aim_ctx, sphere_ctx, mount_ctx = nil, nil, nil
     input_pc = ctx and ctx.pc
     if not ctx then
         if session then cancel() session = nil end
@@ -596,6 +594,7 @@ tick = function()
     end
     if context_tools then aim_ctx = ctx end
     if cfg.smart_spheres then sphere_ctx = ctx end
+    mount_ctx = ctx
     local other_menu = palbox.active() or adapter.menu_stashed(ctx)
     local menu_open = other_menu or adapter.inventory_input(ctx)
     if session.menu_open and not menu_open then refresh_bindings() end
@@ -834,10 +833,12 @@ local function sample_master(physical)
             master_press.target = select_resource(ctx)
             if master_press.target then pending = nil end
         end
-        if cfg.gestures and cfg.grapple_hold_ms and master_press.allowed and not chord then
+        if cfg.gestures and master_press.allowed and not chord then
             local press = master_press
             press.double, pending = pending ~= nil, nil
-            later(cfg.grapple_hold_ms, function() begin_grapple(press) end)
+            if cfg.grapple_hold_ms then
+                later(cfg.grapple_hold_ms, function() begin_grapple(press) end)
+            end
         end
         -- Even a repeated chord during a transfer must not open the wheel.
         if not reason and chord ~= true then adapter.guard_orders(input_pc, log) end
@@ -913,7 +914,6 @@ local function bind_master()
             end
             inventory.sample(input_pc)
             palbox.sample()
-            deployed_hud.sample(input_pc, cfg)
             sample_master()
             sample_grapple()
             local scanning = context_tools and sample_prompt()
@@ -924,6 +924,7 @@ local function bind_master()
                     tools.run("tool_auto_stow", ctx, root, adapter, notify, log, delayed)
                 end
             end
+            deployed_hud.sample(mount_ctx, cfg)
         end)
     end
     if type(LoopInGameThreadWithDelay) == "function" then
@@ -1011,7 +1012,9 @@ local restart_ok, restart_err = pcall(RegisterHook, "/Script/Engine.PlayerContro
         if epoch ~= ticket then return end
         cancel(true)
         local ctx = adapter.get_context()
-        if same_owner(ctx) and adapter.returned_to_rider(ctx, session.pawn, base) then
+        if same_owner(ctx) and not session.paused and not session.conflict and not session.inactive
+            and adapter.mount_transition(ctx, session.pawn, base) then
+            mount_ctx = ctx
             session.pawn, input_pc = ctx.pawn_id, ctx.pc
         else
             session, input_pc = nil, nil

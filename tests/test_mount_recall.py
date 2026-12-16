@@ -319,3 +319,69 @@ def test_alt_is_ready_immediately_when_mount_returns_control_to_rider(lua, tmp_p
         tap()
         check_gesture()
     """)
+
+
+@pytest.mark.parametrize("swimming,falling,expected", [(True, False, 6), (False, True, 5), (False, False, 5)])
+def test_single_tap_waits_for_double_tap_in_every_terrain(lua, tmp_path, swimming, falling, expected):
+    setup_recall(lua, tmp_path)
+    lua.globals().swimming = swimming
+    lua.globals().falling = falling
+    lua.globals().expected = expected
+    lua.execute("""
+        active=-1
+        function player:IsSwimming() return swimming end
+        player.CharacterMovement=obj({IsFalling=function() return falling end})
+        party:Get(6).pal=pal(12,"Serpent")
+        party:Get(7).pal=pal(13,"JetDragon")
+        tap()
+        assert(active==-1 and timers[300])
+        timers[300]()
+        assert(active==expected)
+        timers[350]()
+        active,riding=-1,false
+        tap()
+        tap()
+        timers[300]()
+        assert(active==7)
+    """)
+
+
+def test_second_press_reserves_flight_even_with_grapple_disabled(lua, tmp_path):
+    lua.execute('require("config").grapple_hold_ms=false')
+    setup_recall(lua, tmp_path)
+    lua.execute("""
+        active=-1
+        party:Get(7).pal=pal(13,"JetDragon")
+        tap()
+        keys.LeftAlt=true sample()
+        timers[300]()
+        assert(active==-1)
+        keys.LeftAlt=false sample()
+        assert(active==7)
+    """)
+
+
+def test_empty_ground_slot_never_falls_back_to_flight_on_single_tap(lua, tmp_path):
+    setup_recall(lua, tmp_path)
+    lua.execute("""
+        party:Get(5).pal,party:Get(7).pal,active=nil,pal(13,"JetDragon"),-1
+        tap()
+        timers[300]()
+        assert(active==-1)
+        tap()
+        tap()
+        assert(active==7)
+    """)
+
+
+def test_alt_is_ready_as_soon_as_player_possesses_mount(lua, tmp_path):
+    setup_recall(lua, tmp_path)
+    lua.execute("""
+        local rider=player:GetComponentByClass()
+        function rider:GetOff(skip) animated=not skip return true end
+        function pc:IsRiding() return riding end
+        pc.Pawn,riding=mount,true
+        hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
+        tap()
+        assert(animated and active==5 and not forced)
+    """)

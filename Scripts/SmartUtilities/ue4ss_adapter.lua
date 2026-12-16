@@ -1100,6 +1100,11 @@ end
 
 adapter.spawned_slot = spawned_slot
 
+function adapter.mount_candidate(ctx, key, base)
+    local _, pal = inspect(ctx.otomo_container, slots.index(key, base))
+    return pal
+end
+
 function adapter.deployed_mount(ctx, base)
     local index = spawned_slot(ctx.holder)
     if not slots.mount_at(index, base) or not adapter.layout_matches(ctx, base) then return end
@@ -1111,12 +1116,15 @@ function adapter.deployed_mount(ctx, base)
     end
 end
 
-function adapter.returned_to_rider(ctx, previous, base)
-    if not ctx.pawn_id or is_player_riding(ctx) ~= false
-        or ue.address(safe(function() return ctx.pc:GetDefaultPlayerCharacter() end)) ~= ctx.pawn_id then return false end
+function adapter.mount_transition(ctx, previous, base)
+    local rider = ue.address(safe(function() return ctx.pc:GetDefaultPlayerCharacter() end))
+    if not rider or not previous or not ctx.pawn_id then return false end
     local mount = adapter.deployed_mount(ctx, base)
-    return mount and (previous == ctx.pawn_id
-        or previous == ue.address(safe(function() return mount.handle:TryGetIndividualActor() end)))
+    if not mount then return false end
+    local actor = ue.address(safe(function() return mount.handle:TryGetIndividualActor() end))
+    local riding = is_player_riding(ctx)
+    if riding then return previous == rider and ctx.pawn_id == actor end
+    return riding == false and ctx.pawn_id == rider and (previous == rider or previous == actor)
 end
 
 function adapter.on_utility_mount(ctx, base)
@@ -1238,12 +1246,18 @@ function adapter.utility_orders(cfg, log)
     return sync, leave
 end
 
+function adapter.swimming(ctx)
+    local swimming = safe(function() return ctx.pawn:IsSwimming() end)
+    if swimming then return true end
+    local movement = safe(function() return ctx.pawn.CharacterMovement end)
+    return is_valid(movement) and safe(function() return movement:IsSwimming() end) or false
+end
+
 function adapter.movement(ctx)
     local movement = safe(function() return ctx.pawn.CharacterMovement end)
     return {
         riding = is_player_riding(ctx),
-        swimming = safe(function() return ctx.pawn:IsSwimming() end)
-            or (is_valid(movement) and safe(function() return movement:IsSwimming() end)),
+        swimming = adapter.swimming(ctx),
         falling = is_valid(movement) and safe(function() return movement:IsFalling() or movement:IsFlying() end),
         spawned = spawned_slot(ctx.holder),
     }

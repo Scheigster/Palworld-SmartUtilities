@@ -47,7 +47,7 @@ def test_palbox_shows_knockout_and_updates_food_without_replacing_the_button(lua
             if w.percent==0 then empty=w end
             if w.percent==0.25 then bar=w end
         end
-        assert(ko and empty and bar)
+        assert(not ko and empty and bar)
         assert(empty.WidgetStyle==row.Gauge_HP.WidgetStyle and bar.WidgetStyle==row.Gauge_Hunger.WidgetStyle)
         local button=assert(team[5])
         food=200
@@ -77,20 +77,35 @@ def test_deployed_mount_must_match_native_actor_and_slot(lua, tmp_path):
     """)
 
 
-def test_hud_only_shows_a_confirmed_dismounted_utility(lua, tmp_path):
+def test_hud_follows_terrain_and_keeps_the_deployed_mount_in_the_saddle(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""
         local adapter=require("SmartUtilities.ue4ss_adapter")
         local hud=require("SmartUtilities.deployed_hud")
         local ctx=adapter.get_context()
         local actor=ctx.holder:TryGetOtomoActorBySlotIndex(7)
-        function wolf:TryGetIndividualActor() return actor end
-        party:Get(7).pal,active=wolf,7
-        assert(hud.target(ctx,5).stable_id=="8-1-2-3")
-        riding=true
-        assert(not hud.target(ctx,5))
-        riding,pc.bShowMouseCursor=false,true
+        local air=pal(12,"JetDragon")
+        function air:TryGetIndividualActor() return actor end
+        party:Get(5).pal,party:Get(6).pal,party:Get(7).pal=wolf,pal(11,"Serpent"),air
+        function wolf:TryGetIndividualParameter()
+            return obj({SaveParameter={CharacterID="Garm",HP={Value=0}}})
+        end
+        local ground=hud.target(ctx,5)
+        assert(ground.primary.slot_index==5 and ground.primary.dead)
+        assert(ground.double.slot_index==7 and not ground.deployed)
+        function pc.Pawn:IsSwimming() return true end
+        local swim=hud.target(ctx,5)
+        assert(swim.primary.slot_index==6 and swim.double.slot_index==7)
+        active=7
+        for _,in_saddle in ipairs({true,false}) do
+            riding=in_saddle
+            local shown=hud.target(ctx,5)
+            assert(shown.primary.slot_index==7 and shown.deployed and not shown.double)
+        end
+        pc.bShowMouseCursor=true
         assert(not hud.target(ctx,5))
         pc.bShowMouseCursor,active=false,-1
-        assert(not hud.target(ctx,5))
+        party:Get(6).pal=nil
+        local empty=hud.target(ctx,5)
+        assert(not empty.primary and empty.double.slot_index==7)
     """)

@@ -8,7 +8,22 @@ Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relev
 
 Suivre la [procédure commune d’intégration à l’UI vanilla](../../PalworldMods/docs/VANILLA_UI.md). Pour Smart Spheres, comparer un Pal sauvage et un alpha avec plusieurs types de sphères disponibles et une sphère différente de la recommandation équipée. Vérifier la ligne sous les PV du premier et celle de la barre de boss du second. Éloigner le réticule jusqu’à la fermeture de la jauge, revenir sur la cible, puis passer d’un Pal à l’autre. Contrôler ensemble la visibilité de la jauge, l’identité du Pal et la suggestion. Équiper la sphère recommandée doit masquer uniquement la suggestion.
 
-### Montures et alimentation du 16 décembre 2026
+### HUD permanent et double appui du 16 décembre 2026
+
+Sur la copie « SU Palbox Pleine » en français à 2 560 × 1 440, vérifier les portraits à droite du sélecteur de combat, hors cible d’outil. La sonde UEBridge a exécuté la logique Smart Mount avec un ou deux appels espacés de 80 ms. Les tests Lua couvrent les événements de touche, y compris un second appui commencé avant l’expiration des 300 ms et relâché après, grappin désactivé. Aucun événement clavier Windows envoyé.
+
+| État du joueur | Appui simple | Double appui |
+| --- | --- | --- |
+| À pied au sol | Terre (5) | Air (7) |
+| En chute au-dessus de l’eau | Terre (5) | Air (7) |
+| En nage | Eau (6) | Air (7) |
+| Au sol avec Terre K.O. | Refus, portrait rouge | Air (7) |
+
+Pour Terre et Air, suivre le parent natif, son enfant ajouté, la case déployée et l’état de monte à la montée puis à la descente. Sur 90 relevés par transition, demandés toutes les 16 ms et répartis sur environ 2,6 secondes de jeu, aucune disparition observée après correction. Après la descente, vérifier le maintien du portrait cyan jusqu’au rappel, puis le retour des deux choix. Dans l’équipe et dans la Palbox, vérifier simultanément Terre à zéro PV sans texte sur la barre et Air déployé. Rétablir les PV sur la copie.
+
+À 1 920 × 1 080, le second essai a confirmé les deux portraits à pied, la montée sur Air avec Terre K.O., puis les mêmes indicateurs dans l’équipe et dans la Palbox. Après retour à 2 560 × 1 440, les neuf cases étaient présentes, Terre soigné et aucune monture déployée.
+
+### Montures et alimentation du 16 décembre 2026 (avant le HUD permanent)
 
 Copie « SU Palbox Pleine », Steam 1.1 build 27199634, français. Fermer tous les menus. Relever les neuf InstanceId et les quantités du sac de nourriture (conteneur FoodEquip). Dans la copie uniquement, abaisser la satiété d’un seul utilitaire rangé avec `SetFullStomach`, puis attendre la consommation native avant de passer au suivant. Ne déclencher aucune action de nourrissage. Smart Pal Feeding était actif pendant le test.
 

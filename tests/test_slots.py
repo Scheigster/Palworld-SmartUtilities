@@ -83,12 +83,13 @@ def test_duplicate_identity_refused_by_assignment_and_restore(lua):
 
 def test_smart_mount_priority_and_double_tap(lua):
     smart = require_mod(lua, "SmartUtilities.slot_manager").smart
-    assert smart(lua.table(riding=True, swimming=True), True, False) == "recall"
-    assert smart(lua.table(swimming=True, falling=True), True, False) == "water_mount"
-    assert smart(lua.table(falling=True), True, False) == "flying_mount"
-    assert smart(lua.table(), False, False) == "flying_mount"
-    assert smart(lua.table(), True, True) == "flying_mount"
-    assert smart(lua.table(), True, False) == "ground_mount"
+    assert smart(lua.table(riding=True, swimming=True), False, 5) == "recall"
+    assert smart(lua.table(spawned=9), False, 7) == "recall"
+    assert smart(lua.table(swimming=True, falling=True), False, 5) == "water_mount"
+    assert smart(lua.table(falling=True), False, 5) == "ground_mount"
+    assert smart(lua.table(spawned=2), False, 5) == "ground_mount"
+    for movement in ({}, {"falling": True}, {"swimming": True}):
+        assert smart(lua.table(**movement), True, 5) == "flying_mount"
 
 
 def test_mirror_is_scoped_and_corruption_is_preserved(lua, tmp_path):
