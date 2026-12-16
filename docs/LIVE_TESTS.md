@@ -8,6 +8,16 @@ Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relev
 
 Suivre la [procédure commune d’intégration à l’UI vanilla](../../PalworldMods/docs/VANILLA_UI.md). Pour Smart Spheres, comparer un Pal sauvage et un alpha avec plusieurs types de sphères disponibles et une sphère différente de la recommandation équipée. Vérifier la ligne sous les PV du premier et celle de la barre de boss du second. Éloigner le réticule jusqu’à la fermeture de la jauge, revenir sur la cible, puis passer d’un Pal à l’autre. Contrôler ensemble la visibilité de la jauge, l’identité du Pal et la suggestion. Équiper la sphère recommandée doit masquer uniquement la suggestion.
 
+### HUD après un changement de monde, 16 décembre 2026
+
+Lancer `secondary` sans monture, puis `switch full` sans quitter le jeu. Sur « SmartUtilityTest », attendre le sélecteur vanilla seul. Sur « SU Palbox Pleine », vérifier les textures de Starryon et Frostallion dans la jauge visible du joueur local. Refaire le trajet avec `switch secondary` puis `switch full`. Le test Lua couvre aussi le départ avec le planeur seul.
+
+Avant correction, sur deux essais, le second monde contenait les trois montures mais aucun portrait dans la jauge visible. Trois instances de `WBP_Ingame_PalHPGauge_C` coexistaient. La première jauge du joueur avait un parent valide et une visibilité locale de 4, mais `IsVisible()` renvoyait faux. Comparer les adresses de la jauge retenue et de la jauge visible. Limiter l’inspection des enfants à cette dernière. Une sonde parcourant toutes les instances a coïncidé avec une violation d’accès UE4SS.
+
+Après correction, les deux arrivées dans `full` ont affiché les deux portraits sur la jauge visible, avec trois puis cinq instances en mémoire. Le retour dans `secondary` a masqué les deux portraits.
+
+À 2 560 × 1 440, passer Terre à zéro PV sur la copie et sortir Air. Dans l’équipe puis dans la Palbox, vérifier le portrait rougeâtre sans anneau et les PV vides de Terre, ainsi que l’anneau cyan d’Air. Après rappel, vérifier le fond rouge de Terre sur le HUD et rétablir les PV. Aucun masquage observé pendant les 90 relevés à l’invocation et 90 au rappel, demandés toutes les 16 ms.
+
 ### HUD en colonne et toasts du 16 décembre 2026
 
 Sur « SU Palbox Pleine », à 2 560 × 1 440 en français, comparer un Pal de combat et la monture Terre à zéro PV. Les deux portraits utilisent le fond rouge natif `Image_PalDying`. Les deux montures occupent une colonne de 92 unités locales avec une touche pour Terre et deux pour Air. L’icône Alpha de Frostallion est absente du HUD utilitaire et présente dans la Palbox et l’équipe, avec les cadenas de favori. Après invocation, un seul portrait reste visible avec son anneau cyan. Aucun masquage observé sur 90 relevés à la montée et 90 à la descente, espacés d’au moins 16 ms. À 1 920 × 1 080, vérifier aussi le remplacement de Terre par Eau en nage.

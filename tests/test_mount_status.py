@@ -34,6 +34,10 @@ def test_palbox_shows_knockout_and_updates_food_without_replacing_the_button(lua
         function param:GetMaxFullStomach() return 400 end
         function wolf:TryGetIndividualParameter() return param end
         party:Get(5).pal,box:Get(0).pal=wolf,nil
+        local icon=StaticConstructObject()
+        require("SLib.pal_ui").character_slot=function(ui,species)
+            if species=="Garm" then return obj({WBP_PalCommonCharacterIcon=icon}) end
+        end
         local row=screen.WBP_IngameMenu_PalBox_PalList_4
         row.Gauge_HP=obj({WidgetStyle={}})
         row.Gauge_Hunger=obj({WidgetStyle={}})
@@ -44,10 +48,13 @@ def test_palbox_shows_knockout_and_updates_food_without_replacing_the_button(lua
         local ko,empty,bar
         for w in pairs(panel.children) do
             if w.text=="K.O." then ko=w end
+            assert(not (w.color and w.color.R>0.7 and w.color.G<0.01 and w.size.X==w.size.Y),
+                "knocked-out portrait should not have a red ring")
             if w.percent==0 then empty=w end
             if w.percent==0.25 then bar=w end
         end
         assert(not ko and empty and bar)
+        assert(icon.tint and icon.tint.R>icon.tint.G and icon.tint.R>icon.tint.B)
         assert(empty.WidgetStyle==row.Gauge_HP.WidgetStyle and bar.WidgetStyle==row.Gauge_Hunger.WidgetStyle)
         local button=assert(team[5])
         food=200
@@ -77,6 +84,58 @@ def test_deployed_mount_must_match_native_actor_and_slot(lua, tmp_path):
     """)
 
 
+def test_hud_follows_visible_gauge_across_worlds_and_widget_replacement(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        close_box()
+        pc.bShowMouseCursor=false
+        local hud=require("SmartUtilities.deployed_hud")
+        local adapter=require("SmartUtilities.ue4ss_adapter")
+        local cfg={base_party_size=5,gestures=true,caption="Alt"}
+        local lib=StaticFindObject("WidgetBlueprintLibrary")
+        function lib:Create()
+            local slot=StaticConstructObject()
+            function slot:SetupByCharacterID(id) self.species=id end
+            return slot
+        end
+        local function gauge()
+            local g=obj({WidgetTree=obj({RootWidget=StaticConstructObject()})})
+            function g:GetOwningPlayer() return pc end
+            function g:GetParent() return root end
+            function g:IsVisible() return self.shown end
+            return g
+        end
+        local old,live=gauge(),gauge()
+        local find=FindAllOf
+        function FindAllOf(name)
+            if name=="WBP_Ingame_PalHPGauge_C" then return {old,live} end
+            return find(name)
+        end
+        local function shown(g)
+            local panel=next(g.WidgetTree.RootWidget.children)
+            if not panel then return false end
+            for child in pairs(panel.children) do
+                if child.species=="Garm" then return true end
+            end
+            return false
+        end
+        old.shown,live.shown=true,false
+        party:Get(8).pal=pal(14,"Eagle")
+        hud.sample(adapter.get_context(),cfg)
+        assert(not shown(old))
+        before_load_map()
+        party=container(9)
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        old.shown,live.shown=false,true
+        local ctx=adapter.get_context()
+        hud.sample(ctx,cfg)
+        assert(shown(live) and not shown(old), "mounted on an invisible gauge after travel")
+        live.shown,old.shown=false,true
+        hud.sample(ctx,cfg)
+        assert(shown(old) and not shown(live), "cached gauge is no longer visible")
+    """)
+
+
 def test_hud_stacks_plain_portraits_with_native_ko_and_repeated_key(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
@@ -101,6 +160,7 @@ def test_hud_stacks_plain_portraits_with_native_ko_and_repeated_key(lua, tmp_pat
         local gauge=obj({WidgetTree=obj({RootWidget=StaticConstructObject()})})
         function gauge:GetOwningPlayer() return pc end
         function gauge:GetParent() return root end
+        function gauge:IsVisible() return true end
         local find,lookup,key=FindAllOf,StaticFindObject,obj({})
         function FindAllOf(name)
             if name=="WBP_Ingame_PalHPGauge_C" then return {gauge} end

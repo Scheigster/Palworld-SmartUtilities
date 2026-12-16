@@ -64,7 +64,7 @@ local function portrait(ui, pal, center, double)
     if pal.dead then
         pcall(function() slot.Image_PalDying:SetVisibility(3) end)
     elseif ui.deployed then
-        status.ring(ui, ui.gauge, x, y, size, false)
+        status.ring(ui, ui.gauge, x, y, size)
     end
     if ui.caption then
         keycap(ui, x - 8 - ui.key_width, center)
@@ -106,8 +106,7 @@ function hud.sample(ctx, cfg)
     local index = adapter.spawned_slot(ctx.holder)
     local swimming = adapter.swimming(ctx)
     if current and (current.token ~= ctx.token or current.owner ~= ctx.controller_id
-        or not valid(current.gauge) or not valid(current.panel)
-        or not valid(safe(function() return current.gauge:GetParent() end))) then hud.reset() end
+        or not valid(current.panel) or not status.visible_gauge(current.gauge)) then hud.reset() end
     if skip > 0 and (not current or (current.index == index and current.swimming == swimming)) then
         skip = skip - 1
         return

@@ -469,8 +469,10 @@ local function role(ui, row, x, y)
         }
         ui.bars[row.role.key] = bars
         update_bars(bars, row.pal)
-        if row.pal.dead or row.deployed then
-            status_ui.decorate(ui, status_ui.gauge(ui.pc), slot, cx - 36, cy - 36, 72, row.pal.dead)
+        if row.pal.dead then
+            status_ui.tint_knockout(slot)
+        elseif row.deployed then
+            status_ui.ring(ui, status_ui.gauge(ui.pc), cx - 36, cy - 36, 72)
         end
     end
     label(ui, title, cx, y + 112, 0, 0, 13, selected and accent or row.unlocked and white or muted)

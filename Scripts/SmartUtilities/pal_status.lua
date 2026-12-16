@@ -4,34 +4,34 @@ local style = require("SLib.style")
 local rgb = require("SLib.color").srgb_to_linear
 local valid, safe, add = widgets.valid, widgets.safe, widgets.add
 local status = {}
-local red = rgb(232, 10, 32)
+
+-- After travel an old gauge can still report the local owner and a valid parent.
+function status.visible_gauge(gauge)
+    return valid(gauge) and safe(function() return gauge:IsVisible() and valid(gauge:GetParent()) end)
+end
 
 function status.gauge(pc)
     local owner = widgets.address(pc)
     if not owner then return end
     for _, gauge in ipairs(safe(function() return FindAllOf("WBP_Ingame_PalHPGauge_C") end) or {}) do
-        if valid(gauge) and widgets.address(safe(function() return gauge:GetOwningPlayer() end)) == owner
-            and valid(safe(function() return gauge:GetParent() end)) then
+        if status.visible_gauge(gauge) and widgets.address(safe(function() return gauge:GetOwningPlayer() end)) == owner then
             return gauge
         end
     end
 end
 
-function status.ring(ui, gauge, x, y, size, dead)
+function status.ring(ui, gauge, x, y, size)
     local source = valid(gauge) and safe(function() return gauge.Image_ActiveCircle_Center end)
     local side = size * 98 / 80
     local offset = (side - size) / 2
     local image = native.image(ui, source, x - offset, y - offset, side, side, 2)
-    if valid(image) then
-        if dead then pcall(function() image:SetColorAndOpacity(red) end) end
-    else
-        style.rect(ui, dead and red or rgb(0, 185, 255), x - 3, y - 3, size + 6, size + 6, 2, true)
+    if not valid(image) then
+        style.rect(ui, rgb(0, 185, 255), x - 3, y - 3, size + 6, size + 6, 2, true)
     end
 end
 
-function status.decorate(ui, gauge, portrait, x, y, size, dead)
-    status.ring(ui, gauge, x, y, size, dead)
-    if dead and valid(portrait) then
+function status.tint_knockout(portrait)
+    if valid(portrait) then
         pcall(function() portrait.WBP_PalCommonCharacterIcon:SetColorAndOpacity(rgb(164, 77, 89)) end)
     end
 end

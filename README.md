@@ -127,7 +127,7 @@ Ouvre **Pals dans l’équipe** avec **P** par défaut. Sous **Relâcher le Pal*
 
 Dans les deux menus, le cadenas de favori apparaît en haut à droite du portrait. Une selle rouge en bas à gauche indique qu’il manque la selle de cette variante. Survole la selle pour afficher **Selle manquante**.
 
-La barre verte indique les PV et le trait orange la satiété. Un portrait assombri entouré de rouge avec une barre de PV vide signale un Pal K.O. L’anneau cyan indique la monture sortie. Le sac de nourriture alimente aussi les quatre Pals utilitaires, même quand ils sont rangés.
+La barre verte indique les PV et le trait orange la satiété. Un portrait teinté de rouge avec une barre de PV vide signale un Pal K.O. L’anneau cyan indique la monture sortie. Le sac de nourriture alimente aussi les quatre Pals utilitaires, même quand ils sont rangés.
 
 ### Dans la Palbox
 
