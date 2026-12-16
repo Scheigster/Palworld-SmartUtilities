@@ -79,6 +79,69 @@ def test_hold_borrows_then_restores_the_exact_items_on_release(lua, tmp_path, fu
     assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
 
 
+@pytest.mark.parametrize("full", [False, True])
+def test_release_waits_for_the_grapple_to_leave_the_hand(lua, tmp_path, full):
+    setup_grapple(lua, tmp_path, full=full)
+    lua.execute("""
+        index=0
+        remember()
+        hold()
+        local stale=obj({GetItemId=function() return grapple end})
+        local logs={}
+        print=function(s) logs[#logs+1]=s end
+        elapsed=0
+        function shooter:GetHasWeapon()
+            if elapsed<=750 then return stale end
+            return weapon
+        end
+        keys.LeftAlt=false sample()
+        local moves=swaps+exchanges
+        while elapsed<750 do
+            assert(step(), "return stopped at "..elapsed.." ms")
+            assert(index==original and selections==2 and swaps+exchanges==moves)
+        end
+        settle()
+        restored()
+        assert(selections==2 and swaps+exchanges==moves+1)
+        assert(not table.concat(logs):find("Unconfirmed selection",1,true))
+    """)
+    assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+
+
+@pytest.mark.parametrize("scroll", [False, True])
+def test_stalled_release_leaves_the_loan_for_safe_auto_stow(lua, tmp_path, scroll):
+    setup_grapple(lua, tmp_path)
+    lua.globals().scroll = scroll
+    lua.execute("""
+        hold()
+        local stale=obj({GetItemId=function() return grapple end})
+        local logs={}
+        print=function(s) logs[#logs+1]=s end
+        function shooter:GetHasWeapon() return stale end
+        elapsed=0
+        keys.LeftAlt=false sample()
+        while elapsed<750 do assert(step()) end
+        if scroll then
+            index=2
+            original=index
+        end
+        settle()
+        assert(elapsed>750 and elapsed<=3000)
+        assert(not table.concat(logs):find("Unconfirmed selection",1,true))
+        assert(index==original and selections==2 and exchanges==1)
+        assert(loadout:Get(4).item==grapple)
+    """)
+    journal = next(tmp_path.glob("tools-*.json"))
+    assert json.loads(journal.read_text())["swap"]["index"] == 4
+    lua.execute("""
+        function shooter:GetHasWeapon() return weapon end
+        for i=1,24 do sample() settle() end
+        restored()
+        assert(selections==2 and exchanges==2)
+    """)
+    assert "swap" not in json.loads(journal.read_text())
+
+
 @pytest.mark.parametrize("release_alt", [True, False])
 def test_native_click_waits_for_cable_and_pull_then_stows_once(lua, tmp_path, release_alt):
     setup_grapple(lua, tmp_path)

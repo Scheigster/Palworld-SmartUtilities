@@ -436,7 +436,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             local stable = ready and (not settle_hand or matched)
             matched = ready
             if stable and polls > 0 then
-                log("Tools: evacuation hand confirmed after %d extra reads, index=%d", polls, target)
+                log("Tools: hand confirmed after %d extra reads, action=%s index=%d", polls, action, target)
             end
             return stable
         end
@@ -444,11 +444,20 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             local pair = slots.pair(after, swap)
             -- The selector can already point at the previous item while the
             -- old actor is still in hand. Only poll this specific transition.
-            if settle_hand and polls < max_hand_polls and pair == "out"
+            local waiting = pair == "out"
                 and after.index == target and after.selected == expected and after.items[target].id == expected
-                and (after.held == swap.tool or after.hand_actor == "none" or matched) then
+                and (after.held == swap.tool or after.hand_actor == "none" or matched)
+            if (settle_hand or returning) and waiting and polls < max_hand_polls then
                 polls = polls + 1
                 return confirm(selected, done, unconfirmed, hand_poll)
+            end
+            local scrolled = after.index ~= target and after.index ~= swap.index
+            if returning and pair == "out" and (waiting or scrolled) then
+                watch(after, swap)
+                -- Auto-stow respects a manual selection but cannot reborrow a previous utility.
+                if scrolled or hold.previous == expected then
+                    return log("Tools: grapple return deferred to auto-stow, index=%d", after.index)
+                end
             end
             if pair == "out" and hand(after, swap.index, swap.tool) then watch(after, swap) end
             fail(string.format("Unconfirmed selection: action=%s target=%d expected=%s index=%d selected=%s held=%s pair=%s",
