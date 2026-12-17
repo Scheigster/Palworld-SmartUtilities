@@ -226,6 +226,22 @@ def test_missing_scan_and_visual_range_never_equip_or_mount(lua, tmp_path):
     """)
 
 
+def test_visual_range_with_held_tool_releases_alt_for_mount(lua, tmp_path):
+    nearby(lua, tmp_path)
+    lua.execute("""
+        single=true frames()
+        press("LeftAlt") settle() frames()
+        assert(loadout:Get(index).item==axe and overlay.visibility==1)
+        player.X=-360 now=0.6 frames()
+        assert(overlay.visibility==1)
+        timers[300]=nil
+        press("LeftAlt")
+        assert(timers[300])
+        timers[300]() timers[350]()
+        assert(riding and active==5 and loadout:Get(index).item==axe)
+    """)
+
+
 def test_camera_can_leave_and_reenter_view_without_new_selection(lua, tmp_path):
     lua.execute('require("config").debug = true')
     nearby(lua, tmp_path)

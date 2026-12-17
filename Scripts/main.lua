@@ -393,6 +393,14 @@ local function select_resource(ctx, report, pressed, aim, background)
     return hit
 end
 
+local function context_target(ctx, pressed)
+    local target = select_resource(ctx, nil, pressed)
+    if not target then return end
+    local _, reason = tools.can_draw(adapter.tool_snapshot(ctx), target.role)
+    if reason == "aim_held" then return end
+    return target
+end
+
 local function handle(action, press)
     if action ~= "shrink" then confirmation = nil end
     local ctx = adapter.get_context()
@@ -401,7 +409,7 @@ local function handle(action, press)
     if session.paused and not can_retry_evacuation(ctx, action) then return notify("paused") end
     if session.conflict then return notify("conflict") end
     if action == "smart" and press and context_tools then
-        local target = select_resource(ctx, nil, press.target)
+        local target = context_target(ctx, press.target)
         if press.target and not resource.same(press.target, target) then return end
         if target then
             pending = nil
@@ -821,7 +829,7 @@ local function sample_master(physical)
         master_press = { allowed = not reason and not session.paused and not session.conflict
             and not operation and not grapple }
         if context_tools and master_press.allowed and not chord then
-            master_press.target = select_resource(ctx)
+            master_press.target = context_target(ctx)
             if master_press.target then pending = nil end
         end
         if cfg.gestures and master_press.allowed and not chord then

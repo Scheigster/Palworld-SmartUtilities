@@ -235,3 +235,49 @@ def test_native_tool_row_follows_rebuilds_and_never_owns_another_player(lua, tmp
         toggle("Two")
         assert(not box.row and not localPanel.WeaponListWidgetMap[7])
     """)
+
+
+def test_direct_pickaxe_in_front_of_ore_leaves_alt_available_for_mounts(lua, tmp_path):
+    direct_loadout(lua, tmp_path)
+    lua.execute("""
+        function pc.Pawn:K2_GetActorLocation() return {X=0,Y=0,Z=80} end
+        function pc.Pawn:K2_GetActorRotation() return {Yaw=0} end
+        pc.PlayerCameraManager=obj({
+            GetCameraLocation=function() return {X=-350,Y=0,Z=130} end,
+            GetCameraRotation=function() return {Yaw=0,Pitch=0} end,
+        })
+        local rock=widget("BP_MapObject_DamagableRock0012_C")
+        local system=obj({})
+        function system:SphereOverlapComponents() error("unsupported output array") end
+        function system:SphereTraceSingle() return false end
+        function system:LineTraceSingle(owner,start,finish,channel,complex,ignore,draw,hit,selfIgnore)
+            if owner~=pc.Pawn or not selfIgnore then return false end
+            hit.ImpactPoint={X=210,Y=0,Z=130}
+            hit.HitObjectHandle={Actor={Get=function() return rock end}}
+            hit.Component={Get=function() return nil end}
+            hit.Item=-1
+            return true
+        end
+        local find=StaticFindObject
+        function StaticFindObject(path)
+            if path=="/Script/Engine.Default__KismetSystemLibrary" then return system end
+            return find(path)
+        end
+
+        press("LeftAlt") settle()
+        assert(index==7 and not timers[300])
+
+        press("LeftAlt")
+        assert(timers[300])
+        timers[300]() timers[350]()
+        assert(riding and active==5 and index==7)
+        press("LeftAlt")
+        assert(not riding and active==-1)
+
+        timers[300]=nil timers[350]=nil
+        press("LeftAlt")
+        press("LeftAlt")
+        assert(timers[350])
+        timers[350]()
+        assert(riding and active==7 and index==7)
+    """)

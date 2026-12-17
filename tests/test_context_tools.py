@@ -256,7 +256,11 @@ def test_fishing_prompt_before_draw_and_alt_release_equip_once(lua, tmp_path):
         keys.LeftAlt=false sample() settle() frames()
         assert(loadout:Get(index).item==rod and exchanges==1 and overlay.visibility==1)
         press("LeftAlt") settle()
-        assert(loadout:Get(index).item==rod and exchanges==1 and not timers[300])
+        assert(loadout:Get(index).item==rod and exchanges==1 and timers[300])
+        timers[300]() timers[350]()
+        assert(riding and active==5 and loadout:Get(index).item==rod)
+        press("LeftAlt") settle()
+        assert(not riding and active==-1 and exchanges==1)
     """)
 
 
@@ -907,9 +911,62 @@ def test_native_multicutter_suppresses_both_prompts_and_draws(lua, tmp_path):
         loadout:Get(index).item=item("LaserMiningTool",813)
         for _,node in ipairs({rock,tree}) do
             target=node frames()
+            timers[300]=nil
             press("LeftAlt") settle()
-            assert(not overlay and exchanges==0 and selections==0)
+            assert(not overlay and exchanges==0 and selections==0 and timers[300])
+            timers[300]() timers[350]()
+            assert(riding and active==5)
+            press("LeftAlt") settle()
+            assert(not riding and active==-1)
         end
+    """)
+
+
+def test_held_pickaxe_releases_alt_for_single_and_double_tap_mounts(lua, tmp_path):
+    setup_prompt(lua, tmp_path)
+    lua.execute("""
+        target=rock frames()
+        assert(overlay and overlay.visibility==3 and labels["Equip pickaxe"])
+        press("LeftAlt") settle() frames()
+        assert(loadout:Get(index).item==pick and overlay.visibility==1)
+
+        -- Single tap summons ground mount without moving away from the ore.
+        timers[300]=nil
+        press("LeftAlt")
+        assert(timers[300])
+        timers[300]() timers[350]()
+        assert(riding and active==5 and loadout:Get(index).item==pick)
+        press("LeftAlt")
+        assert(not riding and active==-1)
+
+        -- Double tap still summons the flying mount in front of the ore.
+        timers[300]=nil timers[350]=nil
+        press("LeftAlt")
+        assert(timers[300])
+        press("LeftAlt")
+        assert(timers[350])
+        timers[350]()
+        assert(riding and active==7 and loadout:Get(index).item==pick)
+        press("LeftAlt")
+        assert(not riding and active==-1)
+
+        -- Looking away mid-press does not cancel Smart Mount when the prompt was hidden.
+        timers[300]=nil
+        keys.LeftAlt=true sample()
+        target=nil
+        keys.LeftAlt=false sample()
+        assert(timers[300])
+        timers[300]() timers[350]()
+        assert(riding and active==5)
+        press("LeftAlt")
+        assert(not riding and active==-1)
+
+        -- Turning to a tree still shows the axe prompt and equips the axe instead of mounting.
+        target=tree frames()
+        assert(overlay.visibility==3 and labels["Equip axe"])
+        timers[300]=nil
+        press("LeftAlt") settle()
+        assert(loadout:Get(index).item==axe and not timers[300] and active==-1)
     """)
 
 

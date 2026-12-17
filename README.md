@@ -72,11 +72,11 @@ Règle **Maintien (ms)** ou désactive **Viser au maintien** dans DarnMenu.
 
 ### Sortir un outil en visant
 
-À pied, approche-toi à moins de 5 m d’un arbre ou d’un gisement. Si l’outil est dans sa case dédiée, **[Alt] Sortir la hache** ou **[Alt] Sortir la pioche** apparaît près de la ressource. Tu peux bouger la caméra sans garder le réticule sur le tronc. Relâche **Alt gauche** pour équiper l’outil. Un nouvel appui sur la même ressource le garde en main.
+À pied, approche-toi à moins de 5 m d’un arbre ou d’un gisement. Si l’outil est dans sa case dédiée, **[Alt] Sortir la hache** ou **[Alt] Sortir la pioche** apparaît près de la ressource. Tu peux bouger la caméra sans garder le réticule sur le tronc. Relâche **Alt gauche** pour équiper l’outil. Une fois l’outil adapté en main, le message disparaît et **Alt gauche** reste disponible pour Smart Mount sans devoir t’éloigner.
 
-Devant un arbre, une souche ou un gisement, **[Alt] Sortir le multicutter** est prioritaire sur la hache et la pioche, même à zéro de durabilité. Si tu en as rangé deux, le mod choisit celui de la case Pioche. Quand tu en tiens déjà un, le message disparaît et Alt le laisse en main.
+Devant un arbre, une souche ou un gisement, **[Alt] Sortir le multicutter** est prioritaire sur la hache et la pioche, même à zéro de durabilité. Si tu en as rangé deux, le mod choisit celui de la case Pioche. Quand tu en tiens déjà un, le message disparaît et **Alt gauche** reste disponible pour Smart Mount.
 
-Pour changer de cible, rapproche-toi de l’autre ressource et tourne ton personnage vers elle. **Approche-toi** indique que tu viens de dépasser les 5 m. Pour appeler ta monture, éloigne-toi ou tourne le dos à la ressource. **Diagnostic** affiche la distance, le nombre de ressources proches et la durée du suivi.
+Pour changer de cible, rapproche-toi de l’autre ressource et tourne ton personnage vers elle. **Approche-toi** indique que tu viens de dépasser les 5 m. Quand une action d’outil est affichée, éloigne-toi ou tourne le dos à la ressource pour appeler ta monture. **Diagnostic** affiche la distance, le nombre de ressources proches et la durée du suivi.
 
 À pied ou en selle, vise un tonneau de récupération ou l’eau près d’une ombre de poisson. Le mod détecte ces cibles jusqu’à 25 m. Quand **[Alt] Sortir la canne** apparaît, un appui bref sur **Alt gauche** équipe la canne sans te faire descendre. Le lancer, la récupération à l’aimant et le mini-jeu restent manuels. La portée du lancer reste celle du jeu.
 
