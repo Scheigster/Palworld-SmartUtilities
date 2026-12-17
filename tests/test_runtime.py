@@ -13,7 +13,12 @@ def test_picker_reads_swim_dash_and_rank_specific_glider_speed(lua, tmp_path):
         box:Get(0).pal=pal(9, "Serpent")
         local bird=pal(10, "BOSS_Eagle")
         bird.TryGetIndividualParameter=function()
-            return obj({SaveParameter={CharacterID="BOSS_Eagle", Rank=4}})
+            return obj({SaveParameter={CharacterID="BOSS_Eagle", Rank=4,
+                PassiveSkillList={ForEach=function(_,fn)
+                    for i,id in ipairs({"Legend","MoveSpeed_up_2","Deffence_up2","Stamina_Up_1"}) do
+                        fn(i,id)
+                    end
+                end}}})
         end
         box:Get(1).pal=bird
         function StaticFindObject(path)
@@ -32,6 +37,8 @@ def test_picker_reads_swim_dash_and_rank_specific_glider_speed(lua, tmp_path):
         assert(water.speed==910 and water.reserve==120)
         local glide=choice("glider")
         assert(glide.speed==1500 and glide.reserve==4 and glide.reserve_fraction==0.8)
+        assert(table.concat(glide.pal.passives,",")=="Legend,MoveSpeed_up_2,Deffence_up2,Stamina_Up_1")
+        assert(#view.search({glide},"Legend")==0)
     """)
 
 

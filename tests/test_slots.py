@@ -273,12 +273,12 @@ def test_picker_gauges_use_game_records_even_for_one_result(lua):
         end
         local jet={species_id="JetDragon",sprint=3300,stamina=110}
         assert(gauge("flying_mount",jet).speed_fraction==3300/7260)
-        jet.passives={worldtree_movespeed=true,legend=true,movespeed_up_2=true,movespeed_up_3=true}
+        jet.passives={"worldtree_movespeed","legend","movespeed_up_2","movespeed_up_3"}
         assert(gauge("flying_mount",jet).speed_fraction==1)
         local swimmer=gauge("water_mount",{species_id="PoseidonOrca",swim_dash=2000,stamina=410,
-            passives={swimspeed_up_3=true,stamina_up_3=true,stamina_up_2=true,stamina_up_1=true}})
+            passives={"swimspeed_up_3","stamina_up_3","stamina_up_2","stamina_up_1"}})
         assert(swimmer.speed_fraction==3000/8100 and swimmer.reserve_fraction==1)
-        local glide=gauge("glider",{species_id="Eagle",glide=850,rank=2,passives={movespeed_up_3=true}})
+        local glide=gauge("glider",{species_id="Eagle",glide=850,rank=2,passives={"movespeed_up_3"}})
         assert(glide.speed_fraction==0.5 and glide.reserve_fraction==0.4)
         assert(gauge("ground_mount",{species_id="Garm",sprint=9999}).speed_fraction==1)
     """)

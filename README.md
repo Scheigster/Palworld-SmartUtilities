@@ -140,12 +140,14 @@ Sous **Préréglage d’équipe**, survole un Pal utilitaire pour afficher sa fi
 Les cases **Terre**, **Eau**, **Air** et **Planeur** acceptent les gestes suivants.
 
 - **Glisser-déposer** entre une case utilitaire et la Palbox ou les Pals de l’équipe, dans les deux sens. Les coins de la case utilitaire passent au vert si le dépôt est autorisé, au rouge s’il est refusé. Dépose le Pal sur une case vide pour le déplacer ou sur un autre Pal pour échanger leurs places, même si la Palbox est pleine. Chaque Pal qui rejoint une case utilitaire doit être compatible avec son rôle.
-- **Clic gauche** sur une case débloquée, vide ou occupée, pour afficher les Pals compatibles de toutes les pages. Survole une ligne pour voir la fiche du Pal à droite, puis clique pour le choisir. Recherche par nom, espèce ou identifiant interne sans perdre le classement. En cas d’alerte de récupération sous les portraits, vérifie les occupants et renvoie les Pals concernés avant de les réassigner. La croix rouge ou un second clic sur la même case ferme le sélecteur et laisse la Palbox ouverte.
+- **Clic gauche** sur une case débloquée, vide ou occupée, pour afficher les Pals compatibles de toutes les pages. Survole une ligne pour voir la fiche du Pal à droite, puis clique pour le choisir. En cas d’alerte de récupération sous les portraits, vérifie les occupants et renvoie les Pals concernés avant de les réassigner. La croix rouge ou un second clic sur la même case ferme le sélecteur et laisse la Palbox ouverte.
 - **Déplacer** (clic droit par défaut) renvoie le Pal utilitaire en Palbox. Le renvoi reste possible si le rôle a été reverrouillé. Si la Palbox est pleine, le Pal reste en place.
 
 Un portrait barré avec une grotte orange en bas à droite indique un Pal en expédition. Tu peux consulter sa fiche. Cliquer sur sa ligne laisse le sélecteur ouvert et conserve la recherche et la page.
 
-Clique sur **Nom** ou sur l’en-tête d’une statistique pour trier tous les résultats. Un second clic inverse le sens de la flèche. Le tri conserve la recherche et revient à la première page.
+Le sélecteur s’ouvre sur **Stats**. Passe à **Passifs** pour comparer jusqu’à quatre compétences passives par Pal, dans l’ordre et les couleurs de sa fiche. La bascule conserve le tri, la page et la recherche. Celle-ci porte uniquement sur le nom, l’espèce et l’identifiant interne du Pal.
+
+Dans les deux vues, clique sur **Nom** ou sur l’en-tête d’une statistique pour trier tous les résultats. Un second clic inverse le sens de la flèche. Le tri conserve la recherche et revient à la première page.
 
 Par défaut, le sélecteur classe les montures par vitesse de sprint, ou de nage rapide pour **Eau**, puis par endurance. Il additionne les pourcentages des passifs de déplacement et d’endurance du Pal. En **Eau**, les passifs de nage s’y ajoutent. Par exemple, **Roi des vagues** seul fait passer une nage rapide de 900 à 1 350. Ces estimations excluent les effets temporaires et les compétences partenaires. Pour **Planeur**, le tri utilise la vitesse de vol plané au rang actuel, puis le rang de la compétence sur cinq.
 

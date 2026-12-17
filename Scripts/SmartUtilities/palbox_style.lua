@@ -9,6 +9,7 @@ local SADDLE = "/Game/Others/InventoryItemIcon/Texture/T_itemicon_Essential_Skil
 local LOCK = "/Game/Pal/Texture/UI/Main_Menu/T_icon_PalLock"
 local FAVORITES = { LOCK, LOCK .. "_2", LOCK .. "_3" }
 local SKILL_ICON = "/Game/Pal/Texture/UI/InGame/SkillIcon/T_icon_skill_pal_"
+local PASSIVE = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Pal/WBP_MainMenu_Pal_Skill_Passive"
 -- The native silhouettes have different transparent margins.
 local ROLE_ICONS = {
     ground_mount = { id = "017", size = 29, dx = -1, dy = 0 },
@@ -123,6 +124,37 @@ local function favorite(ui, cell, index, x, y, size)
     end
 end
 
+local function passive(ui, id, x, y)
+    local skill = widgets.blueprint(ui.pc, PASSIVE)
+    -- Keep the native rank arrow and name together in a 138 × 21 cell.
+    local slot = add(ui.panel, skill, x, y, 184, 28, 4)
+    if not valid(slot) then return false end
+    local ok = pcall(function()
+        skill:SetVisibility(3)
+        skill:SetClipping(1)
+        skill:SetRenderTransformPivot({ X = 0, Y = 0 })
+        skill:SetRenderScale({ X = 0.75, Y = 0.75 })
+        skill:SetPassiveSkill(FName(id))
+    end)
+    if not ok then
+        pcall(function() skill:RemoveFromParent() end)
+        return false
+    end
+    local text = safe(function() return skill.Text_SkillName end)
+    if valid(text) then
+        pcall(function()
+            skill:ForceLayoutPrepass()
+            -- The native text slot reserves 6 units on the left and 30 for rank arrows.
+            local width = math.min(256, text:GetDesiredSize().X + 40)
+            if width <= 184 then return end
+            local scale = 138 / width
+            slot:SetSize({ X = width, Y = 21 / scale })
+            skill:SetRenderScale({ X = scale, Y = scale })
+        end)
+    end
+    return true
+end
+
 local function hit_area(ui, title, tooltip, x, y, width, height, click)
     local button = widgets.button(ui, title, click)
     if not valid(button) then return end
@@ -133,5 +165,5 @@ local function hit_area(ui, title, tooltip, x, y, width, height, click)
     return button
 end
 
-return { label = label, rect = rect, portrait = portrait, role_icon = role_icon, hit_area = hit_area,
+return { label = label, rect = rect, portrait = portrait, role_icon = role_icon, hit_area = hit_area, passive = passive,
     locked = locked, saddle = saddle, favorite = favorite, focus_frame = focus_frame }

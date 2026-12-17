@@ -350,7 +350,8 @@ local function open_picker(ui, row)
         if not state then return end
         ui.state, ui.reuse = state, 0
         ui.pick = { role = row.role, pal = row.pal, unlocked = row.unlocked,
-            choices = view.choices(ui.cfg, state, key), page = 1, column = "speed", ascending = false }
+            choices = view.choices(ui.cfg, state, key), page = 1, column = "speed", ascending = false,
+            passives = false }
     end
     refresh(ui)
 end

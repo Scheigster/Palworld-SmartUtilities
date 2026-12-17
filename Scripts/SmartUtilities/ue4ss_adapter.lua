@@ -70,10 +70,14 @@ local function passive_ids(param, save)
     local list = safe(function() return save.PassiveSkillList end)
         or safe(function() return param:GetPassiveSkillList() end)
     if not list then return end
-    local ids = {}
+    local ids, seen = {}, {}
     local ok = pcall(function()
         list:ForEach(function(_, value)
-            ids[to_text(unwrap(value)):lower()] = true
+            local id = to_text(unwrap(value))
+            local key = id:lower()
+            if key ~= "" and key ~= "none" and not seen[key] then
+                ids[#ids + 1], seen[key] = id, true
+            end
         end)
     end)
     if ok then return ids end
@@ -1101,9 +1105,8 @@ function adapter.snapshot(ctx, with_box, picker_key)
     end
     if with_box then
         local travel = picker_key and travel_reader(picker_key)
-        local with_passives = picker_key and picker_key ~= "glider"
         for i = 0, state.capacity - 1 do
-            local slot, pal = inspect(ctx.palbox_container, i, with_passives)
+            local slot, pal = inspect(ctx.palbox_container, i, picker_key ~= nil)
             -- Unreadable Palbox entries are never valid destinations.
             if not slot or pal then state.occupied[i] = true end
             if pal then

@@ -8,6 +8,14 @@ Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relev
 
 Suivre la [procédure commune d’intégration à l’UI vanilla](../../PalworldMods/docs/VANILLA_UI.md). Pour Smart Spheres, comparer un Pal sauvage et un alpha avec plusieurs types de sphères disponibles et une sphère différente de la recommandation équipée. Vérifier la ligne sous les PV du premier et celle de la barre de boss du second. Éloigner le réticule jusqu’à la fermeture de la jauge, revenir sur la cible, puis passer d’un Pal à l’autre. Contrôler ensemble la visibilité de la jauge, l’identité du Pal et la suggestion. Équiper la sphère recommandée doit masquer uniquement la suggestion.
 
+### Vues Stats et Passifs du 17 décembre 2026
+
+Sur « SU Palbox Pleine », Steam 1.1 build 27199634, en anglais à 2 560 × 1 440 avec PalboxSearchbar et PalBoxReorganized128x30, ouvrir la case Terre à la base. La sonde a monté la vue du mod dans la Palbox du joueur, sans autoriser d’échange. Les boutons ont été actionnés par leurs événements UMG.
+
+- Comparer les quatre `WBP_MainMenu_Pal_Skill_Passive` de la fiche du Starryon #556 avec sa ligne. Les badges du sélecteur ont repris les noms, l’ordre et les couleurs natifs. Sur les premières pages Terre, Eau, Air et Planeur, la sonde a contrôlé respectivement 13, 5, 3 et 6 badges, tous en visibilité 3 et associés aux bons identifiants. Vérifier les noms longs « Stronghold Strategist » et « Remarkable Craftsmanship ».
+- Filtrer sur « Starryon », trier par endurance, passer en page 2 puis faire un aller-retour entre Passifs et Stats. Les 14 badges de la page ont conservé leur ordre. Le filtre « Serenity » n’a trouvé aucun Pal, bien que le #559 ait ce passif.
+- Fermer depuis Passifs et rouvrir le sélecteur. La case a récupéré le focus et la liste s’est ouverte sur Stats. Les commandes en français ont été contrôlées avec le jeu en anglais. La localisation des badges suit la langue du jeu. Les gestes physiques et les autres résolutions restent à vérifier.
+
 ### Sélecteur sur une case occupée, 17 décembre 2026
 
 Sur « SU Palbox Pleine » (Steam 27199634, anglais, 2 560 × 1 440, échelle Slate 1,333, PalboxSearchbar actif), la sonde UEBridge a remonté la vue du mod dans la Palbox active et simulé un clic gauche sur la case Terre occupée. L’appui a activé le glisser-déposer. Le relâchement a ouvert le sélecteur avec 19 candidats après la sortie du callback. Un second clic a fermé le sélecteur en laissant la Palbox ouverte.

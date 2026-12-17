@@ -53,6 +53,19 @@ local function gauge(panel, source, x, y, value, fraction, color)
     add(panel.panel, bar, x, y + 29, 108, 10, 3)
 end
 
+local function passives(panel, ids, y, lang)
+    if not ids or #ids == 0 then
+        label(panel, ids and t(lang, "box_no_passives") or "—", 204, y + 20, 281, 24, 12, muted)
+        return
+    end
+    for i = 0, math.min(4, #ids) - 1 do
+        local x, top = 204 + (i % 2) * 143, y + 9 + (i // 2) * 24
+        if not style.passive(panel, ids[i + 1], x, top) then
+            label(panel, "—", x, top, 138, 21, 12, muted)
+        end
+    end
+end
+
 local function option(panel, title, tooltip, x, y, w, h, action, background, pal)
     local frame, tint = native.card(panel, background, x, y, w, h)
     if not valid(frame) then
@@ -272,11 +285,18 @@ local function results(ui)
         option(panel, pal.display_name, tooltip, 12, y, WIDTH - 24, height, assign, background, pal)
         style.portrait(panel, pal, 18, y + 5, height - 10)
         y = y + (height - 64) / 2
-        label(panel, pal.display_name, 76, y + 7, 178, 25, 15, pal.expedition and muted or white, true)
+        local left = pick.passives and 14 + height or 76
+        local name_width = pick.passives and 198 - left or 178
+        label(panel, pal.display_name, left, y + 7, name_width, 25, pick.passives and 13 or 15,
+            pal.expedition and muted or white, true)
         local detail = t(lang, "level", pal.level) .. "  ·  #" .. (pal.slot_index + 1)
-        label(panel, detail, 76, y + 33, 178, 22, 12, muted, true)
-        gauge(panel, hp, 264, y + 11, row.speed, row.speed_fraction, speed)
-        gauge(panel, hunger, 382, y + 11, row.reserve, row.reserve_fraction, reserve)
+        label(panel, detail, left, y + 33, name_width, 22, 12, muted, true)
+        if pick.passives then
+            passives(panel, pal.passives, y, lang)
+        else
+            gauge(panel, hp, 264, y + 11, row.speed, row.speed_fraction, speed)
+            gauge(panel, hunger, 382, y + 11, row.reserve, row.reserve_fraction, reserve)
+        end
     end
     if pages == 0 then
         label(panel, t(lang, "none"), 12, layout.height / 2 - 16, WIDTH - 24, 32, 16, muted)
@@ -318,6 +338,41 @@ function picker.update(ui, redraw)
     results(ui)
 end
 
+local function header_button(ui, panel, key, title, x, y, width, height, action)
+    local wash = rect(panel, rgb(0, 194, 248, 0.14), x, y, width, height, 2)
+    if valid(wash) then pcall(function() wash:SetVisibility(1) end) end
+    local header = { button = style.hit_area(panel, title, nil, x, y, width, height, action),
+        wash = wash, strokes = {} }
+    ui.headers[key] = header
+    return header
+end
+
+local function view_tabs(ui, panel)
+    local pick = ui.pick
+    local x, width = 300, 90
+    rect(panel, rgb(14, 27, 33, 0.72), x, 1, width * 2, 26, 1)
+    local active = rect(panel, focus, x, 25, width, 2, 3)
+    local function indicate()
+        if valid(active) then
+            pcall(function() active:SetRenderTranslation({ X = pick.passives and width or 0, Y = 0 }) end)
+        end
+    end
+    local function tab(key, show_passives, left)
+        local title = t(ui.lang, key)
+        label(panel, title, left, 3, width, 22, 12, white)
+        header_button(ui, panel, key, title, left, 1, width, 26, function()
+            if not ui.current(ui) or ui.busy or ui.pick ~= pick then return end
+            if pick.passives == show_passives then return end
+            pick.passives = show_passives
+            indicate()
+            picker.update(ui, true)
+        end)
+    end
+    tab("box_stats", false, x)
+    tab("box_passives", true, x + width)
+    indicate()
+end
+
 local function sort_indicator(ui)
     for column, header in pairs(ui.headers) do
         for side, stroke in pairs(header.strokes) do
@@ -342,15 +397,12 @@ local function sort_header(ui, panel, column, title, x, width)
         sort_indicator(ui)
         picker.update(ui, true)
     end
-    local wash = rect(panel, rgb(0, 194, 248, 0.14), x, 32, width, 29, 2)
-    if valid(wash) then pcall(function() wash:SetVisibility(1) end) end
-    label(panel, title, x, 36, width - 12, 22, 12, muted)
-    local header = { button = style.hit_area(panel, title, nil, x, 32, width, 29, sort),
-        wash = wash, strokes = {} }
+    rect(panel, rgb(68, 95, 104, 0.27), x, 33, width, 27, 1)
+    label(panel, title, x, 37, width - 14, 22, 11, muted)
+    local header = header_button(ui, panel, column, title, x, 32, width, 29, sort)
     for _, side in ipairs({ -1, 1 }) do
         header.strokes[side] = rect(panel, focus, x + width - 13 + side * 2.5, 46, 8, 2, 4)
     end
-    ui.headers[column] = header
 end
 
 local function popup_top(ui)
@@ -387,7 +439,7 @@ function picker.draw(ui, refresh)
     panel.head, panel.design = ui.head, { width = WIDTH, height = height }
     native.party_header(panel, "")
     local icon = style.role_icon(panel, key, 20, 14, white)
-    label(panel, t(lang, "box_pick"), icon and 38 or 14, 3, WIDTH - 72, 24, 13, white, true)
+    label(panel, t(lang, "box_pick"), icon and 38 or 14, 3, 252, 24, 13, white, true)
     close_button(ui, panel, refresh)
     local speed_key = key == "water_mount" and "box_swim" or key == "glider" and "box_glide" or "box_speed"
     local search = widgets.construct(ui.tree, "/Script/UMG.EditableText")
@@ -419,9 +471,11 @@ function picker.draw(ui, refresh)
         if pick.query then pcall(function() search:SetText(FText(pick.query)) end) end
     end
     ui.headers = {}
-    sort_header(ui, panel, "name", t(lang, "box_name"), 174, 84)
-    sort_header(ui, panel, "speed", t(lang, speed_key), 264, 112)
-    sort_header(ui, panel, "reserve", t(lang, key == "glider" and "box_rank" or "box_stamina"), 382, 112)
+    view_tabs(ui, panel)
+    label(panel, t(lang, "box_sort"), 171, 38, 61, 22, 10, muted)
+    sort_header(ui, panel, "name", t(lang, "box_name"), 232, 62)
+    sort_header(ui, panel, "speed", t(lang, speed_key), 297, 102)
+    sort_header(ui, panel, "reserve", t(lang, key == "glider" and "box_rank" or "box_stamina"), 402, 102)
     sort_indicator(ui)
     results(ui)
 end

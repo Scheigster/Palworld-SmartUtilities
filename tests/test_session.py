@@ -1382,6 +1382,103 @@ def test_picker_header_clicks_sort_all_pages_and_keep_the_filter(lua, tmp_path):
     """)
 
 
+def test_picker_distinguishes_empty_and_unreadable_passives_and_reopens_on_stats(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        function wolf:TryGetIndividualParameter()
+            return obj({SaveParameter={CharacterID="Garm",PassiveSkillList={ForEach=function() end}}})
+        end
+        choose_ground()
+        click(buttons.Passives)
+        local empty,unknown=0,0
+        for w in pairs(buttons.Garm:GetParent().children) do
+            if w.text=="No passives" then empty=empty+1 end
+            if w.text=="—" then unknown=unknown+1 end
+            assert(not w.percent)
+        end
+        assert(empty==1 and unknown==1)
+        local stale=buttons.Passives
+        click(buttons.Close)
+        choose_ground()
+        click(stale)
+        local bars=0
+        for w in pairs(buttons.Garm:GetParent().children) do if w.percent then bars=bars+1 end end
+        assert(bars==4)
+        close_box()
+    """)
+
+
+def test_picker_switches_to_native_passives_without_losing_filter_sort_or_page(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local lib,lookup=StaticFindObject("WidgetBlueprintLibrary"),StaticFindObject
+        local create,skillClass=lib.Create,obj({})
+        function StaticFindObject(path)
+            if path:find("WBP_MainMenu_Pal_Skill_Passive_C") then return skillClass end
+            return lookup(path)
+        end
+        function lib:Create(owner,cls,...)
+            if cls~=skillClass then return create(self,owner,cls,...) end
+            local w=StaticConstructObject()
+            function w:SetClipping(value) self.clipping=value end
+            function w:SetPassiveSkill(id) self.skill=id end
+            return w
+        end
+        box=container(8)
+        for i=0,7 do
+            local p=pal(100+i,"Garm")
+            function p:TryGetIndividualParameter()
+                return obj({SaveParameter={CharacterID="Garm",NickName=i==7 and "Other" or "Wolf "..(6-i),
+                    PassiveSkillList={ForEach=function(_,fn)
+                        fn(1,"Legend")
+                        if i==0 then fn(2,"Runner") fn(3,"Cold") fn(4,"Serenity") end
+                    end}}})
+            end
+            box:Get(i).pal=p
+        end
+        timers[300]()
+        press_role(5)
+        local popup,search=window:GetParent()
+        for w in pairs(popup.children) do if w.hint then search=w end end
+        search:SetText("Wolf")
+        click(buttons.Name)
+        click(buttons[">"])
+        local old=buttons["Wolf 6"]
+        local function check(passives)
+            local panel=buttons["Wolf 6"]:GetParent()
+            local bars,skills=0,{}
+            for w in pairs(panel.children) do
+                if w.percent then bars=bars+1 end
+                if w.skill then
+                    assert(w.visibility==3 and not skills[w.skill])
+                    skills[w.skill]=w.position
+                end
+            end
+            assert(buttons["Wolf 6"].position.Y==64 and search:GetParent()==popup and search.text=="Wolf")
+            if passives then
+                assert(bars==0 and skills.Legend.X<skills.Runner.X and skills.Cold.X<skills.Serenity.X)
+                assert(skills.Legend.Y==skills.Runner.Y and skills.Cold.Y==skills.Serenity.Y)
+                assert(skills.Legend.Y<skills.Cold.Y)
+            else
+                assert(bars==2 and not next(skills))
+            end
+        end
+        check(false)
+        click(assert(buttons.Passives))
+        check(true)
+        click(old)
+        assert(party:Get(5):IsEmpty())
+        click(buttons.Stats)
+        check(false)
+        click(buttons.Passives)
+        check(true)
+        local target=box:Get(0).pal
+        click(buttons["Wolf 6"])
+        assert(party:Get(5).pal==target)
+        close_box()
+    """)
+
+
 @pytest.mark.parametrize("base", [False, True])
 def test_palbox_picker_pages_retire_choices_and_exclude_other_roles(lua, tmp_path, base):
     setup_palbox(lua, tmp_path)
