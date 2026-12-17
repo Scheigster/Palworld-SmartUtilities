@@ -230,7 +230,8 @@ local function fallback_bounds(ui)
     if ui.team then
         return { x = w / 2 - 812 * scale, y = h / 2 + 260 * scale, scale = scale, source = "team" }
     end
-    return { x = w / 2 - 760 * scale, y = h / 2 + 176 * scale, scale = scale, source = "viewport" }
+    return { x = w / 2 - 760 * scale, y = h / 2 + 176 * scale, center_y = h / 2,
+        scale = scale, source = "viewport" }
 end
 
 local function read_position(slot)
@@ -271,7 +272,10 @@ local function place(ui)
     local pos = read_position(slot)
     local old = ui.bounds
     if matches(old, bounds) and old.scale == bounds.scale and old.extra == bounds.extra then
-        if not pos or matches(pos, ui.translated or bounds) then return end
+        if not pos or matches(pos, ui.translated or bounds) then
+            if valid(ui.popup) then picker.align(ui) end
+            return
+        end
     end
 
     -- Some Canvas slots accept coordinates without exposing a readable FVector2D.
@@ -346,7 +350,7 @@ local function open_picker(ui, row)
         if not state then return end
         ui.state, ui.reuse = state, 0
         ui.pick = { role = row.role, pal = row.pal, unlocked = row.unlocked,
-            choices = view.choices(ui.cfg, state, key), page = 1 }
+            choices = view.choices(ui.cfg, state, key), page = 1, column = "speed", ascending = false }
     end
     refresh(ui)
 end
@@ -556,7 +560,7 @@ refresh = function(ui, completed)
         local key = ui.pick.role.key
         local state = adapter.snapshot(ui.ctx, true, key)
         if not state then return suspend(ui) end
-        ui.pick.choices = view.choices(ui.cfg, state, key)
+        ui.pick.choices = view.choices(ui.cfg, state, key, ui.pick.column, ui.pick.ascending)
     end
     local hint = ui.busy and "box_wait" or "box_title"
     if ui.pick then parts[#parts + 1] = ui.pick.role.key end

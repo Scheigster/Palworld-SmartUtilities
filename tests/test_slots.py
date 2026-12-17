@@ -227,6 +227,29 @@ def test_picker_ranks_eligible_mounts_by_role_speed_then_stamina(lua):
     """)
 
 
+def test_picker_sorts_each_column_with_missing_stats_last_and_stable_ties(lua):
+    lua.execute("""
+        local view = require("SmartUtilities.view_model")
+        local rows = {
+            {pal={display_name="Birch",slot_index=1},speed=900,reserve=100},
+            {pal={display_name="ash",slot_index=2},speed=800,reserve=200},
+            {pal={display_name="Ash",slot_index=0},speed=800,reserve=200},
+            {pal={display_name="Cedar",slot_index=3}},
+        }
+        local function order(column, ascending)
+            view.sort_choices(rows, column, ascending)
+            local indices = {}
+            for i,row in ipairs(rows) do indices[i]=row.pal.slot_index end
+            return table.concat(indices)
+        end
+        assert(order("reserve",false)=="0213")
+        assert(order("reserve",true)=="1023")
+        assert(order("speed",true)=="0213")
+        assert(order("name",false)=="3102")
+        assert(order("name",true)=="0213")
+    """)
+
+
 def test_expedition_blocks_assignment_drop_and_restore_before_recall(lua):
     lua.execute("""
         local manager = require("SmartUtilities.slot_manager")

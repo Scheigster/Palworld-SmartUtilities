@@ -1200,7 +1200,13 @@ def test_palbox_picker_lists_the_whole_box_and_selects_by_identity(lua, tmp_path
             if w.text then labels[w.text]=w end
             for child in pairs(w.children or {}) do if child.percent then bars=bars+1 end end
         end
-        assert(labels.Speed and labels.Stamina and not labels.Attack and bars==4)
+        assert(labels.Speed and labels.Stamina and labels.Name and not labels.Attack and bars==4)
+        local title=assert(labels["Choose a Pal"])
+        local icon
+        for w in pairs(popup.children) do
+            if w.texture and w.texture.skill=="017" then icon=w end
+        end
+        assert(icon and icon.position.X+icon.size.X<=title.position.X and icon.visibility==3)
         assert(labels.Stamina.Font.TypefaceFontName=="Palbox")
         box:Get(0).pal,box:Get(1).pal=alpaca,wolf
         click(choice)
@@ -1241,6 +1247,38 @@ def test_palbox_shift_click_on_occupied_slot(lua, tmp_path, unlocked):
     """)
 
 
+def test_picker_suspends_palbox_cancel_only_while_editing(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local enabled, transitions = true, 0
+        function menu:ClearCancelAction() enabled=false transitions=transitions+1 end
+        function menu:ResetCancelAction() enabled=true transitions=transitions+1 end
+        choose_ground()
+        local search
+        for w in pairs(window:GetParent().children) do if w.hint then search=w end end
+        local focus=false
+        function search:HasKeyboardFocus() return focus end
+        function search:IsHovered() return true end
+        timers[16]()
+        assert(enabled and transitions==0)
+        focus=true
+        timers[16]()
+        search:SetText("a")
+        timers[300]()
+        search:SetText("")
+        timers[16]()
+        assert(not enabled and transitions==1)
+        focus=false
+        timers[16]()
+        assert(enabled and transitions==2)
+        focus=true
+        timers[16]()
+        click(buttons.Close)
+        assert(enabled and transitions==4)
+        close_box()
+    """)
+
+
 def test_palbox_search_retires_stale_clicks_and_preserves_input(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
@@ -1248,7 +1286,7 @@ def test_palbox_search_retires_stale_clicks_and_preserves_input(lua, tmp_path):
         local popup=window:GetParent()
         local search
         for w in pairs(popup.children) do if w.hint then search=w end end
-        assert(search and search.hint:find("Search"))
+        assert(search and search.hint=="Search")
         local ink=search.WidgetStyle.ColorAndOpacity.SpecifiedColor
         assert(ink and ink.R>0.8 and ink.G>0.8 and ink.B>0.8)
         assert(search.WidgetStyle.Font.Size==12)
@@ -1258,7 +1296,7 @@ def test_palbox_search_retires_stale_clicks_and_preserves_input(lua, tmp_path):
         local function focused_border()
             timers[16]()
             for w in pairs(popup.children) do
-                if w.color and w.position.Y<=search.position.Y and w.position.Y>=28
+                if w.color and w.position.X<=search.position.X and w.position.Y<=search.position.Y and w.position.Y>=28
                     and w.color.B>0.8 and w.color.R<0.1 then return true end
             end
         end
@@ -1290,6 +1328,56 @@ def test_palbox_search_retires_stale_clicks_and_preserves_input(lua, tmp_path):
     """)
 
 
+def test_picker_header_clicks_sort_all_pages_and_keep_the_filter(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local lookup=StaticFindObject
+        function StaticFindObject(path)
+            if path:find("DT_PalMonsterParameter_Common") then
+                return obj({FindRow=function(_,id)
+                    if id=="Garm" then return {RideSprintSpeed=900,Stamina=100} end
+                    if id=="Alpaca" then return {RideSprintSpeed=500,Stamina=200} end
+                end})
+            end
+            return lookup(path)
+        end
+        box=container(8)
+        for i=0,7 do
+            local species=i==7 and "Alpaca" or "Garm"
+            local p=pal(100+i,species)
+            function p:TryGetIndividualParameter()
+                return obj({SaveParameter={CharacterID=species,NickName=i==0 and "Other" or "Pal "..i,Level=50}})
+            end
+            box:Get(i).pal=p
+        end
+        timers[300]()
+        press_role(5)
+        local search
+        for w in pairs(window:GetParent().children) do if w.hint then search=w end end
+        search:SetText("Pal")
+        timers[300]()
+        local name, speed, stamina=buttons.Name,buttons.Speed,buttons.Stamina
+        click(buttons[">"])
+        local stale=buttons["Pal 7"]
+        local function first(button, expected)
+            buttons={}
+            click(button)
+            assert(buttons[expected] and buttons[expected].position.Y==64 and not buttons.Other)
+            assert(search:GetParent()==window:GetParent() and search.text=="Pal")
+        end
+        first(stamina,"Pal 7")
+        first(stamina,"Pal 1")
+        first(name,"Pal 1")
+        first(name,"Pal 7")
+        first(speed,"Pal 1")
+        first(speed,"Pal 7")
+        click(stale)
+        assert(party:Get(5):IsEmpty())
+        click(buttons["Pal 7"])
+        assert(party:Get(5).pal and box:Get(7):IsEmpty())
+    """)
+
+
 @pytest.mark.parametrize("base", [False, True])
 def test_palbox_picker_pages_retire_choices_and_exclude_other_roles(lua, tmp_path, base):
     setup_palbox(lua, tmp_path)
@@ -1308,12 +1396,10 @@ def test_palbox_picker_pages_retire_choices_and_exclude_other_roles(lua, tmp_pat
         timers[300]()
         press_role(5)
         assert(buttons["Wolf 4"] and not buttons["Wolf 6"] and not buttons.Eagle)
-        if base then
-            assert(not buttons["Wolf 5"] and window:GetParent().Slot:GetPosition().Y+716+
-                window.size.Y<=640, "the selector must leave the base camp header visible")
-        else
-            assert(buttons["Wolf 5"])
-        end
+        local popup=window:GetParent()
+        local top=716+popup.Slot:GetPosition().Y+(popup.translation and popup.translation.Y or 0)
+        assert(top+(base and 210 or 270)==540)
+        assert((buttons["Wolf 5"]==nil)==base)
         local first=buttons["Wolf 0"]
         hovered=first
         timers[16]()
@@ -1485,7 +1571,7 @@ def test_palbox_position_uses_last_party_row_and_checks_screen_owner(lua, tmp_pa
     """)
 
 
-def test_palbox_batch_change_leaves_the_picker_over_the_grid(lua, tmp_path):
+def test_palbox_batch_change_keeps_the_picker_centered(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
         local shown, height = true, 0
@@ -1501,18 +1587,18 @@ def test_palbox_batch_change_leaves_the_picker_over_the_grid(lua, tmp_path):
         local function picker_top()
             return root.position.Y + popup.Slot:GetPosition().Y + (popup.translation and popup.translation.Y or 0)
         end
-        assert(picker_top()==190)
+        assert(picker_top()==270)
         height=44
         timers[300]()
-        assert(root.position.Y==769 and picker_top()==190)
+        assert(root.position.Y==769 and picker_top()==270)
         shown=false
         timers[300]()
-        assert(root.position.Y==716 and picker_top()==190)
+        assert(root.position.Y==716 and picker_top()==270)
         -- Outside a base in 1.1 the wrapper is visible but its only button is collapsed.
         height,shown=0,true
         screen.WBP_CommonButton_Preset_1=obj({IsVisible=function() return false end})
         timers[300]()
-        assert(root.position.Y==716 and picker_top()==190)
+        assert(root.position.Y==716 and picker_top()==270)
         assert(window:GetParent()==popup, "moving the utility row must preserve the open search")
         close_box()
     """)
@@ -1536,6 +1622,11 @@ def test_palbox_missing_geometry_uses_nonzero_canvas_offsets_and_recovers(lua, t
         assert(root.position.X==530 and root.position.Y==716)
         choose_ground()
         assert(root.position.X==530 and root.position.Y==716)
+        local popup=window:GetParent()
+        viewport.X,viewport.Y=1280,960
+        timers[300]()
+        local top=popup.Slot:GetPosition().Y+(popup.translation and popup.translation.Y or 0)
+        assert(root.position.Y+(top+270)*0.5==360)
         close_box()
     """)
 

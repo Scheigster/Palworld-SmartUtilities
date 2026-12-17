@@ -1,4 +1,5 @@
 local widgets = require("SLib.widgets")
+local ue = require("SLib.ue4ss_read")
 local adapter = require("SmartUtilities.ue4ss_adapter")
 local style = require("SmartUtilities.palbox_style")
 local t = require("SmartUtilities.i18n").t
@@ -18,10 +19,27 @@ local edge, focus = rgb(158, 177, 180, 0.32), rgb(0, 194, 248)
 local speed, reserve = rgb(0, 194, 248), rgb(242, 151, 64)
 local search_edge = rgb(129, 158, 163, 0.65)
 
-local function highlighted(button)
-    return widgets.hovered(button) or (valid(button) and safe(function()
+local function focused(button)
+    return valid(button) and safe(function()
         return button:HasKeyboardFocus() or button:HasFocusedDescendants()
-    end) == true)
+    end) == true
+end
+
+local function highlighted(button)
+    return widgets.hovered(button) or focused(button)
+end
+
+-- CommonUI routes the Palbox cancel actions before Slate edits the text.
+local function editing(ui, active)
+    if active and not ui.cancel_suspended and valid(ui.menu) then
+        if safe(function() return ui.menu.IsEnableCancelAction end) == false then return end
+        ui.cancel_suspended = pcall(function() ui.menu:ClearCancelAction() end)
+    elseif not active and ui.cancel_suspended then
+        ui.cancel_suspended = nil
+        if valid(ui.menu) and safe(function() return ui.menu:IsActivated() end) ~= false then
+            pcall(function() ui.menu:ResetCancelAction() end)
+        end
+    end
 end
 
 local function gauge(panel, source, x, y, value, fraction, color)
@@ -119,8 +137,17 @@ function picker.hover(ui, choice)
             end)
         end
     end
+    local typing = focused(ui.search)
+    editing(ui, typing)
+    for _, header in pairs(ui.headers or {}) do
+        local hot = highlighted(header.button)
+        if hot ~= header.hot and valid(header.wash) then
+            header.hot = hot
+            pcall(function() header.wash:SetVisibility(hot and 3 or 1) end)
+        end
+    end
     if valid(ui.search_edge) then
-        local active = highlighted(ui.search)
+        local active = typing or widgets.hovered(ui.search)
         if active ~= ui.search_active then
             ui.search_active = active
             pcall(function() ui.search_edge:SetBrushColor(active and focus or search_edge) end)
@@ -207,9 +234,11 @@ local function close_button(ui, panel, refresh)
 end
 
 function picker.release(ui)
+    editing(ui, false)
     picker.clear(ui)
     if ui.results then widgets.release(ui.results) end
     ui.results, ui.search, ui.popup = nil, nil, nil
+    ui.headers, ui.popup_top = nil, nil
     ui.search_edge, ui.search_active = nil, nil
     ui.close_button, ui.close_art, ui.close_active = nil, nil, nil
 end
@@ -275,11 +304,12 @@ local function results(ui)
     if pick.page < pages then page(">", 312, 1) end
 end
 
-function picker.update(ui, page_changed)
+function picker.update(ui, redraw)
     if not ui.pick or not valid(ui.popup) then return end
     local query = valid(ui.search) and safe(function() return ui.search:GetText():ToString() end) or ""
-    if not page_changed and query == (ui.pick.query or "") then return end
-    if not page_changed then ui.pick.query, ui.pick.page = query, 1 end
+    if query ~= (ui.pick.query or "") then
+        ui.pick.query, ui.pick.page = query, 1
+    elseif not redraw then return end
     picker.clear(ui)
     if ui.results then
         widgets.release(ui.results)
@@ -288,9 +318,56 @@ function picker.update(ui, page_changed)
     results(ui)
 end
 
+local function sort_indicator(ui)
+    for column, header in pairs(ui.headers) do
+        for side, stroke in pairs(header.strokes) do
+            if valid(stroke) then
+                pcall(function()
+                    stroke:SetVisibility(column == ui.pick.column and 3 or 1)
+                    stroke:SetRenderTransformAngle(side * (ui.pick.ascending and 45 or -45))
+                end)
+            end
+        end
+    end
+end
+
+local function sort_header(ui, panel, column, title, x, width)
+    local pick = ui.pick
+    local function sort()
+        if not ui.current(ui) or ui.busy or ui.pick ~= pick then return end
+        if pick.column == column then pick.ascending = not pick.ascending
+        else pick.ascending = column == "name" end
+        pick.column, pick.page = column, 1
+        view.sort_choices(pick.choices, column, pick.ascending)
+        sort_indicator(ui)
+        picker.update(ui, true)
+    end
+    local wash = rect(panel, rgb(0, 194, 248, 0.14), x, 32, width, 29, 2)
+    if valid(wash) then pcall(function() wash:SetVisibility(1) end) end
+    label(panel, title, x, 36, width - 12, 22, 12, muted)
+    local header = { button = style.hit_area(panel, title, nil, x, 32, width, 29, sort),
+        wash = wash, strokes = {} }
+    for _, side in ipairs({ -1, 1 }) do
+        header.strokes[side] = rect(panel, focus, x + width - 13 + side * 2.5, 46, 8, 2, 4)
+    end
+    ui.headers[column] = header
+end
+
+local function popup_top(ui)
+    local bounds = ui.bounds
+    local center = bounds.center_y or safe(function()
+        local w, h = ue.viewport(ui.layout_lib, ui.pc)
+        local point = ue.canvas_point(ui.layout_lib, ui.pc, ui.slate, ui.canvas, { X = w / 2, Y = h / 2 })
+        return point and point.Y or h / 2
+    end) or 540
+    return (center - bounds.y) / bounds.scale - ui.pick.layout.height / 2
+end
+
 function picker.align(ui)
-    -- Only the party column moves when the base action is available.
-    pcall(function() ui.popup:SetRenderTranslation({ X = 0, Y = -ui.bounds.extra }) end)
+    local top = popup_top(ui)
+    if top ~= ui.popup_top and pcall(function() ui.popup.Slot:SetPosition({ X = 440, Y = top }) end) then
+        ui.popup_top = top
+    end
 end
 
 function picker.draw(ui, refresh)
@@ -301,23 +378,25 @@ function picker.draw(ui, refresh)
     local height = pick.layout.height
     local panel = { panel = widgets.construct(ui.tree, "/Script/UMG.CanvasPanel"), tree = ui.tree,
         pc = ui.pc, font_source = ui.font_source, actions = ui.actions, options = {} }
-    if not valid(add(ui.panel, panel.panel, 440, -526, WIDTH, height, 60)) then return end
+    ui.popup_top = popup_top(ui)
+    if not valid(add(ui.panel, panel.panel, 440, ui.popup_top, WIDTH, height, 60)) then return end
     -- Keep gaps between choices from passing clicks to the Palbox grid underneath.
     pcall(function() panel.panel:SetVisibility(0) end)
     ui.popup = panel.panel
-    picker.align(ui)
     native.dialog(panel, WIDTH, height)
     panel.head, panel.design = ui.head, { width = WIDTH, height = height }
-    native.party_header(panel, t(lang, "box_pick", t(lang, key)), WIDTH - 28)
+    native.party_header(panel, "")
+    local icon = style.role_icon(panel, key, 20, 14, white)
+    label(panel, t(lang, "box_pick"), icon and 38 or 14, 3, WIDTH - 72, 24, 13, white, true)
     close_button(ui, panel, refresh)
     local speed_key = key == "water_mount" and "box_swim" or key == "glider" and "box_glide" or "box_speed"
     local search = widgets.construct(ui.tree, "/Script/UMG.EditableText")
     if valid(search) then
-        ui.search_edge = rect(panel, search_edge, 12, 32, 248, 29, 6)
-        rect(panel, rgb(17, 30, 36), 13, 33, 246, 27, 7)
+        ui.search_edge = rect(panel, search_edge, 12, 32, 158, 29, 6)
+        rect(panel, rgb(17, 30, 36), 13, 33, 156, 27, 7)
         local preset = safe(function() return ui.screen.WBP_CommonButton_Preset.WidgetTree.RootWidget end)
         local source = native.child(native.child(preset, "Overlay_Default"), "Base")
-        native.image(panel, source, 13, 33, 246, 27, 7)
+        native.image(panel, source, 13, 33, 156, 27, 7)
         -- Set the Slate style before AddChildToCanvas constructs the editable widget.
         if valid(ui.font_source) then
             pcall(function()
@@ -334,13 +413,16 @@ function picker.draw(ui, refresh)
         end)
         pcall(function() search:SetClipping(1) end)
     end
-    if valid(add(panel.panel, search, 18, 35, 236, 24, 8)) then
+    if valid(add(panel.panel, search, 18, 35, 146, 24, 8)) then
         ui.search = search
         pcall(function() search:SetHintText(FText(t(lang, "search"))) end)
         if pick.query then pcall(function() search:SetText(FText(pick.query)) end) end
     end
-    label(panel, t(lang, speed_key), 264, 36, 108, 22, 12, muted)
-    label(panel, t(lang, key == "glider" and "box_rank" or "box_stamina"), 382, 36, 108, 22, 12, muted)
+    ui.headers = {}
+    sort_header(ui, panel, "name", t(lang, "box_name"), 174, 84)
+    sort_header(ui, panel, "speed", t(lang, speed_key), 264, 112)
+    sort_header(ui, panel, "reserve", t(lang, key == "glider" and "box_rank" or "box_stamina"), 382, 112)
+    sort_indicator(ui)
     results(ui)
 end
 

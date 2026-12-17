@@ -76,6 +76,14 @@ Résultat sur le HUD local et les deux menus à 1 920 × 1 080 (échelle 1) et 1
 
 Un crash moteur lors du passage de l’inventaire à l’équipe après changement de résolution n’a pas été reproduit après relance, sur quatre ouvertures de l’équipe et deux de la Palbox à 1 600 × 900. Cause indéterminée.
 
+### Sélecteur de Pals du 17 décembre 2026
+
+Sur « SU Palbox Pleine », Steam 1.1 build 27199634, en anglais à 2 560 × 1 440, ouvrir le gestionnaire à la base. La sonde a monté la vue du mod dans le canvas de la Palbox active, avec les affectations désactivées. PalboxSearchbar et PalBoxReorganized128x30 étaient actifs.
+
+- Les quatre rôles ont conservé le même centre vertical. Le panneau de 420 unités commence à 330 dans le viewport de hauteur 1 080, même avec les 49 unités supplémentaires du bouton de changement des Pals de la base. Le sélecteur recouvre une partie de la liste de base jusqu’à sa fermeture.
+- Cliquer sur les en-têtes via UMG. Le tri d’endurance est passé de Starryon (230) à Pyrin Noct (100) en inversant le sens. Le tri par nom a commencé par Chillet. Depuis la page 2, le tri par vitesse a rétabli la page 1. La recherche « Starryon » a survécu au changement de tri.
+- Donner le focus au champ, saisir puis effacer le filtre avec `SetText`. Les actions enregistrées sur `WBP_PalStorageMenu` sont passées de cinq à deux, puis de nouveau à cinq après transfert du focus ou fermeture du sélecteur. La case Terre a récupéré le focus. La réouverture a rétabli le tri par défaut. La sonde n’envoie pas de touches physiques, dont Retour arrière.
+
 ### Indications, Palbox et inventaire du 16 décembre 2026
 
 Essai sur « SU Palbox Pleine », Steam 1.1 build 27199634, français, 2560 × 1440, échelle Slate 1,333. PalboxSearchbar et PalBoxReorganized128x30 étaient actifs. Chaque modification du rendu a été suivie d’une relance complète. Les captures restent hors dépôt.

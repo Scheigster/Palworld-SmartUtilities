@@ -145,7 +145,9 @@ Les cases **Terre**, **Eau**, **Air** et **Planeur** acceptent les gestes suivan
 
 Un portrait barré avec une grotte orange en bas à droite indique un Pal en expédition. Tu peux consulter sa fiche. Cliquer sur sa ligne laisse le sélecteur ouvert et conserve la recherche et la page.
 
-Le sélecteur classe les montures par vitesse de sprint, ou de nage rapide pour **Eau**, puis par endurance. Il additionne les pourcentages des passifs de déplacement et d’endurance du Pal. En **Eau**, les passifs de nage s’y ajoutent. Par exemple, **Roi des vagues** seul fait passer une nage rapide de 900 à 1 350. Ces estimations excluent les effets temporaires et les compétences partenaires. Pour **Planeur**, le tri utilise la vitesse de vol plané au rang actuel, puis le rang de la compétence sur cinq.
+Clique sur **Nom** ou sur l’en-tête d’une statistique pour trier tous les résultats. Un second clic inverse le sens de la flèche. Le tri conserve la recherche et revient à la première page.
+
+Par défaut, le sélecteur classe les montures par vitesse de sprint, ou de nage rapide pour **Eau**, puis par endurance. Il additionne les pourcentages des passifs de déplacement et d’endurance du Pal. En **Eau**, les passifs de nage s’y ajoutent. Par exemple, **Roi des vagues** seul fait passer une nage rapide de 900 à 1 350. Ces estimations excluent les effets temporaires et les compétences partenaires. Pour **Planeur**, le tri utilise la vitesse de vol plané au rang actuel, puis le rang de la compétence sur cinq.
 
 Chaque jauge a une échelle fixe, commune à toutes les Palbox. Son maximum théorique combine le [meilleur score de base du rôle dans Palworld 1.1](https://paldb.cc/en/Mounts) et les meilleurs passifs compatibles avec cette statistique, jusqu’à quatre. Un tiret indique une valeur indisponible.
 

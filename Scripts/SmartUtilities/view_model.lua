@@ -50,7 +50,25 @@ function view.search(choices, query)
     return found
 end
 
-function view.choices(cfg, state, key)
+function view.sort_choices(rows, column, ascending)
+    local function value(row)
+        if column == "name" then return row.pal.display_name:lower() end
+        return row[column]
+    end
+    table.sort(rows, function(a, b)
+        local left, right = value(a), value(b)
+        if left ~= right then
+            if not left or not right then return right == nil end
+            if ascending then return left < right end
+            return left > right
+        end
+        if a.speed ~= b.speed then return (a.speed or 0) > (b.speed or 0) end
+        if a.reserve ~= b.reserve then return (a.reserve or 0) > (b.reserve or 0) end
+        return a.pal.slot_index < b.pal.slot_index
+    end)
+end
+
+function view.choices(cfg, state, key, column, ascending)
     local rows = {}
     local counts = {}
     for _, pal in ipairs(state.box) do
@@ -66,11 +84,7 @@ function view.choices(cfg, state, key)
                 speed_fraction = speed_fraction, reserve_fraction = reserve_fraction }
         end
     end
-    table.sort(rows, function(a, b)
-        if a.speed ~= b.speed then return (a.speed or 0) > (b.speed or 0) end
-        if a.reserve ~= b.reserve then return (a.reserve or 0) > (b.reserve or 0) end
-        return a.pal.slot_index < b.pal.slot_index
-    end)
+    view.sort_choices(rows, column or "speed", ascending)
     return rows
 end
 
