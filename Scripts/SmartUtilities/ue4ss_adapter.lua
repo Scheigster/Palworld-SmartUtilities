@@ -464,6 +464,7 @@ function adapter.tool_snapshot(ctx, with_bag)
             size = size, unlocked = assert(math.tointeger(inv:GetUnlockedWeaponSlotNum())),
             index = assert(math.tointeger(selector:GetNowSelectedIndex(weapon_kind))), items = {},
         }
+        state.direct = size == 10 and selector.spawnedWeaponsArray ~= nil
         local seen = {}
         for i = 0, size - 1 do
             local entry = inspect_item(container:Get(i), i, id)
@@ -474,7 +475,7 @@ function adapter.tool_snapshot(ctx, with_bag)
             state.items[i] = entry
         end
         if with_bag then inspect_bag(inv, state, seen) end
-        local selected = safe(function() return selector:GetNowSelectedItemSlot(weapon_kind) end)
+        local selected = selector:GetNowSelectedItemSlot(weapon_kind)
         if is_valid(selected) and state.index >= 0 and state.items[state.index] then
             state.selected = inspect_item(selected, state.index, id).id
         end
@@ -741,6 +742,51 @@ function adapter.move_tool(ctx, state, source, target, log, lifted)
             log("Tools RequestMove_ToServer: from=%d to=%d count=1", source, target)
         end
         adapter.request_item_move(net, a:GetSlotId(), b:GetSlotId(), 1, displaced)
+    end)
+end
+
+local function direct_slot(state, index)
+    assert(state.direct and is_valid(state.selector) and is_valid(state.container))
+    assert(state.container:Num() == 10 and state.selector:GetNowSelectedIndex(weapon_kind) == state.index)
+    local slot = state.container:Get(index)
+    assert(inspect_item(slot, index, state.id).id == state.items[index].id)
+    return slot
+end
+
+function adapter.tool_actor_ready(state, index)
+    return safe(function()
+        local actors = state.selector.spawnedWeaponsArray
+        -- UE4SS can grow a TArray even on an out-of-bounds read.
+        if index >= #actors then return false end
+        local actor = actors[index + 1]
+        return is_valid(actor) and actor:GetLoadoutSelectorIndex() == index
+            and item_identity(actor:GetItemId()) == state.items[index].id
+    end) == true
+end
+
+function adapter.prepare_tool(state, index)
+    return pcall(function()
+        local slot = direct_slot(state, index)
+        local role = assert(tool_slots.list[index - 5])
+        assert(state.items[index].id and tool_slots.accepts(role.key, state.items[index].name))
+        local actors = state.selector.spawnedWeaponsArray
+        assert(#actors == 6 or #actors == 10, "Unexpected loadout actor count")
+        -- The selector builds its actor list before the extra inventory slots exist.
+        if #actors == 6 then
+            local empty = CreateInvalidObject()
+            for i = 7, 10 do actors[i] = empty end
+            assert(#actors == 10)
+        end
+        state.selector:OnUpdateWeaponLoadoutSlot(slot)
+    end)
+end
+
+function adapter.select_direct(state, index)
+    return pcall(function()
+        direct_slot(state, index)
+        assert((index >= 0 and index < state.unlocked) or
+            (tool_slots.list[index - 5] and adapter.tool_actor_ready(state, index)))
+        state.selector:SetWeaponLoadoutIndex(index)
     end)
 end
 

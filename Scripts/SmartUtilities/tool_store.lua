@@ -25,6 +25,11 @@ local function validate(record)
                 and identity(loan.previous) and (loan.displaced == nil or identity(loan.displaced)), "Invalid tool loan")
         end
     end
+    local previous = record.return_to
+    if previous ~= nil then
+        assert(type(previous) == "table" and index(previous.index, 0, 5)
+            and (previous.id == nil or identity(previous.id)), "Invalid tool return slot")
+    end
     local edit = record.edit
     if edit ~= nil then
         assert(type(edit) == "table" and index(edit.home, 6, 9) and index(edit.other, -1024, 5)

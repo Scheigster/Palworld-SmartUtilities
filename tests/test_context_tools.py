@@ -732,12 +732,12 @@ def test_midair_or_swimming_never_selects_a_tool(lua, tmp_path):
         function pc.Pawn.CharacterMovement:IsFalling() return airborne end
         function pc.Pawn:IsSwimming() return swimming end
         airborne=true
-        press("LeftAlt") timers[350]()
-        assert(active==7 and riding)
+        press("LeftAlt") timers[300]() timers[350]()
+        assert(active==5 and riding)
         press("LeftAlt")
         airborne=false swimming=true
-        press("LeftAlt") settle()
-        assert(index==1 and exchanges==0 and not timers[300])
+        press("LeftAlt") timers[300]() settle()
+        assert(index==1 and exchanges==0)
     """)
 
 

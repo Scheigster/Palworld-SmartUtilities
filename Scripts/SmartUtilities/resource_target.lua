@@ -71,7 +71,7 @@ function resource.can_draw(state, role, borrowed_home)
     local blocked = slots.blocked(state, "tool_" .. role)
     if blocked then return false, blocked end
     if state.held ~= state.selected then return false, "aim_wait" end
-    if slots.covers(state.items[state.index].name, role) then return false, "aim_held" end
+    if state.selected and slots.covers(state.items[state.index].name, role) then return false, "aim_held" end
     local resolved = slots.resolve_context(state, role, borrowed_home)
     if not resolved then return false, "aim_missing" end
     return true, nil, resolved
