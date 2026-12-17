@@ -1542,3 +1542,68 @@ def test_fallback_multicutter_drag_preserves_headings_and_uses_its_texture(lua, 
         assert(loadout:Get(8).item==cutter and texture)
         assert(labels.Pickaxe and labels.Axe and not labels.Multicutter)
     """)
+
+
+def test_quick_stack_restores_reserved_bag_button_and_cancels_the_press(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        local w=native_slot(bag:Get(0))
+        bag_press(w)
+        assert(not w.IsEnableQuickEquip)
+        page.Canvas_QuickStack=obj({IsVisible=function() return true end})
+        timers[150]()
+        assert(w.IsEnableQuickEquip)
+        page.Canvas_QuickStack=nil
+        timers[150]()
+        bag_release(w)
+        assert(swaps==0 and exchanges==0)
+    """)
+
+
+def test_replaced_drag_operation_cannot_fall_back_to_hover(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        local w=native_slot(bag:Get(0))
+        local lookup=StaticFindObject
+        local model=obj({IsLift=function() return false end})
+        local service=obj({GetLiftSlotModel=function() return model end})
+        function StaticFindObject(path)
+            if path=="/Script/Pal.Default__PalUtility" then
+                return obj({GetHUDService=function() return service end})
+            end
+            return lookup(path)
+        end
+        local original=obj({Payload=w})
+        local replacement=obj({Payload=w})
+        native[8].IsHovered=function() return true end
+        hooks[base.."OnDragDetected"](w,{}, {},original)
+        hooks[base.."OnDrop"](native[8],{}, {},replacement)
+        hooks[base.."OnDropCanceled_Internal"](w,original)
+        assert(swaps==0 and loadout:Get(8):IsEmpty())
+    """)
+
+
+def test_other_mod_operation_blocks_drag_and_quick_equip_until_released(lua, tmp_path):
+    stored_axe(lua, tmp_path)
+    lua.execute("""
+        local ui=require("SmartUtilities.inventory_ui").active_page()
+        local api=require("SLib.inventory")
+        local peer=api.session("Peer",ui.ctx)
+        bag:Get(0).item=item("Axe_Steal",730)
+        for i=1,6 do timers[150]() end
+        assert(peer:begin())
+        local w=native_slot(bag:Get(0))
+        bag_press(w)
+        assert(w.IsEnableQuickEquip)
+        local op=pull()
+        release(op,bag:Get(1))
+        assert(swaps==1 and loadout:Get(8).item==axe)
+        peer:finish()
+        op=pull()
+        assert(not peer:begin())
+        release(op,bag:Get(1))
+        assert(swaps==2 and not peer:begin())
+        timers[40]()
+        assert(peer:begin())
+        peer:close()
+    """)

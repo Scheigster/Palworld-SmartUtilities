@@ -6,7 +6,7 @@ Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pa
 
 **État** — Sur une copie de sauvegarde en solo, les essais ont confirmé la création automatique des quatre cases d’outils, la restauration des quatre Pals utilitaires et l’évacuation des quatre Pals avec deux outils. Utilise une copie pour le premier essai.
 
-**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.6 ou ultérieure (1.x) à côté de Smart Utilities. Les essais sur Palworld 1.1 couvrent le solo. Le mode hôte reste à vérifier.
+**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.7 ou ultérieure (1.x) à côté de Smart Utilities. Les essais sur Palworld 1.1 couvrent le solo. Le mode hôte reste à vérifier.
 
 Smart Spheres affiche la touche de changement de sphère, l’icône recommandée et le taux de capture estimé sous la barre de vie du Pal sauvage. Pour un alpha, la suggestion rejoint la barre de boss en haut de l’écran. Si plusieurs jauges sont visibles, la priorité va au Pal éligible le plus proche du réticule. La suggestion disparaît quand tu équipes la sphère recommandée.
 

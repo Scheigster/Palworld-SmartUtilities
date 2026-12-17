@@ -22,23 +22,10 @@ local function clear_stash()
     menu_stash = nil
 end
 
-local function slot_referencer(existing)
-    if is_valid(existing) then return existing end
-    local class = StaticFindObject("/Script/Engine.ObjectReferencer")
-    local outer = StaticFindObject("/Engine/Transient")
-    assert(is_valid(class) and is_valid(outer), "Missing slot referencer class or package")
-    local flags = EObjectFlags.RF_Transient | EObjectFlags.RF_MarkAsRootSet
-    local ref = StaticConstructObject(class, outer, 0, flags)
-    assert(is_valid(ref), "Could not construct slot referencer")
-    return ref
-end
+local slot_referencer = inventory.slot_referencer
 
 local to_text, guid_to_string, class_name_of = context.to_text, context.guid, context.class_name
 local component, party_container = context.component, context.party_container
-
-function adapter.install_tool_input(handlers)
-    inventory.install_input(handlers, report_error)
-end
 
 function adapter.is_in_arena()
     local arena_sub = safe(function() return FindFirstOf("BP_PalArenaWorldSubsystem_C") end)
@@ -604,17 +591,6 @@ function adapter.resize_tools(state, size)
     return ok, err
 end
 
-local function resolves_slot(manager, slot)
-    if not is_valid(manager) or not is_valid(slot) then return nil end
-    return safe(function()
-        local out = {}
-        local found = manager:TryGetSlot(slot:GetSlotId(), out)
-        if found == false then return false end
-        local resolved = found == true and out.Slot or found
-        if is_valid(resolved) then return resolved:GetAddress() == slot:GetAddress() end
-    end)
-end
-
 local function tool_index(state, slot)
     local container, i = guid_to_string(slot.ContainerId), math.tointeger(slot.SlotIndex)
     if not container or not i or i < 0 then return end
@@ -715,16 +691,7 @@ function adapter.move_tool(ctx, state, source, target, log, lifted)
         end
         local a, ai, aid = endpoint(source)
         local b, bi, bid = endpoint(target)
-        local manager = safe(function()
-            local utility = StaticFindObject("/Script/Pal.Default__PalUtility")
-            if is_valid(utility) then return utility:GetItemContainerManager(ctx.pc) end
-        end)
-        local from, to = resolves_slot(manager, a), resolves_slot(manager, b)
-        log("Tools TryGetSlot: source=%s target=%s", tostring(from), tostring(to))
-        if is_valid(manager) then
-            assert(from and to, "Item manager could not resolve the same slots")
-        end
-        if lifted then
+        local function clear_lift()
             local index, model = adapter.tool_lift(ctx.pc, state)
             -- Only a verified drag can outlive the native cursor. The endpoints
             -- are still checked against the pickup identities below.
@@ -735,9 +702,10 @@ function adapter.move_tool(ctx, state, source, target, log, lifted)
                 assert(is_valid(model) and model:IsLift() == false, "Cannot clear lifted item")
             end
         end
-        local expected = assert(state.items[source].id)
-        assert(inspect_item(a, ai, aid).id == expected, "Source changed")
-        assert(inspect_item(b, bi, bid).id == displaced, "Target changed")
+        local from, to = inventory.checked_pair(ctx,
+            { slot = a, index = ai, container = aid, id = assert(state.items[source].id), count = 1 },
+            { slot = b, index = bi, container = bid, id = displaced, count = displaced and 1 or 0 },
+            item_identity, log, lifted and clear_lift)
         assert(is_valid(state.selector) and state.selector:GetNowSelectedIndex(weapon_kind) == state.index)
         assert(is_valid(ctx.inv_data) and ctx.inv_data:GetUnlockedWeaponSlotNum() == state.unlocked)
         if displaced then
@@ -745,7 +713,7 @@ function adapter.move_tool(ctx, state, source, target, log, lifted)
         else
             log("Tools RequestMove_ToServer: from=%d to=%d count=1", source, target)
         end
-        adapter.request_item_move(net, a:GetSlotId(), b:GetSlotId(), 1, displaced)
+        adapter.request_item_move(net, from, to, 1, displaced)
     end)
 end
 

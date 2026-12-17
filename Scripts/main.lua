@@ -1,8 +1,8 @@
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 package.path = root .. "/../SLib/Scripts/?.lua;" .. package.path
 local ok_lib, version = pcall(require, "SLib.version")
-if not ok_lib or version.major ~= 1 or (version.minor or 0) < 6 then
-    print("[SmartUtilities] SLib 1.6 or later (1.x) required. Install SLib alongside this mod.\n")
+if not ok_lib or version.major ~= 1 or (version.minor or 0) < 7 then
+    print("[SmartUtilities] SLib 1.7 or later (1.x) required. Install SLib alongside this mod.\n")
     return
 end
 
@@ -75,10 +75,12 @@ local function notify(key, ...)
 end
 
 local inventory_api = require("SLib.inventory")
-local address = require("SLib.ue4ss_read").address
 local function set_operation(ticket)
+    if operation and operation.inventory and (not ticket or ticket.inventory ~= operation.inventory) then
+        operation.inventory:finish()
+    end
     operation = ticket
-    inventory_api.set_busy(ticket ~= nil)
+    inventory_api.set_busy(ticket ~= nil and not ticket.inventory)
 end
 set_operation(nil)
 
@@ -102,7 +104,6 @@ local function later(ms, fn)
 end
 
 local function cancel(possession_change)
-    if session then session.queued_page = nil end
     if grapple then adapter.end_grapple_aim(grapple.aim, log) end
     grapple = nil
     epoch, pending = epoch + 1, nil
@@ -152,17 +153,17 @@ local function shortcut_context_block(ctx)
 end
 
 local function shortcut_block(ctx)
-    if operation then return "action pending" end
+    if operation or inventory_api.busy(ctx) then return "action pending" end
     return shortcut_context_block(ctx)
 end
 
 local function delayed(ms, fn, origin)
-    local ticket = {}
+    local ticket = { inventory = origin and inventory.current(origin) and origin.session or nil }
     local function resume()
         local ctx = adapter.get_context()
         if blocked(ctx) then return notify("invalid") end
         if origin then
-            if not palbox.current(origin) and not inventory.current(origin) then return end
+            if not palbox.current(origin) and not (inventory.current(origin) and inventory.live(origin)) then return end
         elseif palbox.active() or adapter.menu_open(ctx) then
             return notify("invalid")
         end
@@ -196,7 +197,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     if operation or blocked(ctx) or (session.paused and not can_retry_evacuation(ctx, action)) then return end
     if origin and (not palbox.current(origin) or ctx.box_id ~= origin.ctx.box_id) then return end
     local shrink = action == "shrink"
-    if shrink and inventory_api.resize_blocked() then return notify("inventory_locked") end
+    if shrink and inventory_api.resize_blocked(ctx) then return notify("inventory_locked") end
     local state = adapter.snapshot(ctx, action ~= "reorder")
     if not state then return notify("invalid") end
     if manager.ambiguous_party(state) then return notify("duplicate") end
@@ -235,7 +236,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     local recall_combat = other and other < base and motion.spawned == other
     local function finish(fresh)
         if fresh.box_id ~= box_id then return notify("failed") end
-        if shrink and inventory_api.resize_blocked() then return notify("inventory_locked") end
+        if shrink and inventory_api.resize_blocked(fresh) then return notify("inventory_locked") end
         if shrink and not tools.ready_for_shrink(root, fresh, adapter, loadout) then return notify("tool_layout") end
         local movement = adapter.movement(fresh)
         if movement.spawned == nil or movement.spawned >= base or movement.riding == nil
@@ -435,7 +436,7 @@ local function handle(action, press)
         end
         tools.run(action, ctx, root, adapter, notify, log, delayed, report)
     elseif action == "shrink" then
-        if inventory_api.resize_blocked() then return notify("inventory_locked") end
+        if inventory_api.resize_blocked(ctx) then return notify("inventory_locked") end
         if not confirmation or confirmation.box ~= ctx.box_id then
             confirmation = { box = ctx.box_id }
             return notify("confirm_shrink", cfg.hints.shrink)
@@ -521,8 +522,12 @@ end
 local function submit_tool(ui, action, choice)
     local ctx = adapter.get_context()
     if operation or blocked(ctx) or session.paused or not inventory.current(ui) or not adapter.inventory_input(ctx) then return end
+    if not ui.session:begin() then return end
     pending = nil
-    tools.run(action, ctx, root, adapter, notify, log, function(ms, fn) delayed(ms, fn, ui) end, choice)
+    local ok, err = pcall(tools.run, action, ctx, root, adapter, notify, log,
+        function(ms, fn) delayed(ms, fn, ui) end, choice)
+    if not operation or operation.inventory ~= ui.session then ui.session:finish() end
+    if not ok then error(err, 0) end
 end
 
 local tick
@@ -612,51 +617,39 @@ tick = function()
 end
 
 local function defer_view(fn, after_setup)
-    local function run() guarded(fn) end
-    if after_setup and ProcessEventAvailable and EGameThreadMethod then
-        ExecuteInGameThread(run, EGameThreadMethod.ProcessEvent)
-    elseif EngineTickAvailable and EGameThreadMethod then
-        ExecuteInGameThread(run, EGameThreadMethod.EngineTick)
-    else
-        ExecuteInGameThread(run)
+    require("SLib.inventory_view").defer(function() guarded(fn) end, after_setup)
+end
+
+local function menu_session()
+    if session and not session.conflict and not session.paused and not session.inactive then
+        return epoch .. "/" .. tostring(session.box_id)
     end
 end
 
--- The Blueprint has bound the slots before Slate's first layout and before
--- mouse mode changes. Only mount the view here. Input stays on the normal tick.
-local function wake_menu(page, box, after_setup)
-    if not session or session.conflict or session.paused or session.inactive then return end
-    local id = page and address(page)
-    if page and (not id or (session.queued_page == id and not after_setup)) then return end
-    session.queued_page = id
-    local generation, box_id = epoch, session.box_id
+local function mount_inventory(page, after_setup)
+    if palbox.active() then return end
+    local ctx = adapter.get_context()
+    if blocked(ctx) or ctx.box_id ~= session.box_id then return end
+    if not after_setup and not adapter.inventory_input(ctx) then return "pending" end
+    local result = show_inventory(ctx, page)
+    if inventory.active() then session.menu_open, pending = true, nil end
+    return result
+end
+
+local function wake_palbox(box)
+    local generation = menu_session()
+    if not generation then return end
+    inventory.cancel_mount()
     local function mount(retry)
-        if generation ~= epoch or not session or session.conflict or session.paused then return end
-        if box and not palbox.opening(box) then return end
-        if page then
-            if session.queued_page ~= id then return end
-            session.queued_page = nil
-            if palbox.active() or address(page) ~= id then return end
-        end
+        if generation ~= menu_session() or not palbox.opening(box) then return end
         local ctx = adapter.get_context()
-        if blocked(ctx) or ctx.box_id ~= box_id then return end
-        if box then
-            inventory.close()
-            palbox.poll(ctx, cfg, lang, submit_palbox, operation ~= nil, session.recovery)
-            if not retry and palbox.opening(box) then later(75, function() mount(true) end) end
-        else
-            local ready = (after_setup or adapter.inventory_input(ctx)) and show_inventory(ctx, page) ~= "pending"
-            if not ready and not retry then
-                session.queued_page = id
-                defer_view(function() mount(true) end)
-            end
-        end
-        if inventory.active() or palbox.active() then
-            session.menu_open, pending = true, nil
-        end
+        if blocked(ctx) or ctx.box_id ~= session.box_id then return end
+        inventory.close()
+        palbox.poll(ctx, cfg, lang, submit_palbox, operation ~= nil, session.recovery)
+        if not retry and palbox.opening(box) then later(75, function() mount(true) end) end
+        if palbox.active() then session.menu_open, pending = true, nil end
     end
-    -- Keep the party read and header construction out of the storage Blueprint's setup pass.
-    defer_view(mount, after_setup and (not box or not EngineTickAvailable))
+    defer_view(mount, not EngineTickAvailable)
 end
 
 local poll_generation, samples_since_poll = 0, 0
@@ -989,8 +982,8 @@ if not menu_ok then log("Party menu hooks unavailable. Avoid opening the party m
 if not adapter.install_combat_cycle_guard(cfg, debug_log) then
     log("Combat cycle hooks incomplete. Utility Pals may enter combat rotation.")
 end
-inventory.watch(wake_menu, function(page) wake_menu(page, nil, true) end)
-palbox.install(function(box) wake_menu(nil, box, true) end)
+inventory.watch(menu_session, mount_inventory, defer_view)
+palbox.install(wake_palbox)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
 bind_master()
 if Key.ESCAPE then
