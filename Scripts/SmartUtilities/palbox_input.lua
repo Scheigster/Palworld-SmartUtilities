@@ -36,9 +36,6 @@ local function press(ui, widget, event)
     if key == "RightMouseButton" and cell.row.pal and not ui.party_hover then
         defer(ui, cell, function() ui.submit("return", cell.row) end)
     elseif key == "LeftMouseButton" then
-        if cell.row.unlocked and adapter.shift_down() then
-            return defer(ui, cell, function() ui.open(cell.row) end)
-        end
         ui.pressed = cell
         -- PalList always calls DetectDragIfPressed. Arm only the source until OnDragDetected.
         -- Leaving this enabled on a receiver would let vanilla select both Pals before our hook.

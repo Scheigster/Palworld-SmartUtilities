@@ -311,7 +311,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             if path:find("KismetInputLibrary") then
                 return obj({
                     PointerEvent_GetEffectingButton=function(_,event) return {KeyName=event.key} end,
-                    GetModifierKeysState=function() return {shift=shift_down} end,
+                    GetModifierKeysState=function() return {shift=shift_held} end,
                     ModifierKeysState_IsShiftDown=function(_,state) return state.shift == true end,
                 })
             end
@@ -955,7 +955,11 @@ def test_palbox_drag_from_utility_swaps_or_returns_to_the_exact_box_cell(lua, tm
         party:Get(5).pal=old
         box:Get(0).pal=nil
         timers[300]()
+        shift_held=true
         drag_role(5)
+        hooks[teamPath.."OnMouseButtonUp"](team[5],{},left)
+        assert(not window)
+        shift_held=false
         drop_box(box:Get(1))
         timers[400]()
         assert(party:Get(5).pal==alpaca and box:Get(1).pal==old)
@@ -1223,21 +1227,21 @@ def test_palbox_picker_lists_the_whole_box_and_selects_by_identity(lua, tmp_path
 
 
 @pytest.mark.parametrize("unlocked", [True, False])
-def test_palbox_shift_click_on_occupied_slot(lua, tmp_path, unlocked):
+@pytest.mark.parametrize("shift_held", [True, False])
+def test_palbox_click_on_occupied_slot_waits_for_release(lua, tmp_path, unlocked, shift_held):
     setup_palbox(lua, tmp_path, unlocked=unlocked)
     lua.globals().unlocked = unlocked
+    lua.globals().shift_held = shift_held
     lua.execute("""
         party:Get(5).pal,box:Get(0).pal=wolf,nil
         timers[300]()
         local w=assert(team[5])
         local dispatch,pending=ExecuteInGameThread,{}
         function ExecuteInGameThread(fn) pending[#pending+1]=fn end
-        shift_down=true
         hooks[teamPath.."OnPreviewMouseButtonDown"](w,{},left)
-        if unlocked then assert(not w.bEnableDragDrop, "shift-click must not arm a drag") end
-        shift_down=false
+        assert(w.bEnableDragDrop and #pending==0)
         hooks[teamPath.."OnMouseButtonUp"](w,{},left)
-        assert(not window, "the mouse hook must defer opening the picker")
+        assert(not w.bEnableDragDrop and not window, "the mouse hook must defer opening the picker")
         ExecuteInGameThread=dispatch
         for _,fn in ipairs(pending) do fn() end
         assert((window ~= nil) == unlocked)

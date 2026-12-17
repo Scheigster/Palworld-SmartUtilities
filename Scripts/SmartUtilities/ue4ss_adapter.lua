@@ -15,13 +15,6 @@ local menu_stash, stash_referencer
 local ue = require("SLib.ue4ss_read")
 local safe, is_valid, unwrap = ue.safe, ue.valid, ue.unwrap
 
-function adapter.shift_down()
-    return safe(function()
-        local lib = StaticFindObject("/Script/Engine.Default__KismetInputLibrary")
-        if is_valid(lib) then return lib:ModifierKeysState_IsShiftDown(lib:GetModifierKeysState()) end
-    end)
-end
-
 local function clear_stash()
     if is_valid(stash_referencer) then
         stash_referencer.ReferencedObjects:Empty()

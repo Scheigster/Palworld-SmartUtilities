@@ -10,9 +10,9 @@ Suivre la [procédure commune d’intégration à l’UI vanilla](../../Palworld
 
 ### Sélecteur sur une case occupée, 17 décembre 2026
 
-Sur « SU Palbox Pleine » (Steam 27199634, anglais, 2 560 × 1 440, échelle Slate 1,333, PalboxSearchbar actif), capturer la case Terre occupée sous la cinquième case de combat. Après relance complète, une sonde UEBridge a remonté la vue du mod dans l’écran Palbox actif et simulé Maj + clic gauche à l’entrée du callback. Le sélecteur affichait 19 candidats, le glisser-déposer était désactivé pendant ce geste et l’InstanceId de l’occupant est resté identique. Un second geste a fermé le sélecteur en laissant la Palbox ouverte.
+Sur « SU Palbox Pleine » (Steam 27199634, anglais, 2 560 × 1 440, échelle Slate 1,333, PalboxSearchbar actif), la sonde UEBridge a remonté la vue du mod dans la Palbox active et simulé un clic gauche sur la case Terre occupée. L’appui a activé le glisser-déposer. Le relâchement a ouvert le sélecteur avec 19 candidats après la sortie du callback. Un second clic a fermé le sélecteur en laissant la Palbox ouverte.
 
-La sonde a vérifié que Slate expose l’état de Maj. Le clavier et la souris physiques n’ont pas été utilisés. Les tests Lua couvrent aussi le cas où la case est verrouillée. Les captures restent hors dépôt.
+En déclenchant `OnDragDetected` entre l’appui et le relâchement, le sélecteur est resté fermé. L’InstanceId de l’occupant est resté identique. La sonde a appelé les gestionnaires sans réaliser de dépôt ni envoyer d’entrée physique. Les tests Lua couvrent le dépôt, les clics avec et sans Maj et la case verrouillée.
 
 ### Icônes de rôle du 16 décembre 2026
 
