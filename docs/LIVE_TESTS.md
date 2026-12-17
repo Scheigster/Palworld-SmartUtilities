@@ -8,6 +8,12 @@ Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relev
 
 Suivre la [procédure commune d’intégration à l’UI vanilla](../../PalworldMods/docs/VANILLA_UI.md). Pour Smart Spheres, comparer un Pal sauvage et un alpha avec plusieurs types de sphères disponibles et une sphère différente de la recommandation équipée. Vérifier la ligne sous les PV du premier et celle de la barre de boss du second. Éloigner le réticule jusqu’à la fermeture de la jauge, revenir sur la cible, puis passer d’un Pal à l’autre. Contrôler ensemble la visibilité de la jauge, l’identité du Pal et la suggestion. Équiper la sphère recommandée doit masquer uniquement la suggestion.
 
+### Sélecteur sur une case occupée, 17 décembre 2026
+
+Sur « SU Palbox Pleine » (Steam 27199634, anglais, 2 560 × 1 440, échelle Slate 1,333, PalboxSearchbar actif), capturer la case Terre occupée sous la cinquième case de combat. Après relance complète, une sonde UEBridge a remonté la vue du mod dans l’écran Palbox actif et simulé Maj + clic gauche à l’entrée du callback. Le sélecteur affichait 19 candidats, le glisser-déposer était désactivé pendant ce geste et l’InstanceId de l’occupant est resté identique. Un second geste a fermé le sélecteur en laissant la Palbox ouverte.
+
+La sonde a vérifié que Slate expose l’état de Maj. Le clavier et la souris physiques n’ont pas été utilisés. Les tests Lua couvrent aussi le cas où la case est verrouillée. Les captures restent hors dépôt.
+
 ### Icônes de rôle du 16 décembre 2026
 
 Sur « SU Palbox Pleine » (Steam 27199634, anglais, 2 560 × 1 351), ouvrir la Palbox, puis l’onglet Équipe et revenir à la Palbox. Dans la fiche vanilla, `Image_PartnerSkill` et `Image_PartnerSkill_Sq` sont distinctes des cadres. Sous les jauges, vérifier les ressources des quatre images dans l’ordre Terre, Eau, Air, Planeur. Les textures `T_icon_skill_pal_017`, `019`, `018` et `008` correspondent au rôle de la case, même pour une monture hybride.

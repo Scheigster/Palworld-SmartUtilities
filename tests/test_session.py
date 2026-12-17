@@ -309,7 +309,11 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             if path=="/Game/Pal/Texture/UI/Main_Menu/T_btn_close.T_btn_close" then return close_texture end
             if path:find("WBP_PalCommonWindow_C") then return windowClass end
             if path:find("KismetInputLibrary") then
-                return obj({PointerEvent_GetEffectingButton=function(_,event) return {KeyName=event.key} end})
+                return obj({
+                    PointerEvent_GetEffectingButton=function(_,event) return {KeyName=event.key} end,
+                    GetModifierKeysState=function() return {shift=shift_down} end,
+                    ModifierKeysState_IsShiftDown=function(_,state) return state.shift == true end,
+                })
             end
             return lookup(path)
         end
@@ -1209,6 +1213,31 @@ def test_palbox_picker_lists_the_whole_box_and_selects_by_identity(lua, tmp_path
         assert(not next(grid.children) and pc.bShowMouseCursor)
         close_box()
         assert(pc.bShowMouseCursor)
+    """)
+
+
+@pytest.mark.parametrize("unlocked", [True, False])
+def test_palbox_shift_click_on_occupied_slot(lua, tmp_path, unlocked):
+    setup_palbox(lua, tmp_path, unlocked=unlocked)
+    lua.globals().unlocked = unlocked
+    lua.execute("""
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        timers[300]()
+        local w=assert(team[5])
+        local dispatch,pending=ExecuteInGameThread,{}
+        function ExecuteInGameThread(fn) pending[#pending+1]=fn end
+        shift_down=true
+        hooks[teamPath.."OnPreviewMouseButtonDown"](w,{},left)
+        if unlocked then assert(not w.bEnableDragDrop, "shift-click must not arm a drag") end
+        shift_down=false
+        hooks[teamPath.."OnMouseButtonUp"](w,{},left)
+        assert(not window, "the mouse hook must defer opening the picker")
+        ExecuteInGameThread=dispatch
+        for _,fn in ipairs(pending) do fn() end
+        assert((window ~= nil) == unlocked)
+        assert((buttons.Alpaca ~= nil) == unlocked)
+        assert(party:Get(5).pal==wolf and box:Get(1).pal==alpaca)
+        close_box()
     """)
 
 

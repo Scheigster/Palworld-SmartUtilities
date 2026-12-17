@@ -320,6 +320,13 @@ end
 
 local refresh
 
+local function same_context(ui, ctx)
+    local old = ui.ctx
+    return ctx and old.token == ctx.token and old.box_id == ctx.box_id and old.pawn_id == ctx.pawn_id
+        and old.controller_id == ctx.controller_id and old.holder_id == ctx.holder_id
+        and old.player == ctx.player and old.world == ctx.world
+end
+
 local function submit(ui, action, row, pal)
     if not palbox.current(ui) or ui.busy then return end
     if action ~= "assign" then ui.pick = nil end
@@ -330,6 +337,7 @@ end
 
 local function open_picker(ui, row)
     if not palbox.current(ui) or ui.busy or ui.build or not row.unlocked then return end
+    if not same_context(ui, adapter.get_context()) then return end
     local key = row.role.key
     if ui.pick and ui.pick.role.key == key then
         ui.pick = nil
@@ -378,13 +386,6 @@ local function saddle_hint(ui, cell, hovered)
     end
     cell.show_hint = show
     if valid(cell.hint) then pcall(function() cell.hint:SetVisibility(show and 3 or 1) end) end
-end
-
-local function same_context(ui, ctx)
-    local old = ui.ctx
-    return ctx and old.token == ctx.token and old.box_id == ctx.box_id and old.pawn_id == ctx.pawn_id
-        and old.controller_id == ctx.controller_id and old.holder_id == ctx.holder_id
-        and old.player == ctx.player and old.world == ctx.world
 end
 
 local function favorites(ui)
