@@ -62,9 +62,7 @@ function resource.fishing_radius(width, height, over_water)
     return math.min(width, height) * (over_water and 0.30 or 0.05)
 end
 
-function resource.reticle_distance(pos, width, height)
-    return math.sqrt((pos.X - width / 2)^2 + (pos.Y - height / 2)^2)
-end
+resource.reticle_distance = require("SLib.hud").reticle_distance
 
 function resource.can_draw(state, role, borrowed_home)
     if not state then return false, "aim_failed" end

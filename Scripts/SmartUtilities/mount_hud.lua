@@ -3,41 +3,28 @@ local adapter = require("SmartUtilities.ue4ss_adapter")
 local guide_class = "/Game/Pal/Blueprint/UI/UserInterface/InGame/PalGauge/WBP_PalSkill_KeyGuide.WBP_PalSkill_KeyGuide_C"
 local hud = {}
 
-local function owned(guide, pc)
-    if not ue.valid(guide) then return false end
-    local owner = ue.address(ue.safe(function() return guide:GetOwningPlayer() end))
-    return owner and owner == ue.address(pc)
-end
-
-local function find_guide(pc)
-    for _, guide in ipairs(ue.safe(function() return FindAllOf("WBP_PalSkill_KeyGuide_C") end) or {}) do
-        if owned(guide, pc) then return guide end
-    end
-end
+local anchors = require("SLib.hud")
+local owned, find_guide = anchors.owned, anchors.mount
 
 function hud.install(cfg, log)
     local current, saved = nil, {}
     local reported
     local function restore()
         for _, entry in pairs(saved) do
-            if ue.valid(entry.row) then
-                pcall(function()
-                    if entry.row.RenderOpacity == 0 then entry.row:SetRenderOpacity(entry.opacity) end
-                end)
-            end
+            entry:release()
         end
         current, saved, reported = nil, {}, nil
     end
     -- Vanilla controls visibility as skills change. Override only the opacity of attack rows.
     local function hide_row(i)
         local row = current["WBP_PalSkillEntry_" .. i]
-        if not ue.valid(row) then return false end
-        local opacity = row.RenderOpacity
-        if opacity == 0 then return true end
-        if type(opacity) ~= "number" then return false end
-        row:SetRenderOpacity(0)
-        saved[i] = { row = row, opacity = opacity }
-        return row.RenderOpacity == 0
+        local request = saved[i]
+        if request and ue.address(request.row) == ue.address(row) and ue.valid(row) then
+            return request:refresh()
+        end
+        if request then request:release() end
+        saved[i] = anchors.hide(row)
+        return saved[i] ~= nil
     end
     local function sync(ctx, guide)
         if not ctx or not cfg.block_utility_mount_attacks or not adapter.on_utility_mount(ctx, cfg.base_party_size) then

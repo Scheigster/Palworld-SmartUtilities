@@ -1,3 +1,5 @@
+local shortcuts = require("SLib.shortcuts")
+local hud = require("SLib.hud")
 local ue = require("SLib.ue4ss_read")
 local resource = require("SmartUtilities.resource_target")
 local spheres = require("SmartUtilities.sphere_selector")
@@ -43,22 +45,18 @@ function adapter.on_sphere_gauges_updated(callback)
 end
 
 local function gauge_canvas(pc)
-    local function owned(canvas)
-        return is_valid(canvas) and ue.address(canvas:GetOwningPlayer()) == ue.address(pc)
-    end
-    if owned(cached_canvas) then return cached_canvas end
+    if hud.owned(cached_canvas, pc) and safe(function() return cached_canvas:IsVisible() end) then return cached_canvas end
     if os.clock() < canvas_retry then return end
     canvas_retry = os.clock() + 0.5
-    for _, canvas in ipairs(FindAllOf("WBP_PalNPCHPGaugeCanvas_C") or {}) do
-        if owned(canvas) then
-            cached_canvas = canvas
-            if on_update and not hooked then
-                hooked = pcall(RegisterHook, update_path, function(self)
-                    if cached_canvas and ue.address(unwrap(self)) == ue.address(cached_canvas) then on_update() end
-                end)
-            end
-            return canvas
+    local canvas = hud.find(pc, "WBP_PalNPCHPGaugeCanvas_C", function(c) return c:IsVisible() end)
+    if canvas then
+        cached_canvas = canvas
+        if on_update and not hooked then
+            hooked = pcall(RegisterHook, update_path, function(self)
+                if cached_canvas and ue.address(unwrap(self)) == ue.address(cached_canvas) then on_update() end
+            end)
         end
+        return canvas
     end
 end
 
@@ -95,31 +93,9 @@ function adapter.sphere_change_binding()
             keys[#keys + 1] = name
         end
     end
-    local options = safe(function() return FindFirstOf("PalOptionSubsystem") end)
-    if is_valid(options) then
-        pcall(function()
-            local settings = unwrap(options:GetKeyConfigSettings())
-            local mappings = unwrap(settings.MouseAndKeyboardActionMappings)
-            local function inspect(action, value)
-                if engine.to_text(unwrap(action)) ~= "SphereChange" then return end
-                local mapping = unwrap(value)
-                for _, field in ipairs({ "MainKey", "SecondaryKey" }) do
-                    local key = unwrap(mapping[field])
-                    local name = engine.to_text(key and unwrap(key.KeyName))
-                    if name ~= "" and name ~= "None" then
-                        push(name)
-                        if name == "Two" then push("E_AccentAigu")
-                        elseif name == "E_AccentAigu" or name == "EAcute" then push("Two") end
-                    end
-                end
-            end
-            if type(mappings) == "table" and not mappings.ForEach then
-                for action, value in pairs(mappings) do inspect(action, value) end
-            else
-                mappings:ForEach(inspect)
-            end
-        end)
-    end
+    shortcuts.each_binding(function(name, action)
+        if action == "SphereChange" then push(name) end
+    end)
     if #keys == 0 then
         keys = { "Two", "E_AccentAigu" }
     end
@@ -297,28 +273,9 @@ local function visible_target(ctx, previous, report)
     if not canvas or not canvas:IsVisible() then return end
     local layout = get_layout_lib()
     if not layout then return end
-    local width, height = ue.viewport(layout, ctx.pc)
-    if not width then return end
     local candidates = {}
-    local function consider(key, value, boss)
-        local widget = unwrap(value)
-        if not is_valid(widget) or not widget:IsVisible() then return end
-        if not boss and widget.chachedFriendFlag then return end
-        local gauge = boss and widget.WBP_IngameBossHP or widget.WBP_EnemyGauge
-        local actor = unwrap(key)
-        if not is_valid(gauge) or not gauge:IsVisible() or not is_valid(actor) then return end
-        local loc = actor:K2_GetActorLocation()
-        local pos = ue.project(layout, ctx.pc, loc, width, height)
-        if pos then
-            candidates[#candidates + 1] = {
-                actor = actor, gauge = gauge, loc = loc, boss = boss,
-                offset = resource.reticle_distance(pos, width, height),
-            }
-        end
-    end
-    canvas.DisplayedPalGaugeMap:ForEach(function(key, value) consider(key, value, false) end)
-    if canvas.DisplayedBossUGaugeMap then
-        canvas.DisplayedBossUGaugeMap:ForEach(function(key, value) consider(key, value, true) end)
+    for _, candidate in ipairs(hud.gauges(canvas, layout, ctx.pc) or {}) do
+        if not candidate.friendly then candidates[#candidates + 1] = candidate end
     end
     if #candidates == 0 then return end
     table.sort(candidates, function(a, b) return a.offset < b.offset end)

@@ -1,10 +1,9 @@
 local adapter = require("SmartUtilities.ue4ss_adapter")
 local manager = require("SmartUtilities.slot_manager")
-local status = require("SmartUtilities.pal_status")
-local native = require("SLib.pal_ui")
-local style = require("SLib.style")
+local status = require("SLib.pal_status")
+local anchors = require("SLib.hud")
+local controls = require("SLib.pal_controls")
 local widgets = require("SLib.widgets")
-local rgb = require("SLib.color").srgb_to_linear
 local valid, safe, add = widgets.valid, widgets.safe, widgets.add
 local hud = {}
 local current, skip = nil, 0
@@ -27,35 +26,16 @@ function hud.target(ctx, base)
 end
 
 function hud.reset()
+    if current then current.claim:release() end
     if current and valid(current.panel) then pcall(function() current.panel:RemoveFromParent() end) end
     current, skip = nil, 0
-end
-
-local function key_texture(caption)
-    if not caption or not (caption == "Alt" or caption == "Shift" or caption == "Ctrl"
-        or caption:match("^[A-Z0-9]$")) then return end
-    local asset = "T_KeyGuide_Keyboard_" .. caption
-    return safe(function()
-        return StaticFindObject("/Game/Pal/Texture/UI/KeyGuide/keyboard/" .. asset .. "." .. asset)
-    end)
-end
-
-local function keycap(ui, x, center)
-    local width = ui.key_width
-    if valid(ui.texture) then
-        local image = widgets.construct(ui.tree, "/Script/UMG.Image")
-        if valid(image) and pcall(function() image:SetBrushFromTexture(ui.texture, false) end)
-            and valid(add(ui.panel, image, x, center - width / 2, width, width, 3)) then return end
-    end
-    style.rect(ui, rgb(220, 244, 249), x, center - 9, width, 18, 3)
-    style.label(ui, ui.caption, x + width / 2, center - 1, 0, 0, 10, rgb(57, 65, 66))
 end
 
 local size = 32
 local function portrait(ui, pal, center, double)
     if not pal then return end
     local x, y = ui.portrait_x, center - size / 2
-    local slot = native.character_slot(ui, pal.species_id, x, y, size)
+    local slot = controls.portrait(ui, pal, x, y, size)
     if not valid(slot) then return end
     -- SetupByCharacterID already applied rarity marks before returning the slot.
     for _, field in ipairs({ "Image_Strong", "Image_Rare", "Image_Mutant" }) do
@@ -67,8 +47,8 @@ local function portrait(ui, pal, center, double)
         status.ring(ui, ui.gauge, x, y, size)
     end
     if ui.caption then
-        keycap(ui, x - 8 - ui.key_width, center)
-        if double then keycap(ui, 0, center) end
+        controls.keycap(ui, x - 8 - ui.key_width, center)
+        if double then controls.keycap(ui, 0, center) end
     end
     return status.bar(ui, ui.gauge.ProgressBar_HPGauge, x + 1, y + size + 4, size - 2, 2.5)
 end
@@ -86,7 +66,7 @@ local function build(ctx, target, gauge, caption)
     local ui = { pc = ctx.pc, tree = tree, panel = panel, gauge = gauge, token = ctx.token, owner = ctx.controller_id,
         caption = caption, deployed = target.deployed, primary = identity(target.primary), double = identity(target.double) }
     panel:SetVisibility(3)
-    ui.texture = key_texture(caption)
+    ui.texture = controls.key_texture(caption)
     ui.key_width = valid(ui.texture) and 25 or math.max(25, #(caption or "") * 7 + 7)
     ui.portrait_x = caption and (8 + ui.key_width + (target.double and ui.key_width + 2 or 0)) or 0
     local paired = target.primary and target.double
@@ -94,6 +74,11 @@ local function build(ctx, target, gauge, caption)
     ui.air_hp = portrait(ui, target.double, paired and 64 or 40, true)
     -- The right cycle key ends at x=288 in the native gauge's local canvas.
     if not valid(add(parent, panel, 300, 20, ui.portrait_x + size, 87, 3)) then return end
+    ui.claim = anchors.claim(gauge, "party")
+    if not ui.claim then
+        pcall(function() panel:RemoveFromParent() end)
+        return
+    end
     -- Activation can leave the mount portrait on top of the selected combat Pal's name.
     if target.deployed then pcall(function() gauge["Update Otomo List"]() end) end
     return ui
@@ -106,7 +91,8 @@ function hud.sample(ctx, cfg)
     local index = adapter.spawned_slot(ctx.holder)
     local swimming = adapter.swimming(ctx)
     if current and (current.token ~= ctx.token or current.owner ~= ctx.controller_id
-        or not valid(current.panel) or not status.visible_gauge(current.gauge)) then hud.reset() end
+        or not valid(current.panel) or not anchors.owned(current.gauge, ctx.pc)
+        or not status.visible_gauge(current.gauge)) then hud.reset() end
     if skip > 0 and (not current or (current.index == index and current.swimming == swimming)) then
         skip = skip - 1
         return

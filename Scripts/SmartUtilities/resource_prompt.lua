@@ -10,49 +10,8 @@ local width, height = 256, 40
 local collapsed, passive = 1, 3
 
 local INTERACT = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Interact/WBP_Ingame_Interact"
-local listener, lookup_delay
-
-local function anchor(pc, target)
-    if not valid(listener) or ue.address(listener:GetOwningPlayer()) ~= ue.address(pc) then
-        listener = nil
-        if lookup_delay and lookup_delay > 0 then
-            lookup_delay = lookup_delay - 1
-            return
-        end
-        for _, hud in ipairs(FindAllOf("WBP_PalHUD_InGame_InputListener_C") or {}) do
-            if valid(hud) and ue.address(ue.safe(function() return hud:GetOwningPlayer() end)) == ue.address(pc) then
-                listener, lookup_delay = hud, nil
-                break
-            end
-        end
-        if not listener then lookup_delay = 60 return end
-    end
-    local canvas = listener.WBP_PalInteractiveObjectIndicatorCanvas
-    if valid(canvas) and canvas:IsVisible() then
-        local object = canvas["Interactive Object"]
-        local box = canvas.IndicatorVerticalBox
-        if valid(object) and valid(box) and box:IsVisible() and target.id
-            and ue.address(ue.safe(function() return object:GetOwner() end)) == target.id then
-            return box, true
-        end
-        return listener.WidgetTree.RootWidget, false, canvas.CanvasPanel_1
-    end
-    return listener.WidgetTree.RootWidget, false
-end
-
--- A loose pickup can share the reticle with an unrelated ore deposit. The game
--- translates its canvas in HUD units, with the pivot at the left centre.
-local function avoid_interaction(panel, x, y, w, h, limit)
-    if not valid(panel) or not panel:IsVisible() then return y end
-    local offset, size = panel.RenderTransform.Translation, panel:GetDesiredSize()
-    if size.X <= 0 or size.Y <= 0 then return y end
-    local pivot = panel.Slot:GetAlignment()
-    local left, top = offset.X - pivot.X * size.X, offset.Y - pivot.Y * size.Y
-    local bottom = top + size.Y
-    if x + w <= left or x >= left + size.X or y + h <= top or y >= bottom then return y end
-    if top >= h and (y + h / 2 <= offset.Y or bottom + h > limit) then return top - h end
-    return bottom
-end
+local hud = require("SLib.hud")
+local interaction = hud.interactions()
 
 -- Only the visual Blueprint is passive. The outer IndicatorUI would bind another action.
 local function native_row(pc, layout, parent, attached)
@@ -133,6 +92,7 @@ local function build(pc, caption, parent, attached)
 end
 
 function prompt.hide()
+    if ui and ui.claim then ui.claim:release() ui.claim = nil end
     if ui and ui.visible and valid(ui.root) then
         pcall(function() ui.root:SetVisibility(collapsed) end)
         ui.visible = false
@@ -140,9 +100,10 @@ function prompt.hide()
 end
 
 function prompt.reset()
+    prompt.hide()
     if ui and valid(ui.root) then pcall(function() ui.root:RemoveFromParent() end) end
     ui, retry, warned = nil, nil, nil
-    listener, lookup_delay = nil, nil
+    interaction = hud.interactions()
 end
 
 function prompt.show(pc, target, lang, log, caption)
@@ -152,9 +113,10 @@ function prompt.show(pc, target, lang, log, caption)
     end
     local ok, shown = pcall(function()
         if not valid(pc) then return end
-        local parent, attached, other = anchor(pc, target)
+        local parent, attached, other = interaction:anchor(pc, target)
         local id = ue.address(parent)
-        if ui and (ui.parent ~= id or ui.player ~= ue.address(pc) or not valid(ui.slot)) then
+        if ui and (ui.parent ~= id or ui.player ~= ue.address(pc) or not valid(ui.slot) or not valid(ui.root)) then
+            prompt.hide()
             if valid(ui.root) then ui.root:RemoveFromParent() end
             ui = nil
         end
@@ -168,6 +130,10 @@ function prompt.show(pc, target, lang, log, caption)
         end
         if not valid(ui.layout) or not valid(ui.slot) or not valid(ui.label) or not valid(ui.key) then
             error("UMG widget unavailable")
+        end
+        if not ui.attached and not ui.claim then
+            ui.claim = hud.claim(valid(parent) and parent or pc, "reticle")
+            if not ui.claim then return end
         end
         local far = target.distance and target.role ~= "rod" and target.distance > resource.reach_cm
         local label = t(lang, far and "aim_closer" or "draw_" .. (target.draw_kind or target.role))
@@ -213,7 +179,7 @@ function prompt.show(pc, target, lang, log, caption)
         if x + size > w then x = pos.X - size - 44 end
         x = math.max(0, x)
         local y = math.max(0, math.min(h - line, pos.Y - line / 2))
-        y = avoid_interaction(other, x, y, size, line, h)
+        y = hud.avoid_interaction(other, x, y, size, line, h)
         if y < 0 or y + line > h then return end
         ui.slot:SetPosition({ X = x, Y = y })
         if not ui.visible then ui.root:SetVisibility(passive) end

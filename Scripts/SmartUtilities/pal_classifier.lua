@@ -28,13 +28,7 @@ register("flying_mount", [[
 register("flying_mount", "BlackGriffon IceHorse", true, false, true)
 register("flying_mount", "KingWhale FairyDragon_Water Suzaku_Water BlueSkyDragon", false, true, true)
 
-function classifier.species(pal)
-    local id = pal.species_id or ""
-    for _, prefix in ipairs({ "BOSS_", "PREDATOR_", "GYM_", "RAID_" }) do
-        id = id:gsub("^" .. prefix, "")
-    end
-    return id
-end
+classifier.species = require("SLib.pals").species
 
 local function identity(pal, cfg)
     local id = classifier.species(pal)

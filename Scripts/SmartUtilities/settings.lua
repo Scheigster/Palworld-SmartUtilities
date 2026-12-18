@@ -12,16 +12,11 @@ settings.actions = {
     { id = "shrink", key = "E", modifiers = { "CONTROL", "SHIFT" } },
     { id = "tool_report", key = "D", optional = true },
 }
-local modifiers = { LEFT_ALT = "ALT", LEFT_CONTROL = "CONTROL", LEFT_SHIFT = "SHIFT" }
-local names = { LEFT_ALT = "LeftAlt", LEFT_CONTROL = "LeftControl", LEFT_SHIFT = "LeftShift",
-    INS = "Insert", DEL = "Delete", HOME = "Home", END = "End", PAGE_UP = "PageUp",
-    PAGE_DOWN = "PageDown", ADD = "Add", SUBTRACT = "Subtract", MULTIPLY = "Multiply",
-    DIVIDE = "Divide", DECIMAL = "Decimal" }
-local labels = { LEFT_ALT = "Alt", LEFT_CONTROL = "Ctrl", LEFT_SHIFT = "Shift",
-    CONTROL = "Ctrl", ALT = "Alt", SHIFT = "Shift" }
-for i, word in ipairs({ "Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine" }) do
-    names[word:upper()], labels[word:upper()] = word, tostring(i - 1)
-    names["NUM_" .. word:upper()] = "NumPad" .. word
+local shortcuts = require("SLib.shortcuts")
+local modifiers = shortcuts.modifiers
+for _, action in ipairs(settings.actions) do
+    action.linked = action.role or (action.old and action.id)
+    action.confirm = action.id == "shrink"
 end
 
 settings.defaults = {
@@ -101,14 +96,8 @@ settings.bounds = {
     sphere_target_rate = { 20, 100, 5 }, sphere_min_rate = { 1, 50, 5 },
 }
 
-local function valid_key(key)
-    if type(key) ~= "string" or modifiers[key] then return false end
-    local fn = tonumber(key:match("^F([1-9]%d?)$"))
-    return names[key] or key:match("^[A-Z]$") or (fn and fn <= 24) or (Key and Key[key])
-end
-
 function settings.resolve(user)
-    local cfg = { linked = {}, physical = {}, hotkeys = {}, hints = {} }
+    local cfg = {}
     for k, v in pairs(settings.defaults) do
         cfg[k] = v
         if user[k] ~= nil then cfg[k] = user[k] end
@@ -127,62 +116,9 @@ function settings.resolve(user)
     for k, v in pairs(settings.defaults) do
         if type(v) == "boolean" and type(cfg[k]) ~= "boolean" then return nil, k end
     end
-    if not valid_key(cfg.custom_master) then return nil, "custom_master" end
+    if not shortcuts.valid_key(cfg.custom_master) then return nil, "custom_master" end
     if not cfg.grapple_enabled then cfg.grapple_hold_ms = false end
-    local master = cfg.master_key == "custom" and cfg.custom_master or cfg.master_key
-    local used, issue = {}, nil
-    cfg.master, cfg.modifier, cfg.caption = names[master] or master, modifiers[master], labels[master] or master
-    cfg.bindings, cfg.duplicates = { master_key = cfg.master }, {}
-    for _, a in ipairs(settings.actions) do
-        local mode, value = cfg["mode_" .. a.id], cfg["key_" .. a.id]
-        local key = type(value) == "table" and value.key or value
-        local mods = {}
-        if type(value) == "table" and value.modifiers ~= nil then mods = value.modifiers end
-        if not valid_key(key) or type(mods) ~= "table" then return nil, a.id end
-        local seen, count = {}, 0
-        for i, mod in pairs(mods) do
-            if math.type(i) ~= "integer" or i < 1 or i > 3 or seen[mod]
-                or (mod ~= "ALT" and mod ~= "SHIFT" and mod ~= "CONTROL") then return nil, a.id end
-            seen[mod], count = true, count + 1
-        end
-        for i = 1, count do if not mods[i] then return nil, a.id end end
-        local prefix = {}
-        if mode == "master" and (a.old or a.role) then
-            prefix[1] = cfg.modifier or master
-            cfg.linked[a.role or a.id] = names[key] or key
-            cfg.physical[a.role or a.id] = key
-            cfg.hints[a.id] = cfg.caption .. "+" .. (labels[key] or key)
-        elseif mode == "custom" then
-            local spec, parts = { key }, {}
-            for _, mod in ipairs(mods) do
-                prefix[#prefix + 1] = mod
-                spec[#spec + 1], parts[#parts + 1] = mod, labels[mod]
-            end
-            cfg.hotkeys[a.id] = spec
-            if a.id == "shrink" then cfg.confirm_key = names[key] or key end
-            parts[#parts + 1] = labels[key] or key
-            cfg.hints[a.id] = table.concat(parts, "+")
-        elseif mode ~= "off" then return nil, a.id end
-        if mode ~= "off" then
-            local path = "key_" .. a.id
-            cfg.bindings[path] = names[key] or key
-            table.sort(prefix)
-            prefix[#prefix + 1] = key
-            local signature = table.concat(prefix, "+")
-            if not cfg.modifier and (#prefix == 1 or mode == "master") then signature = key end
-            local other = key == master and "master_key" or used[signature]
-            if other then
-                local peer = other == "master_key" and other or "key_" .. other
-                cfg.duplicates[path], cfg.duplicates[peer] = peer, cfg.duplicates[peer] or path
-                issue = issue or other .. " / " .. a.id
-            else
-                used[signature] = a.id
-            end
-        end
-    end
-    -- A conflicting draft is for display only. Never activate or back it up.
-    if issue then return nil, issue, cfg end
-    return cfg
+    return shortcuts.resolve(cfg, settings.actions)
 end
 
 return settings

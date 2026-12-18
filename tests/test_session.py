@@ -2738,3 +2738,30 @@ def test_palbox_known_mount_without_saddle_does_not_prompt_evacuation(lua, tmp_p
         end
         assert(badge, "missing saddle must remain visible")
     """)
+
+
+def test_picker_reads_passives_only_for_eligible_pals_once_per_opening(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local reads = {}
+        local function count(handle, species)
+            reads[species] = 0
+            function handle:TryGetIndividualParameter()
+                return obj({SaveParameter={CharacterID=species, PassiveSkillList={
+                    ForEach=function() reads[species]=reads[species]+1 end}}})
+            end
+        end
+        count(wolf, "Garm")
+        local bird = pal(30, "Eagle")
+        count(bird, "Eagle")
+        box = container(3)
+        box:Get(0).pal,box:Get(1).pal,box:Get(2).pal=wolf,bird,pal(31,"Alpaca")
+        close_box()
+        timers[900]()
+        open_box()
+        choose_ground()
+        click(buttons.Passives)
+        for i=1,10 do timers[300]() end
+        assert(reads.Garm==1 and reads.Eagle==0)
+        close_box()
+    """)

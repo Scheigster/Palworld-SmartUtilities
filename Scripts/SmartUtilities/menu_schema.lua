@@ -7,23 +7,7 @@ local live = { auto_mount = true, context_tools = true, smart_spheres = true,
     grapple_enabled = true, grapple_hold_ms = true, require_saddle = true, allow_hybrid_mounts = true,
     gestures = true, language = true }
 
-local function conflicts(lang, cfg, native)
-    local result, signature = {}, { lang }
-    for path, key in pairs(cfg.bindings) do
-        if cfg.duplicates[path] then
-            result[path] = { peer = cfg.duplicates[path] }
-            signature[#signature + 1] = path .. "=" .. cfg.duplicates[path]
-        elseif native[key] then
-            local actions = {}
-            for action in pairs(native[key]) do actions[#actions + 1] = action end
-            table.sort(actions)
-            result[path] = { actions = actions }
-            signature[#signature + 1] = path .. ":" .. table.concat(actions, ",")
-        end
-    end
-    table.sort(signature)
-    return result, table.concat(signature, "\n")
-end
+local conflicts = require("SLib.shortcuts").conflicts
 
 local function schema(lang, warnings)
     local function tr(fr, en) return lang == "fr" and fr or en end

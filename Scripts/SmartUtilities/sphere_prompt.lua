@@ -1,4 +1,5 @@
 local widgets = require("SLib.widgets")
+local anchors = require("SLib.hud")
 local ue = require("SLib.ue4ss_read")
 local srgb = require("SmartUtilities.slot_manager").srgb_to_linear
 local t = require("SmartUtilities.i18n").t
@@ -82,6 +83,7 @@ local function build(gauge, boss_bar)
 end
 
 function prompt.hide()
+    if ui and ui.claim then ui.claim:release() ui.claim = nil end
     if ui and ui.visible and valid(ui.root) then
         pcall(function() ui.root:SetVisibility(collapsed) end)
         ui.visible = false
@@ -89,6 +91,7 @@ function prompt.hide()
 end
 
 function prompt.reset()
+    prompt.hide()
     if ui and valid(ui.root) then pcall(function() ui.root:RemoveFromParent() end) end
     ui, retry, warned = nil, nil, nil
 end
@@ -103,8 +106,14 @@ end
 local function update(target, choice, lang, caption, load_texture)
     local gauge = target.gauge
     if not valid(gauge) then return end
-    if ui and (not valid(ui.root) or ue.address(ui.gauge) ~= ue.address(gauge)) then prompt.reset() end
+    if ui and (not valid(ui.root) or not valid(ui.slot) or ue.address(ui.gauge) ~= ue.address(gauge)) then
+        prompt.reset()
+    end
     if not ui then ui = assert(build(gauge, target.boss_bar), "EnemyGauge unavailable") end
+    if not ui.claim then
+        ui.claim = anchors.claim(gauge, "gauge")
+        if not ui.claim then return end
+    end
     if not target.boss_bar then
         local state = gauge.WBP_MainMenu_Pal_State
         local y = valid(state) and state:IsVisible() and 73 or top

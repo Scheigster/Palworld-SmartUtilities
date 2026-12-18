@@ -47,93 +47,9 @@ function adapter.is_in_arena()
     return full:find("BP_ArenaSequence_InBattle_C", 1, true) ~= nil
 end
 
-local function on_expedition(param, save)
-    local assigned = safe(function() return param:IsAssignedToExpedition() end)
-    if type(assigned) == "boolean" then return assigned end
-    local id = guid_to_string(safe(function() return save.MapObjectConcreteInstanceIdAssignedToExpedition end))
-    return id ~= nil and id ~= "0-0-0-0"
-end
-
-local function passive_ids(param, save)
-    local list = safe(function() return save.PassiveSkillList end)
-        or safe(function() return param:GetPassiveSkillList() end)
-    if not list then return end
-    local ids, seen = {}, {}
-    local ok = pcall(function()
-        list:ForEach(function(_, value)
-            local id = to_text(unwrap(value))
-            local key = id:lower()
-            if key ~= "" and key ~= "none" and not seen[key] then
-                ids[#ids + 1], seen[key] = id, true
-            end
-        end)
-    end)
-    if ok then return ids end
-end
-
-local function read_slot_entry(slot, idx, with_passives)
-    if not is_valid(slot) then
-        return nil
-    end
-    local handle = safe(function() return slot:GetHandle() end)
-    if not is_valid(handle) then
-        return nil
-    end
-    local param = safe(function() return handle:TryGetIndividualParameter() end)
-    if not is_valid(param) then
-        return nil
-    end
-    local save_param = safe(function() return param.SaveParameter end)
-    local species_id = save_param and to_text(safe(function() return save_param.CharacterID end)) or ""
-    local nickname = save_param and to_text(safe(function() return save_param.NickName end)) or ""
-    local level = (save_param and tonumber(safe(function() return save_param.Level end)))
-        or tonumber(safe(function() return param:GetLevel() end))
-        or 0
-    local id_struct = safe(function() return handle:GetIndividualID() end)
-        or safe(function() return param.IndividualId end)
-    local stable_id = guid_to_string(id_struct and (safe(function() return id_struct.InstanceId end) or id_struct) or nil)
-    local display_name = (nickname ~= "" and nickname) or species_id
-
-    if not stable_id or stable_id == "0-0-0-0" then return nil end
-    local hp = safe(function() return param:GetHP() end) or safe(function() return save_param.HP end)
-    if hp and type(hp) ~= "number" then hp = safe(function() return hp.Value end) end
-    return {
-        slot_index = idx, handle = handle, species_id = species_id, display_name = display_name,
-        stable_id = stable_id, level = level, rank = tonumber(safe(function() return save_param.Rank end)),
-        expedition = on_expedition(param, save_param),
-        passives = with_passives and passive_ids(param, save_param) or nil,
-        dead = safe(function() return param:IsDead() end) == true or (hp ~= nil and hp <= 0),
-    }
-end
-
-local function fraction(value, maximum)
-    if value and maximum and maximum > 0 and value >= 0 then return math.min(value / maximum, 1) end
-end
-
-function adapter.vitals(pal)
-    local param = is_valid(pal.handle) and safe(function() return pal.handle:TryGetIndividualParameter() end)
-    local result = { hp = pal.dead and 0 or nil }
-    if not is_valid(param) then return result end
-    if not pal.dead then
-        -- Both buffed HP values use the same FixedPoint64 scale.
-        local hp = safe(function() return param:GetHP().Value end)
-        local maximum = safe(function() return param:GetMaxHP_withBuff().Value end)
-        result.hp = fraction(hp, maximum)
-    end
-    result.food = fraction(safe(function() return param:GetFullStomach() end),
-        safe(function() return param:GetMaxFullStomach() end))
-    return result
-end
-
-local function inspect(container, idx, with_passives)
-    if not is_valid(container) or idx < 0 or idx >= (safe(function() return container:Num() end) or 0) then return end
-    local slot = safe(function() return container:Get(idx) end)
-    if not is_valid(slot) or safe(function() return slot:GetSlotIndex() end) ~= idx then return end
-    local empty = safe(function() return slot:IsEmpty() end)
-    if empty == true then return slot, nil end
-    local pal = empty == false and read_slot_entry(slot, idx, with_passives)
-    if pal then return slot, pal end
-end
+local pals = require("SLib.pals")
+local inspect = pals.inspect
+adapter.vitals = pals.vitals
 
 local function matches(container, idx, id)
     local slot, pal = inspect(container, idx)
@@ -966,18 +882,7 @@ function adapter.open_team_pal(ctx, pal)
 end
 
 function adapter.box_preview(ctx, index, id)
-    local box = ctx.palbox_container
-    if not id or not is_valid(box) then return end
-    local slot, pal = inspect(box, index)
-    if pal and pal.stable_id == id then return slot, pal.handle, index end
-    -- Sorting can move a choice outside the visible page and the current search.
-    local count = safe(function() return box:Num() end) or 0
-    for i = 0, count - 1 do
-        if i ~= index then
-            slot, pal = inspect(box, i)
-            if pal and pal.stable_id == id then return slot, pal.handle, i end
-        end
-    end
+    return pals.find(ctx.palbox_container, index, id)
 end
 
 local function glider_speed(id, rank)
@@ -1006,6 +911,7 @@ local function travel_reader(key)
         end
     end
     return function(pal)
+        pal.passives = pals.details(pal, pals.passives)
         local id = classifier.species(pal)
         if key == "glider" then
             if not classifier.accepts(pal, key, {}) then return end
@@ -1074,13 +980,13 @@ function adapter.snapshot(ctx, with_box, picker_key)
     end
     if with_box then
         local travel = picker_key and travel_reader(picker_key)
+        state.read_travel = travel
         for i = 0, state.capacity - 1 do
-            local slot, pal = inspect(ctx.palbox_container, i, picker_key ~= nil)
+            local slot, pal = inspect(ctx.palbox_container, i)
             -- Unreadable Palbox entries are never valid destinations.
             if not slot or pal then state.occupied[i] = true end
             if pal then
                 enrich(pal)
-                if travel then travel(pal) end
                 state.box[#state.box + 1] = pal
             end
         end
@@ -1794,7 +1700,7 @@ function adapter.try_ride(ctx, index, id)
     if is_valid(marker) then pcall(function() ctx.rider_comp:Ride(marker, false) end) end
 end
 
-local key_down, pressed = inventory.key_down, inventory.pressed
+local pressed = inventory.pressed
 
 local function grapple_module(pawn, weapon)
     local player_id, weapon_id = ue.address(pawn), ue.address(weapon)
@@ -1858,23 +1764,11 @@ function adapter.grapple_activity(aim, pc)
     return left, pulling
 end
 
-function adapter.held(pc, name)
-    if is_valid(pc) then return safe(function() return key_down(pc, name) end) end
-end
+local shortcuts = require("SLib.shortcuts")
+adapter.held = shortcuts.held
 
 function adapter.master_input(pc, master, keys, tracking)
-    local down = adapter.held(pc, master)
-    if down == nil or (not down and not tracking) then return down end
-    for _, name in ipairs(reserved) do
-        if name ~= master and pressed(pc, name) then return down, true end
-    end
-    for action, name in pairs(keys) do
-        if pressed(pc, name) then return down, action end
-    end
-    for _, name in ipairs({ "One", "Two", "Three", "Four", "Five", "Six", "Seven" }) do
-        if name ~= master and pressed(pc, name) then return down, true end
-    end
-    return down, false
+    return shortcuts.sample(pc, master, keys, tracking, reserved, 7)
 end
 
 -- Reserve Pal Orders before the digit reaches the native wheel.
@@ -1900,36 +1794,16 @@ function adapter.native_bindings(keys, log, master)
     for _, name in pairs(keys) do if name then watched[name] = true end end
     -- If the profile isn't exposed, protect the default Four chord.
     reserve_orders = watched.Four == true
-    local options = safe(function() return FindFirstOf("PalOptionSubsystem") end)
-    if not is_valid(options) then return end
     local orders
-    local function record(name, label)
+    local ok, err = shortcuts.each_binding(function(name, label)
         bindings[name] = bindings[name] or {}
         bindings[name][label] = true
         if label == "PartnerPalInstructions" then orders = orders or watched[name] == true end
-    end
-    local function inspect(action, value)
-        local label, mapping = to_text(unwrap(action)), unwrap(value)
-        for _, field in ipairs({ "MainKey", "SecondaryKey" }) do
-            local key = unwrap(mapping[field])
-            local name = to_text(key and unwrap(key.KeyName))
-            if name ~= "" and name ~= "None" then
-                record(name, label)
-                -- French AZERTY maps the physical Four key to Apostrophe.
-                if label == "PartnerPalInstructions" and name == "Apostrophe" then record("Four", label) end
-            end
-        end
-    end
-    local ok, err = pcall(function()
-        local settings = unwrap(options:GetKeyConfigSettings())
-        local mappings = unwrap(settings.MouseAndKeyboardActionMappings)
-        if type(mappings) == "table" and not mappings.ForEach then
-            for action, value in pairs(mappings) do inspect(action, value) end
-        else
-            mappings:ForEach(inspect)
-        end
     end)
-    if not ok then log("Unable to read native bindings: %s", tostring(err)) return end
+    if not ok then
+        if err then log("Unable to read native bindings: %s", tostring(err)) end
+        return
+    end
     if orders ~= nil then reserve_orders = orders end
     return bindings
 end

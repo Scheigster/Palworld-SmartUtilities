@@ -97,23 +97,9 @@ function spheres.plan_cycle(owned_ids, current_id, target_id)
     return "next", forward
 end
 
-local captions = {
-    Zero = "0", One = "1", Two = "2", Three = "3", Four = "4",
-    Five = "5", Six = "6", Seven = "7", Eight = "8", Nine = "9",
-    NumPadZero = "N0", NumPadOne = "N1", NumPadTwo = "N2", NumPadThree = "N3", NumPadFour = "N4",
-    NumPadFive = "N5", NumPadSix = "N6", NumPadSeven = "N7", NumPadEight = "N8", NumPadNine = "N9",
-    E_AccentAigu = "2", EAcute = "2", eacute = "2", ["é"] = "2",
-    MouseScrollUp = "MW↑", MouseScrollDown = "MW↓",
-    MiddleMouseButton = "MMB", ThumbMouseButton = "M4", ThumbMouseButton2 = "M5",
-}
-
-function spheres.key_caption(key_name)
-    if type(key_name) ~= "string" then return "2" end
-    local trimmed = key_name:match("^%s*(.-)%s*$")
-    if trimmed == "" or trimmed == "None" then return "2" end
-    if captions[trimmed] then return captions[trimmed] end
-    if #trimmed == 1 then return trimmed:upper() end
-    return trimmed:sub(1, 4)
+local shortcuts = require("SLib.shortcuts")
+function spheres.key_caption(name)
+    return shortcuts.caption(name, "2")
 end
 
 return spheres

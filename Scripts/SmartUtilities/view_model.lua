@@ -78,6 +78,7 @@ function view.choices(cfg, state, key, column, ascending)
     for _, pal in ipairs(state.box) do
         local reason = manager.validate(key, pal, cfg, state, false)
         if counts[pal.stable_id] == 1 and (not reason or reason == "expedition") then
+            if state.read_travel then state.read_travel(pal) end
             local speed, reserve = travel.values(pal, key)
             local speed_fraction, reserve_fraction = travel.fractions(key, speed, reserve)
             rows[#rows + 1] = { pal = pal, speed = speed, reserve = reserve,

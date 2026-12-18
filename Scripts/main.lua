@@ -1,11 +1,12 @@
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 package.path = root .. "/../SLib/Scripts/?.lua;" .. package.path
 local ok_lib, version = pcall(require, "SLib.version")
-if not ok_lib or version.major ~= 1 or (version.minor or 0) < 9 then
-    print("[SmartUtilities] SLib 1.9 or later (1.x) required. Install SLib alongside this mod.\n")
+if not ok_lib or version.major ~= 1 or (version.minor or 0) < 10 then
+    print("[SmartUtilities] SLib 1.10 or later (1.x) required. Install SLib alongside this mod.\n")
     return
 end
 
+local shortcuts = require("SLib.shortcuts")
 local sessions = require("SLib.session")
 local slots = require("SmartUtilities.slot_definitions")
 local manager = require("SmartUtilities.slot_manager")
@@ -148,7 +149,7 @@ local function shortcut_context_block(ctx)
     if reason then return reason end
     if palbox.active() then return "Palbox" end
     if inventory.active() then return "inventory" end
-    if adapter.menu_open(ctx) then return "game menu or chat" end
+    if shortcuts.blocked(ctx, adapter.menu_open) then return "game menu or chat" end
 end
 
 local function shortcut_block(ctx)
@@ -371,9 +372,11 @@ local function smart(ctx, double)
     -- Even an empty or knocked-out slot must leave the second tap available for flight.
     local ticket = { id = pal and pal.stable_id, spawned = movement.spawned }
     pending = ticket
-    later(cfg.double_tap_ms, function()
-        if pending ~= ticket then return end
+    shortcuts.defer_tap(ticket, cfg.double_tap_ms, later, function(expected)
+        if pending ~= expected then return false end
         pending = nil
+        return true
+    end, function()
         local fresh = adapter.get_context()
         local reason = shortcut_block(fresh)
         if reason then return trace("Smart Mount cancelled: %s", reason) end
@@ -744,6 +747,7 @@ local function begin_grapple(press)
         if not operation then return end
     end
     grapple = state
+    return true
 end
 
 local function sample_grapple()
@@ -825,11 +829,8 @@ local function sample_master(physical)
             if master_press.target then pending = nil end
         end
         if cfg.gestures and master_press.allowed and not chord then
-            local press = master_press
-            press.double, pending = pending ~= nil, nil
-            if cfg.grapple_hold_ms then
-                later(cfg.grapple_hold_ms, function() begin_grapple(press) end)
-            end
+            shortcuts.arm(master_press, pending, cfg.grapple_hold_ms, later, begin_grapple)
+            pending = nil
         end
         -- Even a repeated chord during a transfer must not open the wheel.
         if not reason and chord ~= true then adapter.guard_orders(input_pc, log) end
@@ -851,7 +852,7 @@ local function sample_master(physical)
     press.chord = chord
     if not down then
         master_press = nil
-        if press.allowed and not press.used and cfg.gestures then handle("smart", press) end
+        if shortcuts.release(press) and cfg.gestures then handle("smart", press) end
     end
 end
 
@@ -873,12 +874,7 @@ local function bind_master()
                     end)
                 end)
             end
-            local ok, err
-            if cfg.modifier then
-                ok, err = pcall(RegisterKeyBind, key, { ModifierKey[cfg.modifier] }, on_key)
-            else
-                ok, err = pcall(RegisterKeyBind, key, on_key)
-            end
+            local ok, err = shortcuts.bind({ cfg.physical[action], cfg.modifier }, on_key)
             if ok then registered[key] = true
             else log("Cannot bind %s+%s: %s", cfg.caption, name, tostring(err)) end
         end
@@ -937,13 +933,6 @@ end
 
 local function bind(action, spec)
     if spec == false then return end
-    local key = Key[spec[1]]
-    if not key then return log("Invalid key for %s", action) end
-    local mods = {}
-    for i = 2, #spec do
-        if not ModifierKey[spec[i]] then return log("Invalid modifier for %s", action) end
-        mods[#mods + 1] = ModifierKey[spec[i]]
-    end
     local callback = function()
         local ticket = epoch
         if master_press then master_press.used = true end
@@ -956,9 +945,7 @@ local function bind(action, spec)
             end)
         end)
     end
-    local ok, err
-    if #mods > 0 then ok, err = pcall(RegisterKeyBind, key, mods, callback)
-    else ok, err = pcall(RegisterKeyBind, key, callback) end
+    local ok, err = shortcuts.bind(spec, callback)
     if not ok then log("Cannot bind %s: %s", action, tostring(err)) end
 end
 
