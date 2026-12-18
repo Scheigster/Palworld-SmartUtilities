@@ -1,109 +1,109 @@
-# Essais en jeu — SmartUtilities
+# Live tests — SmartUtilities
 
-La [procédure commune](../../PalworldMods/docs/LIVE_TESTS.md) couvre la préparation de UEBridge 1.2.0, le lancement isolé avec `launch`, la fenêtre de visualisation `view`, le pilotage des copies et l’arrêt avec `quit`. Ne pas la dupliquer ni la réadapter ici.
+The [shared procedure](../../PalworldMods/docs/LIVE_TESTS.md) covers setting up UEBridge 1.2.0, starting an isolated session with `launch`, opening the `view` window, driving save copies, and stopping with `quit`. Keep that procedure in the shared guide.
 
-Cette fiche couvre uniquement les scénarios, la sonde d’autosave et les relevés propres à SmartUtilities.
+This guide covers the scenarios, autosave probe, and observations specific to SmartUtilities.
 
-## Interfaces en jeu
+## In-game interfaces
 
-Suivre la [procédure commune d’intégration à l’UI vanilla](../../PalworldMods/docs/VANILLA_UI.md). Pour Smart Spheres, comparer un Pal sauvage et un alpha avec plusieurs types de sphères disponibles et une sphère différente de la recommandation équipée. Vérifier la ligne sous les PV du premier et celle de la barre de boss du second. Éloigner le réticule jusqu’à la fermeture de la jauge, revenir sur la cible, puis passer d’un Pal à l’autre. Contrôler ensemble la visibilité de la jauge, l’identité du Pal et la suggestion. Équiper la sphère recommandée doit masquer uniquement la suggestion.
+Follow the [shared vanilla UI integration procedure](../../PalworldMods/docs/VANILLA_UI.md). For Smart Spheres, compare a wild Pal and an Alpha Pal with several sphere types available and a sphere other than the recommended one equipped. Check the prompt under the former's HP bar and on the latter's boss bar. Move the crosshair away until the bar closes, aim at the target again, then switch between the two Pals. Check bar visibility, Pal identity, and recommendation together. Equipping the recommended sphere should hide only the prompt.
 
-### Vues Stats et Passifs du 17 décembre 2026
+### Stats and Passives views, December 17, 2026
 
-Sur « SU Palbox Pleine », Steam 1.1 build 27199634, en anglais à 2 560 × 1 440 avec PalboxSearchbar et PalBoxReorganized128x30, ouvrir la case Terre à la base. La sonde a monté la vue du mod dans la Palbox du joueur, sans autoriser d’échange. Les boutons ont été actionnés par leurs événements UMG.
+On “SU Palbox Pleine” (Steam 1.1 build 27199634, English, 2,560 × 1,440, with PalboxSearchbar and PalBoxReorganized128x30), open the Ground slot at the base. The probe mounted the mod view in the player's Palbox with swaps disabled. It activated buttons through their UMG events.
 
-- Comparer les quatre `WBP_MainMenu_Pal_Skill_Passive` de la fiche du Starryon #556 avec sa ligne. Les badges du sélecteur ont repris les noms, l’ordre et les couleurs natifs. Sur les premières pages Terre, Eau, Air et Planeur, la sonde a contrôlé respectivement 13, 5, 3 et 6 badges, tous en visibilité 3 et associés aux bons identifiants. Vérifier les noms longs « Stronghold Strategist » et « Remarkable Craftsmanship ».
-- Filtrer sur « Starryon », trier par endurance, passer en page 2 puis faire un aller-retour entre Passifs et Stats. Les 14 badges de la page ont conservé leur ordre. Le filtre « Serenity » n’a trouvé aucun Pal, bien que le #559 ait ce passif.
-- Fermer depuis Passifs et rouvrir le sélecteur. La case a récupéré le focus et la liste s’est ouverte sur Stats. Les commandes en français ont été contrôlées avec le jeu en anglais. La localisation des badges suit la langue du jeu. Les gestes physiques et les autres résolutions restent à vérifier.
+- Compare the four `WBP_MainMenu_Pal_Skill_Passive` widgets in Starryon #556's details with its row. The picker badges matched the native names, order, and colors. On the first pages for Ground, Water, Air, and Glider, the probe verified 13, 5, 3, and 6 badges respectively. All had visibility 3 and the correct IDs. Check the long names “Stronghold Strategist” and “Remarkable Craftsmanship.”
+- Filter for “Starryon,” sort by stamina, go to page 2, and switch between Passives and Stats and back. The 14 badges on the page kept their order. Searching for “Serenity” returned no Pals, even though #559 has that passive.
+- Close from Passives and reopen the picker. The slot regained focus and the list opened on Stats. The French controls were checked with the game in English. Badge localization follows the game's language. Physical inputs and other resolutions still need verification.
 
-### Sélecteur sur une case occupée, 17 décembre 2026
+### Picker on an occupied slot, December 17, 2026
 
-Sur « SU Palbox Pleine » (Steam 27199634, anglais, 2 560 × 1 440, échelle Slate 1,333, PalboxSearchbar actif), la sonde UEBridge a remonté la vue du mod dans la Palbox active et simulé un clic gauche sur la case Terre occupée. L’appui a activé le glisser-déposer. Le relâchement a ouvert le sélecteur avec 19 candidats après la sortie du callback. Un second clic a fermé le sélecteur en laissant la Palbox ouverte.
+On “SU Palbox Pleine” (Steam 27199634, English, 2,560 × 1,440, Slate scale 1.333, PalboxSearchbar active), the UEBridge probe mounted the mod view again in the active Palbox and simulated a left-click on the occupied Ground slot. Pressing enabled drag and drop. Releasing opened the picker with 19 candidates after the callback returned. A second click closed the picker and left the Palbox open.
 
-En déclenchant `OnDragDetected` entre l’appui et le relâchement, le sélecteur est resté fermé. L’InstanceId de l’occupant est resté identique. La sonde a appelé les gestionnaires sans réaliser de dépôt ni envoyer d’entrée physique. Les tests Lua couvrent le dépôt, les clics avec et sans Maj et la case verrouillée.
+When `OnDragDetected` fired between press and release, the picker stayed closed. The occupant's InstanceId stayed the same. The probe called the handlers without performing a drop or sending physical input. The Lua tests cover drops, clicks with and without Shift, and the locked slot.
 
-### Icônes de rôle du 16 décembre 2026
+### Role icons, December 16, 2026
 
-Sur « SU Palbox Pleine » (Steam 27199634, anglais, 2 560 × 1 351), ouvrir la Palbox, puis l’onglet Équipe et revenir à la Palbox. Dans la fiche vanilla, `Image_PartnerSkill` et `Image_PartnerSkill_Sq` sont distinctes des cadres. Sous les jauges, vérifier les ressources des quatre images dans l’ordre Terre, Eau, Air, Planeur. Les textures `T_icon_skill_pal_017`, `019`, `018` et `008` correspondent au rôle de la case, même pour une monture hybride.
+On “SU Palbox Pleine” (Steam 27199634, English, 2,560 × 1,351), open the Palbox, then the Party tab, then return to the Palbox. In the vanilla details view, `Image_PartnerSkill` and `Image_PartnerSkill_Sq` are separate from the frames. Check the four image assets beneath the bars in Ground, Water, Air, Glider order. The `T_icon_skill_pal_017`, `019`, `018`, and `008` textures match the slot role, even for hybrid mounts.
 
-Après relance complète, les deux panneaux ont affiché les quatre silhouettes sans fond ni cadre. UEBridge a relevé les images en visibilité 3 (sans interception des entrées), avec leurs ancêtres visibles. À la réouverture de la Palbox, un nouveau panneau portait les quatre images. Les relevés après transition ne mesurent pas le délai entre deux frames. Les tests Lua couvrent les teintes de sélection et de verrouillage ainsi que le retour au libellé localisé si une texture manque.
+After a full restart, both panels showed all four silhouettes without backgrounds or frames. UEBridge found the images at visibility 3 (no input interception), with visible ancestors. Reopening the Palbox created a new panel with all four images. The post-transition samples do not measure the interval between frames. The Lua tests cover selection and lock tints and the fallback to the localized label when a texture is missing.
 
-### Cases verrouillées et notifications du 16 décembre 2026
+### Locked slots and notifications, December 16, 2026
 
-Sur la copie « SmartUtilityTest » (Steam 27199634, anglais, fenêtre de 2 560 × 1 351, échelle d’application 1), observer la sixième case d’arme de l’inventaire. Dans `WBP_PalInGameMenuItemSlotButton`, `CanvasPanelLineLock` contient un fond sombre et `Line_Lock` à −45°, centré, de taille 108 × 1,5 pour un carré de 76. Les deux teintes ont un alpha de 0,3. L’opacité du panneau passe de 1 sur la case verrouillée à 0 sur la voisine ouverte.
+On the “SmartUtilityTest” copy (Steam 27199634, English, 2,560 × 1,351 window, application scale 1), inspect the sixth weapon slot in the inventory. In `WBP_PalInGameMenuItemSlotButton`, `CanvasPanelLineLock` contains a dark background and a centered `Line_Lock` at −45°, measuring 108 × 1.5 for a square of side 76. Both tints have an alpha of 0.3. The panel opacity is 1 on the locked slot and 0 on the adjacent unlocked slot.
 
-La copie a sept victoires et ses cases supplémentaires sont évacuées. La sonde a monté la vue du mod dans les écrans du joueur et simulé de zéro à quatre victoires à l’entrée de `view.rows`, sans modifier les données du joueur. Après relance sans le pack marchand, la Palbox et l’onglet Équipe ont affiché respectivement quatre, trois, deux, une et zéro diagonale. Chaque trait de 72 × 1,5 suit le diamètre du portrait, ignore les entrées et dépend du panneau de la vue. À chaque changement de seuil, la sonde a lu la visibilité des ancêtres dans le même appel GameThread. L’ancien panneau était détaché et le nouveau visible. Ce contrôle ne mesure pas le délai entre deux frames. Les clics, le renvoi d’un occupant reverrouillé et les cases d’outils sans victoire sont couverts par les tests Lua.
+The copy has seven wins and its extra slots have been evacuated. The probe mounted the mod view on the player's screens and fed zero to four wins into `view.rows` without changing player data. After restarting without the merchant pack, the Palbox and Party tab showed four, three, two, one, and zero diagonals, respectively. Each 72 × 1.5 line follows the portrait diameter, ignores input, and is attached to the view panel. At each threshold change, the probe read ancestor visibility in the same GameThread call. The old panel was detached and the new one was visible. This check does not measure the interval between frames. The Lua tests cover clicks, returning a Pal from a relocked slot, and tool slots with zero wins.
 
-Après une nouvelle relance sans DarnToasts, la sonde a exécuté la fonction `notify` de `main.lua` avec le HUD de SLib. Hors debug, `ko` est resté silencieux et `confirm_shrink` a affiché le raccourci. En debug, `ko` a affiché `[SmartUtilities] Pal knocked out`. Aucune évacuation lancée.
+After restarting again without DarnToasts, the probe ran the `notify` function in `main.lua` with the SLib HUD. Outside debug mode, `ko` stayed silent and `confirm_shrink` showed the shortcut. In debug mode, `ko` displayed `[SmartUtilities] Pal knocked out`. No evacuation was started.
 
-### HUD après un changement de monde, 16 décembre 2026
+### HUD after switching worlds, December 16, 2026
 
-Lancer `secondary` sans monture, puis `switch full` sans quitter le jeu. Sur « SmartUtilityTest », attendre le sélecteur vanilla seul. Sur « SU Palbox Pleine », vérifier les textures de Starryon et Frostallion dans la jauge visible du joueur local. Refaire le trajet avec `switch secondary` puis `switch full`. Le test Lua couvre aussi le départ avec le planeur seul.
+Launch `secondary` with no mount, then run `switch full` without quitting the game. In “SmartUtilityTest,” wait for the vanilla selector on its own. In “SU Palbox Pleine,” check the Starryon and Frostallion textures in the local player's visible gauge. Repeat with `switch secondary` followed by `switch full`. The Lua test also covers leaving a world with only the glider assigned.
 
-Avant correction, sur deux essais, le second monde contenait les trois montures mais aucun portrait dans la jauge visible. Trois instances de `WBP_Ingame_PalHPGauge_C` coexistaient. La première jauge du joueur avait un parent valide et une visibilité locale de 4, mais `IsVisible()` renvoyait faux. Comparer les adresses de la jauge retenue et de la jauge visible. Limiter l’inspection des enfants à cette dernière. Une sonde parcourant toutes les instances a coïncidé avec une violation d’accès UE4SS.
+Before the fix, in two attempts, the second world contained all three mounts but the visible gauge showed no portraits. Three `WBP_Ingame_PalHPGauge_C` instances coexisted. The player's first gauge had a valid parent and local visibility 4, but `IsVisible()` returned false. Compare the addresses of the chosen and visible gauges. Inspect children only in the visible gauge. A probe that traversed every instance coincided with a UE4SS access violation.
 
-Après correction, les deux arrivées dans `full` ont affiché les deux portraits sur la jauge visible, avec trois puis cinq instances en mémoire. Le retour dans `secondary` a masqué les deux portraits.
+After the fix, both arrivals in `full` showed both portraits on the visible gauge, with three and then five instances in memory. Returning to `secondary` hid both portraits.
 
-À 2 560 × 1 440, passer Terre à zéro PV sur la copie et sortir Air. Dans l’équipe puis dans la Palbox, vérifier le portrait rougeâtre sans anneau et les PV vides de Terre, ainsi que l’anneau cyan d’Air. Après rappel, vérifier le fond rouge de Terre sur le HUD et rétablir les PV. Aucun masquage observé pendant les 90 relevés à l’invocation et 90 au rappel, demandés toutes les 16 ms.
+At 2,560 × 1,440, set Ground to zero HP on the copy and summon Air. In the party menu and then the Palbox, check Ground's red-tinted portrait with no ring and empty HP bar, and Air's cyan ring. After recalling Air, check Ground's red HUD background and restore its HP. No disappearance was observed during 90 samples on summon and 90 on recall, requested every 16 ms.
 
-### HUD en colonne du 16 décembre 2026
+### HUD column, December 16, 2026
 
-Sur « SU Palbox Pleine », à 2 560 × 1 440 en français, comparer un Pal de combat et la monture Terre à zéro PV. Les deux portraits utilisent le fond rouge natif `Image_PalDying`. Les deux montures occupent une colonne de 92 unités locales avec une touche pour Terre et deux pour Air. L’icône Alpha de Frostallion est absente du HUD utilitaire et présente dans la Palbox et l’équipe, avec les cadenas de favori. Après invocation, un seul portrait reste visible avec son anneau cyan. Aucun masquage observé sur 90 relevés à la montée et 90 à la descente, espacés d’au moins 16 ms. À 1 920 × 1 080, vérifier aussi le remplacement de Terre par Eau en nage.
+On “SU Palbox Pleine,” at 2,560 × 1,440 in French, compare a combat Pal and the Ground mount at zero HP. Both portraits use the native red `Image_PalDying` background. The two mounts occupy a 92-local-unit column, with one key for Ground and two for Air. Frostallion's Alpha icon is hidden in the utility HUD and visible in the Palbox and party menu alongside favorite locks. After summoning, one portrait remains visible with its cyan ring. No disappearance was observed across 90 samples on mounting and 90 on dismounting, spaced at least 16 ms apart. At 1,920 × 1,080, also check that Water replaces Ground while swimming.
 
-### HUD permanent et double appui du 16 décembre 2026
+### Persistent HUD and double tap, December 16, 2026
 
-Sur la copie « SU Palbox Pleine » en français à 2 560 × 1 440, vérifier les portraits à droite du sélecteur de combat, hors cible d’outil. La sonde UEBridge a exécuté la logique Smart Mount avec un ou deux appels espacés de 80 ms. Les tests Lua couvrent les événements de touche, y compris un second appui commencé avant l’expiration des 300 ms et relâché après, grappin désactivé. Aucun événement clavier Windows envoyé.
+On the “SU Palbox Pleine” copy in French at 2,560 × 1,440, check the portraits to the right of the combat selector while away from tool targets. The UEBridge probe ran the Smart Mount logic with one call or two calls 80 ms apart. The Lua tests cover key events, including a second press started before the 300 ms window expired and released afterward, with the grapple disabled. No Windows keyboard events were sent.
 
-| État du joueur | Appui simple | Double appui |
+| Player state | Single tap | Double tap |
 | --- | --- | --- |
-| À pied au sol | Terre (5) | Air (7) |
-| En chute au-dessus de l’eau | Terre (5) | Air (7) |
-| En nage | Eau (6) | Air (7) |
-| Au sol avec Terre K.O. | Refus, portrait rouge | Air (7) |
+| On foot on the ground | Ground (5) | Air (7) |
+| Falling above water | Ground (5) | Air (7) |
+| Swimming | Water (6) | Air (7) |
+| On the ground with Ground knocked out | Rejected, red portrait | Air (7) |
 
-Pour Terre et Air, suivre le parent natif, son enfant ajouté, la case déployée et l’état de monte à la montée puis à la descente. Sur 90 relevés par transition, demandés toutes les 16 ms et répartis sur environ 2,6 secondes de jeu, aucune disparition observée après correction. Après la descente, vérifier le maintien du portrait cyan jusqu’au rappel, puis le retour des deux choix. Dans l’équipe et dans la Palbox, vérifier simultanément Terre à zéro PV sans texte sur la barre et Air déployé. Rétablir les PV sur la copie.
+For Ground and Air, track the native parent, its added child, the summoned slot, and mount state while mounting and dismounting. After the fix, the portrait stayed visible across 90 samples per transition, requested every 16 ms over about 2.6 seconds of game time. After dismounting, check that the cyan portrait stays until recall, then that both choices return. In the party menu and Palbox, simultaneously check Ground at zero HP with no text on the bar and Air summoned. Restore HP on the copy.
 
-À 1 920 × 1 080, le second essai a confirmé les deux portraits à pied, la montée sur Air avec Terre K.O., puis les mêmes indicateurs dans l’équipe et dans la Palbox. Après retour à 2 560 × 1 440, les neuf cases étaient présentes, Terre soigné et aucune monture déployée.
+At 1,920 × 1,080, the second test confirmed both portraits while on foot, mounting Air while Ground was knocked out, and the same indicators in the party menu and Palbox. After returning to 2,560 × 1,440, all nine slots were present, Ground was healed, and no mount was summoned.
 
-### Montures et alimentation du 16 décembre 2026 (avant le HUD permanent)
+### Mounts and feeding, December 16, 2026 (before the persistent HUD)
 
-Copie « SU Palbox Pleine », Steam 1.1 build 27199634, français. Fermer tous les menus. Relever les neuf InstanceId et les quantités du sac de nourriture (conteneur FoodEquip). Dans la copie uniquement, abaisser la satiété d’un seul utilitaire rangé avec `SetFullStomach`, puis attendre la consommation native avant de passer au suivant. Ne déclencher aucune action de nourrissage. Smart Pal Feeding était actif pendant le test.
+“SU Palbox Pleine” copy, Steam 1.1 build 27199634, French. Close all menus. Record the nine InstanceIds and feed bag quantities (FoodEquip container). On the copy only, lower the fullness of one stowed utility Pal with `SetFullStomach`, then wait for native feeding before moving on to the next. Do not trigger a feeding action. Smart Pal Feeding was active during the test.
 
-| Case | Satiété avant le repas | Satiété après le repas | Yakisoba restants |
+| Slot | Fullness before feeding | Fullness after feeding | Yakisoba remaining |
 | --- | ---: | ---: | ---: |
-| Terre | 12 | 333 | 24 |
-| Eau | 10 | 200 | 23 |
+| Ground | 12 | 333 | 24 |
+| Water | 10 | 200 | 23 |
 | Air | 10 | 331 | 22 |
-| Planeur | 10 | 150 | 21 |
+| Glider | 10 | 150 | 21 |
 
-Le sac contenait initialement 25 yakisoba et un ragoût. À chaque étape, une seule portion a disparu et les huit autres valeurs de satiété sont restées identiques. Le ragoût est resté dans le sac. La satiété de Frostallion a aussi diminué pendant son déploiement.
+The bag initially contained 25 yakisoba and one stew. At each step, a single portion disappeared and the other eight fullness values stayed the same. The stew stayed in the bag. Frostallion's fullness also dropped while it was summoned.
 
-Pour le rappel, amener les PV de Starryon à zéro sur la copie et vérifier `IsDead()`. Blesser légèrement Frostallion pour rendre le remplissage de sa jauge visible. L’invoquer, monter puis descendre sans rappeler. Vérifier le portrait de combat sélectionné, le portrait utilitaire et sa touche. Ouvrir successivement les Pals dans l’équipe et la Palbox de base. Vérifier les jauges, les anneaux rouge et cyan, les marques Alpha et Favori, puis refermer. Déclencher la branche Smart Mount hors cible d’outil et contrôler la disparition du portrait sans changement du Pal sélectionné. Rétablir les PV des deux Pals sur la copie.
+For the recall test, set Starryon's HP to zero on the copy and check `IsDead()`. Injure Frostallion slightly to make the fill in its HP bar visible. Summon it, mount, and dismount without recalling it. Check the selected combat portrait, the utility portrait, and its key prompt. Open Pals in Party and then the base Palbox. Check the bars, red and cyan rings, and Alpha and favorite badges, then close the menus. Trigger the Smart Mount branch away from tool targets and check that the portrait disappears and the selected Pal stays the same. Restore both Pals' HP on the copy.
 
-Résultat sur le HUD local et les deux menus à 1 920 × 1 080 (échelle 1) et 1 600 × 900 (0,833). La sonde a relevé l’état de monte, la case déployée et la présence du portrait dans le canvas de la jauge native. Le portrait est revenu au premier relevé après la descente (16 à 24 ms de temps de jeu sur deux essais) et a disparu au premier relevé après le rappel (17 à 42 ms). Ces délais bornent les observations. La sonde a invoqué la fonction Smart Mount du mod via UEBridge. Les tests Lua couvrent l’appui et le relâchement d’Alt. Aucun événement clavier Windows envoyé.
+The test covered the local HUD and both menus at 1,920 × 1,080 (scale 1) and 1,600 × 900 (0.833). The probe recorded mount state, summoned slot, and portrait presence in the native gauge canvas. The portrait returned at the first sample after dismounting (16 to 24 ms of game time across two tests) and disappeared at the first sample after recall (17 to 42 ms). These times bound the observations. The probe called the mod's Smart Mount function via UEBridge. The Lua tests cover pressing and releasing Alt. No Windows keyboard events were sent.
 
-Un crash moteur lors du passage de l’inventaire à l’équipe après changement de résolution n’a pas été reproduit après relance, sur quatre ouvertures de l’équipe et deux de la Palbox à 1 600 × 900. Cause indéterminée.
+An engine crash while switching from inventory to party after changing resolution did not recur after restarting, across four openings of the party menu and two of the Palbox at 1,600 × 900. The cause is unknown.
 
-### Sélecteur de Pals du 17 décembre 2026
+### Pal picker, December 17, 2026
 
-Sur « SU Palbox Pleine », Steam 1.1 build 27199634, en anglais à 2 560 × 1 440, ouvrir le gestionnaire à la base. La sonde a monté la vue du mod dans le canvas de la Palbox active, avec les affectations désactivées. PalboxSearchbar et PalBoxReorganized128x30 étaient actifs.
+On “SU Palbox Pleine” (Steam 1.1 build 27199634, English, 2,560 × 1,440), open the manager at the base. The probe mounted the mod view in the active Palbox canvas with assignments disabled. PalboxSearchbar and PalBoxReorganized128x30 were active.
 
-- Les quatre rôles ont conservé le même centre vertical. Le panneau de 420 unités commence à 330 dans le viewport de hauteur 1 080, même avec les 49 unités supplémentaires du bouton de changement des Pals de la base. Le sélecteur recouvre une partie de la liste de base jusqu’à sa fermeture.
-- Cliquer sur les en-têtes via UMG. Le tri d’endurance est passé de Starryon (230) à Pyrin Noct (100) en inversant le sens. Le tri par nom a commencé par Chillet. Depuis la page 2, le tri par vitesse a rétabli la page 1. La recherche « Starryon » a survécu au changement de tri.
-- Donner le focus au champ, saisir puis effacer le filtre avec `SetText`. Les actions enregistrées sur `WBP_PalStorageMenu` sont passées de cinq à deux, puis de nouveau à cinq après transfert du focus ou fermeture du sélecteur. La case Terre a récupéré le focus. La réouverture a rétabli le tri par défaut. La sonde n’envoie pas de touches physiques, dont Retour arrière.
+- All four roles kept the same vertical center. The 420-unit panel starts at 330 in the 1,080-unit-high viewport, even with the extra 49 units for the button that switches base Pals. The picker overlays part of the base list until it closes.
+- Click headings via UMG. Reversing the stamina sort changed the first result from Starryon (230) to Pyrin Noct (100). Sorting by name put Chillet first. Sorting by speed from page 2 returned to page 1. The “Starryon” search persisted when the sort changed.
+- Focus the search field, enter and clear the filter with `SetText`. The actions registered on `WBP_PalStorageMenu` dropped from five to two, then returned to five after focus moved or the picker closed. The Ground slot regained focus. Reopening restored the default sort. The probe sends no physical keystrokes, including Backspace.
 
-### Indications, Palbox et inventaire du 16 décembre 2026
+### Prompts, Palbox, and inventory, December 16, 2026
 
-Essai sur « SU Palbox Pleine », Steam 1.1 build 27199634, français, 2560 × 1440, échelle Slate 1,333. PalboxSearchbar et PalBoxReorganized128x30 étaient actifs. Chaque modification du rendu a été suivie d’une relance complète. Les captures restent hors dépôt.
+Test on “SU Palbox Pleine” (Steam 1.1 build 27199634, French, 2560 × 1440, Slate scale 1.333). PalboxSearchbar and PalBoxReorganized128x30 were active. The game was fully restarted after each rendering change. Captures are stored outside the repository.
 
-- **Indications.** Viser un gisement près d’une pierre à ramasser. Vérifier que le propriétaire de l’interaction est bien la pierre. La ligne passive `WBP_Ingame_Interact` du Multicutter doit alors rester dans le canvas du HUD local. Reculer juste au-delà de 5 m sans perdre la cible. « Approche-toi » et « Pierre » occupaient deux lignes de 48 unités, sans recouvrement. Ouvrir puis fermer l’inventaire et tourner la caméra à 175° puis à 0°. Sur 33 relevés en 1,020 s, le parent est resté visible pendant la rotation. La ligne a disparu puis est revenue au premier relevé suivant chaque rotation, respectivement 19 et 25 ms plus tard. Ce sont des bornes d’observation en temps de jeu. Aucun gisement avec une interaction propre n’a été trouvé. Le rattachement à `IndicatorVerticalBox` a été simulé en fournissant l’identité du coffre actif à la vue. Les variantes pioche, hache et canne ont aussi été injectées dans la vue.
-- **Sélecteur.** Ouvrir le gestionnaire depuis la Palbox de base puis le sélecteur Terre. Avec 19 choix, le clic UMG sur la flèche a ouvert la deuxième page. Le filtre « Starryon » a rétabli la page 1 en gardant le focus. Une recherche sans résultat, la fermeture et la réouverture ont été vérifiées. Le bouton de la case Terre a récupéré le focus après chacune des deux fermetures. Les décors `WBP_Menu_btn` et `WBP_Common_NumArrow` sont passifs. Les clics passent par les boutons différés de SLib.
-- **Cases utilitaires.** Sur le menu réel, la sonde a forcé la selle manquante, la récupération, le survol et les deux verdicts de dépôt. Vérifier le disque `FocusedFrame` derrière le portrait, la présence du verrou et la lecture simultanée de l’indication en en-tête et de l’avertissement sous les cases. Aucun échange de Pal pendant cet essai.
-- **Inventaire.** Capturer les quatre cases natives. Dans la vue de sonde uniquement, masquer ces quatre sections et simuler l’indisponibilité des boutons d’outils. Les quatre sections de secours ont réutilisé `Canvas_EquipmentSlots`. Vérifier le focus sur la pioche et le symbole de réparation du Multicutter à 0/850. La sonde a demandé le focus au bouton UMG. Les gestes physiques de drag-and-drop et les autres résolutions restent à vérifier en jeu.
+- **Prompts.** Aim at a deposit near a stone you can pick up. Confirm that the stone owns the interaction. The Multicutter's passive `WBP_Ingame_Interact` row should then stay in the local HUD canvas. Back up just past 5 m without losing the target. “Approche-toi” and “Pierre” occupied two 48-unit rows without overlap. Open and close the inventory, then turn the camera to 175° and back to 0°. Over 33 samples in 1.020 s, the parent stayed visible during rotation. The row disappeared and reappeared at the first sample after each turn, 19 ms and 25 ms later, respectively. These are observation bounds in game time. No deposit with its own interaction was found. Attachment to `IndicatorVerticalBox` was simulated by passing the active chest's identity to the view. Pickaxe, axe, and fishing rod variants were also injected into the view.
+- **Picker.** Open the manager from the base Palbox, then open the Ground picker. With 19 choices, clicking the arrow through UMG opened the second page. The “Starryon” filter returned to page 1 and kept focus. A search with no results, closing, and reopening were verified. The Ground slot button regained focus after each of the two closures. The `WBP_Menu_btn` and `WBP_Common_NumArrow` decorations are passive. Clicks use SLib's deferred buttons.
+- **Utility slots.** On the actual menu, the probe forced the missing saddle, recovery, hover, and both drop outcomes. Check the `FocusedFrame` disc behind the portrait, the lock, and that both the header prompt and the warning under the slots are readable at the same time. No Pals were swapped during this test.
+- **Inventory.** Capture the four native slots. In the probe view only, hide those four sections and simulate unavailable tool buttons. All four fallback sections reused `Canvas_EquipmentSlots`. Check focus on the pickaxe and the repair icon on the Multicutter at 0/850. The probe requested focus on the UMG button. Physical drag-and-drop gestures and other resolutions still need in-game testing.
 
-## Scénarios SmartUtilities
+## SmartUtilities scenarios
 
-Exécuter depuis la racine de `Palworld-SmartUtilities` avec le venv partagé de `PalworldMods` (`tools/live.py` résout `PALWORLD_MODS_ROOT` ou `../PalworldMods`, et lit `PalworldMods/live.local.toml` sauf surcharge locale). Les commandes partent du monde à vérifier et y reviennent en cas de succès. Utiliser `--label` pour nommer l’archive.
+Run from the root of `Palworld-SmartUtilities` with the shared `PalworldMods` virtual environment. `tools/live.py` resolves `PALWORLD_MODS_ROOT` or `../PalworldMods` and reads `PalworldMods/live.local.toml` unless overridden locally. The commands start in the world under test and return there on success. Use `--label` to name the archive.
 
 ```powershell
 V:\Projects\PalworldMods\.venv-live\Scripts\python tools/live.py run party-autosave
@@ -112,15 +112,15 @@ V:\Projects\PalworldMods\.venv-live\Scripts\python tools/live.py run world-isola
 V:\Projects\PalworldMods\.venv-live\Scripts\python tools/live.py replay party-check
 ```
 
-| Scénario | Preuve recherchée |
+| Scenario | Expected evidence |
 | --- | --- |
-| `party-autosave` | Les neuf InstanceId restent dans l’ordre pendant l’autosave du menu d’équipe et après fermeture. |
-| `party-reload` | Même contrôle, puis comparaison avec la sauvegarde de sortie, l’équipe rechargée et une autosave fraîche. |
-| `world-isolation` | Les deux copies présentent des inventaires distincts. Chaque inventaire concorde avec sa sauvegarde de sortie et le premier est retrouvé au retour. |
+| `party-autosave` | All nine InstanceIds stay in order during the party menu autosave and after closing the menu. |
+| `party-reload` | Same check, followed by comparison with the exit save, the reloaded party, and a fresh autosave. |
+| `world-isolation` | The two copies have distinct inventories. Each matches its exit save, and the first inventory is restored on return. |
 
-## Sonde autonome d’autosave d’équipe (`tools/live_autosave.py`)
+## Standalone party autosave probe (`tools/live_autosave.py`)
 
-Préparer une copie solo réservée avec cinq Pals de combat et quatre utilitaires tous affectés, puis lancer jeu chargé (menus fermés, en arrière-plan) :
+Prepare a dedicated solo copy with five combat Pals and all four utility slots assigned. Run the command with the world loaded, menus closed, and the game in the background.
 
 ```powershell
 V:\Projects\PalworldMods\.venv-live\Scripts\python tools/live_autosave.py `
@@ -132,68 +132,68 @@ V:\Projects\PalworldMods\.venv-live\Scripts\python tools/live_autosave.py `
   --artifacts $newReportDirectory
 ```
 
-Le pilote vérifie le joueur, le monde et les neuf identifiants avant d’ouvrir l’inventaire par son action native et de sélectionner l’onglet d’équipe. La CLI exige deux fichiers réécrits après l’observation du menu ouvert, copie et décode l’autosave puis ferme le menu. Le test réussit si les neuf identifiants restent à leurs emplacements dans la sauvegarde et dans l’équipe en mémoire. Toute interruption du menu, changement de monde/conteneur ou sauvegarde différente arrête le test.
+The driver checks the player, world, and all nine IDs before opening the inventory through its native action and selecting the Party tab. The CLI requires two files to be rewritten after observing the open menu, then copies and decodes the autosave and closes the menu. The test passes if all nine IDs stay in their slots in both the save and the in-memory party. A menu interruption, a change of world or container, or a different save stops the test.
 
-## Relevés et validations historiques
+## Historical observations and validation
 
-### Travail des Pals utilitaires, 16 décembre 2026
+### Utility Pal work, December 16, 2026
 
-Sur Palworld Steam Windows 1.1 (27199634), charger la copie « SU Palbox Pleine » près du réfrigérateur. Vérifier `Native combat filters ready` et la nouvelle option activée dans **Jeu** sur un profil sans clé `block_utility_work`. Invoquer sans monter. Pour chaque mesure, contrôler `GetSpawnedOtomoID()`, l’acteur de la case, son `CharacterParameterComponent:GetWork()`, `IsAssignedFixed()` et l’action de son contrôleur via `ActionsComp:GetCurrentAction_BP()`.
+On Palworld Steam Windows 1.1 (27199634), load the “SU Palbox Pleine” copy near the refrigerator. Check for `Native combat filters ready` and confirm that the new option under **Gameplay** is enabled on a profile without a `block_utility_work` key. Summon without mounting. At each sample, check `GetSpawnedOtomoID()`, the slot actor, its `CharacterParameterComponent:GetWork()`, `IsAssignedFixed()`, and its controller's action via `ActionsComp:GetCurrentAction_BP()`.
 
-La [sonde de travail](../tools/check_utility_work.lua) échoue si une tâche est réservée, même quand l’animation reste celle du suivi. Sur la copie vérifiée par le pilote, appeler depuis `Driver.call` le code Lua `return assert(loadfile(path))(ctx, 6)` avec le chemin absolu de la sonde et le contexte courant de `SLib.context`. Utiliser l’indice 6 pour la case Eau et 7 pour Air avec une équipe de combat de cinq Pals. Répéter la lecture pendant au moins 15 secondes pour couvrir la sortie de veille.
+The [work probe](../tools/check_utility_work.lua) fails if a job is reserved, even when the Pal is still playing its follow animation. On the copy verified by the driver, use `Driver.call` to run `return assert(loadfile(path))(ctx, 6)` with the absolute probe path and the current `SLib.context`. With a five-Pal combat party, use index 6 for Water and 7 for Air. Repeat the read for at least 15 seconds to cover wake-up.
 
-1. Frostallion en case 8 est resté en suivi (`BP_AIAction_OtomoFollow_C`) sans travail. En désactivant le réglage à chaud, le même acteur a rejoint le réfrigérateur en six secondes (`BP_AIAction_Worker_Working_C`, `PalWorkOnlyJoin`). Après réactivation, il a libéré le poste et repris le suivi sans rappel.
-2. Sur le même réfrigérateur, appeler `SetOtomoWorkActionFixedAssign` sur la racine d’IA du Pal. Avec le blocage, aucune affectation. Sans le blocage, `IsAssignedFixed()` est passé à vrai. Réactiver le réglage a supprimé l’affectation et rétabli le suivi. La monte et le rappel ont aussi été vérifiés avec le blocage.
-3. En case 1, Anubis a pris une tâche de production (`PalWorkProgress`) malgré le blocage des utilitaires.
-4. En case 7, la monture aquatique (`FairyDragon_Water`) pouvait réserver une plantation tout en suivant le joueur. Avec le filtre de réservation, aucun des 14 relevés après invocation n’a montré de tâche. Après désactivation, le Pal a rejoint une plantation et travaillé dessus.
-5. Avec le blocage, l’ordre direct sur la scierie (`BP_BuildObject_StationDeforest2_C`) a laissé la monture aquatique libre. Sans le blocage, le même Pal est passé à `BP_AIAction_Worker_Working_C` avec affectation fixe. Après réactivation, les deux lectures suivantes ont confirmé la libération du poste.
+1. Frostallion in slot 8 kept following (`BP_AIAction_OtomoFollow_C`) without taking work. When the setting was disabled in game, the same actor joined the refrigerator in six seconds (`BP_AIAction_Worker_Working_C`, `PalWorkOnlyJoin`). After re-enabling it, Frostallion released the workstation and resumed following without being recalled.
+2. At the same refrigerator, call `SetOtomoWorkActionFixedAssign` on the Pal's AI root. With blocking enabled, there was no assignment. With blocking disabled, `IsAssignedFixed()` returned true. Re-enabling the setting cleared the assignment and restored following. Mounting and recalling were also checked with blocking enabled.
+3. Anubis in slot 1 took a production job (`PalWorkProgress`) even with utility Pal work blocked.
+4. The water mount in slot 7 (`FairyDragon_Water`) could reserve a plantation while following the player. With the reservation filter enabled, none of the 14 samples after summoning showed a job. After disabling it, the Pal joined a plantation and worked there.
+5. With blocking enabled, a direct order at the logging site (`BP_BuildObject_StationDeforest2_C`) left the water mount unassigned. With blocking disabled, the same Pal entered `BP_AIAction_Worker_Working_C` with a fixed assignment. After re-enabling blocking, the next two reads confirmed that it had released the workstation.
 
-Ces essais couvrent le solo en base. La coupe d’un arbre en exploration, la récolte sauvage, la cuisson et une partie avec un second joueur restent à vérifier séparément.
+These tests cover solo play at a base. Cutting a tree while exploring, gathering in the wild, cooking, and playing with a second player need separate verification.
 
-### Sélection directe des outils du 17 décembre 2026
+### Direct tool selection, December 17, 2026
 
-Sur la copie solo « SU Palbox Pleine », Palworld 1.1 Steam 27199634, en anglais à 2 560 × 1 440, relever les dix identifiants de `WeaponLoadout`, l’index sélectionné et l’objet en main. Le sélecteur démarre avec six entrées dans `spawnedWeaponsArray`. Sélectionner la case 9 à ce stade donne le bon index et un acteur factice. Après extension à dix entrées, `OnUpdateWeaponLoadoutSlot` prépare l’acteur de la case ciblée. Attendre la confirmation de son index et de son DynamicId avant de sélectionner la case. Vérifier ensuite l’identité en main.
+On the solo “SU Palbox Pleine” copy (Palworld 1.1 Steam 27199634, English, 2,560 × 1,440), record all ten IDs in `WeaponLoadout`, the selected index, and the equipped item. The selector starts with six entries in `spawnedWeaponsArray`. Selecting slot 9 at this stage yields the correct index and a placeholder actor. After expansion to ten entries, `OnUpdateWeaponLoadoutSlot` prepares the target slot's actor. Wait for its index and DynamicId to be confirmed before selecting the slot. Then check the identity of the equipped item.
 
-- Grille pleine, enchaîner grappin, Multicutter, canne et hache puis ranger la hache. Contrôler le retour à l’objet initial et les dix cases après chaque action. Les deux sens de défilement natif depuis la hache ont ramené la sélection dans la plage débloquée.
-- Grille vide, sélectionner une case native vide, déclencher la commande contextuelle de coupe et essayer chaque raccourci par son action Lua. Le Multicutter est prioritaire pour la coupe. Chaque rangement a rétabli les mains nues. Après remise des objets à leur place, la comparaison des sauvegardes a relevé zéro changement d’inventaire sur 182 cases occupées.
-- Sauvegarder avec la hache en main, recharger puis redémarrer complètement. Vérifier que l’acteur est recréé et correspond au même exemplaire.
-- Dans `WBP_Ingame_WeaponChange_C` du joueur, contrôler les enfants de `VerticalBox_List` et le focus de `CachedSelectedWeaponListWidget`. La liste conserve ses cinq lignes ou la ligne mains nues. Une ligne native supplémentaire reçoit le focus, puis disparaît au rangement.
+- With a full loadout, select the grapple, Multicutter, rod, and axe in sequence, then stow the axe. Check the return to the original item and all ten slots after each action. Scrolling in either native direction from the axe brought the selection back into the unlocked range.
+- With an empty loadout, select an empty native slot, trigger the contextual cutting command, and try each shortcut through its Lua action. The Multicutter takes priority for cutting. Stowing each tool restored empty hands. After the items were put back, the save comparison found zero inventory changes across 182 occupied slots.
+- Save with the axe equipped, reload, and then fully restart. Check that the actor is recreated and matches the same item instance.
+- In the player's `WBP_Ingame_WeaponChange_C`, check the children of `VerticalBox_List` and the focus of `CachedSelectedWeaponListWidget`. The list keeps its five rows or the empty-hands row. One additional native row gains focus and disappears when the tool is stowed.
 
-Le pilote appelle les actions Lua sur le GameThread. Les entrées physiques, la récolte, le lancer du grappin, la pêche et la coop restent à valider avec cette sélection.
+The driver calls Lua actions on the GameThread. Physical inputs, gathering, firing the grapple, fishing, and co-op still need to be validated with this selection method.
 
-### Multicutter et catalogue du 15 décembre 2026
+### Multicutter and catalog, December 15, 2026
 
-Relevé sur Palworld 1.1 Steam, build 27199634, avec la copie « SU Palbox Pleine ». Les tables chargées ont été lues par UEBridge. Les références de meshes et les textes anglais ont été recoupés dans le paquet du jeu.
+Observed on Palworld 1.1 Steam, build 27199634, using the “SU Palbox Pleine” copy. UEBridge read the loaded tables. Mesh references and English strings were cross-checked against the game package.
 
-- `DT_ItemDataTable` contient un seul `LaserMiningTool`. Sa texture est `T_itemicon_Weapon_LaserMiningTool`. Les grappins jouables vont de `GrapplingGun` à `GrapplingGun5`. Les six cannes combinent `FishingRod_01`, `02` ou `03` avec le suffixe `_1` ou `_2`. Les entrées Old, Good, Super, Legendary et Test ne sont pas jouables.
-- `BP_MapObject_DamagableRock0018_C` référence `Chromium`. Les classes numérotées 0020, 0021 et 0022 référencent respectivement `SM_SkyIslandOre`, `SM_WorldTreeRock` et `SM_MagmaRock`. `BP_MapObject_DamagableWood0001_C` référence `Wood_Ancient` et `SM_pal_b09_Hickory_Pignut_Undergrowth`. Les règles par classe couvrent ces acteurs. Les deux Jungle Pine du biome b09 ont des types de feuillage `Unbreak`.
-- Solmora et Solmora Lux utilisent `KingSunfish` et `KingSunfish_Thunder`, avec leurs selles `SkillUnlock_` respectives. Les deux ont 1 300 en nage rapide et 220 en endurance. Les tables des Pals et des passifs conservent les records de vitesse et d’endurance des montures terrestres (1 900 et 400), aquatiques (3 000 et 410) et volantes (3 300 et 350). Les sept Blueprints de planeur Tier4 gardent Eagle en tête à 1 700.
-- Les dix sphères jouables gardent leur ordre. Croiser `CaptureSphereType` des Blueprints avec `PalGameSetting.CaptureSphereLevelMap` donne 7, 14, 20, 27, 33, 38, 44, 50, 58 et 64. Hyper a le type 5 et Ultra le type 4. `PalSphere_Ancient_1` correspond à Astrale / Sol, `PalSphere_Ancient_2` à Antique / Ancient.
+- `DT_ItemDataTable` contains one `LaserMiningTool`. Its texture is `T_itemicon_Weapon_LaserMiningTool`. Playable grapples range from `GrapplingGun` to `GrapplingGun5`. The six rods combine `FishingRod_01`, `02`, or `03` with suffix `_1` or `_2`. The Old, Good, Super, Legendary, and Test entries are unplayable.
+- `BP_MapObject_DamagableRock0018_C` references `Chromium`. Classes 0020, 0021, and 0022 reference `SM_SkyIslandOre`, `SM_WorldTreeRock`, and `SM_MagmaRock` respectively. `BP_MapObject_DamagableWood0001_C` references `Wood_Ancient` and `SM_pal_b09_Hickory_Pignut_Undergrowth`. Class-based rules cover these actors. Both Jungle Pines in biome b09 have `Unbreak` foliage types.
+- Solmora and Solmora Lux use `KingSunfish` and `KingSunfish_Thunder`, with their respective `SkillUnlock_` saddles. Both have 1,300 fast swim speed and 220 stamina. The Pal and passive tables retain the speed and stamina records for ground (1,900 and 400), water (3,000 and 410), and flying mounts (3,300 and 350). Among the seven Tier4 glider Blueprints, Eagle remains the fastest at 1,700.
+- The ten playable spheres retain their order. Cross-referencing Blueprint `CaptureSphereType` with `PalGameSetting.CaptureSphereLevelMap` yields 7, 14, 20, 27, 33, 38, 44, 50, 58, and 64. Hyper has type 5 and Ultra type 4. `PalSphere_Ancient_1` maps to Astrale / Sol, and `PalSphere_Ancient_2` to Antique / Ancient.
 
-Le Multicutter testé avait une durabilité de 0/850. Les actions Lua sur le GameThread ont vérifié le choix de case et les échanges avec le sac, les rechargements en cases 7 et 8, la sélection depuis ces deux cases devant un chêne et un gisement, puis le retour après annulation du grappin depuis la case 8. Le libellé français à taille 14 mesure 171 unités Slate. Les captures montrent le cartouche complet et sa disparition une fois l’outil en main.
+The Multicutter tested had 0/850 durability. Lua actions on the GameThread verified slot selection and swaps with the bag, reloading with the tool in slots 7 and 8, equipping from both slots near an oak and an ore deposit, and restoring the Multicutter after canceling the grapple from slot 8. The French label at size 14 measures 171 Slate units. Captures show the entire prompt and its disappearance when the tool is equipped.
 
-L’évacuation des outils a rendu le Multicutter au sac et réduit la grille à six cases. Après remise en place et autosave, les identifiants des outils étaient identiques à ceux de la capture initiale. Seule la quantité de yakisoba avait diminué d’une unité. Les gestes souris et clavier sont couverts par les doubles des hooks. Le pilote n’envoie aucune entrée Windows.
+Evacuating tools returned the Multicutter to the bag and shrank the loadout to six slots. After the tools were put back and the game autosaved, their IDs matched the initial capture. Only the yakisoba count dropped by one. Hook test doubles cover mouse and keyboard gestures. The driver sends no Windows input.
 
-### Mesures des scénarios du 15 décembre 2026
+### Scenario timings, December 15, 2026
 
-Depuis « SU Palbox Pleine », trois `wait-save` entrecoupés de deux `switch` via « SmartUtilityTest », puis un `diff` avant/après, ont pris 140,37 s cumulées dans la CLI. Le parcours `world-isolation --other secondary` a pris 80,99 s et sa première relecture 0,50 s. Les deux parcours ont retrouvé les 203 cases occupées d’origine. La séquence manuelle attend trois autosaves. Le scénario exploite aussi les deux écritures de sortie. La durée dépend du cycle de sauvegarde.
+Starting from “SU Palbox Pleine,” three `wait-save` commands interleaved with two `switch` commands through “SmartUtilityTest,” then a before-and-after `diff`, took a combined 140.37 s in the CLI. The `world-isolation --other secondary` run took 80.99 s and its first replay took 0.50 s. Both runs recovered the original 203 occupied slots. The manual sequence waits for three autosaves. The scenario also uses both exit saves. Timing depends on the save cycle.
 
-Le journal Codex des six appels réussis donne 809 tokens d’entrée hors cache et 362 générés, contre 611 et 119 pour l’appel groupé. Ces valeurs couvrent les tours d’émission des commandes avec le même lanceur, hors préparation, diagnostic des essais interrompus et relecture. Le contexte de chaque tour influe sur le cache.
+The Codex log for the six successful calls shows 809 uncached input tokens and 362 generated tokens, versus 611 and 119 for the combined call. These figures cover the turns issuing commands with the same launcher and exclude setup, diagnosis of interrupted tests, and replay. Each turn's context affects caching.
 
-Les contrôles en jeu ont couvert les deux scénarios d’équipe et l’isolation des inventaires.
+In-game checks covered both party scenarios and inventory isolation.
 
-### Mesures des transitions du 15 décembre 2026
+### Transition timings, December 15, 2026
 
-Sur Palworld 1.0.5, les boutons du titre étaient déjà activés 2,28 s avant la disparition de l’écran de chargement lors d’une relance. Lancer une partie pendant cette transition a bloqué le jeu sur le titre. Le pilote attend que les widgets `WBP_LoadingScreen_C` et `WBP_LoadingScreen_Transition_C` soient invisibles avant de poursuivre.
+On Palworld 1.0.5, title-screen buttons became enabled 2.28 s before the loading screen disappeared during a restart. Starting a game during that transition left the game stuck at the title screen. The driver waits for `WBP_LoadingScreen_C` and `WBP_LoadingScreen_Transition_C` to become invisible before continuing.
 
-Depuis « SU Palbox Pleine », deux exécutions de `switch secondary full` via « SmartUtilityTest » ont pris 39,75 s et 40,61 s dans la CLI, avec 71 et 73 appels Lua internes. Chaque rapport confirme deux sauvegardes de sortie et les deux mondes attendus, menus fermés. Une relance Steam avec chargement de la première copie a pris 45,38 s, avec remise de la fenêtre en arrière-plan. Le rechargement par le titre a pris 21,11 s et le retour au titre seul 4,64 s.
+Starting from “SU Palbox Pleine,” two runs of `switch secondary full` through “SmartUtilityTest” took 39.75 s and 40.61 s in the CLI, with 71 and 73 internal Lua calls. Each report confirms two exit saves and both expected worlds with menus closed. Restarting through Steam and loading the first copy took 45.38 s, including putting the window back in the background. Reloading through the title screen took 21.11 s, and returning to the title screen alone took 4.64 s.
 
-La seconde commande autonome a occupé un appel d’outil et 112 tokens générés dans le journal Codex. En incluant le tour suivant qui lit le résultat compact et demande le rapport, les deux tours totalisent 358 tokens d’entrée hors cache et 133 tokens générés. Le relevé historique de 113 s, 11 appels, 6 043 entrées hors cache et 1 293 tokens générés incluait aussi des contrôles et des recherches parallèles. Cette comparaison mesure le coût pratique des deux parcours, sans isoler le seul effet de la CLI.
+The second standalone command used one tool call and 112 generated tokens in the Codex log. Including the next turn, which read the compact result and requested the report, the two turns totaled 358 uncached input tokens and 133 generated tokens. The historical measurement of 113 s, 11 calls, 6,043 uncached input tokens, and 1,293 generated tokens also included checks and parallel searches. The comparison measures the practical cost of both workflows, with factors beyond the CLI itself.
 
-### Validation en jeu du 14 décembre 2026
+### In-game validation, December 14, 2026
 
-Sur « SU Palbox Pleine », le pilote a ouvert le menu d’équipe à 21 h 16 min 38 s avec Palworld en arrière-plan. L’autosave de 21 h 17 min 01 s contient les mêmes neuf InstanceId aux mêmes emplacements que la sauvegarde de référence. Le pilote a fermé le menu à 21 h 17 min 02 s et retrouvé la même équipe en mémoire.
+On “SU Palbox Pleine,” the driver opened the party menu at 21:16:38 with Palworld in the background. The 21:17:01 autosave contained the same nine InstanceIds in the same slots as the reference save. The driver closed the menu at 21:17:02 and found the same party in memory.
 
-Un essai complémentaire de rechargement par le titre via UEBridge a écrit une nouvelle sauvegarde à 21 h 23 min 44 s, rechargée ensuite par le jeu. Les neuf InstanceId occupaient les mêmes emplacements dans l’autosave du menu, la sauvegarde de sortie, l’équipe rechargée et l’autosave de 21 h 27 min 20 s. Les indices 5 à 8 correspondaient aux quatre affectations de `state_store.json`, dans l’ordre monture terrestre, aquatique, volante et planeur. Aucun de ces Pals ne figurait dans la Palbox de 3 840 Pals.
+A follow-up reload through the title screen via UEBridge wrote a new save at 21:23:44, which the game then loaded. All nine InstanceIds occupied the same slots in the menu autosave, exit save, reloaded party, and 21:27:20 autosave. Indices 5 through 8 matched the four assignments in `state_store.json`, in ground mount, water mount, flying mount, and glider order. None of these Pals appeared among the 3,840 Pals in the Palbox.
 
-Après rechargement, `WBP_PalStatus_C.displayHandles` contenait uniquement les cinq Pals de combat, dans l’ordre de l’équipe. UMG signalait cinq lignes visibles et une sixième masquée dans `PalPanels`. Les neuf identités sont restées en place pendant l’ouverture et après la fermeture du menu. Dans l’autosave de 21 h 29 min 50 s, le contenu de l’équipe, de la Palbox, du sac et de la grille d’équipement était identique à celui de la référence prise avant le retour au titre.
+After reloading, `WBP_PalStatus_C.displayHandles` contained only the five combat Pals, in party order. UMG reported five visible rows and a hidden sixth row in `PalPanels`. All nine IDs stayed in place while the menu was open and after it closed. In the 21:29:50 autosave, the party, Palbox, bag, and equipment loadout matched the reference taken before returning to the title screen.

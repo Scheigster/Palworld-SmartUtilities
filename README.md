@@ -1,227 +1,227 @@
 # Smart Utilities
 
-Quatre emplacements dédiés dans l’équipe native de Palworld, en plus des Pals de combat. Les montures restent hors de la rotation de combat. Le planeur fonctionne avec le saut normal. Le mod ne simule aucun passif de poids ou de compagnon.
+Four dedicated slots in Palworld's native party, alongside your combat Pals. Mounts stay out of the combat rotation. The glider works with the normal jump input. The mod does not simulate weight or partner passives.
 
-**Cible** — Palworld 1.1 sous Windows (Steam 27199634), UE4SS v4.0.0, solo ou joueur hôte en coop. Les clients distants et les serveurs dédiés ne sont pas pris en charge.
+**Target** — Palworld 1.1 on Windows (Steam 27199634), UE4SS v4.0.0, solo play or the co-op host. Remote clients and dedicated servers are unsupported.
 
-**État** — Sur une copie de sauvegarde en solo, les essais ont confirmé la création automatique des quatre cases d’outils, la restauration des quatre Pals utilitaires et l’évacuation des quatre Pals avec deux outils. Utilise une copie pour le premier essai.
+**Status** — Tests on a copy of a solo save confirmed that the four tool slots were created automatically, all four utility Pals were restored, and all four Pals and two tools were evacuated. Use a copy for your first test.
 
-**Dépendance obligatoire** — Installer [SLib](https://github.com/Scheigster/PalworldSLib) 1.7 ou ultérieure (1.x) à côté de Smart Utilities. Les essais sur Palworld 1.1 couvrent le solo. Le mode hôte reste à vérifier.
+**Required dependency** — Install [SLib](https://github.com/Scheigster/PalworldSLib) 1.7 or later (1.x) alongside Smart Utilities. Palworld 1.1 testing covers solo play. Co-op hosting still needs verification.
 
-Smart Spheres affiche la touche de changement de sphère, l’icône recommandée et le taux de capture estimé sous la barre de vie du Pal sauvage. Pour un alpha, la suggestion rejoint la barre de boss en haut de l’écran. Si plusieurs jauges sont visibles, la priorité va au Pal éligible le plus proche du réticule. La suggestion disparaît quand tu équipes la sphère recommandée.
+Smart Spheres shows the sphere switch key, the recommended sphere icon, and the estimated capture rate under a wild Pal's HP bar. For an Alpha Pal, the prompt appears on the boss bar at the top of the screen. If several bars are visible, the eligible Pal closest to the crosshair takes priority. The prompt disappears when you equip the recommended sphere.
 
-Smart Spheres fonctionne seul. Si [Sphere Pouch](https://github.com/Scheigster/PalworldSpherePouch) est actif, la suggestion inclut aussi le contenu de la sacoche équipée. Ne pas charger une sauvegarde de laboratoire sans ses modules et son build d’origine.
+Smart Spheres works on its own. If [Sphere Pouch](https://github.com/Scheigster/PalworldSpherePouch) is active, the recommendation also considers the contents of the equipped pouch. Only load a lab save with its original modules and game build.
 
-## Réglages en jeu
+## In-game settings
 
-Pour régler le mod en jeu, installe [DarnMenu](https://www.nexusmods.com/palworld/mods/4245) à côté de Smart Utilities dans les mods UE4SS. La page utilise les contrôles de DarnMenu 1.8.11. Ouvre **Échap → Darn Mod Options → Smart Utilities** puis valide avec **Apply**. Redémarre le jeu pour les touches, la progression et l’exclusion des bonus. Les autres réglages prennent effet en cours de partie, une fois le geste ou le transfert en cours terminé.
+To configure the mod in game, install [DarnMenu](https://www.nexusmods.com/palworld/mods/4245) alongside Smart Utilities in your UE4SS mods folder. The settings page uses DarnMenu 1.8.11 controls. Open **Esc → Darn Mod Options → Smart Utilities** and select **Apply**. Restart the game to apply changes to key bindings, progression, and bonus exclusion. Other changes take effect in game once the current gesture or transfer finishes.
 
-Les quatre cases d’outils sont disponibles dès le premier chargement. **Diagnostic** est facultatif. Active-le dans **Maintenance** et choisis un raccourci pour consigner la grille, la ressource visée et sa distance dans `UE4SS.log`. Pour afficher ce récapitulatif en jeu ainsi que les toasts de mise en main et de rangement des outils, règle `config.debug = true` dans [config.lua](Scripts/config.lua) avant de démarrer.
+All four tool slots are available on the first load. **Diagnostic** is optional. Enable it under **Maintenance** and choose a shortcut to log the loadout, targeted resource, and its distance in `UE4SS.log`. To see this report and tool equip and stow toasts in game, set `config.debug = true` in [config.lua](Scripts/config.lua) before starting.
 
-- Sans DarnMenu, le raccourci de diagnostic se règle avec `config.hotkeys.tool_report` dans [config.lua](Scripts/config.lua).
-- Au premier démarrage avec DarnMenu, les réglages de jeu sont importés une fois dans `Mods/shared/SmartUtilities_user.lua`. Ce fichier reste prioritaire si tu retires DarnMenu. Jeu fermé, tu peux y mettre par exemple `mode_tool_report = "custom"` et `key_tool_report = { key = "D", modifiers = { "CONTROL", "SHIFT" } }`. Les paramètres techniques, dont la taille d’équipe et les profils d’espèces, restent dans `config.lua`.
-- Le HUD de SLib affiche la confirmation avant évacuation. En mode debug, il affiche aussi les autres messages consignés dans `UE4SS.log`. Chaque toast commence par `[SmartUtilities]` et reste visible pendant `config.toast_duration_frames` images (300 par défaut). Les indications contextuelles restent près de la ressource.
+- Without DarnMenu, set the diagnostic shortcut with `config.hotkeys.tool_report` in [config.lua](Scripts/config.lua).
+- On the first startup with DarnMenu, gameplay settings are imported once into `Mods/shared/SmartUtilities_user.lua`. This file still takes precedence if you remove DarnMenu. With the game closed, you can set `mode_tool_report = "custom"` and `key_tool_report = { key = "D", modifiers = { "CONTROL", "SHIFT" } }`, for example. Technical settings, including party size and species profiles, stay in `config.lua`.
+- The SLib HUD shows the evacuation confirmation. In debug mode, it also shows the other messages written to `UE4SS.log`. Each toast starts with `[SmartUtilities]` and stays visible for `config.toast_duration_frames` frames (300 by default). Context prompts stay near the resource.
 
-### Pals utilitaires hors combat
+### Utility Pals outside combat
 
-Dans **Jeu**, quatre options sont activées par défaut, y compris sur un profil existant.
+Under **Gameplay**, four options are enabled by default, including on existing profiles.
 
-- **Bloquer les attaques en selle** désactive les trois attaques des montures utilitaires et masque leurs raccourcis à l’écran. Les commandes de vol et de descente restent visibles.
-- **Imposer l’ordre pacifique** garde le Pal pacifique tant qu’il est sorti et bloque l’ordre d’attaque directe. Le dernier ordre choisi dans la roue est rétabli pour l’équipe au rappel.
-- **Bloquer le travail des utilitaires** empêche les Pals des quatre cases utilitaires de prendre une tâche en base ou en exploration, même sur ordre direct. Active cette option et clique sur **Apply** pour interrompre une tâche en cours. Le Pal revient te suivre. Ses aptitudes restent intactes et les autres Pals peuvent toujours travailler.
-- **Exclure les bonus utilitaires** filtre les passifs transmis au joueur et aux autres Pals, planeur compris. Les effets du Pal sur lui-même sont conservés. Redémarre après un changement de cette option.
+- **Block mounted attacks** disables all three utility mount attacks and hides their HUD shortcuts. Flight and dismount controls remain visible.
+- **Force peaceful orders** keeps the summoned Pal peaceful and blocks direct attack orders. Recalling the Pal restores the last order selected in the wheel for the party.
+- **Block utility Pal work** prevents Pals in the four utility slots from taking jobs at bases or while exploring, even when ordered directly. Enable this option and select **Apply** to interrupt a job in progress. The Pal resumes following you. It keeps its work suitabilities, and other Pals can still work.
+- **Exclude utility bonuses** filters passive effects granted to the player and other Pals, including those from the glider. The Pal retains effects that apply to itself. Restart the game after changing this option.
 
-Le déploiement inclut `Scripts/SmartUtilities/Combat.dll` pour la version Steam Windows 1.1 (build 27199634) vérifiée. Si la DLL manque, si l’exécutable diffère ou si les hooks échouent, une alerte apparaît. Seul l’ordre pacifique de la roue reste alors pris en charge. La validation en jeu couvre les attaques en selle et le changement d’ordre ; les effets des passifs restent à comparer.
+Deployment includes `Scripts/SmartUtilities/Combat.dll` for the tested Steam Windows 1.1 release (build 27199634). An alert appears if the DLL is missing, the executable differs, or the hooks fail. In that case, only the wheel's peaceful order is supported. In-game testing covered mounted attacks and order changes. Passive effects still need to be compared.
 
-## Outils dans l’inventaire
+## Tools in the inventory
 
-Le mod ajoute quatre cases vides après les six cases natives dès que l’inventaire est disponible. Les armes et les cases verrouillées restent en place. Tu peux y déposer tes outils immédiatement. Pour empêcher la création de nouvelles cases, règle `config.enable_tool_slots = false` dans [config.lua](Scripts/config.lua) avant de démarrer. Les cases déjà créées restent utilisables.
+The mod adds four empty slots after the six native slots as soon as the inventory is available. Weapons and locked slots stay in place. You can put tools in the new slots immediately. To prevent new slots from being created, set `config.enable_tool_slots = false` in [config.lua](Scripts/config.lua) before starting. Existing slots remain usable.
 
-Dans le sac, fais un **clic droit** sur un outil pour le placer dans sa case dédiée. Si elle est occupée, l’ancien outil prend la place du nouveau dans le sac. Tu peux aussi glisser un outil du sac ou d’une case d’arme inactive vers la case correspondante. Un **clic gauche** sur un outil rangé le prend au curseur. Clique à nouveau sur sa case pour annuler.
+In the bag, **right-click** a tool to put it in its dedicated slot. If the slot is occupied, the old tool takes the new tool's place in the bag. You can also drag a tool from the bag or an inactive weapon slot into the matching slot. **Left-click** a stored tool to pick it up with the cursor. Click its slot again to cancel.
 
-Le **Plasma Multicutter** se range dans la case **Pioche** ou **Hache**. Un clic droit dans le sac remplace d’abord un Multicutter déjà rangé. Sinon, il choisit la première case libre, Pioche puis Hache. Si les deux sont occupées, il remplace la pioche. Le glisser-déposer permet de choisir la case et de ranger deux Multicutters.
+The **Plasma Multicutter** fits in either the **Pickaxe** or **Axe** slot. Right-clicking it in the bag replaces an already stored Multicutter first. Otherwise, it chooses the first empty slot, Pickaxe before Axe. If both are occupied, it replaces the pickaxe. Drag and drop to choose a slot or store two Multicutters.
 
-Pour le retirer, glisse-le vers une case vide du sac ou une case d’arme vide, débloquée et inactive. Le clic droit sur la case dédiée choisit automatiquement une place, en priorité dans le sac.
+To remove it, drag it to an empty bag slot or an empty, unlocked, inactive weapon slot. Right-clicking the dedicated slot automatically chooses a destination, preferring the bag.
 
-| Alt gauche + chiffre | Outil | Ligne |
+| Left Alt + number | Tool | Row |
 | --- | --- | --- |
-| 1 | Grappin | Tête |
-| 2 | Pioche | Corps |
-| 3 | Hache | Bouclier |
-| 4 | Canne à pêche | Planeur |
+| 1 | Grapple | Head |
+| 2 | Pickaxe | Body |
+| 3 | Axe | Shield |
+| 4 | Fishing rod | Glider |
 
-**Alt gauche + 2** commande toujours la case Pioche et **Alt gauche + 3** la case Hache. Si la case visée est vide, le raccourci ne sort aucun outil, même si un Multicutter occupe l’autre case.
+**Left Alt + 2** always selects the Pickaxe slot, and **Left Alt + 3** selects the Axe slot. If the selected slot is empty, the shortcut equips no tool even if the other slot holds a Multicutter.
 
-Si **4** ouvre « Ordre au Pal », maintiens **Alt gauche** avant de presser **4** pour sortir ou ranger la canne. Le mod suspend la roue pendant l’appui sur Alt gauche. Dans l’inventaire, **R** masque les cases avec l’équipement tant que « Rangement Pratique Groupé » est ouvert.
+If **4** opens **Pal commands**, hold **Left Alt** before pressing **4** to equip or stow the rod. The mod suspends the command wheel while Left Alt is held. In the inventory, **R** hides the slots along with the equipment while the **Convenient Bulk Storage** panel is open.
 
-Tu peux sortir un outil **les mains nues**, même si toutes tes cases d’armes sont vides. Les raccourcis et les actions contextuelles sélectionnent l’outil dans sa case dédiée. Chaque objet garde sa place dans l’inventaire. Quand la liste du HUD apparaît, une ligne supplémentaire indique l’outil actif.
+You can equip a tool **with empty hands**, even if all your weapon slots are empty. Shortcuts and contextual actions select the tool in its dedicated slot. Each item stays in its inventory slot. When the HUD list appears, an extra row shows the active tool.
 
-Répète le raccourci de l’outil actif pour reprendre l’objet initial ou retrouver les mains nues, même après avoir changé d’outil. Tu peux aussi changer d’arme à la molette. Range l’outil avant de le déplacer dans l’inventaire.
+Repeat the shortcut for the active tool to return to the original item or to empty hands, even after switching tools. You can also change weapons with the scroll wheel. Stow the tool before moving it in the inventory.
 
-Si une ancienne sauvegarde contient un emprunt en cours, termine le rangement avant de réorganiser tes cases. **Diagnostic** permet de vérifier où se trouve l’outil.
+If an older save still has a tool borrowed from its slot, finish stowing it before reorganizing the slots. Use **Diagnostic** to check where the tool is.
 
-Le glisser-déposer depuis le sac et le retrait par clic droit ont été validés en jeu pour la pioche et la hache, ainsi qu’Alt gauche + 2 pour la pioche.
+In-game tests verified dragging the pickaxe and axe from the bag, removing them by right-click, and equipping the pickaxe with Left Alt + 2.
 
-### Viser au grappin avec Alt
+### Aim the grapple with Alt
 
-Place le grappin dans sa case dédiée. À pied ou en chute, maintiens **Alt gauche** pendant **350 ms** pour le sortir. Attends le réticule, puis fais un **clic gauche** pour lancer le grappin. Tu peux relâcher Alt dès le lancer. Le mod reprend l’objet précédent après la traction.
+Place the grapple in its dedicated slot. On foot or while falling, hold **Left Alt** for **350 ms** to equip it. Wait for the crosshair, then **left-click** to fire. You can release Alt as soon as you fire. The mod restores the previous item after the pull.
 
-Relâche Alt sans cliquer pour annuler et ranger le grappin. **Alt gauche + 1** reste disponible pour le garder en main. Si tu le tenais déjà, le maintien contrôle uniquement la visée.
+Release Alt without clicking to cancel and stow the grapple. Use **Left Alt + 1** to keep it equipped. If you already have it in hand, holding Alt controls aiming only.
 
-Règle **Maintien (ms)** ou désactive **Viser au maintien** dans DarnMenu.
+Adjust **Hold time (ms)** or disable **Hold to aim grapple** in DarnMenu.
 
-### Sortir un outil en visant
+### Equip a tool while aiming
 
-À pied, approche-toi à moins de 5 m d’un arbre ou d’un gisement. Si l’outil est dans sa case dédiée, **[Alt] Sortir la hache** ou **[Alt] Sortir la pioche** apparaît près de la ressource. Tu peux bouger la caméra sans garder le réticule sur le tronc. Relâche **Alt gauche** pour équiper l’outil. Une fois l’outil adapté en main, le message disparaît et **Alt gauche** reste disponible pour Smart Mount sans devoir t’éloigner.
+On foot, move within 5 m of a tree or an ore deposit. If the tool is in its dedicated slot, **[Alt] Equip axe** or **[Alt] Equip pickaxe** appears near the resource. You can move the camera freely without keeping the crosshair on the trunk. Release **Left Alt** to equip the tool. Once you have the right tool in hand, the prompt disappears and you can use **Left Alt** for Smart Mount without moving away.
 
-Devant un arbre, une souche ou un gisement, **[Alt] Sortir le multicutter** est prioritaire sur la hache et la pioche, même à zéro de durabilité. Si tu en as rangé deux, le mod choisit celui de la case Pioche. Quand tu en tiens déjà un, le message disparaît et **Alt gauche** reste disponible pour Smart Mount.
+At a tree, stump, or ore deposit, **[Alt] Equip multicutter** takes priority over the axe and pickaxe, even at zero durability. If you have two stored, the mod chooses the one in the Pickaxe slot. If you already have one in hand, the prompt disappears and **Left Alt** is available for Smart Mount.
 
-Pour changer de cible, rapproche-toi de l’autre ressource et tourne ton personnage vers elle. **Approche-toi** indique que tu viens de dépasser les 5 m. Quand une action d’outil est affichée, éloigne-toi ou tourne le dos à la ressource pour appeler ta monture. **Diagnostic** affiche la distance, le nombre de ressources proches et la durée du suivi.
+To switch targets, move closer to the other resource and turn your character toward it. **Move closer** indicates that you have just crossed the 5 m limit. While a tool action is visible, move away from the resource or turn your back on it to summon your mount. **Diagnostic** shows the distance, the number of nearby resources, and how long the target has been tracked.
 
-À pied ou en selle, vise un tonneau de récupération ou l’eau près d’une ombre de poisson. Le mod détecte ces cibles jusqu’à 25 m. Quand **[Alt] Sortir la canne** apparaît, un appui bref sur **Alt gauche** équipe la canne sans te faire descendre. Le lancer, la récupération à l’aimant et le mini-jeu restent manuels. La portée du lancer reste celle du jeu.
+On foot or mounted, aim at a salvage barrel or the water near a fish shadow. The mod detects these targets up to 25 m away. When **[Alt] Equip fishing rod** appears, tap **Left Alt** to equip the rod without dismounting. Casting, magnetic salvage, and the minigame are still manual. The game's casting range still applies.
 
-Pour désactiver à la fois la détection et l’affichage, désactive **Outils contextuels** dans DarnMenu. Les raccourcis manuels restent disponibles.
+Disable **Context tools** in DarnMenu to turn off both detection and prompts. Manual shortcuts remain available.
 
 ## Installation
 
-Prévois Palworld **Steam Windows 1.1 (build 27199634)** avec **UE4SS v4.0.0** et Lua 5.4. Installe d’abord `Mods\SLib` sous UE4SS. Pour une installation manuelle, extrais le dossier `Mods` de l’archive dans `<Palworld>\Mods\NativeMods\UE4SS`. Vérifie la présence de `Mods\SmartUtilities\enabled.txt`, de `Scripts\main.lua` et de `Scripts\SmartUtilities\Combat.dll` dans le mod.
+Use Palworld **Steam Windows 1.1 (build 27199634)** with **UE4SS v4.0.0** and Lua 5.4. Install `Mods\SLib` under UE4SS first. For manual installation, extract the archive's `Mods` folder into `<Palworld>\Mods\NativeMods\UE4SS`. Check that the mod has `Mods\SmartUtilities\enabled.txt`, `Scripts\main.lua`, and `Scripts\SmartUtilities\Combat.dll`.
 
-### Depuis les sources
+### From source
 
-1. Ferme Palworld et copie le dossier `%LOCALAPPDATA%\Pal\Saved\SaveGames`.
-2. Depuis la racine du dépôt, déploie SLib puis choisis une des deux commandes Smart Utilities sous PowerShell 7.
+1. Close Palworld and copy the `%LOCALAPPDATA%\Pal\Saved\SaveGames` folder.
+2. From the repository root in PowerShell 7, deploy SLib and then choose one of the two Smart Utilities commands.
 
 ```pwsh
-# Déployer la bibliothèque depuis le checkout voisin avant le mod
+# Deploy the library from the sibling checkout before the mod
 pwsh -NoProfile -File ..\PalworldSLib\Deploy-Mod.ps1
 
-# Mod avec filtres natifs, progression par tours
+# Mod with native filters and tower progression
 pwsh -NoProfile -File .\Deploy-Mod.ps1 -PreserveConfig
 
-# Développement, avec une jonction NTFS vers les scripts du dépôt
+# Development with an NTFS junction to the repository scripts
 pwsh -NoProfile -File .\Deploy-Mod.ps1 -Link
 ```
 
-Le déploiement, la compilation native et les tests utilisent le checkout voisin `PalworldSLib` ou le chemin `SLIB_ROOT`. Le script accepte `-PalworldDir` pour une installation personnalisée. Le dossier cible est `Mods\NativeMods\UE4SS\Mods\SmartUtilities`.
+Deployment, native builds, and tests use the sibling `PalworldSLib` checkout or the `SLIB_ROOT` path. The script accepts `-PalworldDir` for a custom installation. The target directory is `Mods\NativeMods\UE4SS\Mods\SmartUtilities`.
 
-En copie, `-PreserveConfig` conserve le fichier local. Les anciennes options du POC sont ignorées et les réglages absents prennent les valeurs par défaut. En mode `-Link`, la configuration active est celle du dépôt. Le script sauvegarde les anciennes copies dans un dossier `SmartUtilities-backup-*` à la racine du jeu.
+When deploying by copy, `-PreserveConfig` keeps the local file. Old proof-of-concept options are ignored, and missing settings use the defaults. In `-Link` mode, the repository configuration is active. The script backs up previous copies to a `SmartUtilities-backup-*` folder in the game root.
 
-### Mise à jour
+### Updating
 
-Les anciens modes `auto` et `palschema` passent en **Tours**. Les achats passés ne débloquent plus de case. Pour garder toutes les cases ouvertes, choisis **Libre**. Si un Pal occupe une case reverrouillée, le clic droit dans la Palbox permet de le renvoyer.
+The old `auto` and `palschema` modes migrate to **Towers**. Past purchases no longer unlock slots. To keep all slots open, choose **Free**. If a Pal occupies a relocked slot, you can return it with a right-click in the Palbox.
 
-Si tu avais installé le compagnon PalSchema, retire son fichier `raw/DT_ItemShop.json` dans `Mods/PalSchema/mods/SmartUtilities` (anciennement `SmartUtility`) pour supprimer les offres. **Si une sauvegarde contient des objets achetés, conserve leurs définitions et ressources avec PalSchema.** Leur suppression peut empêcher le chargement. Sans achats, tu peux retirer le dossier du compagnon, jeu fermé.
+If you installed the PalSchema companion, remove its `raw/DT_ItemShop.json` file in `Mods/PalSchema/mods/SmartUtilities` (formerly `SmartUtility`) to remove the offers. **If a save contains purchased items, keep their definitions and assets installed with PalSchema.** Removing them can prevent the save from loading. If you made no purchases, you can remove the companion folder with the game closed.
 
-Pour passer de Smart Utility à Smart Utilities, ferme Palworld et sauvegarde tes fichiers comme indiqué ci-dessous. Déplace ensuite l’ancien dossier `Mods/SmartUtility` hors de `Mods`. Installe la nouvelle version, puis migre les fichiers suivants avant de relancer le jeu.
+To migrate from Smart Utility to Smart Utilities, close Palworld and back up your files as described below. Move the old `Mods/SmartUtility` folder out of `Mods`. Install the new version, then migrate the following files before restarting.
 
-- Dans `Mods/SmartUtilities`, recopie les fichiers `state_store.json*`, `tools-*.json*` et `pickaxe-*.json*` depuis l’ancien dossier, s’ils existent. Reprends tes réglages techniques dans le nouveau `Scripts/config.lua`.
-- Dans `Mods/shared`, renomme `SmartUtility_user.lua*` et `SmartUtility_last.lua*` avec le préfixe `SmartUtilities`, y compris les sauvegardes. Si les deux versions d’un fichier existent, conserve celle qui contient tes réglages actifs.
-- Avec DarnMenu, archive les anciens fichiers `DarnMenu_schema_SmartUtility.lua*` hors de `shared`. Retire uniquement l’entrée `SmartUtility` de `DarnMenu_schema_index.lua` si elle existe. Pour garder les sections repliées, remplace le préfixe `Smart Utility|` par `Smart Utilities|` dans `DarnMenu_folds.lua`. Le nouveau schéma se crée au chargement du monde.
-- Si tu utilises `mods.txt` ou `mods.json` pour activer le mod, remplace l’entrée `SmartUtility` par `SmartUtilities`.
+- In `Mods/SmartUtilities`, copy any `state_store.json*`, `tools-*.json*`, and `pickaxe-*.json*` files from the old folder. Transfer your technical settings to the new `Scripts/config.lua`.
+- In `Mods/shared`, rename `SmartUtility_user.lua*` and `SmartUtility_last.lua*` with the `SmartUtilities` prefix, including backups. If both versions of a file exist, keep the one with your active settings.
+- With DarnMenu, archive the old `DarnMenu_schema_SmartUtility.lua*` files outside `shared`. Remove only the `SmartUtility` entry from `DarnMenu_schema_index.lua` if it exists. To keep sections collapsed, replace the `Smart Utility|` prefix with `Smart Utilities|` in `DarnMenu_folds.lua`. The new schema is created when the world loads.
+- If you use `mods.txt` or `mods.json` to enable the mod, replace the `SmartUtility` entry with `SmartUtilities`.
 
-1. Ferme complètement Palworld. Sauvegarde `%LOCALAPPDATA%\Pal\Saved\SaveGames`, le dossier `Mods\SmartUtilities` et les fichiers `Mods\shared\SmartUtilities_*.lua*` de UE4SS. En mode jonction, copie aussi la configuration depuis sa cible.
-2. Mets à jour ensemble les scripts et la DLL. Conserve les fichiers `state_store.json*`, `tools-*.json*` et les éventuels `pickaxe-*.json*` à côté de `Scripts`. Compare ton ancien `config.lua` aux valeurs par défaut. N’utilise pas le hot-reload UE4SS.
-3. Avant de charger un monde existant, vérifie dans `UE4SS.log` le message `Loaded 4 utility slots` et l’absence d’erreur de configuration ou de taille d’équipe. Vérifie aussi `Native combat filters ready` pour les protections natives. Si le mod est désactivé ou si la taille est indisponible, corrige l’installation avant de charger. Essaie d’abord une copie du monde et contrôle les occupants après rechargement.
+1. Close Palworld completely. Back up `%LOCALAPPDATA%\Pal\Saved\SaveGames`, the `Mods\SmartUtilities` folder, and the `Mods\shared\SmartUtilities_*.lua*` files under UE4SS. If you use a junction, also copy the configuration from its target.
+2. Update the scripts and DLL together. Keep `state_store.json*`, `tools-*.json*`, and any `pickaxe-*.json*` files next to `Scripts`. Compare your old `config.lua` with the defaults. Avoid UE4SS hot-reload.
+3. Before loading an existing world, check `UE4SS.log` for `Loaded 4 utility slots` and verify that there are no configuration or party size errors. Also check for `Native combat filters ready` to confirm that the native protections are active. If the mod is disabled or party size is unavailable, fix the installation before loading. Test a copy of the world first and check who occupies the slots after reloading.
 
-## Utilisation
+## Usage
 
-### Dans le menu d’équipe
+### In the party menu
 
-Ouvre **Pals dans l’équipe** avec **P** par défaut. Sous **Relâcher le Pal**, survole un portrait de la section **Pals utilitaires** pour voir le modèle 3D et la compétence partenaire. Clique pour ouvrir la fiche en lecture seule. Pour changer les affectations, ouvre la Palbox.
+Open **Pals in Party** with **P** by default. Under **Release Pal**, hover over a portrait in **Utility Pals** to see its 3D model and partner skill. Click to open its details in read-only mode. Open the Palbox to change assignments.
 
-Dans les deux menus, le cadenas de favori apparaît en haut à droite du portrait. Une selle rouge en bas à gauche indique qu’il manque la selle de cette variante. Survole la selle pour afficher **Selle manquante**.
+In both menus, the favorite lock appears at the top right of the portrait. A red saddle at the bottom left means the saddle for that variant is missing. Hover over the saddle to see **Missing saddle**.
 
-La barre verte indique les PV et le trait orange la satiété. Un portrait teinté de rouge avec une barre de PV vide signale un Pal K.O. L’anneau cyan indique la monture sortie. Le sac de nourriture alimente aussi les quatre Pals utilitaires, même quand ils sont rangés.
+The green bar shows HP and the orange line shows fullness. A red-tinted portrait with an empty HP bar indicates a knocked-out Pal. The cyan ring marks the summoned mount. The feed bag also feeds all four utility Pals, even when they are stowed.
 
-### Dans la Palbox
+### In the Palbox
 
-Sous **Préréglage d’équipe**, survole un Pal utilitaire pour afficher sa fiche à droite. Comme pour un Pal de l’équipe, la Palbox affiche ses raccourcis en bas à droite pour voir les compétences actives, déplacer le Pal, consulter les détails et changer son statut de favori.
+Under **Party Preset**, hover over a utility Pal to see its details on the right. As with other party Pals, the Palbox shows shortcuts in the bottom right for viewing active skills, moving the Pal, inspecting details, and toggling favorite status.
 
-Les cases **Terre**, **Eau**, **Air** et **Planeur** acceptent les gestes suivants.
+The **Ground**, **Water**, **Air**, and **Glider** slots support the following actions.
 
-- **Glisser-déposer** entre une case utilitaire et la Palbox ou les Pals de l’équipe, dans les deux sens. Les coins de la case utilitaire passent au vert si le dépôt est autorisé, au rouge s’il est refusé. Dépose le Pal sur une case vide pour le déplacer ou sur un autre Pal pour échanger leurs places, même si la Palbox est pleine. Chaque Pal qui rejoint une case utilitaire doit être compatible avec son rôle.
-- **Clic gauche** sur une case débloquée, vide ou occupée, pour afficher les Pals compatibles de toutes les pages. Survole une ligne pour voir la fiche du Pal à droite, puis clique pour le choisir. En cas d’alerte de récupération sous les portraits, vérifie les occupants et renvoie les Pals concernés avant de les réassigner. La croix rouge ou un second clic sur la même case ferme le sélecteur et laisse la Palbox ouverte.
-- **Déplacer** (clic droit par défaut) renvoie le Pal utilitaire en Palbox. Le renvoi reste possible si le rôle a été reverrouillé. Si la Palbox est pleine, le Pal reste en place.
+- **Drag and drop** between a utility slot and the Palbox or party slots, in either direction. The corners of the utility slot turn green for a valid drop and red for a rejected drop. Drop a Pal in an empty slot to move it or on another Pal to swap them, even with a full Palbox. Each Pal entering a utility slot must be compatible with its role.
+- **Left-click** an unlocked slot, empty or occupied, to view compatible Pals from all pages. Hover over a row to see the Pal's details on the right, then click to select it. If a recovery warning appears below the portraits, check the occupants and return the affected Pals before reassigning them. The red cross or a second click on the same slot closes the picker and leaves the Palbox open.
+- **Move** (right-click by default) returns the utility Pal to the Palbox. You can still return it if the role was relocked. If the Palbox is full, the Pal stays in place.
 
-Un portrait barré avec une grotte orange en bas à droite indique un Pal en expédition. Tu peux consulter sa fiche. Cliquer sur sa ligne laisse le sélecteur ouvert et conserve la recherche et la page.
+A crossed-out portrait with an orange cave at the bottom right indicates a Pal on an expedition. You can inspect its details. Clicking its row leaves the picker open and preserves the search and page.
 
-Le sélecteur s’ouvre sur **Stats**. Passe à **Passifs** pour comparer jusqu’à quatre compétences passives par Pal, dans l’ordre et les couleurs de sa fiche. La bascule conserve le tri, la page et la recherche. Celle-ci porte uniquement sur le nom, l’espèce et l’identifiant interne du Pal.
+The picker opens on **Stats**. Switch to **Passives** to compare up to four passive skills per Pal, using the order and colors from its details. Switching views preserves the sort, page, and search. Search matches only the Pal's name, species, and internal ID.
 
-Dans les deux vues, clique sur **Nom** ou sur l’en-tête d’une statistique pour trier tous les résultats. Un second clic inverse le sens de la flèche. Le tri conserve la recherche et revient à la première page.
+In either view, click **Name** or a stat heading to sort all results. Click again to reverse the arrow. Sorting keeps the search and returns to the first page.
 
-Par défaut, le sélecteur classe les montures par vitesse de sprint, ou de nage rapide pour **Eau**, puis par endurance. Il additionne les pourcentages des passifs de déplacement et d’endurance du Pal. En **Eau**, les passifs de nage s’y ajoutent. Par exemple, **Roi des vagues** seul fait passer une nage rapide de 900 à 1 350. Ces estimations excluent les effets temporaires et les compétences partenaires. Pour **Planeur**, le tri utilise la vitesse de vol plané au rang actuel, puis le rang de la compétence sur cinq.
+By default, the picker sorts mounts by sprint speed, or fast swim speed for **Water**, then by stamina. It adds the percentages from the Pal's movement and stamina passives. For **Water**, swimming passives also contribute. For example, the **King of the Waves** passive alone increases fast swim speed from 900 to 1,350. The estimates exclude temporary effects and partner skills. For **Glider**, sorting uses glide speed at the current rank, then the skill rank out of five.
 
-Chaque jauge a une échelle fixe, commune à toutes les Palbox. Son maximum théorique combine le [meilleur score de base du rôle dans Palworld 1.1](https://paldb.cc/en/Mounts) et les meilleurs passifs compatibles avec cette statistique, jusqu’à quatre. Un tiret indique une valeur indisponible.
+Each bar uses a fixed scale shared by all Palboxes. Its theoretical maximum combines the [best base stat for the role in Palworld 1.1](https://paldb.cc/en/Mounts) with up to four of the best passives that affect that stat. A dash indicates an unavailable value.
 
-Si le tri change la case visée pendant un glissement, recommence le geste. Fermer la Palbox annule un échange encore en attente du rappel.
+If sorting changes the target slot during a drag, start the drag again. Closing the Palbox cancels a swap still waiting for the mount to be recalled.
 
-### Raccourcis hors de la Palbox
+### Shortcuts outside the Palbox
 
-| Touche par défaut | Action |
+| Default key | Action |
 | --- | --- |
-| Alt gauche bref | Si une action d’outil est affichée, elle reste prioritaire. Sinon, rappeler la monture sortie, même après en être descendu. Sans monture sortie, appeler Eau en nage ou Terre au sol et dans les airs. |
-| Alt gauche maintenu | Viser avec le grappin assigné ou déjà en main. Clic gauche pour lancer, relâchement sans clic pour annuler. |
-| Alt gauche deux fois | Sans monture sortie, appeler Air au sol, dans les airs ou en nage. Commencer le second appui dans les 300 ms suivant le premier relâchement. |
-| Alt gauche + 5, 6, 7 | Terre, Eau, Air. Répéter pour rappeler ou choisir une autre monture pour changer. |
-| Ctrl + Maj + E, deux fois | Évacuer les outils et les Pals utilitaires avant désinstallation (Safe-Shrink) |
+| Tap Left Alt | A visible tool action takes priority. Otherwise, recall the summoned mount, even after dismounting. If no mount is summoned, call Water while swimming or Ground on land or in the air. |
+| Hold Left Alt | Aim with the assigned or currently equipped grapple. Left-click to fire, or release without clicking to cancel. |
+| Double-tap Left Alt | If no mount is summoned, call Air on land, in the air, or while swimming. Start the second press within 300 ms of releasing the first. |
+| Left Alt + 5, 6, 7 | Ground, Water, Air. Repeat to recall the mount or choose another mount to switch. |
+| Ctrl + Shift + E, twice | Evacuate tools and utility Pals before uninstalling (Safe-Shrink). |
 
-À droite du sélecteur de combat, les portraits des montures forment une colonne. Une touche indique Terre ou Eau quand tu nages. Deux touches identiques indiquent Air. Chaque portrait affiche les PV et prend un fond rouge si le Pal est K.O. Les badges restent dans la Palbox et le menu d’équipe. Les cases vides sont masquées. Si Terre ou Eau est vide, seul le double appui appelle Air.
+Mount portraits appear in a column to the right of the combat selector. A single key marks Ground, or Water while you are swimming. Two identical keys mark Air. Each portrait shows HP and uses a red background when the Pal is knocked out. Badges stay in the Palbox and party menu. Empty slots are hidden. If Ground or Water is empty, only a double tap calls Air.
 
-Dès qu’une monture est sortie, son portrait entouré de cyan et la touche de rappel restent visibles en selle et après la descente. En selle, un appui bref hors cible de pêche te fait descendre et rappelle la monture. Pour changer directement de monture, utilise **Alt + 5**, **Alt + 6** ou **Alt + 7**.
+Once a mount is summoned, its cyan-ringed portrait and recall key stay visible while mounted and after dismounting. While mounted, a tap away from fishing targets dismounts you and recalls the mount. To switch mounts directly, use **Alt + 5**, **Alt + 6**, or **Alt + 7**.
 
-**Smart Mount** se déclenche au relâchement d’**Alt gauche**. Maintenir la touche ne répète pas l’action. AltGr reste disponible. Dans DarnMenu, choisis Alt, Ctrl ou Maj gauche, ou **Autre** pour capturer une lettre, un chiffre ou une touche de fonction. Avec **Principale + touche**, les raccourcis suivent ce choix. Par exemple, si tu remplaces Alt par Ctrl, **Alt + 4** devient **Ctrl + 4**. En mode **Personnalisé**, choisis le raccourci complet, par exemple **Maj + R** ou **R** seul. Il reste identique si tu changes la touche principale. **Désactivé** supprime le raccourci direct.
+**Smart Mount** triggers when you release **Left Alt**. Holding the key does not repeat the action. AltGr remains available. In DarnMenu, choose Left Alt, Left Ctrl, Left Shift, or **Other** to capture a letter, number, or function key. In **Master + key** mode, shortcuts follow that choice. For example, if you switch from Alt to Ctrl, **Alt + 4** becomes **Ctrl + 4**. In **Custom** mode, choose the full shortcut, such as **Shift + R** or **R** alone. It stays the same if you change the master key. **Off** disables the direct shortcut.
 
-Après avoir appliqué tes réglages, ferme puis rouvre **Darn Mod Options**. La mention **Conflit** apparaît uniquement dans le menu, une fois par raccourci concerné. Si la touche est utilisée par Palworld, le menu indique l’action correspondante et te laisse le choix. Si deux actions Smart Utilities ont le même raccourci, change l’une des deux puis applique à nouveau. Les derniers réglages valides restent actifs jusqu’à la correction.
+After applying your settings, close and reopen **Darn Mod Options**. A **Conflict** note appears only in the menu, once per affected shortcut. If Palworld uses the key, the menu shows the matching action and lets you decide. If two Smart Utilities actions share a shortcut, change one and apply the settings again. The last valid settings stay active until the conflict is resolved.
 
-La migration remplace les anciennes touches par défaut du pavé numérique et retire Alt + F. Les autres choix personnalisés ou désactivés sont conservés. Les affectations se font exclusivement dans la Palbox.
+Migration replaces the old default numpad shortcuts and removes Alt + F. Other custom and disabled shortcuts are preserved. Assign Pals only in the Palbox.
 
-La selle de la variante exacte est exigée par défaut pour les montures. Le planeur ne nécessite pas de gants. Un Pal K.O. ne peut pas être invoqué. Si la monte automatique échoue, utilise F près du Pal. Les raccourcis sont bloqués dans les menus, le chat et la Palbox. En Arène, les utilitaires sont rappelés et les raccourcis bloqués par défaut.
+Mounts require the saddle for their exact variant by default. The glider requires no gloves. Knocked-out Pals cannot be summoned. If auto-mount fails, use F near the Pal. Shortcuts are blocked in menus, chat, and the Palbox. In the Arena, utility Pals are recalled and shortcuts are blocked by default.
 
-## Progression et configuration
+## Progression and configuration
 
-Par défaut, le mode **Tours** débloque une case par boss de tour distinct vaincu, quel que soit l’ordre des tours. Dans la Palbox et l’onglet Équipe, une diagonale barre les portraits encore verrouillés.
+By default, **Towers** mode unlocks one slot per distinct tower boss defeated, in any tower order. A diagonal line crosses locked portraits in the Palbox and the Party tab.
 
-| Boss de tour vaincus | Case débloquée |
+| Tower bosses defeated | Slot unlocked |
 | ---: | --- |
-| 1 | Terre |
-| 2 | Planeur |
-| 3 | Eau |
+| 1 | Ground |
+| 2 | Glider |
+| 3 | Water |
 | 4 | Air |
 
-Le mode **Libre** ouvre les quatre cases sans condition de tours. L’option de selle reste indépendante. Les quatre cases d’outils sont gratuites dans les deux modes.
+**Free** mode opens all four slots without tower requirements. The saddle setting is independent. All four tool slots are free in either mode.
 
-Sans fichier utilisateur DarnMenu, modifie [config.lua](Scripts/config.lua) puis redémarre le jeu. `progression` accepte `milestones` (Tours) et `free` (Libre). `language` accepte `auto`, `fr` ou `en`. Les noms de touches sont ceux d’UE4SS. Chaque raccourci peut être désactivé avec `false`.
+Without a DarnMenu user file, edit [config.lua](Scripts/config.lua) and restart the game. `progression` accepts `milestones` (Towers) and `free` (Free). `language` accepts `auto`, `fr`, or `en`. Key names follow UE4SS. Set a shortcut to `false` to disable it.
 
-`allow_hybrid_mounts` autorise les rôles secondaires. Par exemple, une monture volante capable de marcher peut aussi occuper la case Terre. À `false`, seul le rôle principal est autorisé. Les [profils de montures](https://paldb.cc/en/Mounts) peuvent être complétés avec `config.species`. Utilise le CharacterID interne du Pal, par exemple `config.species.MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }`. Le mod ne crée ni selle ni aptitude native.
+`allow_hybrid_mounts` allows secondary roles. For example, a flying mount that can walk can also use the Ground slot. With `false`, only the primary role is allowed. Extend the [mount profiles](https://paldb.cc/en/Mounts) with `config.species`. Use the Pal's internal CharacterID, for example `config.species.MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }`. The mod does not create saddles or native abilities.
 
-Conserve `base_party_size = 5` pour la cible standard. La limite technique de 1 à 251 empêche de dépasser 255 emplacements après extension. Elle ne garantit aucune compatibilité avec les autres tailles. Une valeur invalide désactive le mod au démarrage. Les traces détaillées sont désactivées par défaut. Pour reproduire un problème, active temporairement `config.debug = true` et redémarre le jeu.
+Keep `base_party_size = 5` for the standard setup. The technical range of 1 to 251 prevents the expanded party from exceeding 255 slots. Compatibility with other sizes is unverified. An invalid value disables the mod at startup. Detailed logs are disabled by default. To reproduce a problem, temporarily set `config.debug = true` and restart the game.
 
-## Sauvegarde et désinstallation
+## Saves and uninstallation
 
-Les Pals restent dans la sauvegarde native. Le fichier `SmartUtilities/state_store.json` mémorise les identifiants des Pals et l’état de l’évacuation par monde et joueur. Au chargement, le mod peut restaurer les Pals depuis la Palbox vers leurs cases vides et débloquées. Après une évacuation réussie, le marqueur `evacuated` empêche la restauration et la création de nouvelles cases. Un miroir illisible reste intact.
+Pals stay in the native save. `SmartUtilities/state_store.json` records Pal IDs and evacuation state by world and player. On load, the mod can restore Pals from the Palbox to their empty, unlocked slots. After successful evacuation, the `evacuated` marker prevents restoration and the creation of new slots. An unreadable mirror stays intact.
 
-Les journaux JSON sont limités à 1 Mio chacun. Si un fichier est illisible ou trop volumineux, conserve-le avec sa copie `.bak` et `UE4SS.log`, puis interromps les transferts. En cas de restauration incomplète de l’inventaire, quitte sans sauvegarder si possible et repars d’une copie intacte.
+Each JSON journal is limited to 1 MiB. If a file is unreadable or oversized, keep it with its `.bak` copy and `UE4SS.log`, then stop transfers. If inventory restoration is incomplete, quit without saving if possible and start again from an intact copy.
 
-Le menu d’équipe conserve les neuf cases dès qu’une case utilitaire est occupée ou illisible. Le mod vérifie que la liste correspond à l’équipe locale avant de séparer les Pals de combat et les Pals utilitaires à l’écran. Les cases sauvegardées restent intactes. Utilise la Palbox pour gérer tes Pals utilitaires.
+The party menu retains all nine slots whenever a utility slot is occupied or unreadable. The mod checks that the list matches the local party before displaying combat and utility Pals separately. Saved slots remain intact. Manage utility Pals in the Palbox.
 
-1. Pour chaque monde et personnage concerné, libère une place par outil dans le sac ou les cases d’arme débloquées et inactives, et une place en Palbox par Pal utilitaire. Descends de ta monture si tu as des outils à rendre.
-2. Hors menu, appuie sur **Ctrl + Maj + E**. À la demande de confirmation, relâche puis répète dans les **5 secondes**. Un menu ou un changement de session annule la demande. Le mod vérifie la place disponible, range l’outil en main, rend les outils et rétablit les six cases natives. Il revérifie ensuite la Palbox, rappelle la monture, rend les Pals et ramène l’équipe à cinq. Vérifie le résultat dans `UE4SS.log`.
-3. Vérifie les outils, chaque Pal rendu et les cinq Pals de combat. En cas d’échec, certains retours peuvent avoir abouti. Garde le mod installé, vérifie les inventaires et corrige le problème avant de répéter la commande. Après confirmation, sauvegarde et quitte le jeu. Si le miroir est indisponible, le mod ne peut pas mémoriser l’évacuation au prochain lancement. Redémarre complètement Palworld entre deux mondes tant que le passage par le titre reste à valider.
-4. Jeu fermé, retire `SmartUtilities` de la liste des mods actifs. En mode jonction, détache les liens sans supprimer leurs cibles.
+1. For each affected world and character, free one slot per tool in the bag or in unlocked, inactive weapon slots, and one Palbox slot per utility Pal. Dismount if you have tools to return.
+2. Outside menus, press **Ctrl + Shift + E**. When prompted to confirm, release and repeat within **5 seconds**. Opening a menu or changing sessions cancels the request. The mod checks available space, stows the equipped tool, returns the tools, and restores the six native slots. It then rechecks the Palbox, recalls the mount, returns the Pals, and shrinks the party to five. Check the result in `UE4SS.log`.
+3. Verify the tools, each returned Pal, and all five combat Pals. If evacuation fails, some items or Pals may already have been returned. Keep the mod installed, check your inventories, and fix the issue before repeating the command. After confirmation, save and exit the game. If the mirror is unavailable, the mod cannot remember the evacuation on the next launch. Fully restart Palworld between worlds until switching through the title screen is validated.
+4. With the game closed, remove `SmartUtilities` from the active mod list. If you use junctions, detach the links without deleting their targets.
 
-**Compatibilité** — BaseMonitor et PalDumper gardent leurs touches. PalWheel et InstantPalboxSearch restent indépendants. L’essai conjoint à quatre slots reste à faire. Avant de modifier `base_party_size` ou d’ajouter un mod de taille d’équipe comme More Pal Slots, fais un Safe-Shrink. Si la taille de combat détectée diffère de la configuration, les actions sont suspendues. Rétablis la configuration précédente, évacue, sauvegarde et quitte avant de changer de taille.
+**Compatibility** — BaseMonitor and PalDumper keep their shortcuts. PalWheel and InstantPalboxSearch remain independent. Testing them together with four utility slots is still pending. Before changing `base_party_size` or adding a party size mod such as More Pal Slots, run Safe-Shrink. If the detected combat party size differs from the configuration, actions are suspended. Restore the previous configuration, evacuate, save, and exit before changing the size.
 
-## Publication
+## Publishing
 
-Titre des pages Nexus Mods et Steam Workshop **Smart Utilities - Mounts, Tools & Capture**.
+Use **Smart Utilities - Mounts, Tools & Capture** as the title on Nexus Mods and Steam Workshop.
 
-## Tests ciblés
+## Targeted tests
 
 ```pwsh
 python -m pip install pytest lupa
 pytest -q tests
 ```
 
-Les numéros de Palworld et d’UE4SS désignent les prérequis. Identifie une version de test de Smart Utilities par son commit Git.
+The Palworld and UE4SS version numbers specify the requirements. Identify a Smart Utilities test version by its Git commit.
 
-Le miroir utilise [json.lua v0.1.2](https://github.com/rxi/json.lua/tree/v0.1.2), distribué sous licence MIT avec le mod.
+The mirror uses [json.lua v0.1.2](https://github.com/rxi/json.lua/tree/v0.1.2), distributed with the mod under the MIT license.

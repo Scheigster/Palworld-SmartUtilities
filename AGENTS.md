@@ -5,15 +5,15 @@
 Write all repository content in English, including source code, comments, documentation, README files, and configuration prose. This repository rule takes precedence over general language guidance for written artifacts. Internationalization resources and localized user-facing strings may retain their target languages.
 
 
-Mod UE4SS Lua 5.4 pour Palworld 1.0.5, solo et hôte Windows. Voir [README.md](README.md) pour les commandes, les touches et la désinstallation.
+UE4SS Lua 5.4 mod for Palworld 1.0.5 on Windows, for solo play and co-op hosts. See [README.md](README.md) for commands, key bindings, and uninstall instructions.
 
-- `Scripts/main.lua` orchestre les événements sur le GameThread. Les callbacks différés doivent retrouver le même joueur, pawn et conteneur. Ne pas utiliser `LoopAsync` pour accéder au moteur.
-- `slot_definitions.lua` fixe les offsets physiques indépendamment de l’ordre des déblocages. `pal_classifier.lua`, `slot_manager.lua`, `unlock_policy.lua` et `view_model.lua` restent testables hors UE4SS.
-- `ue4ss_adapter.lua` isole les UObjects et les hooks. Appliquer la taille avant chargement. Ne jamais retirer les slots sur le menu principal. Le Party Menu Guard ne les cache qu’aux deux écrans d’équipe.
-- Utiliser uniquement des échanges natifs confirmés par InstanceId. Ne jamais traiter une lecture échouée comme une place libre. Vérifier la capacité avant le rappel, puis revérifier les deux extrémités avant chaque échange. Ne réduire qu’une fois tous les emplacements supplémentaires vides.
-- `palbox_picker.lua` gère la recherche dans la Palbox. Différer les clics hors de ProcessEvent. `darn_menu.lua` importe les réglages une fois. Les notifications passent par `SLib.hud_toast.show`. Hors debug, seule la confirmation d’évacuation s’affiche.
-- `state_store.lua` ne sérialise aucun UObject. Le miroir reste à côté de Scripts, hors du dépôt en mode jonction. Le codec MIT est dans `json.lua`.
-- Les cases de Pals se débloquent par boss de tour distinct vaincu ou en mode Libre. Les quatre cases d’outils sont gratuites.
-- Pour créer ou modifier une interface, suivre la [procédure commune d’intégration à l’UI vanilla](../PalworldMods/docs/VANILLA_UI.md). Capturer la référence en jeu avant de coder, puis fournir les captures avant/après.
-- Vérifications ciblées depuis la racine avec `pytest -q tests`. Les doubles UE4SS ne remplacent pas la validation en jeu sur une copie de sauvegarde.
-- Essais en jeu (UEBridge) : suivre la procédure commune dans [`../PalworldMods/docs/LIVE_TESTS.md`](../PalworldMods/docs/LIVE_TESTS.md) (moteur partagé `palworld_live`, `.venv-live` et `live.local.toml` centralisés dans `PalworldMods`). Les scénarios et sondes propres à SmartUtilities sont dans [docs/LIVE_TESTS.md](docs/LIVE_TESTS.md).
+- `Scripts/main.lua` orchestrates events on the GameThread. Deferred callbacks must resolve the same player, pawn, and container. Never access the engine from `LoopAsync`.
+- `slot_definitions.lua` defines physical offsets independently of unlock order. `pal_classifier.lua`, `slot_manager.lua`, `unlock_policy.lua`, and `view_model.lua` can be tested outside UE4SS.
+- `ue4ss_adapter.lua` isolates UObjects and hooks. Apply the party size before loading. Never remove slots at the title screen. The Party Menu Guard hides them only on the two party screens.
+- Use only native swaps confirmed by InstanceId. Never treat a failed read as an empty slot. Check capacity before recalling a Pal, then recheck both endpoints before each swap. Shrink only after all extra slots are empty.
+- `palbox_picker.lua` handles Palbox search. Defer clicks until after ProcessEvent returns. `darn_menu.lua` imports settings once. Notifications use `SLib.hud_toast.show`. Outside debug mode, only the evacuation confirmation appears.
+- `state_store.lua` never serializes UObjects. The mirror stays next to Scripts, outside the repository when using a junction. The MIT-licensed codec is in `json.lua`.
+- Pal slots unlock with each distinct tower boss defeated or are all available in Free mode. All four tool slots are free.
+- Follow the [shared vanilla UI integration procedure](../PalworldMods/docs/VANILLA_UI.md) when creating or changing an interface. Capture the in-game reference before coding and provide before and after screenshots.
+- Run targeted checks from the repository root with `pytest -q tests`. UE4SS test doubles cannot replace in-game validation on a backup copy of a save.
+- For live tests with UEBridge, follow the shared procedure in [`../PalworldMods/docs/LIVE_TESTS.md`](../PalworldMods/docs/LIVE_TESTS.md). The shared `palworld_live` engine, `.venv-live`, and `live.local.toml` are centralized in `PalworldMods`. SmartUtilities scenarios and probes are documented in [docs/LIVE_TESTS.md](docs/LIVE_TESTS.md).
