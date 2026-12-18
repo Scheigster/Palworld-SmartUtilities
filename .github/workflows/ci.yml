@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Scheigster/PalworldMods
-          ref: 597a57060f089f12d93ca8d827e73381f9e58cf7
+          ref: ee1ecb37be0d534a0eb8a5ddc97ff15e29e0acb9
           path: .deps/PalworldMods
           ssh-key: ${{ secrets.PALWORLD_MODS_READ_KEY }}
           persist-credentials: false
