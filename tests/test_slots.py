@@ -294,3 +294,15 @@ def test_solmora_lux_inherits_water_mount_but_needs_its_own_saddle(lua):
     assert not classify.saddled(pal, lua.table(SkillUnlock_KingSunfish=True), cfg)
     assert classify.saddled(pal, lua.table(SkillUnlock_KingSunfish_Thunder=True), cfg)
     assert travel["values"](pal, "water_mount") == (1300, 220)
+
+
+def test_mirror_restores_validated_backup_and_rejects_bad_updates(lua, tmp_path):
+    store = require_mod(lua, "SmartUtilities.state_store")
+    path = tmp_path / "state_store.json"
+    assert store.save(str(path), "world", "player", 5, lua.table(glider="original"))
+    snapshot = path.read_bytes()
+    path.rename(path.with_suffix(".json.bak"))
+    path.with_suffix(".json.tmp").write_text('{"world":')
+    assert store.load(str(path), "world", "player").slots.glider == "original"
+    assert not store.save(str(path), "world", "player", 5, lua.table(unknown="invalid"))
+    assert path.read_bytes() == snapshot

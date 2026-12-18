@@ -6,9 +6,9 @@ Four dedicated slots in Palworld's native party, alongside your combat Pals. Mou
 
 **Status** — Tests on a copy of a solo save confirmed that the four tool slots were created automatically, all four utility Pals were restored, and all four Pals and two tools were evacuated. Use a copy for your first test.
 
-**Required dependency** — Install [SLib](https://github.com/Scheigster/PalworldSLib) 1.10 or later (1.x) alongside Smart Utilities. A tool whose usual position is occupied moves to a compact slot between the bag and weapons. The game keeps QuickEquip for that row until the tool returns to its usual position. Palworld 1.1 testing covers solo play. Co-op hosting still needs verification.
+**Required dependency** — Install [SLib](https://github.com/Scheigster/PalworldSLib) 1.11 or later (1.x) alongside Smart Utilities. A tool whose usual position is occupied moves to a compact slot between the bag and weapons. The game keeps QuickEquip for that row until the tool returns to its usual position. Palworld 1.1 testing covers solo play. Co-op hosting still needs verification.
 
-SLib 1.10 provides the Pal picker, HUD anchors, shortcuts and target tracking alongside session checks and tool readback scheduling. It includes the [inventory icon fix](https://github.com/Scheigster/PalworldSLib/commit/3b4a57c2b368aa563716468ebc9a78e830f381ee). Earlier builds can crash when you reopen Inventory after reloading a world.
+SLib 1.11 provides validated JSON journals, translations, the Pal picker, HUD anchors, shortcuts and target tracking alongside session checks and tool readback scheduling. It includes the [inventory icon fix](https://github.com/Scheigster/PalworldSLib/commit/3b4a57c2b368aa563716468ebc9a78e830f381ee). Earlier builds can crash when you reopen Inventory after reloading a world.
 
 Smart Spheres shows the sphere switch key, the recommended sphere icon, and the estimated capture rate under a wild Pal's HP bar. For an Alpha Pal, the prompt appears on the boss bar at the top of the screen. If several bars are visible, the eligible Pal closest to the crosshair takes priority. The prompt disappears when you equip the recommended sphere.
 
@@ -226,4 +226,4 @@ pytest -q tests
 
 The Palworld and UE4SS version numbers specify the requirements. Identify a Smart Utilities test version by its Git commit.
 
-The mirror uses [json.lua v0.1.2](https://github.com/rxi/json.lua/tree/v0.1.2), distributed with the mod under the MIT license.
+The mirror uses [json.lua v0.1.2](https://github.com/rxi/json.lua/tree/v0.1.2), distributed with SLib under the MIT license.

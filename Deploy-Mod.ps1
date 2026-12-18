@@ -16,7 +16,7 @@ if ($ModName -ne "SmartUtility" -and (Test-Path -LiteralPath (Join-Path $mods "S
 
 $modules = @(
     'combat', 'darn_menu', 'defaults', 'deployed_hud', 'direct_tools', 'grapple_hold', 'i18n',
-    'inventory_ui', 'journal', 'json', 'log', 'menu_schema', 'mount_hud', 'pal_classifier',
+    'inventory_ui', 'log', 'menu_schema', 'mount_hud', 'pal_classifier',
     'palbox_input', 'palbox_picker', 'palbox_style', 'palbox_ui', 'resource_prompt', 'resource_scanner',
     'resource_selector', 'resource_target', 'resource_tracker', 'settings', 'slot_definitions',
     'slot_manager', 'smart_spheres', 'sphere_adapter', 'sphere_prompt',
@@ -36,9 +36,9 @@ $versionText = if (Test-Path -LiteralPath $versionFile -PathType Leaf) {
 $slibOk = (Test-Path -LiteralPath (Join-Path $slibDir "pal_ui.lua") -PathType Leaf) -and
     (Test-Path -LiteralPath (Join-Path $slibDir "inventory_view.lua") -PathType Leaf) -and
     ($versionText -match 'major\s*=\s*(\d+)') -and ([int]$Matches[1] -eq 1) -and
-    ($versionText -match 'minor\s*=\s*(\d+)') -and ([int]$Matches[1] -ge 10)
+    ($versionText -match 'minor\s*=\s*(\d+)') -and ([int]$Matches[1] -ge 11)
 if (-not $slibOk) {
-    throw 'Install SLib 1.10 or later (1.x) before deploying this mod.'
+    throw 'Install SLib 1.11 or later (1.x) before deploying this mod.'
 }
 . (Join-Path $lib 'tools\Install-ModDirectory.ps1')
 $options = @{ PalworldDir = $PalworldDir; ModName = $ModName; Link = $Link; PreserveConfig = $PreserveConfig }

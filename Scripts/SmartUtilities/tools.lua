@@ -182,11 +182,7 @@ local function reconcile(rec, s, path)
     return true, returned
 end
 
-local function decimal(lang, value)
-    local number = string.format("%.1f", value)
-    if lang == "fr" then number = number:gsub("%.", ",") end
-    return number
-end
+local decimal = require("SLib.i18n").decimal
 
 function tools.can_draw(state, capability)
     local loan = equipped and equipped.swap

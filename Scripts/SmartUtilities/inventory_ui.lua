@@ -8,6 +8,7 @@ local pal = require("SLib.pal_ui")
 local t = require("SmartUtilities.i18n").t
 local rgb = require("SmartUtilities.slot_manager").srgb_to_linear
 local valid, safe, address, add = widgets.valid, widgets.safe, widgets.address, widgets.add
+local decimal = require("SLib.i18n").decimal
 local inventory
 local white, cyan = rgb(219, 239, 242), rgb(0, 194, 248)
 local dark, edge = rgb(7, 17, 25, 0.94), rgb(158, 177, 180, 0.34)
@@ -146,8 +147,7 @@ local function fallback_button(ui, c, title, item, index)
         if info.weight then
             local plate = valid(ref) and safe(function() return ref.WeightnumBase end)
             pal.image(art, plate, 0, 0, 39, 17, 4)
-            local weight = ("%.1f"):format(info.weight)
-            if ui.lang == "fr" then weight = weight:gsub("%.", ",") end
+            local weight = decimal(ui.lang, info.weight)
             local label = text(ui, panel, weight, 3, -2, 50, 20, 11, white, 0)
             if valid(ref) and valid(label) then
                 pcall(function()

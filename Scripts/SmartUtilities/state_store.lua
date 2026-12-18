@@ -1,10 +1,8 @@
-local journal = require("SmartUtilities.journal")
+local journal = require("SLib.journal")
 local roles = require("SmartUtilities.slot_definitions").by_key
 local store = {}
 
-local function read(path)
-    local ok, data = pcall(function() return journal.read(path) or journal.read(path .. ".bak") or {} end)
-    if not ok then return nil end
+local function validate(data)
     for world, players in pairs(data) do
         if type(world) ~= "string" or type(players) ~= "table" then return nil end
         for uid, record in pairs(players) do
@@ -18,7 +16,12 @@ local function read(path)
             end
         end
     end
-    return data
+    return true
+end
+
+local function read(path)
+    local ok, data = pcall(journal.load, path, validate)
+    if ok then return data or {} end
 end
 
 function store.load(path, world, player)
@@ -33,7 +36,7 @@ function store.save(path, world, player, base, slots, evacuated)
     if not data then return false end
     data[world] = data[world] or {}
     data[world][player] = { base = base, slots = slots, evacuated = evacuated == true }
-    return journal.write(path, data, true)
+    return journal.save(path, data, validate, true)
 end
 
 return store

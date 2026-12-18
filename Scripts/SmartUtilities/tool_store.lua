@@ -1,4 +1,4 @@
-local journal = require("SmartUtilities.journal")
+local journal = require("SLib.journal")
 local store = {}
 
 local function identity(id)
@@ -36,6 +36,7 @@ local function validate(record)
             and (edit.other >= 0 or identity(edit.bag)) and edit.before == record.slots[tostring(edit.home)]
             and edit.before ~= edit.after and (edit.after == nil or identity(edit.after)), "Invalid tool edit")
     end
+    return true
 end
 
 local function load(root, ctx)
@@ -44,16 +45,7 @@ local function load(root, ctx)
     local path = root .. "/tools-" .. suffix
     local legacy = root .. "/pickaxe-" .. suffix
     local mark, swap = journal.read(legacy), journal.read(legacy .. ".swap")
-    local record = journal.read(path)
-    if not record then
-        record = journal.read(path .. ".bak")
-        if record then
-            validate(record)
-            assert(os.rename(path .. ".bak", path))
-        end
-    else
-        validate(record)
-    end
+    local record = journal.load(path, validate)
     if mark or swap then
         assert(not record and mark and identity(mark.container) and identity(mark.pick), "Conflicting pickaxe markers")
         local old = { legacy = true, container = mark.container, slots = {}, pick = mark.pick }
@@ -74,7 +66,7 @@ function store.load(root, ctx)
 end
 
 function store.save(path, record)
-    return journal.write(path, record)
+    return journal.save(path, record, validate)
 end
 
 function store.clear(path)

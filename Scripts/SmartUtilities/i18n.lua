@@ -127,11 +127,7 @@ local strings = {
 }
 
 local i18n = {}
-function i18n.t(lang, key, ...)
-    local row = strings[key]
-    if not row then return key end
-    return string.format(row[lang == "fr" and 1 or 2], ...)
-end
+i18n.t = require("SLib.i18n").catalog(strings, { "fr", "en" }, "en")
 
 function i18n.message(lang, hints, key, ...)
     local missing = false
