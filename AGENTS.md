@@ -1,5 +1,10 @@
 # Palworld-SmartUtilities
 
+## Repository Language
+
+Write all repository content in English, including source code, comments, documentation, README files, and configuration prose. This repository rule takes precedence over general language guidance for written artifacts. Internationalization resources and localized user-facing strings may retain their target languages.
+
+
 Mod UE4SS Lua 5.4 pour Palworld 1.0.5, solo et hôte Windows. Voir [README.md](README.md) pour les commandes, les touches et la désinstallation.
 
 - `Scripts/main.lua` orchestre les événements sur le GameThread. Les callbacks différés doivent retrouver le même joueur, pawn et conteneur. Ne pas utiliser `LoopAsync` pour accéder au moteur.
