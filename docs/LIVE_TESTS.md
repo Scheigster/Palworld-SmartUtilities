@@ -30,6 +30,27 @@ For Exotic, start with an empty sphere inventory in Common and a single Exotic a
 
 On Steam 1.1 build 27199634, the observer recorded one move per leg for a scripted grapple round trip. A separate Blueprint throw changed both Exotic totals from one to zero in the same sample as one projectile and automatic Giga selection. These checks exercised the observer only. Physical gestures and co-op hosting remain open.
 
+## Isolated Slate replay
+
+This developer-only fixture exercises the actual Slate handlers for [SLib #1](https://github.com/Scheigster/PalworldSLib/issues/1). It sends no Windows input. It moves items and throws a sphere on a **disposable, backed-up solo copy**. Restore that copy and the mod state after quitting. The DLL stays outside Mods. No release script installs it.
+
+Use the shared live driver and its visible read-only viewer. Configure the `full` alias, install the matching Sphere Pouch lab including the ThrowObject fix, and enable the observer above as `SUObserve` in `exotic` mode. Enable UEBridge for this replay. The driver requires Steam 1.1 build 27199634 on the inactive test desktop. Build with Visual Studio x64 using the exact reserved folder GUID. Use a new output file.
+
+```powershell
+./tools/Build-SlateInput.ps1 -TestWorld $guid -Output "$env:TEMP/slate.dll"
+$python = "../PalworldMods/.venv-live/Scripts/python.exe"
+& $python tools/live.py launch
+& $python tools/live.py load full
+& $python tools/slate_input.py "$env:TEMP/slate.dll" both
+& $python tools/live.py quit
+```
+
+Check the fixture before replay. Use the English 2560 × 1440 default layout with the four utility slots and the pouch. Start with menus closed and a clear throwing direction. Use a steel pickaxe in weapon 0, weapon 1 available, GrapplingGun4 in tool 6, LaserMiningTool in tool 7 and Common slot 1 empty. The pointer positions are fixed. The script selects weapon 1 if weapon 0 is active and opens the inventory with the HUD listener. For the throw, bind SphereChange to A and ThrowObject to the middle mouse button, with no modifiers. Put one Exotic and the other five stacks including Giga inside the pouch, with no spheres in Common.
+
+Choose `inventory`, `throw` or `both`. Inspect the log before restarting. A failed assertion invalidates the run. Quit and restore the fixture before retrying. Disable the observer and UEBridge when finished.
+
+On December 18, both the ordinary lab and the diagnostic build passed the combined replay. A held drag kept the pouch visible. Two left clicks lifted and cancelled the grapple. Leaving the bag button restored QuickEquip without a request. Each right click sent one move. Dropping outside both slots cancelled the drag, and each completed leg sent one swap. Item identities returned to baseline. A selected Exotic remained at one throughout aiming. One observed projectile coincided with both readers at zero and the switch to Giga before recovery. Physical controls and co-op hosting require separate evidence.
+
 ## Deferred operations and Sphere Pouch, December 18, 2026
 
 Smart Utilities captures the party holder for ordinary callbacks and also the Palbox for swaps. A mount recall accepts the expected rider after dismount while checking the same controller, party, holder, actor and deployed Pal. SLib 1.9 schedules observations only. Smart Utilities retains the tool journal, activity checks, hand state and timeout logs.
