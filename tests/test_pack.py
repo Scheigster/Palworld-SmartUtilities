@@ -78,7 +78,6 @@ def test_deploy_refuses_slib_older_than_1_7(tmp_path):
     assert not (mods / "SmartUtilities").exists()
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Windows deployment")
 def test_distribution_only_copies_runtime_files(tmp_path):
     source, game = tmp_path / "source", tmp_path / "game"
     mods = game / "Mods/NativeMods/UE4SS/Mods"

@@ -15,13 +15,13 @@ if ($ModName -ne "SmartUtility" -and (Test-Path -LiteralPath (Join-Path $mods "S
 }
 
 $modules = @(
-    'combat', 'darn_menu', 'defaults', 'deployed_hud', 'grapple_hold', 'i18n',
+    'combat', 'darn_menu', 'defaults', 'deployed_hud', 'direct_tools', 'grapple_hold', 'i18n',
     'inventory_ui', 'journal', 'json', 'log', 'menu_schema', 'mount_hud', 'pal_classifier', 'pal_status',
     'palbox_input', 'palbox_picker', 'palbox_style', 'palbox_ui', 'resource_prompt', 'resource_scanner',
     'resource_selector', 'resource_target', 'resource_tracker', 'settings', 'slot_definitions',
     'slot_manager', 'smart_spheres', 'sphere_adapter', 'sphere_prompt',
     'sphere_selector', 'sphere_tracker', 'state_store',
-    'tool_slots', 'tool_store', 'tools', 'travel_stats', 'ue4ss_adapter',
+    'tool_hud', 'tool_slots', 'tool_store', 'tools', 'travel_stats', 'ue4ss_adapter',
     'unlock_policy', 'view_model'
 )
 $runtime = @('main.lua', 'config.lua', 'SmartUtilities/Combat.dll', 'SmartUtilities/MinHook-LICENSE.txt')
