@@ -4,6 +4,32 @@ The [shared procedure](../../PalworldMods/docs/LIVE_TESTS.md) covers setting up 
 
 This guide covers the scenarios, autosave probe, and observations specific to SmartUtilities.
 
+## Physical input observer
+
+[manual_observer.lua](../tools/manual_observer.lua) is an optional test script for [SLib #1](https://github.com/Scheigster/PalworldSLib/issues/1). Keep it outside the distributed mod. Run it in a separate UE4SS Lua mod on a backed-up test world. Close Palworld before installing or disabling the observer. For a manual run, leave UEBridge disabled.
+
+Copy the file next to the test mod's `Scripts/main.lua`. In that entry point, set the exact uppercase world directory GUID and select `inventory` or `exotic`. Use a separate compatible co-op host copy without the Sphere Pouch lab for inventory tests. Exotic mode covers both inventory and throwing on an authorized solo copy with the matching lab.
+
+```lua
+local world = "REPLACE_WITH_RESERVED_WORLD_GUID"
+local mode = "inventory"
+local here = assert(debug.getinfo(1, "S").source:match("^@(.*)[/\\]main.lua$"))
+local mods = here .. "/../.."
+package.path = mods .. "/SLib/Scripts/?.lua;" .. mods .. "/SmartUtilities/Scripts/?.lua;"
+    .. mods .. "/SpherePouch/Scripts/?.lua;" .. package.path
+local on_thread
+if mode == "exotic" then
+    on_thread = assert(package.loadlib(mods .. "/SpherePouch/PouchLab/owner.dll", "su_owner_on_thread"))
+end
+assert(loadfile(here .. "/manual_observer.lua"))(world, mode, on_thread)
+```
+
+Keep the `[SU-Observe]` lines from `UE4SS.log` before restarting. Allow a second between actions. The probe records changes, including the hovered button's QuickEquip flag, lift state, tool identities and local move/swap calls. Hover the same bag tool again after cancelling a right press. Compare both endpoints after each drop. An unavailable sample or a missing session start makes the affected interval inconclusive.
+
+For Exotic, start with an empty sphere inventory in Common and a single Exotic among the equipped stacks. Select it with SphereChange, hold ThrowObject for two seconds and release once towards open space. Record the HUD and physical input separately. The observer samples both stock readers, held weapon, aim and projectile addresses during selection and briefly after auto-switch. Sampling can miss a short-lived projectile. A native count trace is required to identify the actual ammunition check. Never call that check from the observer.
+
+On Steam 1.1 build 27199634, the observer recorded one move per leg for a scripted grapple round trip. A separate Blueprint throw changed both Exotic totals from one to zero in the same sample as one projectile and automatic Giga selection. These checks exercised the observer only. Physical gestures and co-op hosting remain open.
+
 ## Deferred operations and Sphere Pouch, December 18, 2026
 
 Smart Utilities captures the party holder for ordinary callbacks and also the Palbox for swaps. A mount recall accepts the expected rider after dismount while checking the same controller, party, holder, actor and deployed Pal. SLib 1.9 schedules observations only. Smart Utilities retains the tool journal, activity checks, hand state and timeout logs.
