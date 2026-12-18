@@ -1583,6 +1583,30 @@ def test_replaced_drag_operation_cannot_fall_back_to_hover(lua, tmp_path):
     """)
 
 
+def test_quick_equip_respects_another_mods_equipment_row(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        local inventory=require("SmartUtilities.inventory_ui")
+        local ctx=inventory.active_page().ctx
+        inventory.close()
+        local peer=require("SLib.inventory").session("Peer",ctx)
+        assert(peer:claim("Shield"))
+        timers[150]()
+        local ui=inventory.active_page()
+        assert(#ui.cells==3 and not ui.by_row[3])
+        local w=native_slot(bag:Get(0))
+        bag_press(w)
+        assert(w.IsEnableQuickEquip and not ui.quick)
+        peer:close()
+        for i=1,6 do timers[150]() end
+        assert(#ui.cells==4 and ui.by_row[3].role.key=="axe")
+        bag_press(w)
+        assert(not w.IsEnableQuickEquip and ui.quick)
+        inventory.close()
+        assert(w.IsEnableQuickEquip)
+    """)
+
+
 def test_other_mod_operation_blocks_drag_and_quick_equip_until_released(lua, tmp_path):
     stored_axe(lua, tmp_path)
     lua.execute("""

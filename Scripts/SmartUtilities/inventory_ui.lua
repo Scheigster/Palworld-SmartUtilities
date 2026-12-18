@@ -78,14 +78,15 @@ end
 local function pickup(ui, widget)
     if ui.state.size ~= 10 then return end
     local source = adapter.drag_source(widget, ui.state) or adapter.tool_lift(ui.pc, ui.state)
-    if not source then
-        return
-    end
+    if not source then return end
     local item = ui.state.items[source]
-    if not item or not item.id or not slots.is_tool(item.name) then return end
-    trace("Inventory drag: source=%d item=%s", source, item.name)
-    return { source = source, id = item.id, name = item.name,
-        matcher = slots.by_key[slots.kind(item.name)] or function(role) return slots.accepts(role.key, item.name) end }
+    if not item or not item.id then return end
+    local name = item.name
+    local kind = slots.kind(name)
+    if not kind then return end
+    trace("Inventory drag: source=%d item=%s", source, name)
+    return { source = source, id = item.id, name = name,
+        matcher = slots.by_key[kind] or function(role) return slots.accepts(role.key, name) end }
 end
 
 local function drop(ui, role, drag)
@@ -257,27 +258,26 @@ local function quick(ui, widget)
     end
     if not source or source >= 0 or adapter.tool_lift(ui.pc, state) ~= nil then return end
     local role = slots.quick_target(state, state.items[source].name)
-    if not role then return end
+    if not role or not ui.claimed[role.home - 5] then return end
     local assign = choice(ui, role, source, nil, state)
-    if not ui.claimed[role.home - 5] then return end
     return function()
         if adapter.drag_source(widget, state) == source then assign() end
     end
 end
 
 local function read(ui, root, lang, keys, submit)
-    local ctx, busy = ui.ctx, ui.busy
+    local ctx = ui.ctx
     ui.lang, ui.keys, ui.submit = lang, keys, submit
     local state, why = adapter.tool_snapshot(ctx, true)
     local rec, _, err = store.load(root, ctx)
     if not state or err or state.size ~= 10 or not rec or rec.legacy or rec.container ~= state.id then
         return nil, tostring(why or err or "unrecognized layout")
     end
-    local swap = rec and (rec.swap or rec.last_swap)
+    local swap = rec.swap or rec.last_swap
     if swap and slots.pair(state, swap) ~= "out" then swap = nil end
-    ui.state, ui.busy, ui.swap = state, busy, swap
+    ui.state, ui.swap = state, swap
     local parts = { lang, tostring(address(ui.canvas)), tostring(state.address), tostring(state.index),
-        tostring(state.unlocked), tostring(state.bag_address), tostring(swap and swap.tool), tostring(busy) }
+        tostring(state.unlocked), tostring(state.bag_address), tostring(swap and swap.tool), tostring(ui.busy) }
     for i = -(state.bag_size or 0), state.size - 1 do parts[#parts + 1] = state.items[i].id or "-" end
     return table.concat(parts, "|")
 end
@@ -299,7 +299,7 @@ local function mounted(ui, source)
         local first = rows[1]
         trace("Inventory tools: source=%s root=%s cells=%d native=%d head=%.1f,%.1f size=%.1f slots=%d",
             source, ui.root_class, #ui.cells, native, first.x, first.y, first.w, state.size)
-        ui.attached, ui.native_count = source, native
+        ui.native_count = native
     end
 end
 
