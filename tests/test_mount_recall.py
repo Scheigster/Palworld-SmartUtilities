@@ -296,6 +296,7 @@ def test_refused_dismount_cannot_force_the_controlled_mount_inactive(lua, tmp_pa
     "mount.IsValid=function() return false end",
     "pc.Pawn=obj({GetComponentByClass=player.GetComponentByClass})",
     "party=container(9) party:Get(5).pal=wolf",
+    "pc.BP_OtomoPalHolderComponent=obj(setmetatable({}, {__index=holder}))",
     "pc.bShowMouseCursor=true",
 ])
 def test_dismount_never_finishes_a_stale_recall(lua, tmp_path, change):

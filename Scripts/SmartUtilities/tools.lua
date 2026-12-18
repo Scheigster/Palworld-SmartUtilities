@@ -1,3 +1,4 @@
+local moves = require("SLib.item_transfer")
 local store = require("SmartUtilities.tool_store")
 local logging = require("SmartUtilities.log")
 local trace = logging.debug
@@ -326,20 +327,19 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         return notify("tool_no_selection")
     end
     local size, unlocked, address, bag = s.size, s.unlocked, s.address, s.bag_address
-    local function confirm(test, done, timeout, schedule, attempt)
-        schedule = schedule or delays
-        attempt = attempt or 1
-        delayed(schedule[attempt], function(owner)
+    local function confirm(test, done, timeout, schedule)
+        return moves.observe(delayed, schedule or delays, function(owner)
             local after, issue = adapter.tool_snapshot(owner, with_bag)
             if not after or after.pawn ~= s.pawn or after.controller ~= s.controller or after.token ~= s.token
                 or after.address ~= address or after.id ~= rec.container or after.size ~= size
                 or after.unlocked ~= unlocked or after.bag_address ~= bag or after.bag_id ~= s.bag_id then
-                return fail(issue or "Inventory changed")
+                fail(issue or "Inventory changed")
+                return
             end
             local activity = slots.activity_blocked(after, action)
-            if activity then return notify(activity) end
-            local confirmed = test(after)
-            if not confirmed and attempt < #schedule then return confirm(test, done, timeout, schedule, attempt + 1) end
+            if activity then notify(activity) return end
+            return after
+        end, test, function(after, owner, attempt, confirmed)
             trace("Tools readback: index=%d selected=%s held=%s attempt=%d", after.index,
                 tostring(after.selected), tostring(after.held), attempt)
             local block = slots.blocked(after, action)

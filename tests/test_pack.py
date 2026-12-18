@@ -53,28 +53,28 @@ def test_deploy_rejects_duplicate_legacy_installation(tmp_path):
     assert not (mods / "PalSchema").exists()
 
 
-def test_main_requires_slib_1_7(lua):
+def test_main_requires_slib_1_9(lua):
     main_lua = (REPO_ROOT / "Scripts/main.lua").as_posix()
     lua.execute(f"""
-        package.loaded["SLib.version"] = {{ major = 1, minor = 6 }}
+        package.loaded["SLib.version"] = {{ major = 1, minor = 8 }}
         printed = {{}}
         print = function(msg) printed[#printed + 1] = tostring(msg) end
         dofile("{main_lua}")
-        assert(#printed == 1 and printed[1]:find("SLib 1.7", 1, true))
+        assert(#printed == 1 and printed[1]:find("SLib 1.9", 1, true))
     """)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows deployment")
-def test_deploy_refuses_slib_older_than_1_7(tmp_path):
+def test_deploy_refuses_slib_older_than_1_9(tmp_path):
     mods = tmp_path / "Mods/NativeMods/UE4SS/Mods"
     lib = mods / "SLib/Scripts/SLib"
     lib.mkdir(parents=True)
     (lib / "pal_ui.lua").write_text("return {}")
     (lib / "inventory_view.lua").write_text("return {}")
-    (lib / "version.lua").write_text("return { major = 1, minor = 6 }")
+    (lib / "version.lua").write_text("return { major = 1, minor = 8 }")
     result = subprocess.run(["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "Deploy-Mod.ps1"),
                              "-PalworldDir", str(tmp_path)], check=False, capture_output=True)
-    assert result.returncode and b"SLib 1.7" in result.stderr
+    assert result.returncode and b"SLib 1.9" in result.stderr
     assert not (mods / "SmartUtilities").exists()
 
 

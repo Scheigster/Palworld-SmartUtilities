@@ -1,11 +1,12 @@
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 package.path = root .. "/../SLib/Scripts/?.lua;" .. package.path
 local ok_lib, version = pcall(require, "SLib.version")
-if not ok_lib or version.major ~= 1 or (version.minor or 0) < 7 then
-    print("[SmartUtilities] SLib 1.7 or later (1.x) required. Install SLib alongside this mod.\n")
+if not ok_lib or version.major ~= 1 or (version.minor or 0) < 9 then
+    print("[SmartUtilities] SLib 1.9 or later (1.x) required. Install SLib alongside this mod.\n")
     return
 end
 
+local sessions = require("SLib.session")
 local slots = require("SmartUtilities.slot_definitions")
 local manager = require("SmartUtilities.slot_manager")
 local policy = require("SmartUtilities.unlock_policy")
@@ -125,13 +126,11 @@ local function cancel(possession_change)
 end
 
 local function same_owner(ctx)
-    return session and ctx and ctx.token == session.token
-        and ctx.controller_id == session.controller and ctx.holder_id == session.holder
-        and ctx.player == session.player and ctx.world == session.world
+    return session and session:same_owner(ctx)
 end
 
 local function current(ctx)
-    return same_owner(ctx) and ctx.pawn_id == session.pawn
+    return session and session:matches(ctx)
 end
 
 local function blocked(ctx)
@@ -201,9 +200,9 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     local state = adapter.snapshot(ctx, action ~= "reorder")
     if not state then return notify("invalid") end
     if manager.ambiguous_party(state) then return notify("duplicate") end
-    local box_id = ctx.box_id
+    local scope = sessions.capture(ctx, "holder_id", "box_id")
     local motion = adapter.movement(ctx)
-    if not box_id or motion.spawned == nil or motion.riding == nil then return notify("failed") end
+    if not scope or motion.spawned == nil or motion.riding == nil then return notify("failed") end
     local steps, loadout = {}, nil
     if shrink then
         local plan, missing = manager.build_evacuation_plan(state.party, state.occupied, state.capacity, base)
@@ -235,7 +234,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     local other = steps[1] and steps[1].other_party
     local recall_combat = other and other < base and motion.spawned == other
     local function finish(fresh)
-        if fresh.box_id ~= box_id then return notify("failed") end
+        if not scope:matches(fresh) then return notify("failed") end
         if shrink and inventory_api.resize_blocked(fresh) then return notify("inventory_locked") end
         if shrink and not tools.ready_for_shrink(root, fresh, adapter, loadout) then return notify("tool_layout") end
         local movement = adapter.movement(fresh)
@@ -262,7 +261,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
         local function after_tools(fresh, previous_loadout)
             session.tools_removed = true
             loadout = { address = previous_loadout.address, id = previous_loadout.id }
-            if fresh.box_id ~= box_id or not tools.ready_for_shrink(root, fresh, adapter, loadout) then
+            if not scope:matches(fresh) or not tools.ready_for_shrink(root, fresh, adapter, loadout) then
                 return notify("failed")
             end
             local latest = adapter.snapshot(fresh, true)
@@ -284,7 +283,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
         end
         local function check_transfer(ms, fn)
             delayed(ms, function(fresh)
-                if fresh.box_id ~= box_id then return notify("failed") end
+                if not scope:matches(fresh) then return notify("failed") end
                 fn(fresh)
             end)
         end
@@ -467,9 +466,9 @@ local function initialize(ctx)
     local size, combat = adapter.party_size(ctx), adapter.combat_size(ctx)
     if size == 0 or not ctx.token or not ctx.pawn_id or not combat or combat <= 0 then return end
     if not ctx.controller_id or not ctx.holder_id then return end
-    session = { token = ctx.token, pawn = ctx.pawn_id, world = ctx.world, player = ctx.player,
-        controller = ctx.controller_id, holder = ctx.holder_id,
-        saved = record and record.slots or {} }
+    session = sessions.capture(ctx, "holder_id")
+    if not session then return end
+    session.saved = record and record.slots or {}
     if (record and record.evacuated)
         or (paused and paused.token == ctx.token and paused.world == ctx.world and paused.player == ctx.player) then
         session.paused = true

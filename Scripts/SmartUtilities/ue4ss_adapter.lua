@@ -6,6 +6,7 @@ local scanner = require("SmartUtilities.resource_scanner")
 local selector = require("SmartUtilities.resource_selector")
 local report_error = require("SmartUtilities.log").write
 local context = require("SLib.context")
+local sessions = require("SLib.session")
 local inventory = require("SLib.inventory")
 local adapter = setmetatable({ get_context = context.get_context, culture = context.culture,
     local_controller = context.local_controller, class_name = context.class_name }, { __index = inventory })
@@ -1650,14 +1651,13 @@ local function selected_slot(holder)
 end
 
 local function recall_ticket(ctx, pawn)
-    local controller = ue.address(ctx.pc)
-    if not controller or not pawn or not ctx.token then return end
-    return { controller = controller, pawn = pawn, token = ctx.token, player = ctx.player, world = ctx.world }
+    local scope = sessions.capture(ctx, "holder_id")
+    if not scope or not pawn or ue.address(ctx.pc) ~= ctx.controller_id then return end
+    return { controller = ctx.controller_id, pawn = pawn, scope = scope }
 end
 
 local function same_recall_owner(ctx, ticket)
-    return ctx and ctx.token == ticket.token and ctx.world == ticket.world and ctx.player == ticket.player
-        and ue.address(ctx.pc) == ticket.controller
+    return ticket.scope:matches(ctx, ticket.pawn) and ue.address(ctx.pc) == ticket.controller
 end
 
 function adapter.dismount_for_recall(ctx, index)

@@ -4,6 +4,12 @@ The [shared procedure](../../PalworldMods/docs/LIVE_TESTS.md) covers setting up 
 
 This guide covers the scenarios, autosave probe, and observations specific to SmartUtilities.
 
+## Deferred operations and Sphere Pouch, December 18, 2026
+
+Smart Utilities captures the party holder for ordinary callbacks and also the Palbox for swaps. A mount recall accepts the expected rider after dismount while checking the same controller, party, holder, actor and deployed Pal. SLib 1.9 schedules observations only. Smart Utilities retains the tool journal, activity checks, hand state and timeout logs.
+
+On a backed-up solo clone with the matching Sphere Pouch lab, compare Smart Spheres counts to Common and the equipped child. A three-unit transfer produced 3 + 47 Giga and Smart Spheres reported 50. The same ticket could not be committed again. Returning the stack restored 0 + 50. Selecting Exotic exposed the last unit. The Blueprint event produced one projectile, both readers lost that unit, and Giga became current again after the throw and on reload. Physical input remains unverified. See the [Sphere Pouch test record](https://github.com/Scheigster/PalworldSpherePouch/blob/main/docs/SPHERE_POUCH_PROGRESS.md).
+
 ## In-game interfaces
 
 Follow the [shared vanilla UI integration procedure](../../PalworldMods/docs/VANILLA_UI.md). For Smart Spheres, compare a wild Pal and an Alpha Pal with several sphere types available and a sphere other than the recommended one equipped. Check the prompt under the former's HP bar and on the latter's boss bar. Move the crosshair away until the bar closes, aim at the target again, then switch between the two Pals. Check bar visibility, Pal identity, and recommendation together. Equipping the recommended sphere should hide only the prompt.
