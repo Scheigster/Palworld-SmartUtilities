@@ -6,7 +6,7 @@ Four dedicated slots in Palworld's native party, alongside your combat Pals. Mou
 
 **Status** — Tests on a copy of a solo save confirmed that the four tool slots were created automatically, all four utility Pals were restored, and all four Pals and two tools were evacuated. Use a copy for your first test.
 
-**Required dependency** — Install [SLib](https://github.com/Scheigster/PalworldSLib) 1.7 or later (1.x) alongside Smart Utilities. Palworld 1.1 testing covers solo play. Co-op hosting still needs verification.
+**Required dependency** — Install [SLib](https://github.com/Scheigster/PalworldSLib) 1.7 or later (1.x) alongside Smart Utilities. With SLib 1.8, a tool whose usual position is occupied moves to a compact slot between the bag and weapons. The game keeps QuickEquip for that row until the tool returns to its usual position. Palworld 1.1 testing covers solo play. Co-op hosting still needs verification.
 
 Smart Spheres shows the sphere switch key, the recommended sphere icon, and the estimated capture rate under a wild Pal's HP bar. For an Alpha Pal, the prompt appears on the boss bar at the top of the screen. If several bars are visible, the eligible Pal closest to the crosshair takes priority. The prompt disappears when you equip the recommended sphere.
 

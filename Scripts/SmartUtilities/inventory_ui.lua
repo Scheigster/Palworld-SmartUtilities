@@ -259,6 +259,7 @@ local function quick(ui, widget)
     if not source or source >= 0 or adapter.tool_lift(ui.pc, state) ~= nil then return end
     local role = slots.quick_target(state, state.items[source].name)
     if not role or not ui.claimed[role.home - 5] then return end
+    if ui.columns and ui.columns[role.home - 5] == 2 then return end
     local assign = choice(ui, role, source, nil, state)
     return function()
         if adapter.drag_source(widget, state) == source then assign() end
