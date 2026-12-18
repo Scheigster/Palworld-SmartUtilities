@@ -28,7 +28,15 @@ Keep the `[SU-Observe]` lines from `UE4SS.log` before restarting. Allow a second
 
 For Exotic, start with an empty sphere inventory in Common and a single Exotic among the equipped stacks. Select it with SphereChange, hold ThrowObject for two seconds and release once towards open space. Record the HUD and physical input separately. The observer samples both stock readers, held weapon, aim and projectile addresses during selection and briefly after auto-switch. Sampling can miss a short-lived projectile. A native count trace is required to identify the actual ammunition check. Never call that check from the observer.
 
-On Steam 1.1 build 27199634, the observer recorded one move per leg for a scripted grapple round trip. A separate Blueprint throw changed both Exotic totals from one to zero in the same sample as one projectile and automatic Giga selection. These checks exercised the observer only. Physical gestures and co-op hosting remain open.
+On Steam 1.1 build 27199634, the observer recorded one move per leg for a scripted grapple round trip. A separate Blueprint throw changed both Exotic totals from one to zero in the same sample as one projectile and automatic Giga selection. These checks exercised the observer only.
+### Physical solo results, December 18, 2026
+
+The player recorded the solo run with the observer and native diagnostics enabled. All five inventory gestures and the three last-Exotic checks passed. The five co-op host checks were removed from the scope of SLib #1 at the player's request. This run establishes no co-op result.
+
+- At 00:07–00:11 the grapple followed the cursor and returned to its slot twice. Both lifts ended without a move request. The pouch button stayed visible.
+- Leaving the bag button restored QuickEquip on the same widget before the next click. Each completed right click issued one move. At 00:56 the grapple was back in its tool slot.
+- At 01:14–01:19 a cancelled pickaxe drag left both items in place. The round trip at 01:40–01:52 issued one swap per leg. All 57 inventory samples in the recorded sequence matched the expected item identities and positions.
+- At 02:07 the open pouch showed six stacks including one Exotic. The two physical Exotic throws at 02:45 and 03:02 each produced a single projectile and simultaneous zero counts in both readers before recovery. The selected type switched to Giga each time.
 
 ## Isolated Slate replay
 
@@ -49,13 +57,13 @@ Check the fixture before replay. Use the English 2560 × 1440 default layout wit
 
 Choose `inventory`, `throw` or `both`. Inspect the log before restarting. A failed assertion invalidates the run. Quit and restore the fixture before retrying. Disable the observer and UEBridge when finished.
 
-On December 18, both the ordinary lab and the diagnostic build passed the combined replay. A held drag kept the pouch visible. Two left clicks lifted and cancelled the grapple. Leaving the bag button restored QuickEquip without a request. Each right click sent one move. Dropping outside both slots cancelled the drag, and each completed leg sent one swap. Item identities returned to baseline. A selected Exotic remained at one throughout aiming. One observed projectile coincided with both readers at zero and the switch to Giga before recovery. Physical controls and co-op hosting require separate evidence.
+On December 18, both the ordinary lab and the diagnostic build passed the combined replay. A held drag kept the pouch visible. Two left clicks lifted and cancelled the grapple. Leaving the bag button restored QuickEquip without a request. Each right click sent one move. Dropping outside both slots cancelled the drag, and each completed leg sent one swap. Item identities returned to baseline. A selected Exotic remained at one throughout aiming. One observed projectile coincided with both readers at zero and the switch to Giga before recovery. See the physical solo results above for the separate player recording.
 
 ## Deferred operations and Sphere Pouch, December 18, 2026
 
 Smart Utilities captures the party holder for ordinary callbacks and also the Palbox for swaps. A mount recall accepts the expected rider after dismount while checking the same controller, party, holder, actor and deployed Pal. SLib 1.9 schedules observations only. Smart Utilities retains the tool journal, activity checks, hand state and timeout logs.
 
-On a backed-up solo clone with the matching Sphere Pouch lab, compare Smart Spheres counts to Common and the equipped child. A three-unit transfer produced 3 + 47 Giga and Smart Spheres reported 50. The same ticket could not be committed again. Returning the stack restored 0 + 50. Selecting Exotic exposed the last unit. The Blueprint event produced one projectile, both readers lost that unit, and Giga became current again after the throw and on reload. Physical input remains unverified. See the [Sphere Pouch test record](https://github.com/Scheigster/PalworldSpherePouch/blob/main/docs/SPHERE_POUCH_PROGRESS.md).
+On a backed-up solo clone with the matching Sphere Pouch lab, compare Smart Spheres counts to Common and the equipped child. A three-unit transfer produced 3 + 47 Giga and Smart Spheres reported 50. The same ticket could not be committed again. Returning the stack restored 0 + 50. Selecting Exotic exposed the last unit. The Blueprint event produced one projectile, both readers lost that unit, and Giga became current again after the throw and on reload. The physical run is documented above. See the [Sphere Pouch test record](https://github.com/Scheigster/PalworldSpherePouch/blob/main/docs/SPHERE_POUCH_PROGRESS.md).
 
 ## In-game interfaces
 
@@ -77,7 +85,7 @@ On this build, the caller passes the texture in RSI. At the fault, the saved RSI
 
 **Retest with the fix.** Six consecutive reloads in one process passed. Three used 1440p → 1080p → 1440p, Quick Stack open and close, Party → Inventory and menu close. Two used the reduced path. The last repeated the combined path with the preview mounted and closed before Quick Stack. At 1.7 seconds after each reopen, tab 8 had 16 equipment canvas children and visible images with the expected grapple, Multicutter, axe and rod textures. Across the six inventories, the final save differed from the pre-diagnosis backup only in the Yakisoba count in FoodEquip[0] (15 to 14). All 176 occupied slots retained their identities. The offline pouch audit matched the equipped identity, child and six quantities.
 
-All clicks and lifts used UEBridge and UMG. Physical clicks, real pointer drag-and-drop and co-op hosting remain unverified. The isolated desktop accepts no Windows input. Both configured worlds are solo.
+This earlier run used UEBridge and UMG for all clicks and lifts. The later player recording covers physical clicks and drag-and-drop in solo play. The isolated desktop accepts no Windows input. Both configured worlds are solo.
 
 ### Stats and Passives views, December 17, 2026
 
