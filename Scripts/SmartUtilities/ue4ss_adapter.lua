@@ -202,15 +202,15 @@ local function worker_container(ctx)
     if not is_valid(camp) then return end
     local director = safe(function() return camp.WorkerDirector end)
     if not is_valid(director) then director = safe(function() return camp:GetWorkerDirector() end) end
-    return party_container(director)
+    return party_container(director), camp
 end
 
 local function other_endpoint(ctx, step)
     if step.other_party then return ctx.otomo_container, step.other_party end
     if step.worker then
-        local container = worker_container(ctx)
+        local container, camp = worker_container(ctx)
         if ue.address(container) ~= step.worker_container_id then return end
-        return container, step.worker
+        return container, step.worker, camp
     end
     return ctx.palbox_container, step.box
 end
@@ -228,7 +228,7 @@ local function updated(holder, slot, index, old, within_party)
 end
 
 local function swap(ctx, step)
-    local other, index = other_endpoint(ctx, step)
+    local other, index, camp = other_endpoint(ctx, step)
     local target, old = inspect(ctx.otomo_container, step.party)
     local source, incoming = inspect(other, index)
     if step.worker and ue.address(source) ~= step.slot_address then return false end
@@ -239,7 +239,19 @@ local function swap(ctx, step)
     if not a or not b or not is_valid(ctx.net_container) then return false end
     local from, to = a, b
     if step.incoming then from, to = b, a end
-    local sent, err = pcall(function() ctx.net_container:RequestSwap_ToServer_Rep(from, to) end)
+    local sent, err
+    if step.worker then
+        -- The generic swap moves the IDs but leaves worker actors unchanged.
+        local net = safe(function() return ctx.net_container:GetOwner():GetBaseCamp() end)
+        if not is_valid(net) then return false end
+        local base = safe(function() return camp:GetId() end)
+        local point = safe(function() return camp:GetOwnerMapObjectInstanceId() end)
+        local base_id, point_id = guid_to_string(base), guid_to_string(point)
+        if not base_id or base_id == "0-0-0-0" or not point_id or point_id == "0-0-0-0" then return false end
+        sent, err = pcall(function() net:RequestSwapWorkerSlot_ToServer(base, from, to, point) end)
+    else
+        sent, err = pcall(function() ctx.net_container:RequestSwap_ToServer_Rep(from, to) end)
+    end
     if not sent then report_error("Party swap failed at slot %d: %s", step.party, tostring(err)) end
     -- A callback can throw after the native transfer. Always reconcile the actual endpoints.
     if not matches(ctx.otomo_container, step.party, step.incoming)

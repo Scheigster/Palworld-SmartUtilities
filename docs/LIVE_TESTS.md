@@ -4,6 +4,17 @@ The [shared procedure](../../PalworldMods/docs/LIVE_TESTS.md) covers setting up 
 
 This guide covers the scenarios, autosave probe, and observations specific to SmartUtilities.
 
+## Base worker transfers, December 19, 2026
+
+Steam Windows 1.1 build 27199634, secondary solo copy. On `7142bd7`, the generic container swap moved both IDs but failed to spawn the incoming worker. After reloading with Galeclaw in the base, moving it to the glider slot left both a base controller and a party controller active. Both failures reproduced with BasePalSpawnImprovements enabled and disabled.
+
+1. At the base, use a native worker transfer to free the last worker slot. Record the original occupant and the glider's InstanceId. Wait for the worker to leave before testing.
+2. Call `adapter.apply` with the worker container address, slot address and both expected IDs. After two seconds, verify the worker's handle resolves to a live actor with a base controller and the glider slot is empty. Reverse the transfer. Check that the base actor is gone and `TryGetGliderIndividualHandleFromOtomoHolder()` returns the original glider. Check active actors independently of slot handles to catch orphans.
+3. Put a second Galeclaw in the worker slot from storage. Swap the two Pals twice. After each transfer check both handles, the glider selection and exactly one active controller of each type.
+4. Restore the original slots, reload and compare all saved character containers against the baseline. Restore the reserved copy and settings after exiting.
+
+The worker-specific request passed a probe in both configurations. With BasePalSpawnImprovements enabled, the integrated adapter passed two empty-slot round trips and one occupied-slot round trip. All 717 unique IDs matched their original slots across the party, storage and three bases after reload and exit. Physical dragging, closing the Palbox and gliding still require a manual check.
+
 ## Module settings and uninstallation, December 19, 2026
 
 Steam Windows 1.1 build 27199634, DarnMenu 1.8.11, 2560 × 1440, isolated desktop, secondary solo copy only. The following checks supersede the earlier Safe-Shrink instructions. The original populated save, journals and settings were backed up, restored and verified by hash. Keep the captures private.

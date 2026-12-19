@@ -1,6 +1,6 @@
 import pytest
 from conftest import SCRIPTS_DIR
-from test_session import setup_host
+from test_session import setup_host, setup_worker_camp
 
 
 def test_picker_reads_swim_dash_and_rank_specific_glider_speed(lua, tmp_path):
@@ -132,6 +132,74 @@ def test_direct_party_swap_notifies_the_holder_once_per_slot(lua, tmp_path, layo
         exchange("10-1-2-3","9-1-2-3")
         assert(party:Get(0).pal==donor and party:Get(8).pal==glider)
         assert(updates[donor]==2 and updates[glider]==2)
+    """)
+
+
+def setup_worker_transfer(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    setup_worker_camp(lua)
+    lua.execute("""
+        local adapter=require("SmartUtilities.ue4ss_adapter")
+        local ctx=adapter.get_context()
+        glider=pal(9,"Eagle")
+        party:Get(8).pal=glider
+        function transfer(incoming,outgoing)
+            return adapter.apply(ctx,{{party=8,worker=0,worker_container_id=workers:GetAddress(),
+                slot_address=workers:Get(0):GetAddress(),incoming=incoming,outgoing=outgoing}},5)
+        end
+    """)
+
+
+def test_worker_transfer_uses_base_camp_request_in_both_directions(lua, tmp_path):
+    setup_worker_transfer(lua, tmp_path)
+    lua.execute("""
+        local calls=0
+        function baseNet:RequestSwapWorkerSlot_ToServer(base,from,to,point)
+            assert(base==campId and point==pointId)
+            assert(from.pal==glider and to:IsEmpty())
+            calls=calls+1
+            from.pal,to.pal=to.pal,from.pal
+        end
+        assert(transfer(nil,"9-1-2-3"))
+        assert(workers:Get(0).pal==glider and calls==1)
+        assert(transfer("9-1-2-3",nil))
+        assert(party:Get(8).pal==glider and calls==2)
+    """)
+
+
+def test_worker_transfer_requires_the_original_base_and_valid_ids(lua, tmp_path):
+    setup_worker_transfer(lua, tmp_path)
+    lua.execute("""
+        local calls=0
+        function baseNet:RequestSwapWorkerSlot_ToServer() calls=calls+1 end
+        local function refused()
+            assert(not transfer(nil,"9-1-2-3"))
+            assert(calls==0 and party:Get(8).pal==glider and workers:Get(0):IsEmpty())
+        end
+        set_workers(container(4))
+        refused()
+        set_workers(workers)
+        pointId={A=0,B=0,C=0,D=0}
+        refused()
+        pointId, campId=campId, nil
+        refused()
+    """)
+
+
+def test_worker_transfer_rechecks_both_ids_without_retrying_a_rejected_request(lua, tmp_path):
+    setup_worker_transfer(lua, tmp_path)
+    lua.execute("""
+        local donor=pal(10,"Eagle")
+        workers:Get(0).pal=donor
+        local calls=0
+        function baseNet:RequestSwapWorkerSlot_ToServer(base,from,to,point)
+            calls=calls+1
+            if calls==2 then to.pal=from.pal end
+        end
+        assert(not transfer("10-1-2-3","9-1-2-3"))
+        assert(party:Get(8).pal==glider and workers:Get(0).pal==donor)
+        assert(not transfer("10-1-2-3","9-1-2-3"))
+        assert(calls==2 and party:Get(8).pal==donor and workers:Get(0).pal==donor)
     """)
 
 

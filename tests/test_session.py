@@ -949,14 +949,29 @@ def test_palbox_hybrid_swap_validates_both_roles_and_updates_both_slots(lua, tmp
     assert next(iter(saved.values()))["slots"] == {"ground_mount": "17-1-2-3", "flying_mount": "15-1-2-3"}
 
 
-def setup_base_palbox(lua, tmp_path):
-    setup_palbox(lua, tmp_path)
+def setup_worker_camp(lua):
     lua.execute("""
         workers=container(4)
-        local camp=obj({WorkerDirector=obj({CharacterContainer=workers})})
+        campId,pointId={A=1,B=2,C=3,D=4},{A=5,B=6,C=7,D=8}
+        local camp=obj({WorkerDirector=obj({CharacterContainer=workers}),
+            GetId=function() return campId end,
+            GetOwnerMapObjectInstanceId=function() return pointId end})
         pc.Pawn.InsideBaseCampCheckComponent=obj({GetInsideBaseCampModel=function() return camp end})
         function set_workers(container) camp.WorkerDirector.CharacterContainer=container end
+        local net=pc.Transmitter:GetCharacterContainer()
+        function net:GetOwner() return pc.Transmitter end
+        baseNet=obj({})
+        function pc.Transmitter:GetBaseCamp() return baseNet end
+        function baseNet:RequestSwapWorkerSlot_ToServer(base,from,to,point)
+            assert(base==campId and point==pointId)
+            from.pal,to.pal=to.pal,from.pal
+        end
     """)
+
+
+def setup_base_palbox(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    setup_worker_camp(lua)
 
 
 def test_palbox_base_pal_round_trip_with_full_storage(lua, tmp_path):
