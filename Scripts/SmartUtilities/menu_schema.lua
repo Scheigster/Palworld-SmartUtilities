@@ -42,11 +42,11 @@ local function schema(lang, warnings)
     end
     section(tr("Réglages essentiels", "Essentials"))
     add("utility_pals", tr("Pals utilitaires", "Utility Pals"), "bool", nil,
-        tr("Ajoute trois montures et un planeur. Clic droit dans la Palbox pour les retirer.",
-            "Add three mounts and a glider. Right-click them in the Palbox to remove them."))
+        tr("Ajoute trois montures et un planeur. Retire tes Pals avant de désactiver ce module.",
+            "Add three mounts and a glider. Remove your Pals before disabling this module."))
     add("utility_tools", tr("Outils dédiés", "Utility Tools"), "bool", nil,
-        tr("Ajoute quatre cases d’outils. Clic droit dans l’inventaire pour les vider.",
-            "Add four tool slots. Right-click each stored tool in the inventory to remove it."))
+        tr("Ajoute quatre cases d’outils. Retire tes outils avant de désactiver ce module.",
+            "Add four tool slots. Remove your tools before disabling this module."))
     add("smart_spheres", tr("Sphères intelligentes", "Smart Spheres"), "bool", nil,
         tr("Suggère une sphère quand tu vises un Pal sauvage.", "Suggest a sphere when aiming at a wild Pal."))
     add("language", tr("Langue", "Language"), "enum", { "Auto", "Français", "English" })

@@ -125,6 +125,11 @@ def test_menu_explains_secondary_roles_and_custom_keys_in_both_languages(lua):
             for _,section in ipairs(page.sections) do
                 for _,opt in ipairs(section.options) do fields[opt.path]=opt end
             end
+            for _,key in ipairs({"utility_pals","utility_tools"}) do
+                local help=fields[key].help
+                assert(help:find(lang=="fr" and "Retire.-avant de désactiver" or "Remove.-before disabling"))
+                assert(not help:find(lang=="fr" and "[Cc]lic droit" or "[Rr]ight[ %-]click"))
+            end
             assert(page.defaults.progression=="milestones")
             local modes=fields.progression.values
             assert(#modes==2 and modes[1].value=="milestones" and modes[2].value=="free")
