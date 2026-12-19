@@ -1,19 +1,42 @@
-# Palworld-SmartUtilities
+# Smart Utilities
 
-## Repository Language
+Target single-player Palworld 1.1 on Windows (Steam build 27199634), UE4SS v4.0.0 and Lua 5.4. Keep repository content in English except for localized strings. Update both English and French when changing player-facing text.
 
-Write all repository content in English, including source code, comments, documentation, README files, and configuration prose. This repository rule takes precedence over general language guidance for written artifacts. Internationalization resources and localized user-facing strings may retain their target languages.
+## SLib and local setup
 
+- Install SLib 1.11 or later in the 1.x series as a separate UE4SS mod beside SmartUtilities. `Scripts/main.lua` loads it from `../SLib/Scripts` relative to the installed mod directory. DarnMenu is optional.
+- For development, check out `../PalworldSLib` and `../PalworldMods`, or set `SLIB_ROOT` and `PALWORLD_MODS_ROOT` to their source roots. Use the revisions in [CI](.github/workflows/ci.yml) to reproduce a failure. The deployed mods cannot substitute for these checkouts.
+- Reuse SLib directly for session checks, inventory access, transfers, journals, widgets, the Pal picker, shortcuts and sphere tracking. Keep gameplay decisions in `Scripts/SmartUtilities/`. For example, `SLib.targets` tracks the target and `sphere_selector.lua` chooses the sphere.
+- When a change needs a new SLib API, check the version gates in `Scripts/main.lua` and `Deploy-Mod.ps1`, the CI pin, [installation requirements](README.md#installation) and `tests/test_pack.py`. Update the deployment allowlist when adding or renaming runtime modules.
 
-UE4SS Lua 5.4 mod for Palworld 1.0.5 on Windows, for solo play and co-op hosts. See [README.md](README.md) for commands, key bindings, and uninstall instructions.
+## Protect saves and live objects
 
-- `Scripts/main.lua` orchestrates events on the GameThread. Deferred callbacks must resolve the same player, pawn, and container. Never access the engine from `LoopAsync`.
-- `slot_definitions.lua` defines physical offsets independently of unlock order. `pal_classifier.lua`, `slot_manager.lua`, `unlock_policy.lua`, and `view_model.lua` can be tested outside UE4SS.
-- `ue4ss_adapter.lua` isolates UObjects and hooks. Apply the party size before loading. Never remove slots at the title screen. The Party Menu Guard hides them only on the two party screens.
-- Use only native swaps confirmed by InstanceId. Never treat a failed read as an empty slot. Check capacity before recalling a Pal, then recheck both endpoints before each swap. Shrink only after all extra slots are empty.
-- `palbox_picker.lua` handles Palbox search. Defer clicks until after ProcessEvent returns. `darn_menu.lua` imports settings once. Notifications use `SLib.hud_toast.show`. Outside debug mode, only the evacuation confirmation appears.
-- `state_store.lua` never serializes UObjects. The mirror stays next to Scripts, outside the repository when using a junction. The MIT-licensed codec is in `json.lua`.
-- Pal slots unlock with each distinct tower boss defeated or are all available in Free mode. All four tool slots are free.
-- Follow the [shared vanilla UI integration procedure](../PalworldMods/docs/VANILLA_UI.md) when creating or changing an interface. Capture the in-game reference before coding and provide before and after screenshots.
-- Run targeted checks from the repository root with `pytest -q tests`. UE4SS test doubles cannot replace in-game validation on a backup copy of a save.
-- For live tests with UEBridge, follow the shared procedure in [`../PalworldMods/docs/LIVE_TESTS.md`](../PalworldMods/docs/LIVE_TESTS.md). The shared `palworld_live` engine, `.venv-live`, and `live.local.toml` are centralized in `PalworldMods`. SmartUtilities scenarios and probes are documented in [docs/LIVE_TESTS.md](docs/LIVE_TESTS.md).
+- Run engine calls on the GameThread. Never touch UObjects in `LoopAsync`. Defer click handling until `ProcessEvent` returns. In delayed callbacks, reacquire the context and check the same player, pawn, containers and originating menu before acting.
+- Install the party size hook before a world loads. Never shrink at the title screen. Keep the physical order in `slot_definitions.lua` independent of tower unlock order. The party menu guard may temporarily hide empty slots only on the two party screens.
+- A failed read is unknown. Abort the operation. Only shrink after verifying every extra slot is empty. Keep withdrawals available when a module is disabled.
+- Check capacity before recalling a Pal. In `ue4ss_adapter.lua`, verify both endpoints by InstanceId before and after each native swap, even if the call throws. Base workers need `RequestSwapWorkerSlot_ToServer` because a generic swap leaves their actors behind.
+- Select equipped tools in place through `direct_tools.lua`. For inventory edits, preserve the journal and transfer checks in `tools.lua` and `SLib.item_transfer`. Keep legacy recovery paths intact.
+- Persist IDs and plain data through `SLib.journal` in `state_store.lua` and `tool_store.lua`. Keep journals beside `Scripts`, outside the junction. Preserve unreadable files and backups.
+
+## Settings and UI
+
+- Keep gameplay defaults and migrations in `settings.lua` and live option flags in `menu_schema.lua`. DarnMenu imports gameplay settings once. The saved profile still wins after DarnMenu is uninstalled. Technical overrides stay in `Scripts/config.lua`.
+- Before changing UI, follow the [vanilla UI procedure](../PalworldMods/docs/VANILLA_UI.md). Capture the in-game reference before coding and provide before and after screenshots.
+- Route notifications through `notify` in `Scripts/main.lua` and `SLib.hud_toast`. Outside debug mode, reserve toasts for slot removal and inventory locks. Keep contextual prompts on their targets.
+
+## Checks and deployment
+
+Run PowerShell 7 from the repository root. Install test dependencies with `python -m pip install pytest lupa`. Run only the checks relevant to the change.
+
+| Change | Command |
+| --- | --- |
+| Lua syntax and default bindings | `python -m pytest -q tests/test_lua_syntax.py` |
+| Pal transfers and recovery | `python -m pytest -q tests/test_slots.py tests/test_safety.py` |
+| Tool selection | `python -m pytest -q tests/test_direct_tools.py` |
+| Sphere recommendations | `python -m pytest -q tests/test_smart_spheres.py` |
+| Windows deployment and ZIP contents | `python -m pytest -q tests/test_pack.py` |
+| Native filters | `pwsh -NoProfile -File ./native/Build.ps1` runs the C++ tests and rebuilds the tracked `Combat.dll` with MSVC x64 and MinHook v1.3.4. |
+
+For local deployment, close Palworld and [deploy SLib first](README.md#from-source). Restart the game after deployment. Avoid hot reload.
+
+Validate engine behavior on a reserved save copy. Follow the [shared UEBridge procedure](../PalworldMods/docs/LIVE_TESTS.md) and [Smart Utilities scenarios](docs/LIVE_TESTS.md). Use the shared `.venv-live` and `live.local.toml` in PalworldMods. For slot changes, compare occupants after saving and reloading. Report offline checks and in-game results separately.
