@@ -31,6 +31,14 @@ function smart.reset()
     sphere_prompt.reset()
 end
 
+local function choose_sphere(target, inv, cfg)
+    return spheres.choose(target, inv.counts, inv.current, {
+        target_rate = cfg.sphere_target_rate / 100,
+        min_rate = cfg.sphere_min_rate / 100,
+        bonuses = target.bonuses,
+    })
+end
+
 function smart.report(ctx, cfg)
     log("Smart spheres: enabled=%s key=%s raw_keys=[%s] target=%d%% min=%d%%",
         tostring(cfg.smart_spheres), tostring(sphere_binding.caption),
@@ -42,9 +50,7 @@ function smart.report(ctx, cfg)
     log("Smart spheres: current=%s owned=[%s]", tostring(inv.current), table.concat(parts, ", "))
     local target = adapter.sphere_target(ctx, log)
     if not target then return end
-    local pick, why, strongest = spheres.choose(target, inv.counts, inv.current, {
-        target_rate = cfg.sphere_target_rate, min_rate = cfg.sphere_min_rate, bonuses = target.bonuses,
-    })
+    local pick, why, strongest = choose_sphere(target, inv, cfg)
     if pick then
         log("Smart spheres: recommended=%s rate=%.1f%% exact=%s below_target=%s already=%s",
             pick.id, pick.rate * 100, tostring(pick.exact), tostring(pick.below_target), tostring(pick.already_selected))
@@ -181,9 +187,7 @@ function smart.sample(ctx, cfg, lang, blocked, visibility_only, defer_search)
         end
         local now = os.clock()
         target = sphere_tracker:update(now, target)
-        local choice = spheres.choose(target, inv.counts, inv.current, {
-            target_rate = cfg.sphere_target_rate, min_rate = cfg.sphere_min_rate, bonuses = target.bonuses,
-        })
+        local choice = choose_sphere(target, inv, cfg)
         local visible = choice ~= nil and not choice.already_selected
             and not sphere_tracker:is_suppressed(target.id, now)
         sphere_anchor = {
