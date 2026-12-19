@@ -13,7 +13,9 @@ Steam Windows 1.1 build 27199634, secondary solo copy. On `7142bd7`, the generic
 3. Put a second Galeclaw in the worker slot from storage. Swap the two Pals twice. After each transfer check both handles, the glider selection and exactly one active controller of each type.
 4. Restore the original slots, reload and compare all saved character containers against the baseline. Restore the reserved copy and settings after exiting.
 
-The worker-specific request passed a probe in both configurations. With BasePalSpawnImprovements enabled, the integrated adapter passed two empty-slot round trips and one occupied-slot round trip. All 717 unique IDs matched their original slots across the party, storage and three bases after reload and exit. Physical dragging, closing the Palbox and gliding still require a manual check.
+The worker-specific request passed a probe in both configurations. With BasePalSpawnImprovements enabled, the integrated adapter passed two empty-slot round trips and one occupied-slot round trip. All 717 unique IDs matched their original slots across the party, storage and three bases after reload and exit.
+
+Manual checks on `36d9f4f` confirmed that dragging Galeclaw into an empty worker slot produced an interactive Pal after closing the Palbox. Moving it back removed the worker and restored gliding. Swapping two Galeclaw in both directions also preserved gliding without leaving a ghost worker.
 
 ## Module settings and uninstallation, December 19, 2026
 
