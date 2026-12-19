@@ -21,6 +21,8 @@ Dragging an incompatible base worker over the glider slot turned the slot red. C
 
 ## Slot removal and reinstallation on b48db06, December 19, 2026
 
+After restarting Palworld, the player confirmed that both revised DarnMenu hints were clearer. Each hint now tells the player to remove the Pals or tools before disabling that module.
+
 Steam Windows 1.1 build 27199634, isolated desktop. Restore the populated secondary copy **and its matching journals** before each independent test. Verify both inventories and character containers after exiting. The counts below include 69 base workers in addition to the party and Palbox.
 
 | Disabled modules | Party / equipment after reload | Checks |
