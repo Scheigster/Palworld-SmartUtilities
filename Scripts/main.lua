@@ -105,11 +105,12 @@ local function later(ms, fn)
     end
 end
 
-local function cancel(possession_change)
+local function cancel(possession_change, ctx)
     if grapple then adapter.end_grapple_aim(grapple.aim, log) end
     grapple = nil
     epoch, pending = epoch + 1, nil
-    if not (possession_change and operation and operation.dismount) then set_operation(nil) end
+    if not (possession_change and operation and operation.dismount
+        and operation.scope:matches(ctx, operation.pawn)) then set_operation(nil) end
     aim_ctx, anchor, aim_skip = nil, nil, 1
     scan = {}
     sphere_ctx, mount_ctx = nil, nil
@@ -299,33 +300,104 @@ end
 
 local play_mount_recall, clear_mount_recall = adapter.mount_recall(base, later, log)
 
-local function recall_mount(ctx, movement)
+local function same_mounts(ctx, switch)
+    local source = adapter.mount_candidate(ctx, switch.from, base)
+    local target = adapter.mount_candidate(ctx, switch.to, base)
+    return source and source.stable_id == switch.source and target and target.stable_id == switch.target
+        and not target.dead
+end
+
+local function watch_mount(ticket, attempts, step)
+    later(50, function()
+        if operation ~= ticket then return end
+        set_operation(nil)
+        local fresh = adapter.get_context()
+        if not ticket.scope:matches(fresh, ticket.pawn) or adapter.in_transition(fresh)
+            or shortcuts.blocked(fresh, adapter.menu_open) or palbox.active() or inventory.active()
+            or adapter.menu_stashed(fresh) or not adapter.layout_matches(fresh, base)
+            or (cfg.block_in_arena and adapter.is_in_arena()) then return end
+        if ticket.switch and not same_mounts(fresh, ticket.switch) then return end
+        if step(fresh, attempts) ~= "wait" then return end
+        if attempts <= 1 then return notify("failed") end
+        watch_mount(ticket, attempts - 1, step)
+    end)
+    set_operation(ticket)
+end
+
+local function mount_target(ctx, key, expected)
+    local state = adapter.snapshot(ctx, false)
+    if not state then return notify("invalid") end
+    local pal = manager.find(state.party, slots.index(key, base))
+    local reason = manager.validate(key, pal, cfg, state, true)
+    if reason then return notify(reason) end
+    if expected and pal.stable_id ~= expected then return notify("failed") end
+    return pal.stable_id, state
+end
+
+local function summon_mount(ctx, index, id, ticket)
+    sync_orders(ctx, true)
+    local summoned = adapter.summon(ctx, index, base)
+    sync_orders(ctx, summoned)
+    if not summoned then return notify("summon_failed") end
+    if not ticket then
+        if cfg.auto_mount then delayed(350, function(fresh) adapter.try_ride(fresh, index, id) end) end
+        return
+    end
+    watch_mount(ticket, 30, function(fresh)
+        local now = adapter.movement(fresh)
+        if now.riding ~= false then return end
+        if now.spawned == -1 then return "wait" end
+        if now.spawned ~= index then return end
+        local deployed = adapter.deployed_mount(fresh, base)
+        if not deployed then return "wait" end
+        if deployed.stable_id == id and cfg.auto_mount then return adapter.try_ride(fresh, index, id) end
+    end)
+end
+
+local function wait_for_return(ticket, index)
+    local switch = ticket.switch
+    watch_mount(ticket, 60, function(fresh)
+        local now = adapter.movement(fresh)
+        if now.riding ~= false or (now.spawned ~= index and now.spawned ~= -1) then return end
+        -- The end-of-action hook and the empty deployed slot can arrive in either order.
+        if not ticket.returned or now.spawned ~= -1 then return "wait" end
+        local id = mount_target(fresh, switch.to, switch.target)
+        if id then summon_mount(fresh, slots.index(switch.to, base), id, ticket) end
+    end)
+end
+
+local function recall_mount(ctx, movement, switch)
     local index = movement.spawned
-    if not play_mount_recall or not slots.mount_at(index, base) then return recall(ctx, true) end
+    local function fallback(fresh)
+        if switch then return notify("failed") end
+        recall(fresh, true)
+    end
+    if not play_mount_recall or not slots.mount_at(index, base) then return fallback(ctx) end
+    local function play(fresh)
+        local started, gesture = play_mount_recall(fresh, index)
+        if started and switch then
+            if not gesture then notify("failed") return true end
+            -- ClientRestart can arrive after the player pawn is already back in control.
+            gesture.dismount, gesture.switch = movement.riding, switch
+            wait_for_return(gesture, index)
+        end
+        return started
+    end
     if not movement.riding then
-        if not play_mount_recall(ctx, index) then recall(ctx, true) end
+        if not play(ctx) then fallback(ctx) end
         return
     end
 
     -- Dismount can transfer possession from the Pal to the original player pawn.
     local ticket = adapter.dismount_for_recall(ctx, index)
-    if not ticket then return recall(ctx, true) end
-    local function wait_for_rider(attempts)
-        later(50, function()
-            if operation ~= ticket then return end
-            set_operation(nil)
-            local fresh = adapter.get_context()
-            if not fresh or adapter.in_transition(fresh) or adapter.menu_open(fresh)
-                or palbox.active() or inventory.active() or (cfg.block_in_arena and adapter.is_in_arena()) then return end
-            local ready = adapter.recall_ready(fresh, ticket)
-            if ready == nil or (ready and play_mount_recall(fresh, index)) then return end
-            if attempts > 1 then return wait_for_rider(attempts - 1) end
-            if not ready then return notify("failed") end
-            recall(fresh, true)
-        end)
-        set_operation(ticket)
-    end
-    wait_for_rider(30)
+    if not ticket then return fallback(ctx) end
+    ticket.switch = switch
+    watch_mount(ticket, 30, function(fresh, attempts)
+        local ready = adapter.recall_ready(fresh, ticket)
+        if ready == nil or (ready and play(fresh)) then return end
+        if ready and attempts == 1 then return fallback(fresh) end
+        return "wait"
+    end)
 end
 
 local function mount(ctx, key, switching, expected)
@@ -336,26 +408,23 @@ local function mount(ctx, key, switching, expected)
         if expected and not adapter.same_deployed_pal(ctx, index, expected) then return end
         return recall_mount(ctx, movement)
     end
-    local state = adapter.snapshot(ctx, false)
-    if not state then return notify("invalid") end
-    local pal = manager.find(state.party, index)
-    local reason = manager.validate(key, pal, cfg, state, true)
-    if reason then return notify(reason) end
-    local id = pal.stable_id
-    if expected and id ~= expected then return notify("failed") end
+    local id, state = mount_target(ctx, key, expected)
+    if not id then return end
     if movement.riding or movement.spawned >= base then
         if switching then return notify("failed") end
+        local role = slots.mount_at(movement.spawned, base)
+        if role then
+            local source = manager.find(state.party, movement.spawned)
+            if not source then return notify("failed") end
+            return recall_mount(ctx, movement, {
+                from = role.key, source = source.stable_id, to = key, target = id,
+            })
+        end
         recall(ctx, true)
         delayed(400, function(fresh) mount(fresh, key, true, id) end)
         return
     end
-    sync_orders(ctx, true)
-    local summoned = adapter.summon(ctx, index, base)
-    sync_orders(ctx, summoned)
-    if not summoned then return notify("summon_failed") end
-    if cfg.auto_mount then
-        delayed(350, function(fresh) adapter.try_ride(fresh, index, id) end)
-    end
+    summon_mount(ctx, index, id)
 end
 
 local function smart(ctx, double)
@@ -559,7 +628,7 @@ tick = function()
         return
     end
     if not current(ctx) then
-        cancel(true)
+        cancel(true, ctx)
         session = nil
         if adapter.in_transition(ctx) or adapter.menu_open(ctx) then return end
         initialize(ctx)
@@ -994,8 +1063,8 @@ local restart_ok, restart_err = pcall(RegisterHook, "/Script/Engine.PlayerContro
     local ticket = epoch
     ExecuteInGameThread(function()
         if epoch ~= ticket then return end
-        cancel(true)
         local ctx = adapter.get_context()
+        cancel(true, ctx)
         if same_owner(ctx) and not session.paused and not session.conflict and not session.inactive
             and adapter.mount_transition(ctx, session.pawn, base) then
             mount_ctx = ctx

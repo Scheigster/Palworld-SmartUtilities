@@ -1642,6 +1642,7 @@ function adapter.mount_recall(base, later, log)
             pending = nil
             local ctx = safe(adapter.get_context)
             if not same_recall_owner(ctx, ticket) or ctx.pawn_id ~= ticket.pawn then return end
+            ticket.returned = true
             local selected = selected_slot(ctx.holder)
             if not selected or selected < 0 or selected >= base then return end
             local handle = safe(function() return ctx.holder:GetOtomoIndividualHandle(selected) end)
@@ -1668,7 +1669,7 @@ function adapter.mount_recall(base, later, log)
         if not is_valid(action) and not (is_valid(actions) and safe(active_or_queued)) then return false end
         pending = ticket
         later(3000, function() if pending == ticket then pending = nil end end)
-        return true
+        return true, ticket
     end
     return play, function() pending = nil end
 end
@@ -1731,11 +1732,12 @@ function adapter.summon(ctx, index, base)
 end
 
 function adapter.try_ride(ctx, index, id)
-    if not is_valid(ctx.rider_comp) or is_player_riding(ctx) ~= false
-        or not adapter.same_deployed_pal(ctx, index, id) then return end
+    if is_player_riding(ctx) ~= false or not adapter.same_deployed_pal(ctx, index, id) then return end
+    if not is_valid(ctx.rider_comp) then return "wait" end
     local actor = otomo_actor(ctx, index)
     local marker = component(actor, "PalRideMarkerComponent")
-    if is_valid(marker) then pcall(function() ctx.rider_comp:Ride(marker, false) end) end
+    if not is_valid(marker) then return "wait" end
+    pcall(function() ctx.rider_comp:Ride(marker, false) end)
 end
 
 local pressed = inventory.pressed

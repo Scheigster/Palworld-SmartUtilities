@@ -2,8 +2,10 @@ import pytest
 from test_session import setup_host
 
 
-def setup_recall(lua, tmp_path, *, hook_available=True):
+def setup_recall(lua, tmp_path, *, hook_available=True, direct=False):
     scripts = setup_host(lua, tmp_path)
+    if direct:
+        lua.execute('require("config").hotkeys.ground_mount=nil')
     if not hook_available:
         lua.execute("""
             local register=RegisterHook
@@ -18,9 +20,45 @@ def setup_recall(lua, tmp_path, *, hook_available=True):
             keys.LeftAlt=true sample()
             keys.LeftAlt=false sample()
         end
+        function chord(key)
+            keys.LeftAlt,keys[key]=true,true
+            sample()
+            keys.LeftAlt,keys[key]=false,false
+            sample()
+        end
+        function advance()
+            local callback=assert(timers[50])
+            timers[50]=nil
+            callback()
+        end
+    """)
+    enable_mount_actions(lua)
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("""
+        timers[900]()
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        anubis=pal(9,"Anubis")
+        party:Get(2).pal=anubis
+        active=5
+    """)
+
+
+def enable_mount_actions(lua):
+    lua.execute("""
+        gestures=0
         player,holder=pc.Pawn,pc.BP_OtomoPalHolderComponent
         mount=holder:TryGetOtomoActorBySlotIndex(5)
         function wolf:TryGetIndividualActor() return mount end
+        function mount_pal(id,species)
+            local p=pal(id,species)
+            p.actor=obj({GetComponentByClass=function() return obj({}) end})
+            function p:TryGetIndividualActor() return self.actor end
+            return p
+        end
+        function holder:TryGetOtomoActorBySlotIndex(index)
+            local p=party:Get(index).pal
+            return p and p.actor or mount
+        end
         function pc:GetDefaultPlayerCharacter() return player end
         actions=obj({})
         function player:GetActionComponent() return actions end
@@ -45,14 +83,6 @@ def setup_recall(lua, tmp_path, *, hook_available=True):
             assert(gesture.slot==5 and active==5 and selected==2 and not forced,
                 "the native action must finish the recall")
         end
-    """)
-    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
-    lua.execute("""
-        timers[900]()
-        party:Get(5).pal,box:Get(0).pal=wolf,nil
-        anubis=pal(9,"Anubis")
-        party:Get(2).pal=anubis
-        gestures,active=0,5
     """)
 
 
@@ -203,8 +233,9 @@ def test_invalidated_actions_are_not_queried_after_play(lua, tmp_path):
     """)
 
 
-def start_dismount(lua, tmp_path):
-    setup_recall(lua, tmp_path)
+def start_dismount(lua, tmp_path, *, switch=False):
+    setup_recall(lua, tmp_path, direct=switch)
+    lua.globals().switch = switch
     lua.execute("""
         local rider=player:GetComponentByClass()
         function rider:GetOff(skip)
@@ -212,15 +243,223 @@ def start_dismount(lua, tmp_path):
             return true
         end
         function pc:IsRiding() return riding end
+        if switch then
+            party:Get(7).pal=mount_pal(12,"JetDragon")
+            active=-1
+            chord("Five")
+            timers[350]()
+            assert(active==5 and riding)
+        end
         pc.Pawn,riding=mount,true
         timers[900]()
-        tap()
+        if switch then chord("Seven") else tap() end
         assert(animated and gestures==0 and active==5 and not forced, "wait for dismount")
-        function advance()
-            local callback=assert(timers[50])
-            timers[50]=nil
-            callback()
+    """)
+
+
+def test_direct_switch_waits_for_possession_and_animated_return(lua, tmp_path):
+    start_dismount(lua, tmp_path, switch=True)
+    lua.execute("""
+        for i=1,10 do advance() end
+        assert(gestures==0 and active==5 and not forced)
+        riding,pc.Pawn=false,player
+        hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
+        advance()
+        check_gesture()
+        for i=1,10 do advance() end
+        check_gesture()
+        finish_return(mount,wolf)
+        assert(active==-1 and selected==2)
+        advance()
+        assert(active==7 and selected==2 and not riding)
+        advance()
+        assert(riding and active==7 and not forced)
+    """)
+
+
+def test_switch_waits_for_the_requested_actor_and_ride_marker(lua, tmp_path):
+    start_dismount(lua, tmp_path, switch=True)
+    lua.execute("""
+        riding,pc.Pawn=false,player
+        advance()
+        check_gesture()
+        finish_return(mount,wolf)
+        local summons,rides=0,0
+        function pc:ActivateCurrentOtomoNearThePlayer() summons=summons+1 end
+        function holder:TryGetOtomoActorBySlotIndex(index)
+            if index==7 then return flyer end
+            return mount
         end
+        local rider=player:GetComponentByClass()
+        function rider:Ride(target) rides=rides+1 ridden=target end
+        advance()
+        for i=1,10 do advance() end
+        assert(summons==1 and rides==0)
+        active=7
+        advance()
+        flyer=mount
+        advance()
+        assert(rides==0, "the previous actor is still in the holder")
+        flyer=obj({GetComponentByClass=function() return marker end})
+        party:Get(7).pal.actor=flyer
+        advance()
+        assert(rides==0)
+        marker=obj({})
+        advance()
+        assert(rides==1 and ridden==marker and not timers[50] and summons==1)
+    """)
+
+
+@pytest.mark.parametrize("change", [
+    "before_load_map()",
+    'party:Get(5).pal=pal(90,"Garm")',
+    'party:Get(7).pal=pal(90,"JetDragon")',
+    "party=container(9) party:Get(5).pal=wolf party:Get(7).pal=pal(12,'JetDragon')",
+    "pc.BP_OtomoPalHolderComponent=obj(setmetatable({}, {__index=holder}))",
+    "pc.Pawn=obj({GetComponentByClass=player.GetComponentByClass})",
+    "pc.bShowMouseCursor=true",
+    "active=2",
+    "active=nil",
+])
+def test_switch_cancels_if_the_return_no_longer_matches(lua, tmp_path, change):
+    start_dismount(lua, tmp_path, switch=True)
+    lua.execute("""
+        riding,pc.Pawn=false,player
+        advance()
+        check_gesture()
+        finish_return(mount,wolf)
+        function pc:ActivateCurrentOtomoNearThePlayer() summoned=true end
+    """)
+    lua.execute(change)
+    lua.execute("""
+        advance()
+        assert(not summoned and not riding and not forced and not timers[50])
+    """)
+
+
+def test_changed_target_during_dismount_leaves_original_pal_out(lua, tmp_path):
+    start_dismount(lua, tmp_path, switch=True)
+    lua.execute("""
+        riding,pc.Pawn=false,player
+        party:Get(7).pal=pal(90,"JetDragon")
+        advance()
+        assert(active==5 and not forced and gestures==0 and not timers[50])
+    """)
+
+
+def test_switch_survives_restart_after_control_has_already_returned(lua, tmp_path):
+    start_dismount(lua, tmp_path, switch=True)
+    lua.execute("""
+        riding,pc.Pawn=false,player
+        advance()
+        check_gesture()
+        hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
+        finish_return(mount,wolf)
+        advance()
+        advance()
+        assert(active==7 and riding and not forced)
+    """)
+
+
+def test_unrelated_restart_cancels_even_if_the_rider_returns_before_polling(lua, tmp_path):
+    start_dismount(lua, tmp_path, switch=True)
+    lua.execute("""
+        riding,pc.Pawn=false,player
+        advance()
+        check_gesture()
+        pc.Pawn=obj({GetComponentByClass=player.GetComponentByClass})
+        hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
+        pc.Pawn=player
+        finish_return(mount,wolf)
+        advance()
+        assert(active==-1 and not riding and not timers[50])
+    """)
+
+
+@pytest.mark.parametrize("source,target", [(5, 6), (5, 7), (6, 5), (6, 7), (7, 5), (7, 6)])
+@pytest.mark.parametrize("auto_mount", [True, False])
+@pytest.mark.parametrize("mounted", [True, False])
+def test_direct_chords_switch_deployed_mounts(lua, tmp_path, source, target, auto_mount, mounted):
+    lua.execute('require("config").auto_mount=...', auto_mount)
+    setup_recall(lua, tmp_path, direct=True)
+    lua.execute("""
+        local source,target,auto_mount,mounted=...
+        local names={[5]="Five",[6]="Six",[7]="Seven"}
+        party:Get(6).pal=mount_pal(11,"Serpent")
+        party:Get(7).pal=mount_pal(12,"JetDragon")
+        local rider=player:GetComponentByClass()
+        function rider:GetOff(skip) animated=not skip return true end
+        active,riding=source,mounted
+        chord(names[target])
+        if riding then
+            assert(animated and gestures==0)
+            riding=false
+            advance()
+        end
+        assert(gestures==1 and gesture.slot==source and not forced)
+        active=-1
+        advance()
+        assert(active==-1, "wait for native end of action")
+        finish_return(gesture.target,party:Get(source).pal)
+        active=source
+        advance()
+        assert(active==source, "wait for holder to clear")
+        active=-1
+        advance()
+        advance()
+        assert(active==target and riding==auto_mount and selected==2 and not timers[50])
+    """, source, target, auto_mount, mounted)
+
+
+def test_same_chord_recalls_and_invalid_destination_does_not_dismount(lua, tmp_path):
+    setup_recall(lua, tmp_path, direct=True)
+    lua.execute("""
+        local rider=player:GetComponentByClass()
+        function rider:GetOff() dismounted=true return true end
+        riding=true
+        chord("Seven")
+        assert(not dismounted and gestures==0 and active==5 and not forced)
+        local flyer=mount_pal(12,"JetDragon")
+        party:Get(7).pal=flyer
+        function flyer:TryGetIndividualParameter()
+            return obj({SaveParameter={CharacterID="JetDragon", HP={Value=0}}})
+        end
+        chord("Seven")
+        assert(not dismounted and gestures==0 and active==5 and not forced)
+        riding=false
+        chord("Five")
+        check_gesture()
+        finish_return(mount,wolf)
+        assert(active==-1 and selected==2 and not timers[50])
+    """)
+
+
+@pytest.mark.parametrize("hook_available", [True, False])
+def test_unavailable_animation_never_forces_a_switch(lua, tmp_path, hook_available):
+    setup_recall(lua, tmp_path, hook_available=hook_available, direct=True)
+    lua.execute("""
+        party:Get(7).pal=mount_pal(12,"JetDragon")
+        local rider=player:GetComponentByClass()
+        function rider:GetOff(skip) if skip then riding=false end return false end
+        riding=true
+        chord("Seven")
+        assert(riding and active==5 and not forced and not timers[50])
+    """)
+
+
+def test_expired_switch_releases_shortcuts_and_never_resumes(lua, tmp_path):
+    start_dismount(lua, tmp_path, switch=True)
+    lua.execute("""
+        riding,pc.Pawn=false,player
+        hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
+        advance()
+        check_gesture()
+        for i=1,60 do advance() end
+        assert(not timers[50] and not forced and active==5)
+        finish_return(mount,wolf)
+        assert(active==-1 and not riding)
+        chord("Five")
+        assert(active==5)
     """)
 
 

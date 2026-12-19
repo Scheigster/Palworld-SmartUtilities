@@ -150,6 +150,7 @@ def setup_host(lua, tmp_path):
 
 @pytest.mark.parametrize("debug_unlock_all", [True, False])
 def test_host_rides_and_evacuates_then_restores_from_active_mirror(lua, tmp_path, debug_unlock_all):
+    from test_mount_recall import enable_mount_actions
     from test_pickaxe import inventory
 
     scripts = setup_host(lua, tmp_path)
@@ -211,7 +212,10 @@ def test_host_rides_and_evacuates_then_restores_from_active_mirror(lua, tmp_path
     assert record["slots"]["ground_mount"] == "8-1-2-3" and record["evacuated"]
     record["evacuated"] = False
     (tmp_path / "state_store.json").write_text(json.dumps(data))
+    enable_mount_actions(lua)
     lua.execute("""
+        local rider=player:GetComponentByClass()
+        function rider:GetOff() riding=false return true end
         party=container(9)
         party:Get(0).pal=combat
         timers[900]()
@@ -224,10 +228,16 @@ def test_host_rides_and_evacuates_then_restores_from_active_mirror(lua, tmp_path
         timers[350]()
         assert(active==7 and riding and selected==2)
         bindings[72]()
-        timers[400]()
-        timers[350]()
+        timers[50]()
+        assert(gesture.slot==7 and not riding)
+        finish_return(mount,party:Get(7).pal)
+        timers[50]()
+        timers[50]()
         assert(active==5 and riding and selected==2)
         bindings["71:1"]()
+        timers[50]()
+        assert(gesture.slot==5)
+        finish_return(mount,wolf)
         assert(active==-1 and not riding)
         party:Get(5).pal=pal(44,"Garm")
         party:Get(5).pal.TryGetIndividualParameter=function() return obj({SaveParameter={CharacterID="Garm",HP={Value=0}}}) end
