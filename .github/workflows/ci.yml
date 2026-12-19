@@ -19,8 +19,8 @@ jobs:
       - name: Check out the tested SLib revision
         uses: actions/checkout@v4
         with:
-          repository: Scheigster/PalworldSLib
-          ref: 9d9920fba3cfc99944315238f6da7ac8a3f83c27
+          repository: Scheigster/Palworld-SLib
+          ref: ee25ed7b924e9b42c102841194c729c4a0123b25
           path: .deps/PalworldSLib
           ssh-key: ${{ secrets.SLIB_READ_KEY }}
           persist-credentials: false

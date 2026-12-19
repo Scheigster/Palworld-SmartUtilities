@@ -14,7 +14,7 @@ Utility Pals, Utility Tools and Smart Spheres are on by default. You can [turn e
 Smart Utilities 1.0 supports **single-player** on Palworld 1.1 for Windows (Steam build 27199634) with UE4SS v4.0.0. Co-op hosts, clients and dedicated servers are unsupported.
 
 1. Close Palworld. Copy `%LOCALAPPDATA%\Pal\Saved\SaveGames` somewhere safe.
-2. Use the runtime ZIPs for [SLib](https://github.com/Scheigster/PalworldSLib/releases) (1.11 or newer in the 1.x series) and [Smart Utilities](https://github.com/Scheigster/Palworld-SmartUtilities/releases). If the ZIPs aren't available yet, [deploy from source](#from-source). GitHub's automatic source archives have a different layout.
+2. Download [SLib-v1.11.zip](https://github.com/Scheigster/Palworld-SLib/releases/download/v1.11/SLib-v1.11.zip) and [SmartUtilities-v1.0.0.zip](https://github.com/Scheigster/Palworld-SmartUtilities/releases/download/v1.0.0/SmartUtilities-v1.0.0.zip). If you already have SLib 1.11 or newer in the 1.x series, keep it. GitHub's automatic source archives have a different layout. To build from a checkout, see [From source](#from-source).
 3. Extract the `Mods` folder from each ZIP into `<Palworld>\Mods\NativeMods\UE4SS`, starting with SLib. The two mods should sit side by side.
 4. Launch Palworld. Before opening a world, check `UE4SS.log` for `Utility Pals=true Utility Tools=true Smart Spheres=true` with default settings. With Utility Pals enabled, also look for `Native combat filters ready`.
 5. Resolve any dependency, configuration or party size errors before loading a save. Try a copy of your world first.

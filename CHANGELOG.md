@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (release candidate)
+## 1.0.0 (2026-12-19)
 
 For Palworld 1.1 on Windows (Steam build 27199634), single-player, UE4SS v4.0.0 and SLib 1.11 or later in the 1.x series.
 
