@@ -51,11 +51,14 @@ try {
     New-Item -ItemType Directory -Force -Path $outPath | Out-Null
     $mainZip = Join-Path $outPath "SmartUtilities-v$Version.zip"
 
-    New-CleanZip -BaseDir $ue4ssRoot -SourceDir (Join-Path $ue4ssRoot "Mods\SmartUtilities") -ZipPath $mainZip
+    $mainDir = Join-Path $ue4ssRoot "Mods\SmartUtilities"
+    Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE") -Destination $mainDir
+    New-CleanZip -BaseDir $ue4ssRoot -SourceDir $mainDir -ZipPath $mainZip
 
     $archives = @($mainZip)
     if ($IncludeSLib) {
         $library = Join-Path $ue4ssRoot "Mods\SLib"
+        Copy-Item -LiteralPath (Join-Path $slibRoot "LICENSE") -Destination $library
         $versionText = Get-Content -LiteralPath (Join-Path $library "Scripts\SLib\version.lua") -Raw
         if ($versionText -notmatch 'major\s*=\s*(\d+)\s*,\s*minor\s*=\s*(\d+)') {
             throw "Cannot determine the deployed SLib version."

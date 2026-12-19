@@ -114,7 +114,7 @@ def test_build_release_produces_only_the_runtime_archive(tmp_path):
     expected_main = {
         f"Mods/SmartUtilities/Scripts/{p.relative_to(REPO_ROOT / 'Scripts').as_posix()}"
         for p in (REPO_ROOT / "Scripts").rglob("*") if p.is_file()
-    } | {"Mods/SmartUtilities/enabled.txt"}
+    } | {"Mods/SmartUtilities/enabled.txt", "Mods/SmartUtilities/LICENSE"}
     with zipfile.ZipFile(main_zip) as zf:
         assert set(zf.namelist()) == expected_main
         assert zf.testzip() is None
@@ -148,7 +148,8 @@ def test_release_with_separate_slib_loads_from_clean_extraction(lua, tmp_path):
             assert archive.testzip() is None
             expected = {f"Mods/{mod}/{p.relative_to(source).as_posix()}"
                         for p in (source / "Scripts").rglob("*") if p.is_file()}
-            assert set(archive.namelist()) == expected | {f"Mods/{mod}/enabled.txt"}
+            assert set(archive.namelist()) == expected | {f"Mods/{mod}/enabled.txt", f"Mods/{mod}/LICENSE"}
+            assert archive.read(f"Mods/{mod}/LICENSE") == (source / "LICENSE").read_bytes()
             archive.extractall(ue4ss)
         assert (ue4ss / "Mods" / mod / "enabled.txt").is_file()
 

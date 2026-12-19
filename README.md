@@ -235,4 +235,6 @@ python -m pip install pytest lupa
 python -m pytest -q tests/test_pack.py tests/test_lua_syntax.py
 ```
 
-The mirror uses [json.lua v0.1.2](https://github.com/rxi/json.lua/tree/v0.1.2), distributed with SLib under the MIT license.
+## License
+
+Smart Utilities and SLib are available under the [MIT License](LICENSE). SLib includes [json.lua v0.1.2](https://github.com/rxi/json.lua/tree/v0.1.2) under its own MIT notice. The native filters use [MinHook](Scripts/SmartUtilities/MinHook-LICENSE.txt).
