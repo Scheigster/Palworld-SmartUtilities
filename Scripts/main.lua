@@ -205,29 +205,28 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     local scope = sessions.capture(ctx, "holder_id", "box_id")
     local motion = adapter.movement(ctx)
     if not scope or motion.spawned == nil or motion.riding == nil then return notify("failed") end
-    local steps = {}
+    local step
     if action == "drop" or action == "reorder" then
         local plan = action == "drop" and manager.drop or manager.reorder
-        steps[1] = plan(cfg, state, key, chosen, previous and previous.stable_id)
-        if not steps[1] then return end
+        step = plan(cfg, state, key, chosen, previous and previous.stable_id)
+        if not step then return end
     elseif action == "assign" then
-        local step, reason = manager.assignment(cfg, state, key, chosen, previous and previous.stable_id)
+        local reason
+        step, reason = manager.assignment(cfg, state, key, chosen, previous and previous.stable_id)
         if not step then return notify(reason) end
-        steps[1] = step
     else
         local index = slots.index(key, base)
         local old = manager.find(state.party, index)
         if (old and old.stable_id) ~= (previous and previous.stable_id) then return notify("failed") end
-        local step = { party = index, outgoing = old and old.stable_id }
         if not old then return notify("empty") end
+        step = { party = index, outgoing = old.stable_id }
         for i = 0, state.capacity - 1 do
             if not state.occupied[i] then step.box = i break end
         end
         if not step.box then return notify("full", 1) end
-        steps[1] = step
     end
 
-    local other = steps[1] and steps[1].other_party
+    local other = step.other_party
     local recall_combat = other and other < base and motion.spawned == other
     local function finish(fresh)
         if not scope:matches(fresh) then return notify("failed") end
@@ -237,7 +236,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
             return notify("failed")
         end
         sync_orders(fresh)
-        if not adapter.apply(fresh, steps, base) then return notify("failed") end
+        if not adapter.apply(fresh, { step }, base) then return notify("failed") end
         local after = adapter.snapshot(fresh, false)
         if not after then return notify("failed") end
         if mirror(fresh, after.party) and cfg.utility_pals then
@@ -245,7 +244,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
             notify("updated")
         end
     end
-    if steps[1].outgoing or steps[1].other_party or motion.spawned >= base then
+    if step.outgoing or other or motion.spawned >= base then
         recall(ctx, false, motion.spawned, recall_combat)
         delayed(400, finish, origin)
     else
@@ -698,16 +697,16 @@ local function wake_palbox(box)
     local generation = menu_session()
     if not generation then return end
     inventory.cancel_mount()
-    local function mount(retry)
+    local function mount_palbox(retry)
         if generation ~= menu_session() or not palbox.opening(box) then return end
         local ctx = adapter.get_context()
         if blocked(ctx) or ctx.box_id ~= session.box_id then return end
         inventory.close()
         palbox.poll(ctx, cfg, lang, submit_palbox, operation ~= nil, session.recovery)
-        if not retry and palbox.opening(box) then later(75, function() mount(true) end) end
+        if not retry and palbox.opening(box) then later(75, function() mount_palbox(true) end) end
         if palbox.active() then session.menu_open, pending = true, nil end
     end
-    defer_view(mount, not EngineTickAvailable)
+    defer_view(mount_palbox, not EngineTickAvailable)
 end
 
 local poll_generation, samples_since_poll = 0, 0

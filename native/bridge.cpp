@@ -187,8 +187,8 @@ bool install() {
 }
 }
 
-// package.loadlib passes true as the sole argument. Returning one keeps that value
-// on the stack without linking a second, potentially incompatible Lua runtime.
+// combat.lua calls start(true). Returning one reuses that argument as the success
+// result without linking a second, potentially incompatible Lua runtime.
 #define LUA_ENTRY(name) extern "C" __declspec(dllexport) int name(void*)
 LUA_ENTRY(su_start) {
     current.store({});

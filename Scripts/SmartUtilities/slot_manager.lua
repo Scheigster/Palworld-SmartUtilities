@@ -44,8 +44,6 @@ function manager.next_combat_slot(current_slot, direction, base_party_size)
     return (cur + step) % base
 end
 
-manager.srgb_to_linear = require("SLib.color").srgb_to_linear
-
 function manager.find(entries, index)
     for _, pal in ipairs(entries) do
         if pal.slot_index == index then return pal end

@@ -3,7 +3,8 @@ local classifier = require("SmartUtilities.pal_classifier")
 local slots = require("SmartUtilities.slot_definitions")
 local resource = require("SmartUtilities.resource_target")
 local scanner = require("SmartUtilities.resource_scanner")
-local selector = require("SmartUtilities.resource_selector")
+local reticle_distance = require("SLib.hud").reticle_distance
+local resource_selector = require("SmartUtilities.resource_selector")
 local report_error = require("SmartUtilities.log").write
 local context = require("SLib.context")
 local sessions = require("SLib.session")
@@ -808,10 +809,10 @@ local function tower_count(player)
     if is_valid(lib) then return safe(function() return lib:GetRecordData_BoolCount(flags) end) end
 end
 
-function adapter.progression(ctx, unlock_only)
-    if unlock_only == "free" then return {} end
+function adapter.progression(ctx, progression_mode)
+    if progression_mode == "free" then return {} end
     local state = { towers = tower_count(ctx.player_state) }
-    if not unlock_only then state.owned = adapter.essential_items(ctx) end
+    if not progression_mode then state.owned = adapter.essential_items(ctx) end
     return state
 end
 
@@ -1246,20 +1247,20 @@ local function classify_hit(hit, player, report, aim)
     if not in_range and not report then return end
     local comp = hit_object(hit.Component)
     local actor = hit_actor(hit, comp)
-    local actor_class, kind = class_name_of(actor), class_name_of(comp)
-    local foliage = resource.is_foliage(kind)
+    local actor_class, component_class = class_name_of(actor), class_name_of(comp)
+    local foliage = resource.is_foliage(component_class)
     local mesh = comp and safe(function() return comp.StaticMesh end)
     if foliage and not is_valid(mesh) then
         mesh = safe(function() return comp:GetStaticMesh() end)
     end
     local name = is_valid(mesh) and to_text(mesh:GetFName()) or ""
-    local role, detail = resource.role(actor_class, kind, name, hit.Item)
-    if role == "pickaxe" and hidden_ore_mesh(comp, kind) then role = nil end
+    local role, detail = resource.role(actor_class, component_class, name, hit.Item)
+    if role == "pickaxe" and hidden_ore_mesh(comp, component_class) then role = nil end
     if aim then
         aim.distance = distance
         aim.kind = detail or role
         if not role then
-            local ground = kind == "LandscapeHeightfieldCollisionComponent" or actor_class == "LandscapeStreamingProxy"
+            local ground = component_class == "LandscapeHeightfieldCollisionComponent" or actor_class == "LandscapeStreamingProxy"
             aim.kind = ground and "ground" or actor_class == "BP_SimpleWater_C" and "water" or "obstacle"
             aim.reason = "aim_" .. aim.kind .. "_hint"
         elseif not in_range then
@@ -1268,7 +1269,7 @@ local function classify_hit(hit, player, report, aim)
     end
     if report then
         report("Tool aim: source=ray actor=%s component=%s mesh=%s item=%s in_range=%s role=%s",
-            actor_class, kind, name, tostring(hit.Item), tostring(in_range), role or "none")
+            actor_class, component_class, name, tostring(hit.Item), tostring(in_range), role or "none")
     end
     if not in_range or not role then return end
     local id = foliage and (comp:GetAddress() .. "/" .. hit.Item) or actor:GetAddress()
@@ -1359,7 +1360,7 @@ local function fishing_target(ctx, player, origin, lib, surface, class, report, 
         if not layout:ProjectWorldLocationToWidgetPosition(ctx.pc, point, pos, true) then
             return distance, "projection failed"
         end
-        local offset = resource.reticle_distance(pos.ScreenPosition or pos, width, height)
+        local offset = reticle_distance(pos.ScreenPosition or pos, width, height)
         if offset > radius then return distance, "off reticle", offset end
         if best and offset >= best.offset then return end
         local sight = {}
@@ -1375,7 +1376,7 @@ local function fishing_target(ctx, player, origin, lib, surface, class, report, 
         end
         best = { role = "rod", kind = kind, id = actor:GetAddress(), point = point, offset = offset, distance = distance }
     end
-    local function inspect(actor, kind)
+    local function inspect_fishing_target(actor, kind)
         if is_valid(actor) then
             local ok, distance, reason, offset = pcall(consider, actor, kind)
             if not ok then
@@ -1389,8 +1390,8 @@ local function fishing_target(ctx, player, origin, lib, surface, class, report, 
             end
         end
     end
-    for _, actor in ipairs(barrels) do inspect(actor, "salvage") end
-    for _, actor in ipairs(shadows) do inspect(actor, "rod") end
+    for _, actor in ipairs(barrels) do inspect_fishing_target(actor, "salvage") end
+    for _, actor in ipairs(shadows) do inspect_fishing_target(actor, "rod") end
     if report then
         if failure then report("Fishing aim failed: %s", tostring(failure)) end
         if best then
@@ -1469,11 +1470,11 @@ local function nearby_target(tracker, lib, ctx, player, origin, rotation, report
     local width, height
     if is_valid(layout) then width, height = ue.viewport(layout, ctx.pc) end
     for _, item in ipairs(items) do
-        if not report and not selector.score(item, player, yaw, origin, rotation, resource.same(tracker.current, item)) then
+        if not report and not resource_selector.score(item, player, yaw, origin, rotation, resource.same(tracker.current, item)) then
             invalid[item.id] = "outside_cone"
             goto continue
         end
-        local sight, component = reachability(lib, pawn, player, item)
+        local sight, hit_component = reachability(lib, pawn, player, item)
         local status = sight
         if sight == "no_contact" or sight == "hidden" then
             count = count - 1
@@ -1490,7 +1491,7 @@ local function nearby_target(tracker, lib, ctx, player, origin, rotation, report
         if report then
             report("Nearby candidate: id=%s kind=%s distance=%.0f cm status=%s trace=%s actor=%s component=%s",
                 tostring(item.key or item.id), item.kind, resource.distance(player, item.point), status, sight,
-                item.actor_class or "-", component or "-")
+                item.actor_class or "-", hit_component or "-")
         end
         ::continue::
     end
@@ -1897,8 +1898,8 @@ function adapter.stash_utility_slots_for_ui(base_party_size, owner_class, log_fn
         log_fn("Menu guard [%s]: stashed %d utility slot(s) (Otomo Num -> %d)",
             tostring(owner_class), cur_num - base, base)
     elseif not ok then
-        local report_error = error_log or log_fn
-        if report_error then report_error("Menu guard stash error: %s", tostring(err)) end
+        local report_stash_error = error_log or log_fn
+        if report_stash_error then report_stash_error("Menu guard stash error: %s", tostring(err)) end
     end
     return ok
 end

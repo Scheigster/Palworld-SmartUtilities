@@ -304,17 +304,18 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         return notify("tool_status", summary, s.size, s.unlocked, s.index + 1, stored)
     end
     if not s.address or s.unlocked < 1 or s.unlocked > 6 or s.size < 6 or s.size > 10
-        or (rec and rec.container ~= s.id) or (not rec and s.size ~= 6) then return notify("tool_layout") end
-    if not rec or (s.size ~= 10 and not rec.legacy) then return notify("tool_layout") end
-    local editing = action == "tool_edit"
-    local reason = slots.blocked(s, action)
-    if reason then
-        log("Tools %s blocked: %s index=%d selected=%s held=%s", action, reason, s.index,
-            tostring(s.selected), tostring(s.held or s.hand_actor))
-        return notify(reason)
+        or not rec or rec.container ~= s.id or (s.size ~= 10 and not rec.legacy) then
+        return notify("tool_layout")
     end
-    local ok, result = reconcile(rec, s, path)
-    if not ok then
+    local editing = action == "tool_edit"
+    local block_reason = slots.blocked(s, action)
+    if block_reason then
+        log("Tools %s blocked: %s index=%d selected=%s held=%s", action, block_reason, s.index,
+            tostring(s.selected), tostring(s.held or s.hand_actor))
+        return notify(block_reason)
+    end
+    local reconciled, result = reconcile(rec, s, path)
+    if not reconciled then
         if result == "tool_missing" then return notify(result, pending.index + 1) end
         if result == "tool_failed" then return fail("Cannot update tool journal") end
         return notify("tool_recovery")
@@ -324,7 +325,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     end
     if rec.legacy then return notify("tool_legacy") end
     local swap = rec.swap
-    local use_direct = s.direct and not swap and not rec.legacy
+    local use_direct = s.direct and not swap
     if returning and use_direct and (not hold or s.index ~= slots.by_key.grapple.home or s.selected ~= hold.id) then return end
     if returning and not use_direct and (not hold or not swap or swap.tool ~= hold.id or swap.home ~= slots.by_key.grapple.home
         or slots.pair(s, swap) ~= "out") then return end
@@ -381,17 +382,14 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         end)
     end
     local function edit(state, owner, home, other, incoming, done)
-        local outgoing = state.items[home].id
-        if not rec.legacy then
-            rec.edit = { home = home, other = other, before = outgoing, after = incoming, bag = state.bag_id }
-            if not store.save(path, rec) then return fail("Cannot journal assignment") end
-        end
+        rec.edit = { home = home, other = other, before = state.items[home].id, after = incoming, bag = state.bag_id }
+        if not store.save(path, rec) then return fail("Cannot journal assignment") end
         return transfer(state, owner, incoming and other or home, incoming and home or other, function(after, fresh)
             if not reconcile(rec, after, path) then return notify("tool_recovery") end
             done(after, fresh)
         end)
     end
-    if action == "tool_edit" then
+    if editing then
         if choice and choice.invalid_drop then return notify("tool_invalid_drop") end
         if not choice or not choice.home then return notify("tool_recovery") end
         local home, source = choice.home, choice.source
@@ -429,10 +427,10 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             return ready
         end
         local function unconfirmed(after)
-            local pair = slots.pair(after, swap)
+            local after_pair = slots.pair(after, swap)
             -- The selector can already point at the previous item while the
             -- old actor is still in hand. Only poll this specific transition.
-            local waiting = pair == "out"
+            local waiting = after_pair == "out"
                 and after.index == target and after.selected == expected and after.items[target].id == expected
                 and (after.held == swap.tool or after.hand_actor == "none")
             if returning and waiting and polls < max_hand_polls then
@@ -440,17 +438,17 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
                 return confirm(selected, done, unconfirmed, hand_poll)
             end
             local scrolled = after.index ~= target and after.index ~= swap.index
-            if returning and pair == "out" and (waiting or scrolled) then
+            if returning and after_pair == "out" and (waiting or scrolled) then
                 watch(after, swap)
                 -- Auto-stow respects a manual selection but cannot reborrow a previous utility.
                 if scrolled or hold.previous == expected then
                     return log("Tools: grapple return deferred to auto-stow, index=%d", after.index)
                 end
             end
-            if pair == "out" and hand(after, swap.index, swap.tool) then watch(after, swap) end
+            if after_pair == "out" and hand(after, swap.index, swap.tool) then watch(after, swap) end
             fail(string.format("Unconfirmed selection: action=%s target=%d expected=%s index=%d selected=%s held=%s pair=%s",
                 action, target, expected, after.index, tostring(after.selected), tostring(after.held or after.hand_actor),
-                tostring(pair)))
+                tostring(after_pair)))
         end
         return confirm(selected, done, timeout or unconfirmed)
     end

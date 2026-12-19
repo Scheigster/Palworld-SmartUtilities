@@ -1,5 +1,5 @@
 local spheres = require("SmartUtilities.sphere_selector")
-local sphere_tracker = require("SmartUtilities.sphere_tracker").new()
+local sphere_tracker = require("SLib.targets").new()
 local sphere_prompt = require("SmartUtilities.sphere_prompt")
 
 local adapter = require("SmartUtilities.ue4ss_adapter")
@@ -34,7 +34,7 @@ end
 function smart.report(ctx, cfg)
     log("Smart spheres: enabled=%s key=%s raw_keys=[%s] target=%d%% min=%d%%",
         tostring(cfg.smart_spheres), tostring(sphere_binding.caption),
-        table.concat(sphere_binding.keys or {}, ","), cfg.sphere_target_rate, cfg.sphere_min_rate)
+        table.concat(sphere_binding.keys, ","), cfg.sphere_target_rate, cfg.sphere_min_rate)
     local inv = adapter.sphere_inventory(ctx, true)
     if not inv then return log("Smart spheres: loadout or inventory unavailable") end
     local parts = {}
@@ -105,7 +105,7 @@ local function handle_switch(ctx, cur_ball, blocked)
         sphere_jump = {
             target_id = cur.choice.id, token = ctx.token, pawn = ctx.pawn_id,
             loadout_id = inv.loadout_id, attempts = 0,
-            max_attempts = math.max(3, #(inv.owned or {}) + 1),
+            max_attempts = math.max(3, #inv.owned + 1),
         }
         cur.visible = false
         sphere_prompt.hide()

@@ -6,7 +6,7 @@ local view = require("SLib.inventory_view")
 local widgets = require("SLib.widgets")
 local pal = require("SLib.pal_ui")
 local t = require("SmartUtilities.i18n").t
-local rgb = require("SmartUtilities.slot_manager").srgb_to_linear
+local rgb = require("SLib.color").srgb_to_linear
 local valid, safe, address, add = widgets.valid, widgets.safe, widgets.address, widgets.add
 local decimal = require("SLib.i18n").decimal
 local inventory

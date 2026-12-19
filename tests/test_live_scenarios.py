@@ -23,9 +23,9 @@ def test_missing_party_event_or_reordered_party_cannot_pass_replay():
 
 def test_isolation_refuses_same_copy_before_recording(tmp_path):
     state = {"alias": "full", "session": "one"}
-    config = SimpleNamespace(worlds={"full": {}}, check_copy=lambda alias: None)
+    config = SimpleNamespace(worlds={"full": {}}, check_copy=lambda _: None)
 
-    def travel(action, targets):
+    def travel(action, _targets):
         assert action == "status"
         return state
 

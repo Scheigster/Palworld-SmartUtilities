@@ -54,8 +54,7 @@ def replay(folder, oodle):
 
 class Scenario(archives.Scenario):
     def bag(self, state, stage, *, fresh=False):
-        observe = probe.observe
-        folder, records = self.capture_bag(state, stage, observe, fresh)
+        folder, records = self.capture_bag(state, stage, probe.observe, fresh)
         world = self.config.worlds[state["alias"]]
         return inventory(folder, world, self.config.oodle, observations=records,
                          pending_exit=self.scenario in SCENARIOS and stage != "return")
@@ -66,7 +65,7 @@ class Scenario(archives.Scenario):
                                artifacts=self.folder, timeout=95)
         self.driver.phase = "party-autosave"
         party_save.run(args, call=self.driver.call, include_meta=True,
-                       emit=lambda event, **kw: self.driver.record(event))
+                       emit=lambda event, **_: self.driver.record(event))
         self.confirm(state)
         if self.scenario == "party-reload":
             self.leave(state, "exit")

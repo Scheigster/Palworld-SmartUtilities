@@ -45,16 +45,16 @@ end
 function travel.values(pal, key)
     if key == "glider" then return positive(pal.glide), positive(pal.rank) end
     local water = key == "water_mount"
-    local speed, reserve = 0, 0
+    local speed_bonus, stamina_bonus = 0, 0
     for _, skill in ipairs(pal.passives or {}) do
         local id = skill:lower()
-        speed = speed + (movement[id] or 0)
-        if water then speed = speed + (swimming[id] or 0) end
-        reserve = reserve + (stamina[id] or 0)
+        speed_bonus = speed_bonus + (movement[id] or 0)
+        if water then speed_bonus = speed_bonus + (swimming[id] or 0) end
+        stamina_bonus = stamina_bonus + (stamina[id] or 0)
     end
     local base = pal.sprint
     if water then base = pal.swim_dash end
-    return adjusted(base, speed), adjusted(pal.stamina, reserve)
+    return adjusted(base, speed_bonus), adjusted(pal.stamina, stamina_bonus)
 end
 
 return travel

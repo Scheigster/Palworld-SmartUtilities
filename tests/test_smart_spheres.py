@@ -65,7 +65,7 @@ def test_sphere_selector_plans_shortest_cycle_direction(lua):
 
 def test_sphere_tracker_respects_manual_override_until_a_different_target(lua):
     lua.execute("""
-        local tracker = require("SmartUtilities.sphere_tracker").new()
+        local tracker = require("SLib.targets").new()
         local a = { id = "pal_a", level = 20, hp_ratio = 0.3, point = { X = 0, Y = 0, Z = 100 } }
         local b = { id = "pal_b", level = 40, hp_ratio = 0.3, point = { X = 10, Y = 0, Z = 100 } }
 

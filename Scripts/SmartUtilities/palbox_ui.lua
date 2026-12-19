@@ -7,7 +7,7 @@ local widgets = require("SLib.widgets")
 local view = require("SmartUtilities.view_model")
 local status_ui = require("SLib.pal_status")
 local t = require("SmartUtilities.i18n").t
-local rgb = require("SmartUtilities.slot_manager").srgb_to_linear
+local rgb = require("SLib.color").srgb_to_linear
 local valid, safe, address, add = widgets.valid, widgets.safe, widgets.address, widgets.add
 local palbox = {}
 local active, detail_hook
