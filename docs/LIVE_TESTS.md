@@ -19,6 +19,26 @@ Manual checks on `36d9f4f` confirmed that dragging Galeclaw into an empty worker
 
 Dragging an incompatible base worker over the glider slot turned the slot red. Cancelling the drag left both Pals in their original slots.
 
+## Slot removal and reinstallation on b48db06, December 19, 2026
+
+Steam Windows 1.1 build 27199634, isolated desktop. Restore the populated secondary copy **and its matching journals** before each independent test. Verify both inventories and character containers after exiting. The counts below include 69 base workers in addition to the party and Palbox.
+
+| Disabled modules | Party / equipment after reload | Checks |
+| --- | --- | --- |
+| Utility Pals | 5 / 10 | Four Slate right-clicks returned four Pals to storage. With one Pal remaining, closing the Palbox preserved nine slots. The grapple action selected the tool and restored the original revolver. |
+| Utility Tools | 9 / 6 | DarnMenu was outside the Mods directory. With a full bag, the rod stayed in place and the loadout retained ten slots. Freeing one place allowed removal. The glider handle still matched Galeclaw. |
+| Both | 5 / 6 | Closing the Palbox reduced the party first. Closing the inventory after withdrawing all four tools reduced the loadout. Reload and exit preserved both capacities. |
+
+With the Smart Utilities Lua mod directory outside Mods, only the secondary copy was loaded through the shared driver. The other installed mods, including separate PalSchema resources, stayed in place. The autosave, exit save and pre-removal save matched across all five character containers and six inventories. All 717 Pal IDs were unique, the four returned tools kept their IDs, and no quantities changed. The driver verified 204 occupied inventory slots and replayed the archive offline.
+
+Reinstalling and enabling both modules brought back eight empty slots. Free progression and auto-mount off were preserved. In a separate run, emptying the slots **before** disabling both modules left capacities at 9/10 until restart. The 5/6 save after restart matched the disable-first run across all character and item containers.
+
+One intermediate test restored the populated world without its tool journal. The tools were still present but could not be withdrawn with the module off. Restoring the matching journal and world together resolved this. Check the original file list when restoring fixtures, including files deleted by a successful resize.
+
+The full copy has 3,840 occupied storage slots and a separate Sphere Pouch resize lock. A right-click requested one free place and kept the Pal in the party. All 3,918 Pal IDs, their positions and all six inventories matched the baseline. This copy tests refusal and isolation only. Do not remove the mod from a world in this state.
+
+One switch from the secondary copy to the full copy triggered a GameThread hang in UE4SS during loading. The stack did not identify a specific mod. The isolated process was stopped and both saves were checked before resuming. A fresh launch into the full copy and the return to the secondary copy succeeded. Repeating the Pal withdrawals and grapple selection with only Utility Pals disabled, then running `switch full secondary`, also passed. After testing, all 281 backed-up files matched their original hashes.
+
 ## Module settings and uninstallation, December 19, 2026
 
 Steam Windows 1.1 build 27199634, DarnMenu 1.8.11, 2560 × 1440, isolated desktop, secondary solo copy only. The following checks supersede the earlier Safe-Shrink instructions. The original populated save, journals and settings were backed up, restored and verified by hash. Keep the captures private.

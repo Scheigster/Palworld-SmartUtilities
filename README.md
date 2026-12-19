@@ -4,7 +4,7 @@ Keep your five combat Pals and bring a ground mount, a water mount, a flying mou
 
 **Supported setup for 1.0** — Single-player on Palworld 1.1 for Windows (Steam build 27199634), UE4SS v4.0.0 and [SLib](https://github.com/Scheigster/PalworldSLib/releases) 1.11 or later in the 1.x series. Co-op hosts, remote clients and dedicated servers are outside the supported setup.
 
-**Back up your saves before installation.** The extra slots are part of your save. [Disable the slot modules and empty their slots in every affected world](#saves-and-uninstallation) before removing the mod.
+**Back up your saves before installation.** The extra slots are part of your save. [Empty the slots in every affected world and disable both slot modules](#saves-and-uninstallation) before removing the mod.
 
 [Installation](#installation) · [Settings](#in-game-settings) · [Tools](#tools-in-the-inventory) · [Palbox](#in-the-palbox) · [Shortcuts](#shortcuts-outside-the-palbox) · [Progression](#progression-and-configuration) · [Changelog](CHANGELOG.md)
 
@@ -22,7 +22,7 @@ Smart Spheres works on its own. It can read stock from an equipped Sphere Pouch,
 
 To configure the mod in game, install [DarnMenu](https://www.nexusmods.com/palworld/mods/4245) alongside Smart Utilities in your UE4SS mods folder. The settings page uses DarnMenu 1.8.11 controls. Open **Esc → Darn Mod Options → Smart Utilities**. Under **Essentials**, choose your modules and select **Apply**. All three are on by default and the settings apply to all worlds. Expand the sections below for details.
 
-- **Utility Pals** adds three mounts and a glider. **Utility Tools** adds four tool slots. Restart Palworld after switching either module on or off. If slots are occupied, you can still remove their contents. Closing the menu after emptying a module removes its extra slots. Turning it back on creates empty slots and keeps your settings.
+- **Utility Pals** adds three mounts and a glider. **Utility Tools** adds four tool slots. Empty the module’s slots before switching it off, apply the change and restart Palworld. If you missed a Pal or tool, you can still remove it after restarting. Turning the module back on and restarting creates empty slots and keeps your settings.
 - **Smart Spheres** works independently. Its switch, selection key and thresholds take effect in game. Changes to other shortcuts, progression and bonus exclusion require a restart.
 - Without a DarnMenu profile, use `config.utility_pals`, `config.utility_tools` and `config.smart_spheres` in [config.lua](Scripts/config.lua) and restart.
 
@@ -212,10 +212,11 @@ Keep `base_party_size = 5` for the standard setup. The technical range of 1 to 2
 
 Palworld saves the extra slots even when they are empty. **Keep the mod installed until the slots have been removed from every affected world and character.**
 
-1. Back up your saves. Turn off **Utility Pals** and **Utility Tools**, select **Apply**, then restart Palworld.
-2. Open each affected world. Right-click each utility Pal in the Palbox and each stored tool in the inventory. Free space first if needed. Close the menus and allow the mod to remove the empty slots.
-3. Reopen the menus. Verify that the extra slots are gone, the Pals are in the Palbox and the tools are in the bag or native weapon slots. If a check fails or a resize is blocked, keep the mod installed and resolve the problem before continuing. Save and exit each world.
-4. Close Palworld and remove Smart Utilities from the active mod list. If you use junctions, detach the links without deleting their targets.
+1. Back up your saves and the matching JSON files in `Mods/SmartUtilities`. Free enough space in the Palbox and bag for all the Pals and tools you want to return.
+2. In every affected world, right-click each utility Pal in the Palbox and each stored tool in the inventory. Close both menus, check that the Pals and tools have returned, then save and exit the world.
+3. Turn off **Utility Pals** and **Utility Tools**, select **Apply**, then restart Palworld. Load each affected world again. If you already disabled the modules with occupied slots, you can still empty them now. Close the menus to let the mod remove the empty slots.
+4. Reopen the Palbox and inventory. Verify that the extra slots are gone, the Pals are in storage and the tools are in the bag or native weapon slots. If anything is missing or the slots remain, keep the mod installed and resolve the problem before continuing. Save and exit each world.
+5. Close Palworld and remove Smart Utilities from the active mod list. If you use junctions, detach the links without deleting their targets.
 
 Pals stay in the native save. `SmartUtilities/state_store.json` records Pal IDs per world and player. With Utility Pals enabled, the mod can restore assignments to empty, unlocked slots after a load. Disabling the module and emptying its slots clears those assignments. An unreadable mirror stays intact.
 

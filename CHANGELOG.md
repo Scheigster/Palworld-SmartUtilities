@@ -11,4 +11,4 @@ For Palworld 1.1 on Windows (Steam build 27199634), single-player, UE4SS v4.0.0 
 - Turn each module on or off independently under Essentials. Disabled modules let you withdraw Pals and tools until their slots are empty.
 - Configure shortcuts, progression and gameplay in English or French through the optional DarnMenu integration or the configuration file.
 
-**Before removing Smart Utilities**, [disable both slot modules and empty their slots](README.md#saves-and-uninstallation) in every affected world and verify the returned Pals and tools. Keep a separate backup of your saves.
+**Before removing Smart Utilities**, [empty the slots in every affected world and disable both slot modules](README.md#saves-and-uninstallation). Restart the game and check that the extra slots are gone. Keep a separate backup of your saves and mod journals.
