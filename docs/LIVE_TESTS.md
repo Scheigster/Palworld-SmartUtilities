@@ -17,6 +17,8 @@ The worker-specific request passed a probe in both configurations. With BasePalS
 
 Manual checks on `36d9f4f` confirmed that dragging Galeclaw into an empty worker slot produced an interactive Pal after closing the Palbox. Moving it back removed the worker and restored gliding. Swapping two Galeclaw in both directions also preserved gliding without leaving a ghost worker.
 
+Dragging an incompatible base worker over the glider slot turned the slot red. Cancelling the drag left both Pals in their original slots.
+
 ## Module settings and uninstallation, December 19, 2026
 
 Steam Windows 1.1 build 27199634, DarnMenu 1.8.11, 2560 × 1440, isolated desktop, secondary solo copy only. The following checks supersede the earlier Safe-Shrink instructions. The original populated save, journals and settings were backed up, restored and verified by hash. Keep the captures private.
