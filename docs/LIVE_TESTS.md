@@ -31,7 +31,20 @@ Use the same Galeclaw with `TrainerDEF_UP_1` from Palbox index 634. Read the pla
 
 Shot attack stayed at 147. The donor had one effect at 820 and zero at 745. The control does not establish behavior for other passives, partner skills or mounted donors.
 
-**Intermittent bonus after a direct party exchange.** On the full copy, swap two Galeclaws between combat 0 and glider 8 and back. The two IDs returned to their original positions. Defense went 820 → 745 → 745 through the adapter with either setting. Repeating with Slate drags and filtering enabled left defense at 745 even after closing the menu. Requesting a summon of the combat donor restored 820, which persisted after recall. The deployed index was already −1 when sampled, so deployment itself is unconfirmed in this case. A round trip through the Palbox also restored the bonus. Reproduce the missing effect again and reload through the title screen. Defense returned to 820 with one effect. On the secondary copy the same two IDs and Slate sequence gave 820 → 745 → 820. The effect survived menu closure, confirmed deployment and recall. The difference between copies remains unexplained.
+### Direct combat and glider swaps, December 19, 2026
+
+**Before the fix.** With the full copy's nine saved slots, move the donor from Palbox 634 to combat 0 in place of Anubis. Drag it onto the other Galeclaw in glider 8 and drag it back. The two InstanceIds returned to their original slots, but defense went 820 → 745 → 745. Both reserve actors were missing from `TryGetOtomoActorBySlotIndex` after the swap. Closing the menu did not help. The adapter reproduced the loss with either setting. A trip through storage or a reload restored the effect.
+
+**Isolation.** On the same copy, the native swap alone restored 820, including with the glider refresh. Replaying holder updates with the previous handles lost both actors. The secondary copy starts with five saved slots. Without a notification for the newly added glider slot, its actor was missing and defense dropped to 745 even with filtering off. A manual refresh without the previous handle led to two donor effects (894 defense) on a later swap. For direct party swaps the adapter now calls `OnUpdateSlot` once with the previous handle only for slots it added on this map. The game handles the loaded slots.
+
+**Retest on Steam Windows 1.1 build 27199634.** Use matching journals on the full copy and a fresh Smart Utilities record on the secondary copy. On secondary, first assign the second Galeclaw from Palbox 642 to glider 8. Use the same two InstanceIds on both copies. Restart between settings. On each copy repeat the Slate round trip twice, then close the menu. Read defense and the donor's effect count after each drop.
+
+| Exclude utility bonuses | Combat 0 | Glider 8 | Combat 0 again | Menu closed |
+| --- | --- | --- | --- | --- |
+| On | 820 / 1 | 745 / 0 | 820 / 1 | 820 / 1 |
+| Off | 820 / 1 | 820 / 1 | 820 / 1 | 820 / 1 |
+
+Both actors resolved after each drop. The second Galeclaw granted zero effects and the slot 3 control kept one. Shot attack stayed at 147 and the deployed index stayed at −1. On the full copy, `adapter.apply` reproduced both rows and the Palbox control above still passed. After returning the Pals to their starting slots, exit saves matched all 3,849 Pal positions on full and 648 on secondary. Item contents matched across all six inventories. The secondary weapon loadout grew from six slots to ten. These results cover the two solo copies and this passive.
 
 ### Input and gameplay
 

@@ -12,6 +12,7 @@ local adapter = setmetatable({ get_context = context.get_context, culture = cont
     local_controller = context.local_controller, class_name = context.class_name }, { __index = inventory })
 
 local menu_stash, stash_referencer
+local added_slots = {}
 
 local ue = require("SLib.ue4ss_read")
 local safe, is_valid, unwrap = ue.safe, ue.valid, ue.unwrap
@@ -95,6 +96,7 @@ function adapter.expand(ctx, size)
             slot:Setup(i, id)
             pcall(function() slot.bIsReplicateCharacterParameter = template.bIsReplicateCharacterParameter end)
             container.SlotArray[i + 1] = slot
+            added_slots[i] = ue.address(slot)
         end
     end)
     return ok and safe(function() return container:Num() end) == size
@@ -203,10 +205,14 @@ local function other_endpoint(ctx, step)
     return ctx.palbox_container, step.box
 end
 
-local function updated(holder, slot, index, old)
+local function updated(holder, slot, index, old, within_party)
     if not is_valid(holder) or not is_valid(slot) then return end
+    -- Loaded slots already notify the holder. Replaying a previous handle
+    -- can retire its new reserve actor in the opposite party slot.
+    if within_party and (not added_slots[index] or added_slots[index] ~= ue.address(slot)) then return end
     local handle = old and old.handle
     pcall(function() holder:OnUpdateSlot(slot, handle) end)
+    if within_party then return end
     pcall(function() holder:UpdateSlotInServer(index, handle) end)
     pcall(function() holder:UpdateSlot(index, handle) end)
 end
@@ -227,8 +233,8 @@ local function swap(ctx, step)
     -- A callback can throw after the native transfer. Always reconcile the actual endpoints.
     if not matches(ctx.otomo_container, step.party, step.incoming)
         or not matches(other, index, step.outgoing) then return false end
-    updated(ctx.holder, target, step.party, old)
-    if step.other_party then updated(ctx.holder, source, index, incoming) end
+    updated(ctx.holder, target, step.party, old, step.other_party ~= nil)
+    if step.other_party then updated(ctx.holder, source, index, incoming, true) end
     return true
 end
 
@@ -2032,6 +2038,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
     end)
     local map_ok, map_error = pcall(RegisterLoadMapPreHook, function()
         pending_status = nil
+        added_slots = {}
         if tool_rollback and not adapter.recover_tools(adapter.get_context(), error_log) and tool_rollback then
             error_log("Leaving map with an incomplete loadout. Restore the save backup before playing.")
             clear_tool_refs()

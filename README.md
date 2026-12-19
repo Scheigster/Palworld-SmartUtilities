@@ -35,8 +35,6 @@ Under **Gameplay**, four options are enabled by default, including on existing p
 - **Block utility Pal work** prevents Pals in the four utility slots from taking jobs at bases or while exploring, even when ordered directly. Enable this option and select **Apply** to interrupt a job in progress. The Pal resumes following you. It keeps its work suitabilities, and other Pals can still work.
 - **Exclude utility bonuses** filters passive effects granted to the player and other Pals, including those from the glider. The Pal retains effects that apply to itself. Restart the game after changing this option.
 
-**Known issue with direct swaps.** After swapping two Galeclaws between the party and the glider slot, the returning combat Pal's defense bonus can stay inactive. Summon and recall that Pal, or move it through the Palbox and back into the party. This can happen with either bonus setting.
-
 Deployment includes `Scripts/SmartUtilities/Combat.dll` for the tested Steam Windows 1.1 release (build 27199634). Look for `Native combat filters ready` in `UE4SS.log` before loading a world. If the DLL is missing, the executable differs or the hooks fail, only the wheel's peaceful order is supported.
 
 ## Tools in the inventory

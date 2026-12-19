@@ -87,6 +87,54 @@ def test_picker_ranks_individual_passives_by_terrain_and_stamina(lua, tmp_path):
     """)
 
 
+@pytest.mark.parametrize("layout", ["loaded", "expanded", "replaced"])
+def test_direct_party_swap_notifies_the_holder_once_per_slot(lua, tmp_path, layout):
+    setup_host(lua, tmp_path)
+    lua.globals().layout = layout
+    lua.execute("""
+        local adapter=require("SmartUtilities.ue4ss_adapter")
+        party=container(layout=="loaded" and 9 or 5)
+        function StaticConstructObject()
+            local slot=container(1):Get(0)
+            function slot:Setup(index) self.GetSlotIndex=function() return index end end
+            return slot
+        end
+        local ctx=adapter.get_context()
+        assert(adapter.expand(ctx,9))
+        if layout=="replaced" then party.SlotArray[9]=container(9):Get(8) end
+        local donor,glider=pal(9,"Eagle"),pal(10,"Eagle")
+        party:Get(0).pal,party:Get(8).pal=donor,glider
+        local updates={}
+        local function notify(_,_,previous)
+            updates[previous]=(updates[previous] or 0)+1
+        end
+        ctx.holder.OnUpdateSlot=notify
+        ctx.holder.UpdateSlotInServer=notify
+        ctx.holder.UpdateSlot=notify
+        local swap=ctx.net_container.RequestSwap_ToServer_Rep
+        function ctx.net_container:RequestSwap_ToServer_Rep(a,b)
+            local first,second=a.pal,b.pal
+            swap(self,a,b)
+            local function native_update(slot,previous)
+                if layout~="expanded" or slot:GetSlotIndex()<5 then
+                    ctx.holder:OnUpdateSlot(slot,previous)
+                end
+            end
+            native_update(a,first)
+            native_update(b,second)
+        end
+        local function exchange(incoming,outgoing)
+            assert(adapter.apply(ctx,{{party=8,other_party=0,incoming=incoming,outgoing=outgoing}},5,false))
+        end
+        exchange("9-1-2-3","10-1-2-3")
+        assert(party:Get(0).pal==glider and party:Get(8).pal==donor)
+        assert(updates[donor]==1 and updates[glider]==1)
+        exchange("10-1-2-3","9-1-2-3")
+        assert(party:Get(0).pal==donor and party:Get(8).pal==glider)
+        assert(updates[donor]==2 and updates[glider]==2)
+    """)
+
+
 def test_rejected_second_swap_rolls_back_and_never_truncates_party(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""
