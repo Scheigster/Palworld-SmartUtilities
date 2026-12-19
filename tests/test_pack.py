@@ -124,3 +124,46 @@ def test_build_release_produces_only_the_runtime_archive(tmp_path):
     lines = (out / "SHA256SUMS.txt").read_text(encoding="utf-8").strip().splitlines()
     expected_sums = [f"{hashlib.sha256(main_zip.read_bytes()).hexdigest().upper()}  {main_zip.name}"]
     assert lines == expected_sums
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows release packaging")
+def test_release_with_separate_slib_loads_from_clean_extraction(lua, tmp_path):
+    out = tmp_path / "release"
+    subprocess.run(
+        ["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "tools/Build-Release.ps1"),
+         "-Version", "1.0.0-rc1", "-OutDir", str(out), "-IncludeSLib"],
+        env=dict(os.environ, SLIB_ROOT=str(SLIB)), check=True,
+    )
+    archives = sorted(out.glob("*.zip"))
+    version = lua.execute((SLIB / "Scripts/SLib/version.lua").read_text())
+    assert [p.name for p in archives] == [
+        f"SLib-v{version.major}.{version.minor}.zip", "SmartUtilities-v1.0.0-rc1.zip"
+    ]
+    assert sorted((out / "SHA256SUMS.txt").read_text().splitlines()) == sorted(
+        f"{hashlib.sha256(p.read_bytes()).hexdigest().upper()}  {p.name}" for p in archives
+    )
+    ue4ss = tmp_path / "clean install" / "UE4SS"
+    for path, mod, source in zip(archives, ("SLib", "SmartUtilities"), (SLIB, REPO_ROOT), strict=True):
+        with zipfile.ZipFile(path) as archive:
+            assert archive.testzip() is None
+            expected = {f"Mods/{mod}/{p.relative_to(source).as_posix()}"
+                        for p in (source / "Scripts").rglob("*") if p.is_file()}
+            assert set(archive.namelist()) == expected | {f"Mods/{mod}/enabled.txt"}
+            archive.extractall(ue4ss)
+        assert (ue4ss / "Mods" / mod / "enabled.txt").is_file()
+
+    mods = ue4ss / "Mods"
+    lua.globals().package.path = ";".join(
+        (mods / mod / "Scripts/?.lua").as_posix() for mod in ("SmartUtilities", "SLib")
+    )
+    lua.globals().package.cpath = ""
+    for mod in ("SLib", "SmartUtilities"):
+        for path in (mods / mod / "Scripts" / mod).glob("*.lua"):
+            lua.globals().require(f"{mod}.{path.stem}")
+    lua.execute("""
+        local config = require("config")
+        local settings = require("SmartUtilities.settings")
+        local cfg = assert(settings.resolve(settings.import(config)))
+        assert(cfg.progression == "milestones" and cfg.master == "LeftAlt")
+        assert(not config.debug and not config.debug_unlock_all)
+    """)

@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9A-Za-z._-]+$')][string]$Version,
-    [string]$OutDir = "dist"
+    [string]$OutDir = "dist",
+    [switch]$IncludeSLib
 )
 
 $ErrorActionPreference = "Stop"
@@ -52,11 +53,25 @@ try {
 
     New-CleanZip -BaseDir $ue4ssRoot -SourceDir (Join-Path $ue4ssRoot "Mods\SmartUtilities") -ZipPath $mainZip
 
-    $hash = (Get-FileHash -LiteralPath $mainZip -Algorithm SHA256).Hash
-    $checksum = "$hash  $(Split-Path -Leaf $mainZip)"
+    $archives = @($mainZip)
+    if ($IncludeSLib) {
+        $library = Join-Path $ue4ssRoot "Mods\SLib"
+        $versionText = Get-Content -LiteralPath (Join-Path $library "Scripts\SLib\version.lua") -Raw
+        if ($versionText -notmatch 'major\s*=\s*(\d+)\s*,\s*minor\s*=\s*(\d+)') {
+            throw "Cannot determine the deployed SLib version."
+        }
+        $libZip = Join-Path $outPath "SLib-v$($Matches[1]).$($Matches[2]).zip"
+        New-CleanZip -BaseDir $ue4ssRoot -SourceDir $library -ZipPath $libZip
+        $archives += $libZip
+    }
+
+    $checksums = foreach ($archive in $archives) {
+        $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+        "$hash  $(Split-Path -Leaf $archive)"
+    }
     $sumsPath = Join-Path $outPath "SHA256SUMS.txt"
-    [IO.File]::WriteAllText($sumsPath, $checksum + "`n", [Text.UTF8Encoding]::new($false))
-    Write-Output $checksum
+    [IO.File]::WriteAllText($sumsPath, ($checksums -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+    Write-Output $checksums
 } finally {
     if (Test-Path -LiteralPath $staging) {
         Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
