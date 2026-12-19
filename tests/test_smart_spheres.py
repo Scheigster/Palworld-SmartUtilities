@@ -173,6 +173,49 @@ def test_smart_spheres_settings_and_menu_schema(lua):
     """)
 
 
+@pytest.mark.parametrize("rate, should_suggest", [(0.30, True), (0.01, True), (0.009, False)])
+def test_smart_spheres_uses_one_percent_minimum_in_prompt_and_diagnostic(lua, rate, should_suggest):
+    lua.globals().best_rate = rate
+    lua.globals().should_suggest = should_suggest
+    lua.execute("""
+        local settings = require("SmartUtilities.settings")
+        local cfg = assert(settings.resolve({ sphere_target_rate = 65, sphere_min_rate = 1 }))
+        local target = { id = "pal", native_rates = { PalSphere = 0.005, PalSphere_Mega = best_rate } }
+        local inventory = {
+            current = "PalSphere", owned = { "PalSphere", "PalSphere_Mega" },
+            counts = { PalSphere = 10, PalSphere_Mega = 10 },
+        }
+        package.loaded["SmartUtilities.ue4ss_adapter"] = {
+            sphere_target = function() return target end,
+            sphere_inventory = function() return inventory end,
+            cursor_menu_open = function() return false end,
+        }
+        local displayed
+        package.loaded["SmartUtilities.sphere_prompt"] = {
+            show = function(_, choice)
+                displayed = choice
+                return true
+            end,
+            hide = function() displayed = nil end,
+        }
+        local last_log
+        function print(message) last_log = message end
+
+        local smart = require("SmartUtilities.smart_spheres")
+        local ctx = {}
+        smart.sample(ctx, cfg, "en", function() return false end)
+        smart.report(ctx, cfg)
+        if should_suggest then
+            assert(displayed and displayed.id == "PalSphere_Mega" and displayed.below_target,
+                "Expected the strongest sphere at or above the 1% minimum")
+            assert(last_log:find("recommended=PalSphere_Mega", 1, true))
+        else
+            assert(not displayed)
+            assert(last_log:find("no suggestion (rate_too_low", 1, true))
+        end
+    """)
+
+
 @pytest.mark.parametrize("binding", ["-", "TWO", "R"])
 def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_path, binding):
     scripts = setup_host(lua, tmp_path)
