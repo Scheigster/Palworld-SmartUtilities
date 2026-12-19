@@ -948,6 +948,125 @@ def test_palbox_hybrid_swap_validates_both_roles_and_updates_both_slots(lua, tmp
     assert next(iter(saved.values()))["slots"] == {"ground_mount": "17-1-2-3", "flying_mount": "15-1-2-3"}
 
 
+def setup_base_palbox(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        workers=container(4)
+        local camp=obj({WorkerDirector=obj({CharacterContainer=workers})})
+        pc.Pawn.InsideBaseCampCheckComponent=obj({GetInsideBaseCampModel=function() return camp end})
+        function set_workers(container) camp.WorkerDirector.CharacterContainer=container end
+    """)
+
+
+def test_palbox_base_pal_round_trip_with_full_storage(lua, tmp_path):
+    setup_base_palbox(lua, tmp_path)
+    lua.execute("""
+        local worker=pal(12,"Garm")
+        local slot=workers:Get(3)
+        slot.pal=worker
+        visual.TargetSlot=slot
+        drag_box()
+        local red=corners(7)
+        assert(red.R>red.G and red.R>red.B)
+        local green=corners(5)
+        assert(green.G>green.R and green.G>green.B)
+        drop_role(5)
+        assert(slot:IsEmpty() and party:Get(5).pal==worker)
+        timers[300]()
+        drag_role(5)
+        drop_box(slot)
+        timers[400]()
+        assert(slot.pal==worker and party:Get(5):IsEmpty())
+        assert(box:Get(0).pal==wolf and box:Get(1).pal==alpaca)
+        close_box()
+    """)
+
+
+@pytest.mark.parametrize("source", ["compatible", "incompatible", "duplicate", "foreign", "unreadable"])
+def test_palbox_validates_base_pal_before_recalling_mount(lua, tmp_path, source):
+    setup_base_palbox(lua, tmp_path)
+    lua.globals().source = source
+    lua.execute("""
+        local mount=pal(12,"Garm")
+        local worker=source=="duplicate" and wolf or pal(13,source=="incompatible" and "Eagle" or "Alpaca")
+        local slot=workers:Get(0)
+        if source=="foreign" then slot=container(4):Get(0) end
+        if source=="unreadable" then function slot:GetHandle() return nil end end
+        slot.pal,party:Get(5).pal,active=worker,mount,5
+        timers[300]()
+        visual.TargetSlot=slot
+        drag_box()
+        drop_role(5)
+        if source=="compatible" then
+            timers[400]()
+            assert(slot.pal==mount and party:Get(5).pal==worker)
+        else
+            assert(not timers[400] and active==5 and slot.pal==worker and party:Get(5).pal==mount)
+        end
+        assert(box:Get(0).pal==wolf and box:Get(1).pal==alpaca)
+        close_box()
+    """)
+
+
+@pytest.mark.parametrize("rebind", ["box", "base", "slot"])
+def test_palbox_rejects_rebound_empty_worker_cell_before_recall(lua, tmp_path, rebind):
+    setup_base_palbox(lua, tmp_path)
+    lua.globals().rebind = rebind
+    lua.execute("""
+        party:Get(5).pal,box:Get(1).pal,active=alpaca,nil,5
+        timers[300]()
+        local dispatch,queued=ExecuteInGameThread,{}
+        function ExecuteInGameThread(fn) queued[#queued+1]=fn end
+        drag_role(5)
+        drop_box(workers:Get(1))
+        assert(#queued==1)
+        if rebind=="box" then
+            visual.TargetSlot=box:Get(1)
+        elseif rebind=="base" then
+            local replacement=container(4)
+            set_workers(replacement)
+            visual.TargetSlot=replacement:Get(1)
+        else
+            workers.SlotArray[2]=container(4):Get(1)
+            visual.TargetSlot=workers:Get(1)
+        end
+        queued[1]()
+        assert(not timers[400] and active==5 and party:Get(5).pal==alpaca)
+        ExecuteInGameThread=dispatch
+        close_box()
+    """)
+
+
+@pytest.mark.parametrize("change", ["none", "base", "slot", "occupant", "unreadable"])
+def test_palbox_swaps_only_with_original_worker_after_recall(lua, tmp_path, change):
+    setup_base_palbox(lua, tmp_path)
+    lua.globals().change = change
+    lua.execute("""
+        local mount,worker=pal(12,"Garm"),pal(13,"Alpaca")
+        local original=workers:Get(1)
+        original.pal,party:Get(5).pal,active=worker,mount,5
+        timers[300]()
+        drag_role(5)
+        drop_box(original)
+        assert(timers[400] and active==-1)
+        local replacement=container(4)
+        replacement:Get(1).pal=worker
+        if change=="base" then set_workers(replacement)
+        elseif change=="slot" then workers.SlotArray[2]=replacement:Get(1)
+        elseif change=="occupant" then original.pal=pal(14,"Alpaca")
+        elseif change=="unreadable" then function original:IsEmpty() error("stale worker") end end
+        local before=original.pal
+        timers[400]()
+        if change=="none" then
+            assert(party:Get(5).pal==worker and original.pal==mount)
+        else
+            assert(party:Get(5).pal==mount and original.pal==before and replacement:Get(1).pal==worker)
+        end
+        assert(box:Get(0).pal==wolf and box:Get(1).pal==alpaca)
+        close_box()
+    """)
+
+
 def test_palbox_drag_from_utility_swaps_or_returns_to_the_exact_box_cell(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""

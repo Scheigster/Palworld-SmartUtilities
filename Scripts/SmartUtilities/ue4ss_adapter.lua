@@ -200,8 +200,25 @@ function adapter.keep_evacuated(ctx, base)
     return true
 end
 
+local function worker_container(ctx)
+    if not is_valid(ctx.pawn) then return end
+    local check = safe(function() return ctx.pawn.InsideBaseCampCheckComponent end)
+    if not is_valid(check) then check = component(ctx.pawn, "PalInsideBaseCampCheckComponent") end
+    if not is_valid(check) then return end
+    local camp = safe(function() return check:GetInsideBaseCampModel() end)
+    if not is_valid(camp) then return end
+    local director = safe(function() return camp.WorkerDirector end)
+    if not is_valid(director) then director = safe(function() return camp:GetWorkerDirector() end) end
+    return party_container(director)
+end
+
 local function other_endpoint(ctx, step)
     if step.other_party then return ctx.otomo_container, step.other_party end
+    if step.worker then
+        local container = worker_container(ctx)
+        if ue.address(container) ~= step.worker_container_id then return end
+        return container, step.worker
+    end
     return ctx.palbox_container, step.box
 end
 
@@ -221,6 +238,7 @@ local function swap(ctx, step)
     local other, index = other_endpoint(ctx, step)
     local target, old = inspect(ctx.otomo_container, step.party)
     local source, incoming = inspect(other, index)
+    if step.worker and ue.address(source) ~= step.slot_address then return false end
     if not target or not source or (incoming and incoming.expedition) or (old and old.stable_id) ~= step.outgoing
         or (incoming and incoming.stable_id) ~= step.incoming then return false end
     local a = safe(function() return target:GetSlotId() end)
@@ -242,7 +260,8 @@ function adapter.apply(ctx, steps, base, shrink)
     if menu_stash or not adapter.layout_matches(ctx, base) then return false end
     for _, step in ipairs(steps) do
         local other, index = other_endpoint(ctx, step)
-        if step.other_party and (index < 0 or step.party == index or shrink or #steps ~= 1) then return false end
+        if (step.other_party or step.worker) and (shrink or #steps ~= 1) then return false end
+        if step.other_party and (index < 0 or step.party == index) then return false end
         if step.party < base or not matches(ctx.otomo_container, step.party, step.outgoing)
             or not matches(other, index, step.incoming) then return false end
     end
@@ -836,14 +855,27 @@ function adapter.palbox_cell(ctx, button, combat, base)
     if not is_valid(target) then return end
     local index = math.tointeger(safe(function() return target:GetSlotIndex() end))
     if not index or (combat and index >= base) then return end
+    local target_id = ue.address(target)
+    if not target_id then return end
     local container = ctx.palbox_container
     if combat then container = ctx.otomo_container end
     local slot, pal = inspect(container, index)
-    local address = ue.address(slot)
-    if not address or address ~= ue.address(target) then return end
-    if not pal then return { slot_index = index } end
-    local enrich = describer()
-    enrich(pal)
+    -- Storage and Base Pals share the button Blueprint and have independent slot indices.
+    local worker_container_id
+    if not combat and ue.address(slot) ~= target_id then
+        container = worker_container(ctx)
+        worker_container_id = ue.address(container)
+        if not worker_container_id then return end
+        slot, pal = inspect(container, index)
+    end
+    if ue.address(slot) ~= target_id then return end
+    if pal then
+        local enrich = describer()
+        enrich(pal)
+    else
+        pal = { slot_index = index }
+    end
+    pal.slot_address, pal.worker_container_id = target_id, worker_container_id
     return pal
 end
 

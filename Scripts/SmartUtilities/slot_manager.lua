@@ -116,17 +116,30 @@ function manager.assignment(cfg, state, key, chosen, previous_id)
     return assignment_by_id(cfg, state, key, chosen.stable_id, previous_id)
 end
 
--- A drag pins the physical box cell. The picker can follow an InstanceId across a sort.
+-- A drag pins the physical cell. The picker can follow an InstanceId across a sort.
 function manager.drop(cfg, state, key, cell, previous_id)
     local index = math.tointeger(cell.slot_index)
-    if not index or index < 0 or index >= state.capacity then return end
+    if not index or index < 0 then return end
+    local party = slots.index(key, cfg.base_party_size)
+    local old = manager.find(state.party, party)
+    if cell.worker_container_id then
+        if (old and old.stable_id) ~= previous_id then return end
+        if cell.stable_id then
+            if manager.validate(key, cell, cfg, state, false) then return end
+            for _, pal in ipairs(state.box) do
+                if pal.stable_id == cell.stable_id then return end
+            end
+        elseif not old then return end
+        return { party = party, worker = index,
+            worker_container_id = cell.worker_container_id, slot_address = cell.slot_address,
+            incoming = cell.stable_id, outgoing = previous_id }
+    end
+    if index >= state.capacity then return end
     if cell.stable_id then
         local step = manager.assignment(cfg, state, key, cell, previous_id)
         if step and step.box == index then return step end
         return
     end
-    local party = slots.index(key, cfg.base_party_size)
-    local old = manager.find(state.party, party)
     if old and old.stable_id == previous_id and not state.occupied[index] then
         return { party = party, outgoing = previous_id, box = index }
     end

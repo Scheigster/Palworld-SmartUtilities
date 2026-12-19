@@ -146,7 +146,7 @@ Under **Party Preset**, hover over a utility Pal to see its details on the right
 
 The **Ground**, **Water**, **Air**, and **Glider** slots support the following actions.
 
-- **Drag and drop** between a utility slot and the Palbox or party slots, in either direction. The corners of the utility slot turn green for a valid drop and red for a rejected drop. Drop a Pal in an empty slot to move it or on another Pal to swap them, even with a full Palbox. Each Pal entering a utility slot must be compatible with its role.
+- **Drag and drop** between **Utility Pals** and **Base Pals**, the party or a storage box, in either direction. The corners of the utility slot turn green for a valid drop and red for a rejected drop. Drop a Pal in an empty slot to move it or on another Pal to swap them, even with a full Palbox. Each Pal entering a utility slot must be compatible with its role.
 - **Left-click** an unlocked slot, empty or occupied, to view compatible Pals from all pages. Hover over a row to see the Pal's details on the right, then click to select it. If a recovery warning appears below the portraits, check the occupants and return the affected Pals before reassigning them. The red cross or a second click on the same slot closes the picker and leaves the Palbox open.
 - **Move** (right-click by default) returns the utility Pal to the Palbox. You can still return it if the role was relocked. If the Palbox is full, the Pal stays in place.
 

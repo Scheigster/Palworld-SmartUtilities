@@ -132,7 +132,9 @@ local function drop(ui, widget, _, operation, combat)
     defer(ui, cell, function()
         if drag.cancelled or adapter.cancelled_drag(ui.pc) then return end
         local current = adapter.palbox_cell(ui.ctx, source, party, ui.cfg.base_party_size)
-        if current and current.slot_index == target.slot_index and current.stable_id == target.stable_id then
+        if current and current.slot_address == target.slot_address
+            and current.worker_container_id == target.worker_container_id
+            and current.slot_index == target.slot_index and current.stable_id == target.stable_id then
             ui.submit(party and "reorder" or "drop", cell.row, current)
         end
     end)
