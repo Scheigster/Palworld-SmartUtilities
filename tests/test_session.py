@@ -8,6 +8,7 @@ from conftest import SCRIPTS_DIR
 def setup_host(lua, tmp_path):
     scripts = tmp_path / "Scripts"
     shutil.copytree(SCRIPTS_DIR, scripts)
+    lua.globals().test_root = tmp_path.as_posix()
     lua.execute("""
         local address = 0
         function obj(t)
@@ -136,20 +137,16 @@ def setup_host(lua, tmp_path):
         cfg.hotkeys.ground_mount={"H"}
         keys={}
         function pc:IsInputKeyDown(key) return keys[key.KeyName] or false end
-        function evacuate()
-            local press=assert(bindings["69:2+4"])
-            for i=1,2 do
-                keys.E=true press()
-                keys.E=false
-                if sample then sample() else timers[16]() end
-            end
+        function disable_tools()
+            local a=require("SmartUtilities.ue4ss_adapter")
+            return require("SmartUtilities.tools").disable(test_root,a.get_context(),a)
         end
     """)
     return scripts
 
 
 @pytest.mark.parametrize("debug_unlock_all", [True, False])
-def test_host_rides_and_evacuates_then_restores_from_active_mirror(lua, tmp_path, debug_unlock_all):
+def test_host_rides_then_restores_from_active_mirror(lua, tmp_path, debug_unlock_all):
     from test_mount_recall import enable_mount_actions
     from test_pickaxe import inventory
 
@@ -196,22 +193,12 @@ def test_host_rides_and_evacuates_then_restores_from_active_mirror(lua, tmp_path
         bindings[72]()
         timers[350]()
         assert(riding and active==5 and selected==2)
-        box:Get(0).pal,box:Get(1).pal=pal(9,"Eagle"),pal(10,"Alpaca")
-        evacuate()
-        assert(riding and active==5 and party:Num()==9)
-        box:Get(0).pal=nil
-        evacuate()
-        assert(not riding and active==-1)
-        timers[400]()
-        assert(party:Num()==5 and box:Get(0).pal==wolf and party:Get(0).pal==combat)
-        timers[900]()
-        assert(party:Num()==5)
+        active,riding=-1,false
+        box:Get(0).pal=wolf
     """)
-    data = json.loads((tmp_path / "state_store.json").read_text())
-    record = data["a"*32]["0-0-0-1"]
-    assert record["slots"]["ground_mount"] == "8-1-2-3" and record["evacuated"]
-    record["evacuated"] = False
-    (tmp_path / "state_store.json").write_text(json.dumps(data))
+    (tmp_path / "state_store.json").write_text(json.dumps({
+        "a"*32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3"}}}
+    }))
     enable_mount_actions(lua)
     lua.execute("""
         local rider=player:GetComponentByClass()
@@ -246,7 +233,7 @@ def test_host_rides_and_evacuates_then_restores_from_active_mirror(lua, tmp_path
     """)
 
 
-def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
+def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False, retiring=False):
     scripts = setup_host(lua, tmp_path)
     lua.eval('require("config")').debug_unlock_all = unlocked
     lua.eval('require("config")').require_saddle = require_saddle
@@ -269,7 +256,9 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             end
             return w
         end
-        function StaticConstructObject()
+        local construct=StaticConstructObject
+        function StaticConstructObject(class,...)
+            if class and class==StaticFindObject("/Script/Engine.ObjectReferencer") then return construct(class,...) end
             local w=canvas()
             w.Font={}
             w.WidgetStyle={Font={},ColorAndOpacity={}}
@@ -472,6 +461,8 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False):
             return buttons.Alpaca
         end
     """)
+    if retiring:
+        lua.execute('require("config").utility_pals=false; party:Get(5).pal,box:Get(0).pal=wolf,nil')
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
     lua.execute("timers[900](); open_box()")
 

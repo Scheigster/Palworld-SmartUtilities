@@ -34,49 +34,6 @@ function manager.ambiguous_party(state)
     return false
 end
 
-function manager.build_evacuation_plan(otomo_entries, palbox_occupied_set, palbox_capacity, base_party_size)
-    local base = tonumber(base_party_size) or 5
-    local cap = tonumber(palbox_capacity) or 0
-    local occupied = palbox_occupied_set or {}
-
-    local utility_entries = {}
-    for _, entry in ipairs(otomo_entries or {}) do
-        if entry and tonumber(entry.slot_index) and tonumber(entry.slot_index) >= base then
-            utility_entries[#utility_entries + 1] = entry
-        end
-    end
-    table.sort(utility_entries, function(a, b)
-        return (tonumber(a.slot_index) or 0) < (tonumber(b.slot_index) or 0)
-    end)
-
-    local free_slots = {}
-    for idx = 0, cap - 1 do
-        if not occupied[idx] then
-            free_slots[#free_slots + 1] = idx
-            if #free_slots >= #utility_entries then
-                break
-            end
-        end
-    end
-
-    local plan = {}
-    local missing = 0
-    for i, entry in ipairs(utility_entries) do
-        local dest = free_slots[i]
-        if dest ~= nil then
-            plan[#plan + 1] = {
-                from_otomo_slot = entry.slot_index,
-                stable_id = entry.stable_id,
-                to_palbox_slot = dest,
-            }
-        else
-            missing = missing + 1
-        end
-    end
-
-    return missing == 0 and plan or {}, missing
-end
-
 function manager.next_combat_slot(current_slot, direction, base_party_size)
     local base = math.max(1, math.floor(tonumber(base_party_size) or 5))
     local step = (tonumber(direction) or 1) >= 0 and 1 or -1
@@ -214,6 +171,6 @@ function manager.layout_conflict(base, combat, size, record)
     if combat and combat > 0 and combat ~= base then return true end
     if size > base + #slots.list then return true end
     return record ~= nil and record.base ~= nil and record.base ~= base
-        and not record.evacuated and next(record.slots) ~= nil
+        and next(record.slots) ~= nil
 end
 return manager

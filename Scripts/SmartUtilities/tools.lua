@@ -7,19 +7,10 @@ local t = require("SmartUtilities.i18n").t
 local resource = require("SmartUtilities.resource_target")
 local tools = {}
 local delays = { 40, 60, 150 }
-local evacuation_hand_delays = { 100, 150, 250, 250 }
 local hand_poll = { 250 }
 local max_hand_polls = 10
 local direct = require("SmartUtilities.direct_tools")
 local equipped
-
-function tools.ready_for_shrink(root, ctx, adapter, expected)
-    local record, _, err = store.load(root, ctx)
-    if record or err then return false end
-    local state = adapter.tool_snapshot(ctx)
-    return state ~= nil and state.size == 6 and state.unlocked >= 1 and state.unlocked <= 6
-        and state.address == expected.address and state.id == expected.id
-end
 
 local function hand(s, index, id)
     return s.index == index and s.selected == id and s.held == id and s.items[index].id == id
@@ -38,7 +29,7 @@ local function empty_record(rec)
     return not rec.legacy and not next(rec.slots) and not rec.edit and not rec.swap
 end
 
-function tools.resume(root, ctx, adapter, expand, notify)
+function tools.resume(root, ctx, adapter, notify)
     local rec, path, err = store.load(root, ctx)
     if err then
         logging.write("Tool journal unreadable: %s", tostring(err))
@@ -47,7 +38,6 @@ function tools.resume(root, ctx, adapter, expand, notify)
     end
     if rec and rec.legacy then return true end
     local loan = rec and (rec.swap or rec.last_swap)
-    if not expand and not loan and not rec then return true end
     local s = adapter.tool_snapshot(ctx)
     if not s then return false end
     if not s.address or s.unlocked < 1 or s.unlocked > 6 or (rec and rec.container ~= s.id)
@@ -56,7 +46,7 @@ function tools.resume(root, ctx, adapter, expand, notify)
         notify("tool_layout")
         return true
     end
-    if s.size == 6 and expand then
+    if s.size == 6 then
         if s.index < -1 or s.index >= s.unlocked or s.grappling or s.fishing then return false end
         if not rec and not store.save(path, { version = 1, container = s.id, slots = {} }) then
             notify("tool_failed")
@@ -182,6 +172,33 @@ local function reconcile(rec, s, path)
     return true, returned
 end
 
+function tools.disable(root, ctx, adapter)
+    local rec, path, err = store.load(root, ctx)
+    if err or (rec and rec.legacy) then return true, "remove_failed" end
+    if not rec then return false end
+    local s = adapter.tool_snapshot(ctx, rec.edit ~= nil)
+    if not s or s.id ~= rec.container or not s.address or s.unlocked < 1 or s.unlocked > 6 then
+        return true, "remove_failed"
+    end
+    if s.size == 10 then
+        if not reconcile(rec, s, path) then return true, "remove_failed" end
+        if slots.activity_blocked(s, "tool_edit") then return true end
+        if s.direct and s.index >= 6 then
+            local prev = rec.return_to
+            local target = prev and prev.index < s.unlocked and s.items[prev.index].id == prev.id and prev.index or 0
+            if not adapter.select_direct(s, target) then return true, "remove_failed" end
+            return true
+        end
+        if not empty_record(rec) then return true end
+        if require("SLib.inventory").resize_blocked(ctx) then return true, "inventory_locked" end
+        if not adapter.resize_tools(s, 6) then return true, "remove_failed" end
+    elseif s.size ~= 6 or not empty_record(rec) then
+        return true, "remove_failed"
+    end
+    if not store.clear(path) then return true, "remove_failed" end
+    return false
+end
+
 local decimal = require("SLib.i18n").decimal
 
 function tools.can_draw(state, capability)
@@ -227,8 +244,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         return
     end
     if err and action ~= "tool_report" then return fail(err) end
-    local removing = action == "tool_evacuate"
-    local with_bag = action == "tool_edit" or (removing and rec and not empty_record(rec))
+    local with_bag = action == "tool_edit"
         or (action ~= "tool_report" and rec and rec.edit ~= nil)
     local s, why = adapter.tool_snapshot(ctx, with_bag)
     if automatic then
@@ -289,14 +305,9 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     end
     if not s.address or s.unlocked < 1 or s.unlocked > 6 or s.size < 6 or s.size > 10
         or (rec and rec.container ~= s.id) or (not rec and s.size ~= 6) then return notify("tool_layout") end
-    if removing and not rec then return choice.done(ctx, s) end
-    if not rec then return notify("tool_layout") end
-    if s.size ~= 10 and not rec.legacy and not (s.size == 6 and removing
-        and empty_record(rec)) then return notify("tool_layout") end
-    local resize_only = removing and empty_record(rec)
+    if not rec or (s.size ~= 10 and not rec.legacy) then return notify("tool_layout") end
     local editing = action == "tool_edit"
-    local reason
-    if not resize_only then reason = slots.blocked(s, action) end
+    local reason = slots.blocked(s, action)
     if reason then
         log("Tools %s blocked: %s index=%d selected=%s held=%s", action, reason, s.index,
             tostring(s.selected), tostring(s.held or s.hand_actor))
@@ -311,14 +322,14 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     if result then
         log("Tools manual return: home=%d index=%d bag=%d tool=%s", pending.home, pending.index, result, pending.tool)
     end
-    if rec.legacy and not removing then return notify("tool_legacy") end
+    if rec.legacy then return notify("tool_legacy") end
     local swap = rec.swap
     local use_direct = s.direct and not swap and not rec.legacy
     if returning and use_direct and (not hold or s.index ~= slots.by_key.grapple.home or s.selected ~= hold.id) then return end
     if returning and not use_direct and (not hold or not swap or swap.tool ~= hold.id or swap.home ~= slots.by_key.grapple.home
         or slots.pair(s, swap) ~= "out") then return end
     if not swap then equipped = nil end
-    if not editing and not resize_only and s.held ~= s.selected
+    if not editing and s.held ~= s.selected
         and not (swap and s.selected == swap.tool and not s.held) then
         return notify("tool_no_selection")
     end
@@ -351,9 +362,6 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         -- The inventory preview can hide the held actor. Editing only touches
         -- inactive endpoints and never selects a weapon.
         local function unchanged(snapshot)
-            if removing and index == -1 then
-                return snapshot.index == -1 and not snapshot.selected and not snapshot.held and snapshot.hand_actor == "none"
-            end
             if not editing then return hand(snapshot, index, selected) end
             return snapshot.index == index and (index < 0 or snapshot.items[index].id == current_id)
         end
@@ -382,31 +390,6 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             if not reconcile(rec, after, path) then return notify("tool_recovery") end
             done(after, fresh)
         end)
-    end
-    local function evacuation_slots(state)
-        local occupied, free = {}, slots.free(state)
-        if rec.legacy then
-            free = {}
-            for i = 0, unlocked - 1 do
-                if slots.is_free(state, i) then free[#free + 1] = i end
-            end
-        end
-        for i = 6, size - 1 do
-            if state.items[i].id then occupied[#occupied + 1] = i end
-        end
-        return occupied, free
-    end
-    local function evacuate(state, owner)
-        local occupied, free = evacuation_slots(state)
-        if #occupied > #free then return notify("tool_full", #occupied - #free) end
-        if #occupied > 0 then return edit(state, owner, occupied[1], free[1], nil, evacuate) end
-        if next(rec.slots) or rec.swap or rec.edit then return notify("tool_recovery") end
-        if size > 6 then
-            local ok, issue = adapter.resize_tools(state, 6)
-            if not ok then return fail(issue) end
-        end
-        if not store.clear(path) then return fail("Journal removal failed") end
-        choice.done(owner, state)
     end
     if action == "tool_edit" then
         if choice and choice.invalid_drop then return notify("tool_invalid_drop") end
@@ -437,18 +420,13 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         -- The transfer is confirmed. A scroll can supersede selection
         -- before the first readback or interrupt it by opening a menu.
         if expected == swap.tool then watch(state, swap) end
-        -- Before swapping two occupied slots during evacuation, verify the
-        -- restored hand and both loan endpoints on two consecutive reads.
-        local settle_hand = removing and swap.displaced ~= nil
-        local matched, polls = false, 0
+        local polls = 0
         local function selected(after)
             local ready = hand(after, target, expected) and slots.pair(after, swap) == "out"
-            local stable = ready and (not settle_hand or matched)
-            matched = ready
-            if stable and polls > 0 then
+            if ready and polls > 0 then
                 log("Tools: hand confirmed after %d extra reads, action=%s index=%d", polls, action, target)
             end
-            return stable
+            return ready
         end
         local function unconfirmed(after)
             local pair = slots.pair(after, swap)
@@ -456,8 +434,8 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             -- old actor is still in hand. Only poll this specific transition.
             local waiting = pair == "out"
                 and after.index == target and after.selected == expected and after.items[target].id == expected
-                and (after.held == swap.tool or after.hand_actor == "none" or matched)
-            if (settle_hand or returning) and waiting and polls < max_hand_polls then
+                and (after.held == swap.tool or after.hand_actor == "none")
+            if returning and waiting and polls < max_hand_polls then
                 polls = polls + 1
                 return confirm(selected, done, unconfirmed, hand_poll)
             end
@@ -474,7 +452,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
                 action, target, expected, after.index, tostring(after.selected), tostring(after.held or after.hand_actor),
                 tostring(pair)))
         end
-        return confirm(selected, done, timeout or unconfirmed, settle_hand and evacuation_hand_delays or delays)
+        return confirm(selected, done, timeout or unconfirmed)
     end
     local function stow(state, owner, done)
         if slots.pair(state, swap) ~= "out" then return notify("tool_recovery") end
@@ -515,21 +493,6 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     if automatic then
         if swap then return stow(s, ctx, function() trace("Tools auto-stowed after weapon switch") end) end
         return
-    end
-    if removing then
-        if use_direct and s.index >= 6 then
-            local occupied, free = evacuation_slots(s)
-            if #occupied > #free then return notify("tool_full", #occupied - #free) end
-            return direct.select(s, nil, adapter, confirm, notify, fail, evacuate)
-        end
-        if swap then
-            -- A loan into an empty slot frees one destination when it returns.
-            -- With a displaced item the home slot already counts as occupied.
-            local occupied, free = evacuation_slots(s)
-            if #occupied > #free then return notify("tool_full", #occupied - #free) end
-            return stow(s, ctx, evacuate)
-        end
-        return evacuate(s, ctx)
     end
     if returning and use_direct then
         local target = hold.previous_index

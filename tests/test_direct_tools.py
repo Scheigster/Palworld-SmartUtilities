@@ -148,15 +148,15 @@ def test_contextual_draw_from_empty_loadout_and_held_grapple_return(lua, tmp_pat
     """)
 
 
-def test_evacuate_selected_tool_returns_to_empty_hand_before_moving(lua, tmp_path):
+def test_disable_selected_tool_returns_to_empty_hand_without_moving(lua, tmp_path):
     direct_loadout(lua, tmp_path)
     lua.execute("""
         backpack()
         loadout:Get(1).item=nil
         toggle("Two")
         assert(index==7)
-        evacuate() settle()
-        assert(index==1 and loadout:Num()==6 and bag:Get(0).item==pick)
+        assert(disable_tools()) settle()
+        assert(index==1 and loadout:Num()==10 and loadout:Get(7).item==pick)
     """)
 
 

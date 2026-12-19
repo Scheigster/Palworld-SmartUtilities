@@ -4,7 +4,7 @@ Keep your five combat Pals and bring a ground mount, a water mount, a flying mou
 
 **Supported setup for 1.0** — Single-player on Palworld 1.1 for Windows (Steam build 27199634), UE4SS v4.0.0 and [SLib](https://github.com/Scheigster/PalworldSLib/releases) 1.11 or later in the 1.x series. Co-op hosts, remote clients and dedicated servers are outside the supported setup.
 
-**Back up your saves before installation.** The extra slots are part of your save. [Evacuate them in every affected world](#saves-and-uninstallation) before removing the mod.
+**Back up your saves before installation.** The extra slots are part of your save. [Disable the slot modules and empty their slots in every affected world](#saves-and-uninstallation) before removing the mod.
 
 [Installation](#installation) · [Settings](#in-game-settings) · [Tools](#tools-in-the-inventory) · [Palbox](#in-the-palbox) · [Shortcuts](#shortcuts-outside-the-palbox) · [Progression](#progression-and-configuration) · [Changelog](CHANGELOG.md)
 
@@ -12,23 +12,29 @@ Keep your five combat Pals and bring a ground mount, a water mount, a flying mou
 
 Carry at least two types of sphere. Press your normal sphere-switch key while the suggestion is visible to select the recommended sphere. Press again to cycle manually. By default, the mod recommends the cheapest sphere with an estimated chance of at least 65%. If none qualifies, it suggests the strongest available sphere only if it reaches 15%. Both thresholds are configurable.
 
-Smart Spheres shows the sphere switch key, the recommended sphere icon, and the estimated capture rate under a wild Pal's HP bar. For an Alpha Pal, the prompt appears on the boss bar at the top of the screen. If several bars are visible, the eligible Pal closest to the crosshair takes priority. The prompt disappears when you equip the recommended sphere.
+To cycle manually at all times, set **Select suggested sphere** to **Custom**, choose one **Custom sphere key**, and select **Apply**. The regular key keeps cycling even when a suggestion is visible. The custom key selects the suggestion. An unset key or a key already used to cycle spheres keeps the default behavior. With no DarnMenu profile, set `config.mode_sphere = "custom"` and `config.key_sphere = "R"` in [config.lua](Scripts/config.lua), choosing a key that is free on your keyboard.
+
+Smart Spheres shows the effective selection key, the recommended sphere icon, and the estimated capture rate under a wild Pal's HP bar. For an Alpha Pal, the prompt appears on the boss bar at the top of the screen. If several bars are visible, the eligible Pal closest to the crosshair takes priority. The prompt disappears when you equip the recommended sphere.
 
 Smart Spheres works on its own. It can read stock from an equipped Sphere Pouch, but the combination is outside the supported setup for 1.0. Keep the original dependencies installed when loading a world that uses custom storage.
 
 ## In-game settings
 
-To configure the mod in game, install [DarnMenu](https://www.nexusmods.com/palworld/mods/4245) alongside Smart Utilities in your UE4SS mods folder. The settings page uses DarnMenu 1.8.11 controls. Open **Esc → Darn Mod Options → Smart Utilities** and select **Apply**. Restart the game to apply changes to key bindings, progression, and bonus exclusion. Other changes take effect in game once the current gesture or transfer finishes.
+To configure the mod in game, install [DarnMenu](https://www.nexusmods.com/palworld/mods/4245) alongside Smart Utilities in your UE4SS mods folder. The settings page uses DarnMenu 1.8.11 controls. Open **Esc → Darn Mod Options → Smart Utilities**. Under **Essentials**, choose your modules and select **Apply**. All three are on by default and the settings apply to all worlds. Expand the sections below for details.
 
-All four tool slots are available on the first load. **Diagnostic** is optional. Enable it under **Maintenance** and choose a shortcut to log the loadout, targeted resource, and its distance in `UE4SS.log`. To see this report and tool equip and stow toasts in game, set `config.debug = true` in [config.lua](Scripts/config.lua) before starting.
+- **Utility Pals** adds three mounts and a glider. **Utility Tools** adds four tool slots. Restart Palworld after switching either module on or off. If slots are occupied, you can still remove their contents. Closing the menu after emptying a module removes its extra slots. Turning it back on creates empty slots and keeps your settings.
+- **Smart Spheres** works independently. Its switch, selection key and thresholds take effect in game. Changes to other shortcuts, progression and bonus exclusion require a restart.
+- Without a DarnMenu profile, use `config.utility_pals`, `config.utility_tools` and `config.smart_spheres` in [config.lua](Scripts/config.lua) and restart.
+
+**Diagnostic** is optional. Expand **Diagnostic** under the tool and mount shortcuts and choose a shortcut to log the loadout, targeted resource, and its distance in `UE4SS.log`. To see this report and tool equip and stow toasts in game, set `config.debug = true` in [config.lua](Scripts/config.lua) before starting.
 
 - Without DarnMenu, set the diagnostic shortcut with `config.hotkeys.tool_report` in [config.lua](Scripts/config.lua).
 - On the first startup with DarnMenu, gameplay settings are imported once into `Mods/shared/SmartUtilities_user.lua`. This file still takes precedence if you remove DarnMenu. With the game closed, you can set `mode_tool_report = "custom"` and `key_tool_report = { key = "D", modifiers = { "CONTROL", "SHIFT" } }`, for example. Technical settings, including party size and species profiles, stay in `config.lua`.
-- The SLib HUD shows the evacuation confirmation. In debug mode, it also shows the other messages written to `UE4SS.log`. Each toast starts with `[SmartUtilities]` and stays visible for `config.toast_duration_frames` frames (300 by default). Context prompts stay near the resource.
+- The SLib HUD explains how to empty disabled slots and reports problems removing them. In debug mode, it also shows the other messages written to `UE4SS.log`. Each toast starts with `[SmartUtilities]` and stays visible for `config.toast_duration_frames` frames (300 by default). Context prompts stay near the resource.
 
 ### Utility Pals outside combat
 
-Under **Gameplay**, four options are enabled by default, including on existing profiles.
+Under **Utility Pals**, four options are enabled by default, including on existing profiles.
 
 - **Block mounted attacks** disables all three utility mount attacks and hides their HUD shortcuts. Flight and dismount controls remain visible.
 - **Force peaceful orders** keeps the summoned Pal peaceful and blocks direct attack orders. Recalling the Pal restores the last order selected in the wheel for the party.
@@ -39,7 +45,7 @@ Deployment includes `Scripts/SmartUtilities/Combat.dll` for the tested Steam Win
 
 ## Tools in the inventory
 
-The mod adds four empty slots after the six native slots as soon as the inventory is available. Weapons and locked slots stay in place. You can put tools in the new slots immediately. To prevent new slots from being created, set `config.enable_tool_slots = false` in [config.lua](Scripts/config.lua) before starting. Existing slots remain usable.
+The mod adds four empty slots after the six native slots as soon as the inventory is available. Weapons and locked slots stay in place. You can put tools in the new slots immediately.
 
 In the bag, **right-click** a tool to put it in its dedicated slot. If the slot is occupied, the old tool takes the new tool's place in the bag. You can also drag a tool from the bag or an inactive weapon slot into the matching slot. **Left-click** a stored tool to pick it up with the cursor. Click its slot again to cancel.
 
@@ -91,7 +97,7 @@ Disable **Context tools** in DarnMenu to turn off both detection and prompts. Ma
 1. Close Palworld and copy `%LOCALAPPDATA%\Pal\Saved\SaveGames` to a safe location. Start with a copy of your world.
 2. With UE4SS v4.0.0 installed, extract the `Mods` folder from the **SLib** runtime ZIP into `<Palworld>\Mods\NativeMods\UE4SS`. Do the same for the **Smart Utilities** runtime ZIP. GitHub's automatic source archives have a different layout.
 3. Under that UE4SS directory, check for `Mods\SLib\enabled.txt`, `Mods\SmartUtilities\enabled.txt`, `Mods\SmartUtilities\Scripts\main.lua` and `Mods\SmartUtilities\Scripts\SmartUtilities\Combat.dll`.
-4. Start Palworld. Before opening your save, check `UE4SS.log` for `Loaded 4 utility slots` and `Native combat filters ready`. Resolve dependency, configuration or party size errors first.
+4. Start Palworld. Before opening your save, check `UE4SS.log` for `Utility Pals=true Utility Tools=true Smart Spheres=true` with the default settings. When Utility Pals is enabled, also check for `Native combat filters ready`. Resolve dependency, configuration or party size errors first.
 
 ### From source
 
@@ -128,7 +134,7 @@ To migrate from Smart Utility to Smart Utilities, close Palworld and back up you
 
 1. Close Palworld completely. Back up `%LOCALAPPDATA%\Pal\Saved\SaveGames`, the `Mods\SmartUtilities` folder, and the `Mods\shared\SmartUtilities_*.lua*` files under UE4SS. If you use a junction, also copy the configuration from its target.
 2. Update the scripts and DLL together. Keep `state_store.json*`, `tools-*.json*`, and any `pickaxe-*.json*` files next to `Scripts`. Compare your old `config.lua` with the defaults. Avoid UE4SS hot-reload.
-3. Before loading an existing world, check `UE4SS.log` for `Loaded 4 utility slots` and verify that there are no configuration or party size errors. Also check for `Native combat filters ready` to confirm that the native protections are active. If the mod is disabled or party size is unavailable, fix the installation before loading. Test a copy of the world first and check who occupies the slots after reloading.
+3. Before loading an existing world, check `UE4SS.log` for the expected module states (`Utility Pals=true Utility Tools=true Smart Spheres=true` by default) and verify that there are no configuration or party size errors. When Utility Pals is enabled, check for `Native combat filters ready` to confirm that the native protections are active. If the mod is disabled or party size is unavailable, fix the installation before loading. Test a copy of the world first and check who occupies the slots after reloading.
 
 ## Usage
 
@@ -170,7 +176,6 @@ If sorting changes the target slot during a drag, start the drag again. Closing 
 | Hold Left Alt | Aim with the assigned or currently equipped grapple. Left-click to fire, or release without clicking to cancel. |
 | Double-tap Left Alt | If no mount is summoned, call Air on land, in the air, or while swimming. Start the second press within 300 ms of releasing the first. |
 | Left Alt + 5, 6, 7 | Ground, Water, Air. Repeat to recall the mount or choose another mount to switch. |
-| Ctrl + Shift + E, twice | Evacuate tools and utility Pals before uninstalling (Safe-Shrink). |
 
 Mount portraits appear in a column to the right of the combat selector. A single key marks Ground, or Water while you are swimming. Two identical keys mark Air. Each portrait shows HP and uses a red background when the Pal is knocked out. Badges stay in the Palbox and party menu. Empty slots are hidden. If Ground or Water is empty, only a double tap calls Air.
 
@@ -205,18 +210,20 @@ Keep `base_party_size = 5` for the standard setup. The technical range of 1 to 2
 
 ## Saves and uninstallation
 
-Pals stay in the native save. `SmartUtilities/state_store.json` records Pal IDs and evacuation state by world and player. On load, the mod can restore Pals from the Palbox to their empty, unlocked slots. After successful evacuation, the `evacuated` marker prevents restoration and the creation of new slots. An unreadable mirror stays intact.
+Palworld saves the extra slots even when they are empty. **Keep the mod installed until the slots have been removed from every affected world and character.**
+
+1. Back up your saves. Turn off **Utility Pals** and **Utility Tools**, select **Apply**, then restart Palworld.
+2. Open each affected world. Right-click each utility Pal in the Palbox and each stored tool in the inventory. Free space first if needed. Close the menus and allow the mod to remove the empty slots.
+3. Reopen the menus. Verify that the extra slots are gone, the Pals are in the Palbox and the tools are in the bag or native weapon slots. If a check fails or a resize is blocked, keep the mod installed and resolve the problem before continuing. Save and exit each world.
+4. Close Palworld and remove Smart Utilities from the active mod list. If you use junctions, detach the links without deleting their targets.
+
+Pals stay in the native save. `SmartUtilities/state_store.json` records Pal IDs per world and player. With Utility Pals enabled, the mod can restore assignments to empty, unlocked slots after a load. Disabling the module and emptying its slots clears those assignments. An unreadable mirror stays intact.
 
 Each JSON journal is limited to 1 MiB. If a file is unreadable or oversized, keep it with its `.bak` copy and `UE4SS.log`, then stop transfers. If inventory restoration is incomplete, quit without saving if possible and start again from an intact copy.
 
 The party menu retains all nine slots whenever a utility slot is occupied or unreadable. The mod checks that the list matches the local party before displaying combat and utility Pals separately. Saved slots remain intact. Manage utility Pals in the Palbox.
 
-1. For each affected world and character, free one slot per tool in the bag or in unlocked, inactive weapon slots, and one Palbox slot per utility Pal. Dismount if you have tools to return.
-2. Outside menus, press **Ctrl + Shift + E**. When prompted to confirm, release and repeat within **5 seconds**. Opening a menu or changing sessions cancels the request. The mod checks available space, stows the equipped tool, returns the tools, and restores the six native slots. It then rechecks the Palbox, recalls the mount, returns the Pals, and shrinks the party to five. The on-screen prompt asks for confirmation only. Check `UE4SS.log` for `Evacuation complete` or `Évacuation terminée` after the second press.
-3. Verify the tools, each returned Pal, and all five combat Pals. If evacuation fails, some items or Pals may already have been returned. Keep the mod installed, check your inventories, and fix the issue before repeating the command. After confirmation, save and exit the game. If the mirror is unavailable, the mod cannot remember the evacuation on the next launch. Fully restart Palworld between worlds during uninstallation.
-4. With the game closed, remove `SmartUtilities` from the active mod list. If you use junctions, detach the links without deleting their targets.
-
-**Compatibility** — BaseMonitor and PalDumper keep their shortcuts. Compatibility with PalWheel, InstantPalboxSearch and custom party sizes is unverified. Before changing `base_party_size` or adding a party size mod such as More Pal Slots, run Safe-Shrink. If the detected combat party size differs from the configuration, actions are suspended. Restore the previous configuration, evacuate, save, and exit before changing the size.
+**Compatibility** — BaseMonitor and PalDumper keep their shortcuts. Compatibility with PalWheel, InstantPalboxSearch and custom party sizes is unverified. Before changing `base_party_size` or adding a party size mod such as More Pal Slots, disable Utility Pals and empty its slots in every world. If the detected combat party size differs from the configuration, actions are suspended. Restore the previous configuration and follow the removal steps before changing the size.
 
 ## Building the release archives
 

@@ -17,7 +17,7 @@ def test_import_migrates_legacy_bindings_and_unlocks(lua):
         assert(cfg.linked.ground_mount=="Five" and not cfg.linked.water_mount)
         assert(cfg.hotkeys.flying_mount[1]=="J" and cfg.hotkeys.flying_mount[2]=="SHIFT")
         assert(not cfg.linked.axe and cfg.linked.rod=="P")
-        assert(cfg.hotkeys.shrink[1]=="E" and not cfg.hotkeys.menu and not cfg.hotkeys.tool_report)
+        assert(not cfg.hotkeys.shrink and not cfg.hotkeys.menu and not cfg.hotkeys.tool_report)
         assert(settings.resolve({}).progression=="milestones")
         for _,old in ipairs({"auto","palschema"}) do
             local config={progression=old,auto_mount=false}
@@ -34,15 +34,15 @@ def test_invalid_or_duplicate_bindings_fail_as_a_group(lua):
         local cfg, err = settings.resolve({mode_water_mount="custom",key_water_mount={key="ONE",modifiers={"ALT"}}})
         assert(not cfg and err:find("tool_grapple") and err:find("water_mount"))
         assert(not settings.resolve({master_key="custom",custom_master="ONE"}))
-        assert(not settings.resolve({key_shrink={key="E", modifiers={"META"}}}))
-        assert(not settings.resolve({key_shrink=false}))
-        assert(not settings.resolve({key_shrink={key="E", modifiers=false}}))
-        assert(not settings.resolve({key_shrink={key="E", modifiers={"SHIFT","SHIFT"}}}))
-        assert(not settings.resolve({key_shrink={key="E", modifiers={[2]="CONTROL"}}}))
+        assert(not settings.resolve({key_tool_axe={key="E", modifiers={"META"}}}))
+        assert(not settings.resolve({key_tool_axe=false}))
+        assert(not settings.resolve({key_tool_axe={key="E", modifiers=false}}))
+        assert(not settings.resolve({key_tool_axe={key="E", modifiers={"SHIFT","SHIFT"}}}))
+        assert(not settings.resolve({key_tool_axe={key="E", modifiers={[2]="CONTROL"}}}))
         assert(not settings.resolve({key_ground_mount="F9000"}))
         assert(not settings.resolve({double_tap_ms=-1}))
         cfg = assert(settings.resolve({master_key="custom", custom_master="G", key_tool_rod="H"}))
-        assert(cfg.master=="G" and cfg.hints.tool_rod=="G+H" and cfg.hints.shrink=="Ctrl+Shift+E")
+        assert(cfg.master=="G" and cfg.hints.tool_rod=="G+H")
     """)
 
 
@@ -73,7 +73,7 @@ def test_broken_bindings_or_optional_menu_cannot_abort_startup(lua, tmp_path):
     lua.execute("""
         local config=require("config")
         local open=require("SmartUtilities.darn_menu").open
-        for _,bad in ipairs({{hotkeys=1}, {tool_keys={axe=2}}, {hotkeys={shrink=true}},
+        for _,bad in ipairs({{hotkeys=1}, {tool_keys={axe=2}}, {hotkeys={tool_rod=true}},
             {debug_unlock_all="false"}, {species={MyPal={saddle=1}}}, {toast_duration_frames="300"}}) do
             local cfg,_,issue=open("missing",bad,print)
             assert(issue and cfg.progression=="milestones" and cfg.toast_duration_frames==300)
@@ -87,7 +87,7 @@ def test_broken_bindings_or_optional_menu_cannot_abort_startup(lua, tmp_path):
         local cfg=open(root.."/SmartUtilities",config,print)
         assert(cfg.progression=="free")
         dofile(main)
-        assert(timers[900] and bindings["69:2+4"])
+        assert(timers[900] and not bindings["69:2+4"])
     """)
 
 
@@ -131,9 +131,7 @@ def test_menu_explains_secondary_roles_and_custom_keys_in_both_languages(lua):
             assert(fields.allow_hybrid_mounts.help:find(lang=="fr" and "Terre" or "Ground"))
             assert(fields.custom_master.dependsOn=="master_key" and fields.custom_master.dependsValue=="custom")
             assert(fields.custom_master.help:find(lang=="fr" and "lettre" or "letter"))
-            assert(fields.mode_shrink.help:find("5"))
             assert(not fields.mode_tool_prepare and not fields.mode_tool_remove)
-            assert(fields.mode_shrink.help:find(lang=="fr" and "outils" or "tools"))
             local report=fields.mode_tool_report
             assert(report.help:find(lang=="fr" and "ressource visée" or "targeted resource"))
             assert(report.values[1].value=="custom" and report.values[1].label==(lang=="fr" and "Activé" or "On"))
@@ -186,7 +184,13 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
                 if opt.kind=="keychord" then n=n+1 end
             end
         end
-        assert(n==10)
+        assert(n==9)
+        assert(writers.apply(path,{utility_pals=false,utility_tools=false,mode_sphere="custom",key_sphere="R"}))
+        assert(poll() and cfg.sphere_input=="R" and cfg.utility_pals and cfg.utility_tools)
+        assert(writers.apply(path,{smart_spheres=false}))
+        assert(poll() and not cfg.sphere_input and not cfg.smart_spheres)
+        assert(writers.apply(path,{smart_spheres=true,utility_pals=true,utility_tools=true,mode_sphere="native"}))
+        assert(poll() and cfg.smart_spheres and not cfg.sphere_input)
         local function controls()
             local page=schemas.loadAll(dir,print)[1]
             local indexed={}
@@ -238,7 +242,7 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
 
 
 @pytest.mark.parametrize("debug", [False, True])
-def test_only_evacuation_prompt_bypasses_debug_and_every_message_is_prefixed(lua, tmp_path, debug):
+def test_gameplay_toasts_require_debug_and_use_prefix(lua, tmp_path, debug):
     from test_pickaxe import inventory, start
 
     lua.globals().debug_enabled = debug
@@ -266,19 +270,10 @@ def test_only_evacuation_prompt_bypasses_debug_and_every_message_is_prefixed(lua
         else
             assert(#messages==0)
         end
-        evacuate()
-        assert(messages[#messages].text:find("[SmartUtilities] Release and repeat",1,true)==1)
-        timers[400]()
-        assert(party:Num()==5)
-        if debug_enabled then
-            assert(messages[#messages].text:find("[SmartUtilities] Evacuation complete",1,true)==1)
-        else
-            assert(#messages==1)
-        end
     """)
 
 
-def test_master_key_gestures_direct_mount_and_confirmation(lua, tmp_path):
+def test_master_key_gestures_direct_mount_without_maintenance_shortcut(lua, tmp_path):
     from test_pickaxe import inventory
 
     scripts = setup_host(lua, tmp_path)
@@ -295,20 +290,7 @@ def test_master_key_gestures_direct_mount_and_confirmation(lua, tmp_path):
         timers[350]()
         keys.G=true sample() keys={} sample()
         assert(active==-1)
-        local trigger=bindings["69:2+4"]
-        keys.E=true trigger() sample() trigger()
-        assert(not timers[400] and not timers[5000])
-        keys={} sample()
-        timers[5000]()
-        trigger() sample()
-        assert(not timers[400])
-        pc.bShowMouseCursor=true sample()
-        pc.bShowMouseCursor=false trigger() sample()
-        assert(not timers[400])
-        trigger()
-        assert(timers[400] and party:Num()==9)
-        timers[400]()
-        assert(party:Num()==5 and box:Get(0).pal==wolf)
+        assert(not bindings["69:2+4"])
     """)
 
 
@@ -332,7 +314,7 @@ def test_unbound_actions_give_setup_instructions_and_bound_actions_show_real_key
     lua.execute("""
         local i=require("SmartUtilities.i18n")
         local msg=i.message("en", {}, "tool_layout")
-        assert(msg:find("Darn Mod Options") and msg:find("config.lua") and not msg:find("F5"))
+        assert(msg:find("Darn Mod Options → Smart Utilities → Diagnostic") and msg:find("config.lua") and not msg:find("F5"))
         msg=i.message("fr", {tool_report="Ctrl+K"}, "tool_layout")
         assert(msg:find("Ctrl+K",1,true) and not msg:find("F6"))
     """)
@@ -451,7 +433,7 @@ def test_repeated_controller_restarts_keep_native_conflicts_out_of_toasts(lua, t
         timers[900]()
         assert(#messages==0,table.concat(messages," / "))
         assert(pages==1 and fields.master_key.note=="Conflict")
-        assert(fields.master_key.help=="Palworld · Direct attack order")
+        assert(fields.master_key.help:find("Tap") and fields.master_key.help:find("Direct attack order"))
         assert(fields.key_tool_rod.help=="Palworld · Pal commands")
         pc.bShowMouseCursor=true timers[900]()
         mappings.DirectAttackOrder=nil
@@ -475,3 +457,34 @@ def test_auto_language_is_resolved_on_the_game_thread(lua, tmp_path):
     """)
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
     lua.execute("assert(not cultures) timers[900]() assert(cultures==1)")
+
+
+def test_module_switches_and_effective_bindings(lua):
+    lua.execute("""
+        local settings = require("SmartUtilities.settings")
+        local page = require("SmartUtilities.menu_schema").build("en")
+        local fields = {}
+        for i, section in ipairs(page.sections) do
+            if i > 1 then assert(section.collapsed) end
+            for _, opt in ipairs(section.options) do fields[opt.path] = opt end
+        end
+        for i, id in ipairs({"utility_pals","utility_tools","smart_spheres"}) do
+            assert(page.sections[1].options[i].path == id and page.defaults[id])
+        end
+        assert(not fields.key_shrink and fields.key_sphere.live)
+        assert(fields.mode_tool_axe.dependsOn=="utility_tools" and fields.progression.dependsOn=="utility_pals")
+        local user={utility_pals=false, mode_ground_mount="custom", key_ground_mount="R",
+            mode_sphere="custom", key_sphere="R"}
+        local cfg=assert(settings.resolve(user))
+        assert(not cfg.hotkeys.ground_mount and cfg.linked.axe and cfg.sphere_input=="R")
+        user.utility_pals=true
+        assert(not settings.resolve(user))
+        user.smart_spheres=false
+        assert(settings.resolve(user).hotkeys.ground_mount)
+        local empty=assert(settings.resolve({mode_sphere="custom"}))
+        assert(not empty.sphere_input)
+        local alone=assert(settings.resolve({utility_pals=false,utility_tools=false,
+            master_key="custom",custom_master="R",mode_sphere="custom",key_sphere="R"}))
+        assert(alone.sphere_input=="R" and not alone.bindings.master_key)
+        assert(fields.key_sphere.dependsOn=="smart_spheres")
+    """)

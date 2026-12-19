@@ -7,8 +7,7 @@ local function validate(data)
         if type(world) ~= "string" or type(players) ~= "table" then return nil end
         for uid, record in pairs(players) do
             if type(uid) ~= "string" or type(record) ~= "table" or type(record.slots) ~= "table"
-                or math.type(record.base) ~= "integer" or record.base < 1
-                or (record.evacuated ~= nil and type(record.evacuated) ~= "boolean") then return nil end
+                or math.type(record.base) ~= "integer" or record.base < 1 then return nil end
             local seen = {}
             for key, id in pairs(record.slots) do
                 if not roles[key] or type(id) ~= "string" or id == "" or seen[id] then return nil end
@@ -30,12 +29,12 @@ function store.load(path, world, player)
     if data then return (data[world] or {})[player] or { slots = {} } end
 end
 
-function store.save(path, world, player, base, slots, evacuated)
+function store.save(path, world, player, base, slots)
     if not world or not player then return false end
     local data = read(path)
     if not data then return false end
     data[world] = data[world] or {}
-    data[world][player] = { base = base, slots = slots, evacuated = evacuated == true }
+    data[world][player] = { base = base, slots = slots }
     return journal.save(path, data, validate, true)
 end
 

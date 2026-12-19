@@ -96,6 +96,7 @@ local function accepts(ui, cell, pal)
 end
 
 local function accepts_drag(ui, cell, drag)
+    if ui.cfg.utility_pals == false then return false end
     if not drag or not drag.id or drag.cancelled or drag.released then return false end
     if drag.outgoing or drag.combat then
         local row = cell.row
@@ -128,6 +129,7 @@ local function drop(ui, widget, _, operation, combat)
     local party = drag.combat or (drag.outgoing and combat)
     local target = drag.pal or adapter.palbox_cell(ui.ctx, source, party, ui.cfg.base_party_size)
     if not target then return end
+    if ui.cfg.utility_pals == false and (party or target.stable_id or target.worker_container_id) then return end
     if drag.outgoing and target.stable_id and not party and not accepts(ui, cell, target) then return end
     defer(ui, cell, function()
         if drag.cancelled or adapter.cancelled_drag(ui.pc) then return end

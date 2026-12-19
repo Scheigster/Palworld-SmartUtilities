@@ -7,7 +7,8 @@ For Palworld 1.1 on Windows (Steam build 27199634), single-player, UE4SS v4.0.0 
 - Assign ground, water and flying mounts and a glider in the Palbox. Compare compatible Pals by travel stats or passive skills. Unlock slots through tower victories or choose Free mode.
 - Tap Left Alt to call or recall a mount, double-tap to call the flying mount and use the normal jump input to glide. Utility mounts stay out of combat rotation.
 - Store a grapple, pickaxe, axe and fishing rod in dedicated inventory slots. Use Left Alt near a resource to equip the suggested tool or hold it to aim the grapple.
-- Aim at a wild Pal to see a sphere recommendation and estimated capture chance. Use the regular sphere-switch key to select it.
+- Aim at a wild Pal to see a sphere recommendation and estimated capture chance. Use the regular sphere-switch key or choose a separate key to keep manual cycling available.
+- Turn each module on or off independently under Essentials. Disabled modules let you withdraw Pals and tools until their slots are empty.
 - Configure shortcuts, progression and gameplay in English or French through the optional DarnMenu integration or the configuration file.
 
-**Before removing Smart Utilities**, [evacuate the extra slots](README.md#saves-and-uninstallation) in every affected world and verify the returned Pals and tools. Keep a separate backup of your saves.
+**Before removing Smart Utilities**, [disable both slot modules and empty their slots](README.md#saves-and-uninstallation) in every affected world and verify the returned Pals and tools. Keep a separate backup of your saves.

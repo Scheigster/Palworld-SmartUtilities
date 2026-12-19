@@ -35,7 +35,7 @@ def test_auto_creation_preserves_nonempty_or_foreign_journal(lua, tmp_path, reco
     path.write_text(original)
     lua.execute("""
         timers[900]()
-        evacuate()
+        disable_tools()
         assert(loadout:Num()==6 and loadout:Get(4).item==pick and swaps==0 and not timers[400])
     """)
     assert path.read_text() == original
@@ -97,7 +97,7 @@ def test_switch_through_all_roles_and_restore_full_grid(lua, tmp_path):
     """)
 
 
-def test_bag_replacement_and_evacuation_reserve_space(lua, tmp_path):
+def test_bag_replacement_and_manual_removal_reserve_space(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""
         backpack()
@@ -111,10 +111,11 @@ def test_bag_replacement_and_evacuation_reserve_space(lua, tmp_path):
         loadout:Get(4).item=item("Other",703)
         bag:Get(2).item=item("Wood",704)
         bag:Get(3).item=item("Wood",705)
-        evacuate() settle()
+        disable_tools() settle()
         assert(loadout:Num()==10 and loadout:Get(7).item==pick and loadout:Get(8).item==b)
         bag:Get(3).item=nil
-        evacuate() settle()
+        choose(7) choose(8)
+        disable_tools() settle()
         assert(loadout:Num()==6 and bag:Get(0).item==pick and bag:Get(3).item==b and bag:Get(1).item==a)
     """)
     assert not list(tmp_path.glob("tools-*"))
@@ -368,7 +369,7 @@ def test_changed_pair_blocks_selection_return_and_removal(lua, tmp_path, change)
     lua.execute(change)
     lua.execute("""
         press("Two","LeftAlt") settle()
-        evacuate() settle()
+        disable_tools() settle()
         assert(exchanges==1 and index==4 and swaps==1 and loadout:Num()>6)
     """)
     assert json.loads(next(tmp_path.glob("tools-*.json")).read_text())["swap"]["home"] == 7
@@ -401,7 +402,7 @@ def test_interrupted_borrow_never_overrides_selection(lua, tmp_path, change):
     lua.execute('settle() assert(swaps==2 and selections==0 and loadout:Get(4).item==pick)')
 
 
-def test_legacy_marker_can_only_restore_original_pair_then_remove(lua, tmp_path):
+def test_legacy_marker_cannot_be_removed_automatically(lua, tmp_path):
     start(lua, tmp_path)
     inventory(lua, unlocked=5)
     marker = tmp_path / ("pickaxe-" + "a" * 32 + "-0-0-0-1.json")
@@ -433,13 +434,11 @@ def test_legacy_marker_can_only_restore_original_pair_then_remove(lua, tmp_path)
         index=4
         timers[900]()
         assert(loadout:Num()==7 and index==4)
-        evacuate() settle()
+        disable_tools() settle()
         assert(loadout:Get(4).item==pick and index==4 and extra.item==original)
-        loadout:Get(3).item=nil
-        evacuate() settle()
-        assert(loadout:Num()==6 and loadout:Get(3).item==pick and loadout:Get(4).item==original and index==1)
+        assert(loadout:Num()==7)
     """)
-    assert not marker.exists() and not swap.exists()
+    assert marker.exists() and swap.exists()
 
 
 def test_repeat_digit_taps_while_holding_alt_never_mount(lua, tmp_path):
@@ -455,43 +454,11 @@ def test_repeat_digit_taps_while_holding_alt_never_mount(lua, tmp_path):
     """)
 
 
-@pytest.mark.parametrize("full", [False, True])
-def test_one_confirmation_stows_and_evacuates_tools_before_recalling_pals(lua, tmp_path, full):
-    ready(lua, tmp_path)
-    lua.globals().full = full
-    lua.execute("""
-        choose(7,4)
-        local old=full and item("Other",666) or nil
-        loadout:Get(4).item=old
-        press("Two","LeftAlt") settle()
-        active=5
-        if full then
-            evacuate() settle()
-            assert(active==5 and index==4 and exchanges==1 and not timers[400])
-            backpack()
-        end
-        box:Get(1).pal=pal(99,"Garm")
-        evacuate() settle()
-        assert(active==5 and index==4 and loadout:Num()==10 and not timers[400])
-        box:Get(1).pal=nil
-        evacuate()
-        assert(active==5 and not timers[400])
-        settle()
-        assert(index==1 and loadout:Num()==6 and active==-1)
-        if full then assert(loadout:Get(4).item==old and bag:Get(0).item==pick)
-        else assert(loadout:Get(4).item==pick) end
-        timers[400]()
-        assert(party:Num()==5 and box:Get(0).pal==wolf)
-    """)
-    assert not list(tmp_path.glob("tools-*"))
-    assert json.loads((tmp_path / "state_store.json").read_text())["a"*32]["0-0-0-1"]["evacuated"]
-
-
 def test_corrupt_mirror_is_preserved(lua, tmp_path):
     ready(lua, tmp_path)
     path = next(tmp_path.glob("tools-*.json"))
     path.write_text("invalid")
-    lua.execute("evacuate() timers[900]() assert(loadout:Num()==10 and swaps==0)")
+    lua.execute("disable_tools() timers[900]() assert(loadout:Num()==10 and swaps==0)")
     assert path.read_text() == "invalid"
 
 
@@ -507,7 +474,7 @@ def test_inconsistent_tool_record_blocks_removal_and_is_preserved(lua, tmp_path,
     path = next(tmp_path.glob("tools-*.json"))
     data = json.dumps({**json.loads(path.read_text()), **damage})
     path.write_text(data)
-    lua.execute("evacuate() settle() assert(loadout:Num()==10 and swaps==0)")
+    lua.execute("disable_tools() settle() assert(loadout:Num()==10 and swaps==0)")
     assert path.read_text() == data
     store = lua.eval('require("SmartUtilities.tool_store")')
     record, journal, err = store.load(tmp_path.as_posix(), lua.table(world="a" * 32, player="0-0-0-1"))
@@ -553,129 +520,6 @@ def test_item_manager_read_failure_cancels_the_move(lua, tmp_path):
         choose(7,4)
         assert(swaps==0 and loadout:Get(4).item==pick and loadout:Get(7):IsEmpty())
     """)
-
-
-def borrow_pickaxe_on_full_grid(lua, tmp_path):
-    ready(lua, tmp_path)
-    lua.execute("""
-        backpack()
-        for i,name in ipairs({"GrapplingGun4","Pickaxe_Steal","Axe_Steal","FishingRod_03_1"}) do
-            bag:Get(i-1).item=item(name,800+i)
-            choose(5+i,-i)
-        end
-        loadout:Get(4).item=item("Other",666)
-        index=4
-        previous=loadout:Get(4).item
-        displaced=loadout:Get(3).item
-        borrowed=loadout:Get(7).item
-        press("Two","LeftAlt") settle()
-        assert(index==3 and exchanges==1 and swaps==4 and loadout:Get(3).item==borrowed)
-        active=5
-    """)
-
-
-@pytest.mark.parametrize("stale_until", [250, 750, 2000])
-def test_full_grid_evacuation_waits_for_stable_hand_before_swap(lua, tmp_path, stale_until):
-    borrow_pickaxe_on_full_grid(lua, tmp_path)
-    lua.globals().stale_until = stale_until
-    lua.execute("""
-        local shooter=pc.Pawn.ShooterComponent
-        local get=shooter.GetHasWeapon
-        local stale=obj({GetItemId=function() return borrowed end})
-        elapsed=0
-        function shooter:GetHasWeapon()
-            if elapsed<=stale_until then return stale end
-            return get(self)
-        end
-        evacuate()
-        while elapsed<=stale_until do
-            assert(step(), "hand confirmation stopped at "..elapsed.." ms")
-            assert(exchanges==1 and swaps==4 and not timers[400])
-        end
-        assert(index==4 and selections==2 and exchanges==1 and not timers[400])
-        settle()
-        assert(exchanges==2 and selections==2 and loadout:Get(3).item==displaced)
-        assert(loadout:Num()==6 and swaps==8 and bag:Get(1).item==borrowed)
-        timers[400]()
-        assert(party:Num()==5)
-    """)
-
-
-@pytest.mark.parametrize("change", ["stuck", "selection", "displaced", "menu"])
-def test_late_hand_evacuation_aborts_without_retrying_or_moving_items(lua, tmp_path, change):
-    borrow_pickaxe_on_full_grid(lua, tmp_path)
-    lua.globals().change = change
-    lua.execute("""
-        local shooter=pc.Pawn.ShooterComponent
-        local get=shooter.GetHasWeapon
-        local stale=obj({GetItemId=function() return borrowed end})
-        function shooter:GetHasWeapon() return stale end
-        elapsed=0
-        evacuate()
-        while elapsed<750 do assert(step()) end
-        assert(index==4 and exchanges==1 and swaps==4)
-        if change=="selection" then index=2 end
-        if change=="displaced" then loadout:Get(7).item=item("Other",777) end
-        if change=="menu" then pc.bShowMouseCursor=true end
-        if change~="stuck" then shooter.GetHasWeapon=get end
-        settle()
-        if change=="stuck" then assert(elapsed>750 and elapsed<=3500)
-        else assert(elapsed==1000) end
-        assert(selections==2 and exchanges==1 and swaps==4 and not timers[400])
-        assert(active==5 and party:Num()==9 and loadout:Num()==10 and loadout:Get(3).item==borrowed)
-    """)
-    record = json.loads(next(tmp_path.glob("tools-*.json")).read_text())
-    assert record["swap"]["index"] == 3 and "edit" not in record
-
-
-def test_full_grid_evacuation_rechecks_displaced_item_while_waiting(lua, tmp_path):
-    borrow_pickaxe_on_full_grid(lua, tmp_path)
-    lua.execute("""
-        evacuate()
-        assert(step() and index==4 and exchanges==1)
-        local replacement=item("Other",777)
-        loadout:Get(7).item=replacement
-        settle()
-        assert(exchanges==1 and selections==2 and swaps==4 and not timers[400])
-        assert(loadout:Get(7).item==replacement and loadout:Get(3).item==borrowed and active==5)
-    """)
-    assert "swap" in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
-
-
-@pytest.mark.parametrize("failure", ["selection", "transfer"])
-def test_full_grid_evacuation_stops_at_unconfirmed_stow(lua, tmp_path, failure):
-    borrow_pickaxe_on_full_grid(lua, tmp_path)
-    lua.globals().failure = failure
-    lua.execute("""
-        local logs={}
-        print=function(s) logs[#logs+1]=s end
-        requests=0
-        if failure=="selection" then
-            function selector:SetWeaponLoadoutIndex(i) assert(i==4) requests=requests+1 end
-        else
-            function net:RequestSwap_ToServer() requests=requests+1 end
-        end
-        evacuate() settle()
-        assert(requests==1 and exchanges==1 and swaps==4 and not timers[400])
-        assert(active==5 and party:Num()==9 and loadout:Num()==10 and loadout:Get(4).item==previous)
-        assert(loadout:Get(3).item==borrowed and loadout:Get(7).item==displaced)
-        output=table.concat(logs)
-    """)
-    journal = next(tmp_path.glob("tools-*.json"))
-    record = json.loads(journal.read_text())
-    assert record["swap"]["index"] == 3 and "edit" not in record
-    assert f"Unconfirmed {failure}" in lua.globals().output
-    lua.execute("""
-        index=2
-        for i=1,40 do sample() settle() end
-        assert(requests==1 and swaps==4 and active==5 and not timers[400])
-        if failure=="selection" then
-            assert(exchanges==2 and loadout:Get(3).item==displaced and loadout:Get(7).item==borrowed)
-        else
-            assert(exchanges==1 and loadout:Get(3).item==borrowed and loadout:Get(7).item==displaced)
-        end
-    """)
-    assert ("swap" in json.loads(journal.read_text())) == (failure == "transfer")
 
 
 def test_failed_return_keeps_journal_for_manual_retry(lua, tmp_path):
@@ -1046,7 +890,7 @@ def test_manual_return_cannot_abandon_displaced_item(lua, tmp_path):
         loadout:Get(4).item=nil
         bag:Get(0).item=pick
         choose(7,-1)
-        evacuate() settle()
+        disable_tools() settle()
         assert(loadout:Num()==10 and bag:Get(0).item==pick and loadout:Get(7).item==displaced)
         assert(swaps==1 and exchanges==1)
     """)
@@ -1258,7 +1102,7 @@ def test_azerty_order_wheel_does_not_consume_physical_alt_four(lua, tmp_path):
     """)
 
 
-def test_tool_slots_remain_rooted_until_evacuation(lua, tmp_path):
+def test_tool_slots_remain_rooted_until_manual_removal(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""
         local extra={loadout:Get(6),loadout:Get(7),loadout:Get(8),loadout:Get(9)}
@@ -1267,37 +1111,24 @@ def test_tool_slots_remain_rooted_until_evacuation(lua, tmp_path):
         choose(7,4)
         press("Two","LeftAlt") settle()
         assert(index==4 and loadout:Get(4).item==pick)
-        evacuate() settle()
+        press("Two","LeftAlt") settle()
+        choose(7) disable_tools()
         assert(loadout:Num()==6 and loadout:Get(4).item==pick)
         collect_slots(extra)
         for _,cell in ipairs(extra) do assert(not cell:IsValid()) end
     """)
 
 
-def test_disabling_automatic_creation_keeps_native_slots_and_allows_evacuation(lua, tmp_path):
-    lua.execute('require("config").enable_tool_slots=false')
-    start(lua, tmp_path)
-    inventory(lua)
-    lua.execute("""
-        timers[900]()
-        assert(loadout:Num()==6 and not bindings["117:2"] and not bindings["116:2"])
-        evacuate() timers[400]()
-        assert(party:Num()==5 and loadout:Num()==6)
-    """)
-    assert not list(tmp_path.glob("tools-*"))
-
-
-def test_unarmed_player_can_evacuate_stored_tools_to_bag(lua, tmp_path):
+def test_unarmed_player_can_remove_stored_tools_to_bag(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""
         backpack()
         choose(7,4)
         index=-1
         function pc.Pawn.ShooterComponent:GetHasWeapon() return nil end
-        evacuate() settle()
+        choose(7) disable_tools()
         assert(loadout:Num()==6 and bag:Get(0).item==pick and selections==0)
-        timers[400]()
-        assert(party:Num()==5)
+        assert(party:Num()==9)
     """)
 
 
@@ -1351,7 +1182,7 @@ def test_multicutter_shortcuts_preserve_physical_home_across_reloads(lua, tmp_pa
     assert record["version"] == 1 and set(record["slots"]) == {str(home)} and "swap" not in record
 
 
-def test_two_multicutters_survive_replacement_reload_and_evacuation(lua, tmp_path):
+def test_two_multicutters_survive_replacement_reload_and_manual_removal(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""
         backpack()
@@ -1364,7 +1195,8 @@ def test_two_multicutters_survive_replacement_reload_and_evacuation(lua, tmp_pat
         assert(loadout:Get(7).item==a and loadout:Get(8).item==b and loadout:Num()==10)
         press("Three","LeftAlt") settle()
         assert(loadout:Get(index).item==b and loadout:Get(7).item==a)
-        evacuate() settle()
+        press("Three","LeftAlt") settle()
+        choose(7) choose(8) disable_tools()
         assert(loadout:Num()==6 and bag:Get(0).item==pick and bag:Get(1).item==axe)
         assert(bag:Get(2).item==a and bag:Get(3).item==b)
     """)

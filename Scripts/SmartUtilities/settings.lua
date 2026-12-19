@@ -9,17 +9,16 @@ settings.actions = {
     { id = "water_mount", key = "SIX", old = "NUM_TWO" },
     { id = "flying_mount", key = "SEVEN", old = "NUM_THREE" },
     { id = "smart", key = "M", optional = true },
-    { id = "shrink", key = "E", modifiers = { "CONTROL", "SHIFT" } },
     { id = "tool_report", key = "D", optional = true },
 }
 local shortcuts = require("SLib.shortcuts")
 local modifiers = shortcuts.modifiers
 for _, action in ipairs(settings.actions) do
     action.linked = action.role or (action.old and action.id)
-    action.confirm = action.id == "shrink"
 end
 
 settings.defaults = {
+    utility_pals = true, utility_tools = true, mode_sphere = "native", key_sphere = "-",
     language = "auto", progression = "milestones", allow_hybrid_mounts = true, require_saddle = true,
     auto_mount = true, context_tools = true, smart_spheres = true, sphere_target_rate = 65, sphere_min_rate = 15,
     block_in_arena = true, double_tap_ms = 300,
@@ -29,8 +28,8 @@ settings.defaults = {
     custom_master = "G",
 }
 for _, a in ipairs(settings.actions) do
-    settings.defaults["mode_" .. a.id] = a.optional and "off" or a.modifiers and "custom" or "master"
-    settings.defaults["key_" .. a.id] = a.modifiers and { key = a.key, modifiers = a.modifiers } or a.key
+    settings.defaults["mode_" .. a.id] = a.optional and "off" or "master"
+    settings.defaults["key_" .. a.id] = a.key
 end
 
 local function chord(spec)
@@ -77,9 +76,6 @@ function settings.import(config)
             if a.id == "smart" then
                 old = spec[1] == "LEFT_ALT" or (spec[1] == "F" and spec[2] == "ALT" and #spec == 2)
                 if not old then user.gestures = false end
-            elseif a.id == "shrink" then
-                old = spec[1] == "NUM_ZERO" and #spec == 3 and
-                    ((spec[2] == "CONTROL" and spec[3] == "ALT") or (spec[3] == "CONTROL" and spec[2] == "ALT"))
             end
             if not old then user[mode], user[key] = "custom", chord(spec) end
         end
@@ -88,6 +84,7 @@ function settings.import(config)
 end
 
 settings.enums = {
+    mode_sphere = { "native", "custom" },
     language = { "auto", "fr", "en" }, progression = { "milestones", "free" },
     master_key = { "LEFT_ALT", "LEFT_CONTROL", "LEFT_SHIFT", "custom" },
 }
@@ -118,7 +115,25 @@ function settings.resolve(user)
     end
     if not shortcuts.valid_key(cfg.custom_master) then return nil, "custom_master" end
     if not cfg.grapple_enabled then cfg.grapple_hold_ms = false end
-    return shortcuts.resolve(cfg, settings.actions)
+    local active = {}
+    for _, action in ipairs(settings.actions) do
+        local tool = action.role or action.id == "tool_report"
+        if (tool and cfg.utility_tools) or (not tool and cfg.utility_pals) then
+            active[#active + 1] = action
+        end
+    end
+    if type(cfg.key_sphere) ~= "string" then return nil, "key_sphere" end
+    if cfg.smart_spheres and cfg.mode_sphere == "custom" and cfg.key_sphere ~= "-" then
+        active[#active + 1] = { id = "sphere" }
+    end
+    local master_active = cfg.utility_tools or cfg.utility_pals
+    if not master_active then cfg.master_key = "LEFT_ALT" end
+    local resolved, issue, draft = shortcuts.resolve(cfg, active)
+    if not master_active then cfg.bindings.master_key = nil end
+    if not resolved then return nil, issue, draft end
+    -- The sphere key is sampled live and must never register a permanent UE4SS binding.
+    cfg.sphere_input, cfg.hotkeys.sphere = cfg.bindings.key_sphere, nil
+    return cfg
 end
 
 return settings

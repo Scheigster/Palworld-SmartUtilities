@@ -162,7 +162,7 @@ local function reduce_party(ctx, count, base, owner, widget)
         end
         menu_stash = {
             references = refs, count = count, container = container, token = ctx.token,
-            owner_class = owner or "Safe-Shrink", widget = widget, quiet_polls = 0, shrink_incomplete = true,
+            owner_class = owner or "Utility Pals", widget = widget, quiet_polls = 0, shrink_incomplete = true,
         }
         write_slots(container, array, refs, base)
         if owner then menu_stash.shrink_incomplete = false else clear_stash() end
@@ -182,20 +182,13 @@ function adapter.layout_matches(ctx, base)
     return adapter.party_size(ctx) == base + #slots.list and adapter.combat_size(ctx) == base
 end
 
-local function shrink_empty(ctx, base)
+function adapter.remove_empty_party_slots(ctx, base)
     local container = ctx.otomo_container
     if not adapter.layout_matches(ctx, base) then return false end
     for idx = 0, base - 1 do
         if not inspect(container, idx) then return false end
     end
     if not reduce_party(ctx, base + #slots.list, base) then return false end
-    update_size(base, base + #slots.list)
-    return true
-end
-
-function adapter.keep_evacuated(ctx, base)
-    if adapter.combat_size(ctx) ~= base then return false end
-    if adapter.party_size(ctx) ~= base then return shrink_empty(ctx, base) end
     update_size(base, base + #slots.list)
     return true
 end
@@ -256,11 +249,11 @@ local function swap(ctx, step)
     return true
 end
 
-function adapter.apply(ctx, steps, base, shrink)
+function adapter.apply(ctx, steps, base)
     if menu_stash or not adapter.layout_matches(ctx, base) then return false end
     for _, step in ipairs(steps) do
         local other, index = other_endpoint(ctx, step)
-        if (step.other_party or step.worker) and (shrink or #steps ~= 1) then return false end
+        if (step.other_party or step.worker) and #steps ~= 1 then return false end
         if step.other_party and (index < 0 or step.party == index) then return false end
         if step.party < base or not matches(ctx.otomo_container, step.party, step.outgoing)
             or not matches(other, index, step.incoming) then return false end
@@ -281,9 +274,8 @@ function adapter.apply(ctx, steps, base, shrink)
             return false
         end
     end
-    local ok = not shrink or shrink_empty(ctx, base)
     refresh_glider(ctx)
-    return ok
+    return true
 end
 
 
@@ -2084,9 +2076,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
         end
         adapter.guard_orders(nil, log_fn or error_log)
         adapter.restore_utility_slots_after_ui(base, log_fn, true, error_log)
-        -- A setting reduced for the previous save can survive a trip to the title screen.
-        local target = base + #slots.list
-        update_size(target, target)
+        if cfg.utility_pals ~= false then update_size(base + #slots.list, base + #slots.list) end
     end)
     if not map_ok then error_log("Map cleanup hook unavailable: %s", tostring(map_error)) end
 

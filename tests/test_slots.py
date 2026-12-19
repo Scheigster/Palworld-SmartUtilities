@@ -115,7 +115,7 @@ def test_invalid_mirror_records_never_overwrite_another_world(lua, tmp_path):
 
     store = require_mod(lua, "SmartUtilities.state_store")
     path = tmp_path / "state_store.json"
-    for fields in ({"base": "5"}, {"evacuated": "false"}, {"slots": {"glider": ""}},
+    for fields in ({"base": "5"}, {"slots": {"glider": ""}},
                    {"slots": {"glider": "x", "ground_mount": "x"}}):
         data = json.dumps({"world": {"player": {"base": 5, "slots": {}, **fields}}})
         path.write_text(data)
@@ -147,7 +147,7 @@ def test_base_change_requires_recovery_only_while_old_slots_are_in_use(lua):
     assert m.layout_conflict(5, 6, 9, saved)
     assert m.layout_conflict(5, 5, 10, saved)
     assert m.layout_conflict(5, 5, 9, saved)
-    saved.evacuated = True
+    saved.slots = lua.table()
     assert not m.layout_conflict(5, 5, 9, saved)
     assert m.layout_conflict(5, 5, 10, saved)
 

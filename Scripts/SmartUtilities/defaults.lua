@@ -27,5 +27,8 @@ return {
     -- Example: MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }
     species = {},
     debug = false,
-    enable_tool_slots = true,
+    utility_pals = options.utility_pals,
+    utility_tools = options.utility_tools,
+    mode_sphere = options.mode_sphere,
+    key_sphere = options.key_sphere,
 }

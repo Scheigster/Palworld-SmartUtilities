@@ -77,6 +77,7 @@ local function choice(ui, role, other, lifted, snapshot)
 end
 
 local function pickup(ui, widget)
+    if ui.withdraw_only then return end
     if ui.state.size ~= 10 then return end
     local source = adapter.drag_source(widget, ui.state) or adapter.tool_lift(ui.pc, ui.state)
     if not source then return end
@@ -91,6 +92,7 @@ local function pickup(ui, widget)
 end
 
 local function drop(ui, role, drag)
+    if ui.withdraw_only then return end
     local state = ui.state
     local source, _, home = adapter.tool_lift(ui.pc, state)
     if home then return end
@@ -222,6 +224,7 @@ local function destination(ui, c, state, widget)
     local other = adapter.drop_destination(widget, state)
     if not other then return end
     local item = state.items[other]
+    if ui.withdraw_only and item.id then return end
     if item.id and not slots.accepts(c.role.key, item.name) then return end
     local submit = choice(ui, c.role, other, nil, state)
     return function()
@@ -246,6 +249,7 @@ local function click(ui, c)
 end
 
 local function quick(ui, widget)
+    if ui.withdraw_only then return end
     if not ui.state or ui.state.size ~= 10 then return end
     -- Sorting can rebind a bag button between two display polls.
     local state = ui.state
@@ -266,7 +270,8 @@ local function quick(ui, widget)
     end
 end
 
-local function read(ui, root, lang, keys, submit)
+local function read(ui, root, lang, keys, submit, withdraw_only)
+    ui.withdraw_only = withdraw_only
     local ctx = ui.ctx
     ui.lang, ui.keys, ui.submit = lang, keys, submit
     local state, why = adapter.tool_snapshot(ctx, true)
@@ -312,8 +317,8 @@ inventory = view.new({
 })
 
 local poll = inventory.poll
-function inventory.poll(ctx, root, lang, keys, submit, busy, refresh, page)
-    return poll(ctx, busy, refresh, page, root, lang, keys, submit)
+function inventory.poll(ctx, root, lang, keys, submit, busy, refresh, page, withdraw_only)
+    return poll(ctx, busy, refresh, page, root, lang, keys, submit, withdraw_only)
 end
 
 return inventory

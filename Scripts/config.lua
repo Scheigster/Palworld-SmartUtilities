@@ -1,5 +1,5 @@
 -- DarnMenu imports gameplay settings once into Mods/shared/SmartUtilities_user.lua.
--- Technical settings (party size, automatic tool slots, species, HUD duration, debug) stay here.
+-- Technical settings (party size, species, HUD duration, debug) stay here.
 local config = require("SmartUtilities.defaults")
 
 -- config.language = "auto"       -- auto, fr, en
@@ -10,6 +10,10 @@ local config = require("SmartUtilities.defaults")
 -- config.require_saddle = true
 -- config.auto_mount = true
 -- config.context_tools = false   -- Disable the world prompt and master-key tool selection.
+-- config.utility_pals = true
+-- config.utility_tools = true
+-- config.mode_sphere = "native" -- native or custom
+-- config.key_sphere = "-" -- Single key in custom mode, e.g. "R". A dash follows the game.
 -- config.smart_spheres = true    -- Show a 3D sphere prompt on aimed wild Pals.
 -- config.sphere_target_rate = 65 -- Target capture rate (%) for the suggested sphere.
 -- config.sphere_min_rate = 15    -- Minimum rate (%) before suggesting a sphere.
@@ -22,7 +26,6 @@ local config = require("SmartUtilities.defaults")
 -- config.grapple_hold_ms = 350  -- Hold the master key to aim. Set false to disable.
 -- config.toast_duration_frames = 300
 -- config.debug = false
--- config.enable_tool_slots = true -- Automatically extend a native six-slot loadout.
 
 -- Master key: LEFT_ALT, LEFT_CONTROL, LEFT_SHIFT, or a UE4SS letter, digit or function key.
 -- config.master_key = "LEFT_ALT"
@@ -38,7 +41,6 @@ local config = require("SmartUtilities.defaults")
 -- Standalone bindings override the master shortcut. Set false to disable.
 -- config.hotkeys.tool_pickaxe = { "P", "SHIFT" }
 -- config.hotkeys.ground_mount = { "G" }
--- config.hotkeys.shrink = { "E", "CONTROL", "SHIFT" }
 -- The diagnostic shortcut is optional.
 -- config.hotkeys.tool_report = { "D", "CONTROL", "SHIFT" }
 

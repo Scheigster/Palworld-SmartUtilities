@@ -340,6 +340,7 @@ local function submit(ui, action, row, pal)
 end
 
 local function open_picker(ui, row)
+    if ui.cfg.utility_pals == false then return end
     if not palbox.current(ui) or ui.busy or ui.build or not row.unlocked then return end
     if not same_context(ui, adapter.get_context()) then return end
     local key = row.role.key

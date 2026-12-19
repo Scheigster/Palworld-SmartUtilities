@@ -147,11 +147,12 @@ def test_rejected_second_swap_rolls_back_and_never_truncates_party(lua, tmp_path
             if a~=box:Get(1) and b~=box:Get(1) then swap(self,a,b) end
         end
         local steps={{party=5,box=0,outgoing="8-1-2-3"},{party=7,box=1,outgoing="9-1-2-3"}}
-        assert(not adapter.apply(ctx,steps,5,true))
+        assert(not adapter.apply(ctx,steps,5))
         assert(party:Num()==9 and party:Get(5).pal==wolf and party:Get(7).pal==flyer)
         assert(box:Get(0):IsEmpty() and box:Get(1):IsEmpty())
         ctx.net_container.RequestSwap_ToServer_Rep=swap
-        assert(adapter.apply(ctx,steps,5,true))
+        assert(adapter.apply(ctx,steps,5))
+        assert(party:Num()==9 and adapter.remove_empty_party_slots(ctx,5))
         assert(party:Num()==5 and party:Get(0).pal==combat)
         assert(box:Get(0).pal==wolf and box:Get(1).pal==flyer)
     """)
@@ -221,7 +222,7 @@ def test_startup_preserves_party_size_and_retires_num8_with_old_configs(lua, old
     """)
     lua.execute(f"dofile('{SCRIPTS_DIR.as_posix()}/main.lua')")
     assert lua.globals().setting.OtomoSlotNum == 9
-    expected = {"69:2+4", "53:1"}
+    expected = {"53:1"}
     assert set(lua.globals().bindings.keys()) == expected
     assert lua.globals().read_alt is not None
     lua.globals().tick()

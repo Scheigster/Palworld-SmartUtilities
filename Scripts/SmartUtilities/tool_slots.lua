@@ -84,7 +84,7 @@ end
 function slots.blocked(s, action)
     local reason = slots.activity_blocked(s, action)
     if reason then return reason end
-    if (s.direct or action == "tool_evacuate") and slots.unarmed(s) then return end
+    if s.direct and slots.unarmed(s) then return end
     local editing = action == "tool_edit"
     if editing and s.index == -1 and not s.selected then return end
     local role = s.direct and slots.list[s.index - 5]

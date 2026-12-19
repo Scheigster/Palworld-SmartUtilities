@@ -302,15 +302,14 @@ def test_diagnostic_reads_player_effects_by_full_granter_id_in_the_saddle(lua, t
     """)
 
 
-def test_delayed_recall_restores_order_before_safe_shrink_pauses_session(lua, tmp_path):
+def test_delayed_recall_restores_order_after_desummon(lua, tmp_path):
     start_host(lua, tmp_path, with_inventory=True)
     lua.execute("""
         function holder:SetActivateOtomoID_ToALL() end
         bindings[72]()
         timers[350]()
-        evacuate()
         assert(order==2 and active==5)
         active=-1
-        timers[400]()
-        assert(party:Num()==5 and order==1)
+        timers[900]()
+        assert(party:Num()==9 and order==1)
     """)

@@ -4,6 +4,15 @@ The [shared procedure](../../PalworldMods/docs/LIVE_TESTS.md) covers setting up 
 
 This guide covers the scenarios, autosave probe, and observations specific to SmartUtilities.
 
+## Module settings and uninstallation, December 19, 2026
+
+Steam Windows 1.1 build 27199634, DarnMenu 1.8.11, 2560 × 1440, isolated desktop, secondary solo copy only. The following checks supersede the earlier Safe-Shrink instructions. The original populated save, journals and settings were backed up, restored and verified by hash. Keep the captures private.
+
+- Start with four utility Pals, four tools and four free bag slots. On the previous build, perform individual Palbox returns and tool edits via the adapter. Save and exit without resizing, remove Smart Utilities from Mods, and reload. The next autosave and exit save both retained nine party slots and ten weapon slots. All 648 Pal IDs and item identities and quantities were accounted for. Removing the mod with empty extra slots does not restore native capacities.
+- Restore the populated baseline. Disable both slot modules and restart. The removal prompt identified both destinations. Slate right-clicks returned four Pals. Closing the Palbox reduced the party to five while the tool loadout stayed at ten. Right-click all four tools and close the inventory. The exit save contained five party slots and six weapon slots, 643 stored Pals, all five combat Pals and unchanged item identities and quantities.
+- With both slot modules off and a wild FlyingManta in view, the gauge displayed R and 87%. The native A key cycled from Tera to PalSphere_Master while the Mega suggestion remained visible. R selected Mega. Changing the custom key to A in the test profile without restarting updated the caption to A and restored the jump from Giga to Mega. Slate input exercises Unreal input, not a physical keyboard.
+- Restart with all modules on. The extra slots returned empty. Check Essentials and collapsed sections in English and French. The French gauge displayed R and 87 %. All 648 Pal IDs were preserved. One Yakisoba was missing from FoodEquip after the additional session. After restoring the original copy all six inventories, party and Palbox matched exactly.
+
 ## Release candidate checks, December 19, 2026
 
 Steam Windows 1.1 build 27199634, English, isolated solo desktop and read-only viewer. The starting packages were Smart Utilities 92ed065 (RC1 SHA-256 prefix `9B78AE15A623CA49`) and SLib 268dcb7 (1.11, `7D349FE64E788933`). Saves, item and Pal identifiers, screenshots and reports stay private. All indices below start at zero.

@@ -1,3 +1,5 @@
+import pytest
+
 from test_session import setup_host
 
 
@@ -171,10 +173,14 @@ def test_smart_spheres_settings_and_menu_schema(lua):
     """)
 
 
-def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_path):
+@pytest.mark.parametrize("binding", ["-", "TWO", "R"])
+def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_path, binding):
     scripts = setup_host(lua, tmp_path)
     lua.globals().main = (scripts / "main.lua").as_posix()
+    lua.globals().binding = binding
     lua.execute("""
+        local config=require("config")
+        config.mode_sphere, config.key_sphere = "custom", binding
         local owned_order = { "PalSphere", "PalSphere_Mega", "PalSphere_Giga", "PalSphere_Master", "PalSphere_Exotic" }
         local owned_counts = { PalSphere = 25, PalSphere_Mega = 15, PalSphere_Giga = 10, PalSphere_Master = 8, PalSphere_Exotic = 3 }
         local eq_idx = 1
@@ -345,6 +351,29 @@ def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_
             "Expected icon-only prompt without name or stock count, got: " .. joined)
         assert(prompt_pos and prompt_pos.Y > 30, "Place the row below the native HP bar")
 
+        if binding == "R" then
+            assert(joined:find("R"), joined)
+            loadout:ChangeNextBallLoadout()
+            for _=1,14 do sample_fn() end
+            assert(row.visible and eq_idx==2)
+            keys.R,keys.LeftAlt=true,true
+            sample_fn()
+            keys.LeftAlt=false
+            sample_fn()
+            assert(eq_idx==2 and row.visible)
+            keys.R=false
+            sample_fn()
+            keys.R=true
+            sync(canvas)
+            assert(eq_idx==2)
+            for _=1,5 do sample_fn() end
+            assert(eq_idx==4 and not row.visible)
+            keys.R=false
+            loadout:ChangeNextBallLoadout()
+            for _=1,14 do sample_fn() end
+            assert(eq_idx==5 and row.visible)
+            return
+        end
         owned_counts.PalSphere = 0
         loadout:ChangeNextBallLoadout()
         for _ = 1, 12 do sample_fn() end

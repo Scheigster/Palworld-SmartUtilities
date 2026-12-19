@@ -5,13 +5,22 @@ local sphere_prompt = require("SmartUtilities.sphere_prompt")
 local adapter = require("SmartUtilities.ue4ss_adapter")
 local logging = require("SmartUtilities.log")
 local log, trace = logging.write, logging.debug
+local input = require("SLib.inventory")
+local shortcuts = require("SLib.shortcuts")
 local smart = {}
+local custom_key, key_down
 local sphere_anchor, sphere_skip, sphere_jump = nil, 0, nil
 local idle = false
 local sphere_binding = { caption = "2", keys = { "Two", "E_AccentAigu" } }
 
-function smart.refresh_bindings()
+function smart.refresh_bindings(cfg)
     sphere_binding = adapter.sphere_change_binding()
+    custom_key = cfg and cfg.sphere_input
+    for _, key in ipairs(sphere_binding.keys) do
+        if key == custom_key then custom_key = nil end
+    end
+    if custom_key then sphere_binding.caption = shortcuts.caption(custom_key) end
+    key_down = false
 end
 
 function smart.reset()
@@ -81,7 +90,7 @@ local function step_sphere_jump(blocked)
     jump.attempts = jump.attempts + 1
 end
 
-local function handle_ball_changed(ctx, cur_ball, blocked)
+local function handle_switch(ctx, cur_ball, blocked)
     local cur = sphere_anchor
     if not cur or not cur.choice or not cur.target then return end
     local prev_ball = cur.last_ball
@@ -108,6 +117,19 @@ local function handle_ball_changed(ctx, cur_ball, blocked)
     end
 end
 
+local modifiers = { "LeftAlt", "RightAlt", "LeftControl", "RightControl", "LeftShift", "RightShift" }
+
+local function pressed_alone(pc)
+    local down = input.pressed(pc, custom_key)
+    local pressed = down and not key_down
+    key_down = down
+    if not pressed then return false end
+    for _, key in ipairs(modifiers) do
+        if input.pressed(pc, key) then return false end
+    end
+    return true
+end
+
 function smart.sample(ctx, cfg, lang, blocked, visibility_only, defer_search)
     -- The HUD callback may display a new suggestion, never advance the loadout.
     if visibility_only and sphere_jump then return end
@@ -117,6 +139,7 @@ function smart.sample(ctx, cfg, lang, blocked, visibility_only, defer_search)
         sphere_tracker:reset()
         return sphere_prompt.hide()
     end
+    local pressed = custom_key and not visibility_only and pressed_alone(ctx.pc)
     if sphere_jump then
         step_sphere_jump(blocked)
         return sphere_prompt.hide()
@@ -139,12 +162,14 @@ function smart.sample(ctx, cfg, lang, blocked, visibility_only, defer_search)
     -- Native sphere cycling can bypass ProcessEvent.
     if not visibility_only and sphere_anchor and sphere_anchor.last_ball then
         local cur_ball = adapter.current_sphere(ctx)
-        if cur_ball and cur_ball ~= sphere_anchor.last_ball then
+        if cur_ball and custom_key and cur_ball ~= sphere_anchor.last_ball then
+            sphere_skip = 0
+        elseif cur_ball and (pressed or (not custom_key and cur_ball ~= sphere_anchor.last_ball)) then
             if blocked(ctx) then
                 sphere_anchor, sphere_skip = nil, 0
                 return sphere_prompt.hide()
             end
-            handle_ball_changed(ctx, cur_ball, blocked)
+            if not custom_key or sphere_anchor.visible then handle_switch(ctx, cur_ball, blocked) end
             if sphere_jump then return end
         end
     end
