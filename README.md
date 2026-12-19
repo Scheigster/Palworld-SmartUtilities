@@ -1,18 +1,20 @@
 # Smart Utilities
 
-Four dedicated slots in Palworld's native party, alongside your combat Pals. Mounts stay out of the combat rotation. The glider works with the normal jump input. The mod does not simulate weight or partner passives.
+Keep your five combat Pals and bring a ground mount, a water mount, a flying mount and a glider. Four extra inventory slots hold your tools. Smart Spheres recommends a capture sphere when you aim at a wild Pal.
 
-**Target** — Palworld 1.1 on Windows (Steam 27199634), UE4SS v4.0.0, solo play or the co-op host. Remote clients and dedicated servers are unsupported.
+**Supported setup for 1.0** — Single-player on Palworld 1.1 for Windows (Steam build 27199634), UE4SS v4.0.0 and [SLib](https://github.com/Scheigster/PalworldSLib/releases) 1.11 or later in the 1.x series. Co-op hosts, remote clients and dedicated servers are outside the supported setup.
 
-**Status** — Tests on a copy of a solo save confirmed that the four tool slots were created automatically, all four utility Pals were restored, and all four Pals and two tools were evacuated. Use a copy for your first test.
+**Back up your saves before installation.** The extra slots are part of your save. [Evacuate them in every affected world](#saves-and-uninstallation) before removing the mod.
 
-**Required dependency** — Install [SLib](https://github.com/Scheigster/PalworldSLib) 1.11 or later (1.x) alongside Smart Utilities. A tool whose usual position is occupied moves to a compact slot between the bag and weapons. The game keeps QuickEquip for that row until the tool returns to its usual position. Palworld 1.1 testing covers solo play. Co-op hosting still needs verification.
+[Installation](#installation) · [Settings](#in-game-settings) · [Tools](#tools-in-the-inventory) · [Palbox](#in-the-palbox) · [Shortcuts](#shortcuts-outside-the-palbox) · [Progression](#progression-and-configuration) · [Changelog](CHANGELOG.md)
 
-SLib 1.11 provides validated JSON journals, translations, the Pal picker, HUD anchors, shortcuts and target tracking alongside session checks and tool readback scheduling. It includes the [inventory icon fix](https://github.com/Scheigster/PalworldSLib/commit/3b4a57c2b368aa563716468ebc9a78e830f381ee). Earlier builds can crash when you reopen Inventory after reloading a world.
+## Smart Spheres
+
+Carry at least two types of sphere. Press your normal sphere-switch key while the suggestion is visible to select the recommended sphere. Press again to cycle manually. By default, the mod recommends the cheapest sphere with an estimated chance of at least 65%. If none qualifies, it suggests the strongest available sphere only if it reaches 15%. Both thresholds are configurable.
 
 Smart Spheres shows the sphere switch key, the recommended sphere icon, and the estimated capture rate under a wild Pal's HP bar. For an Alpha Pal, the prompt appears on the boss bar at the top of the screen. If several bars are visible, the eligible Pal closest to the crosshair takes priority. The prompt disappears when you equip the recommended sphere.
 
-Smart Spheres works on its own. If [Sphere Pouch](https://github.com/Scheigster/PalworldSpherePouch) is active, the recommendation also considers the contents of the equipped pouch. Only load a lab save with its original modules and game build.
+Smart Spheres works on its own. If Sphere Pouch is active, recommendations also consider the contents of the equipped pouch.
 
 ## In-game settings
 
@@ -33,7 +35,7 @@ Under **Gameplay**, four options are enabled by default, including on existing p
 - **Block utility Pal work** prevents Pals in the four utility slots from taking jobs at bases or while exploring, even when ordered directly. Enable this option and select **Apply** to interrupt a job in progress. The Pal resumes following you. It keeps its work suitabilities, and other Pals can still work.
 - **Exclude utility bonuses** filters passive effects granted to the player and other Pals, including those from the glider. The Pal retains effects that apply to itself. Restart the game after changing this option.
 
-Deployment includes `Scripts/SmartUtilities/Combat.dll` for the tested Steam Windows 1.1 release (build 27199634). An alert appears if the DLL is missing, the executable differs, or the hooks fail. In that case, only the wheel's peaceful order is supported. In-game testing covered mounted attacks and order changes. Passive effects still need to be compared.
+Deployment includes `Scripts/SmartUtilities/Combat.dll` for the tested Steam Windows 1.1 release (build 27199634). Look for `Native combat filters ready` in `UE4SS.log` before loading a world. If the DLL is missing, the executable differs or the hooks fail, only the wheel's peaceful order is supported.
 
 ## Tools in the inventory
 
@@ -62,7 +64,7 @@ Repeat the shortcut for the active tool to return to the original item or to emp
 
 If an older save still has a tool borrowed from its slot, finish stowing it before reorganizing the slots. Use **Diagnostic** to check where the tool is.
 
-In-game tests verified dragging the pickaxe and axe from the bag, removing them by right-click, and equipping the pickaxe with Left Alt + 2.
+If another mod occupies a tool's usual position, the tool moves to a compact slot between the bag and weapons. The game keeps QuickEquip for that row until the tool returns to its usual position.
 
 ### Aim the grapple with Alt
 
@@ -86,7 +88,10 @@ Disable **Context tools** in DarnMenu to turn off both detection and prompts. Ma
 
 ## Installation
 
-Use Palworld **Steam Windows 1.1 (build 27199634)** with **UE4SS v4.0.0** and Lua 5.4. Install `Mods\SLib` under UE4SS first. For manual installation, extract the archive's `Mods` folder into `<Palworld>\Mods\NativeMods\UE4SS`. Check that the mod has `Mods\SmartUtilities\enabled.txt`, `Scripts\main.lua`, and `Scripts\SmartUtilities\Combat.dll`.
+1. Close Palworld and copy `%LOCALAPPDATA%\Pal\Saved\SaveGames` to a safe location. Start with a copy of your world.
+2. With UE4SS v4.0.0 installed, extract the `Mods` folder from the **SLib** runtime ZIP into `<Palworld>\Mods\NativeMods\UE4SS`. Do the same for the **Smart Utilities** runtime ZIP. GitHub's automatic source archives have a different layout.
+3. Under that UE4SS directory, check for `Mods\SLib\enabled.txt`, `Mods\SmartUtilities\enabled.txt`, `Mods\SmartUtilities\Scripts\main.lua` and `Mods\SmartUtilities\Scripts\SmartUtilities\Combat.dll`.
+4. Start Palworld. Before opening your save, check `UE4SS.log` for `Loaded 4 utility slots` and `Native combat filters ready`. Resolve dependency, configuration or party size errors first.
 
 ### From source
 
@@ -207,23 +212,27 @@ Each JSON journal is limited to 1 MiB. If a file is unreadable or oversized, kee
 The party menu retains all nine slots whenever a utility slot is occupied or unreadable. The mod checks that the list matches the local party before displaying combat and utility Pals separately. Saved slots remain intact. Manage utility Pals in the Palbox.
 
 1. For each affected world and character, free one slot per tool in the bag or in unlocked, inactive weapon slots, and one Palbox slot per utility Pal. Dismount if you have tools to return.
-2. Outside menus, press **Ctrl + Shift + E**. When prompted to confirm, release and repeat within **5 seconds**. Opening a menu or changing sessions cancels the request. The mod checks available space, stows the equipped tool, returns the tools, and restores the six native slots. It then rechecks the Palbox, recalls the mount, returns the Pals, and shrinks the party to five. Check the result in `UE4SS.log`.
-3. Verify the tools, each returned Pal, and all five combat Pals. If evacuation fails, some items or Pals may already have been returned. Keep the mod installed, check your inventories, and fix the issue before repeating the command. After confirmation, save and exit the game. If the mirror is unavailable, the mod cannot remember the evacuation on the next launch. Fully restart Palworld between worlds until switching through the title screen is validated.
+2. Outside menus, press **Ctrl + Shift + E**. When prompted to confirm, release and repeat within **5 seconds**. Opening a menu or changing sessions cancels the request. The mod checks available space, stows the equipped tool, returns the tools, and restores the six native slots. It then rechecks the Palbox, recalls the mount, returns the Pals, and shrinks the party to five. The on-screen prompt asks for confirmation only. Check `UE4SS.log` for `Evacuation complete` or `Évacuation terminée` after the second press.
+3. Verify the tools, each returned Pal, and all five combat Pals. If evacuation fails, some items or Pals may already have been returned. Keep the mod installed, check your inventories, and fix the issue before repeating the command. After confirmation, save and exit the game. If the mirror is unavailable, the mod cannot remember the evacuation on the next launch. Fully restart Palworld between worlds during uninstallation.
 4. With the game closed, remove `SmartUtilities` from the active mod list. If you use junctions, detach the links without deleting their targets.
 
-**Compatibility** — BaseMonitor and PalDumper keep their shortcuts. PalWheel and InstantPalboxSearch remain independent. Testing them together with four utility slots is still pending. Before changing `base_party_size` or adding a party size mod such as More Pal Slots, run Safe-Shrink. If the detected combat party size differs from the configuration, actions are suspended. Restore the previous configuration, evacuate, save, and exit before changing the size.
+**Compatibility** — BaseMonitor and PalDumper keep their shortcuts. Compatibility with PalWheel, InstantPalboxSearch and custom party sizes is unverified. Before changing `base_party_size` or adding a party size mod such as More Pal Slots, run Safe-Shrink. If the detected combat party size differs from the configuration, actions are suspended. Restore the previous configuration, evacuate, save, and exit before changing the size.
 
-## Publishing
+## Building the release archives
 
-Use **Smart Utilities - Mounts, Tools & Capture** as the title on Nexus Mods and Steam Workshop.
+Use PowerShell 7 with the matching SLib checkout. To create two separate runtime ZIPs and a shared `SHA256SUMS.txt` in `dist`, run the following command. Omit `-IncludeSLib` to build only Smart Utilities.
+
+```pwsh
+pwsh -NoProfile -File ./tools/Build-Release.ps1 -Version 1.0.0 -IncludeSLib
+```
 
 ## Targeted tests
 
+Install the dependencies and check the Windows distribution and Lua defaults. See [live tests](docs/LIVE_TESTS.md) for in-game checks on reserved save copies.
+
 ```pwsh
 python -m pip install pytest lupa
-pytest -q tests
+python -m pytest -q tests/test_pack.py tests/test_lua_syntax.py
 ```
-
-The Palworld and UE4SS version numbers specify the requirements. Identify a Smart Utilities test version by its Git commit.
 
 The mirror uses [json.lua v0.1.2](https://github.com/rxi/json.lua/tree/v0.1.2), distributed with SLib under the MIT license.
