@@ -14,7 +14,7 @@ Carry at least two types of sphere. Press your normal sphere-switch key while th
 
 Smart Spheres shows the sphere switch key, the recommended sphere icon, and the estimated capture rate under a wild Pal's HP bar. For an Alpha Pal, the prompt appears on the boss bar at the top of the screen. If several bars are visible, the eligible Pal closest to the crosshair takes priority. The prompt disappears when you equip the recommended sphere.
 
-Smart Spheres works on its own. If Sphere Pouch is active, recommendations also consider the contents of the equipped pouch.
+Smart Spheres works on its own. It can read stock from an equipped Sphere Pouch, but the combination is outside the supported setup for 1.0. Keep the original dependencies installed when loading a world that uses custom storage.
 
 ## In-game settings
 
