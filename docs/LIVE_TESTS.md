@@ -393,18 +393,23 @@ After reloading, `WBP_PalStatus_C.displayHandles` contained only the five combat
 
 ## Playable controller POC, December 20, 2026
 
-With Palworld closed, create an empty `gamepad-poc.enabled` beside the installed SmartUtilities `Scripts` directory. Remove the marker and restart to disable it. The marker is local and excluded from packages. Use default gamepad bindings and the existing SU settings for contextual tools and grapple aiming. HUD hints still show the keyboard bindings.
+With Palworld closed, create an empty `gamepad-poc.enabled` beside the installed SmartUtilities `Scripts` directory. Remove the marker and restart to disable it. The marker is local and excluded from packages. Use default gamepad bindings and the existing SU settings for contextual tools and grapple aiming. Resource prompts still show the keyboard binding.
 
 On the isolated secondary copy, use the Slate helper directly. The diagnostic runner below supplies its own input flags, so disable the playable POC before running that diagnostic.
 
 - Toggle sprint on the controller. Hold LS for 350 ms to summon or recall Ground or Water. With hold-to-sprint, tap LS for at most 180 ms instead. The single tap waits 300 ms for a possible second press. Double-click LS for Air when no utility mount is out. Normal sprint remains active during these gestures.
 - Tap Y at the tool prompt. Check the equipped item and repeat Y to cycle normally. Hold Y to open the weapon palette. Native interactions can still take priority.
+- On foot, hold Y until the weapon palette appears. Check the right direction on the focused row. Press right to browse equipped tools, then use down and up to loop through them. Check the left direction on the highlighted tool. Keep the palette open for over two seconds. Check that the selected sphere and weapon stay unchanged and the build menu stays closed.
+- Press left to cancel and browse weapons again. Reopen tools, highlight a different tool and release Y to equip it. Reopen the palette with the tool already in hand and verify that confirming the same tool keeps it equipped. Empty tool slots are skipped.
+- Hold LT and alternate Y taps between a weapon and the grapple. Check that the native key guide switches between Grapple and Previous weapon. Release LT on each side of the toggle and check that aiming stops. Without a grapple, check that LT and Y are left to the game.
 - On foot, hold LT and tap Y, press both together, then try Y first. Keep LT held and release Y. Check that the grapple is in hand and aiming. Release LT to cancel, or press RT to fire. Check the original weapon again after the pull. Verify LT alone still aims the weapon.
 - Hold Y until the weapon palette opens, then hold LT. The grapple should equip even if the palette was already visible. Release Y to close the palette while keeping LT held.
 
 Steam build 27199634 with synthetic Slate input, SU and SLib loaded. Verified Ground, Water and Air possession and recall, both sprint settings, pickaxe at an ore node, axe at an oak, fishing rod while riding Water, normal weapon cycling and the weapon palette. The first mounted test exposed an invalid shooter on the mount. After switching to the rider's equipment owner and restarting, Y equipped the rod in slot 9 while the player remained on mount 6. Confirmed grapple aim, cancellation, RT firing, active pull and restoration of the previous selection. Physical controllers and Steam Input remain untested.
 
 Grapple regression check on the secondary copy with synthetic Slate input. Before the fix, simultaneous input, LT first and LT after the palette opened all left a regular weapon aiming. After the fix, all three equipped slot 6 and restored the previous selection on cancellation. Confirmed RT firing, pull and restoration with both LT first and simultaneous input.
+
+Controller palette and aim toggle check on the same build at 2560 × 1440 in English. With LT held, the shotgun, grapple, shotgun and grapple were each aiming at successive samples. RT triggered a pull and restored the shotgun. Holding Y through repeated page changes kept the original sphere and weapon until release. Confirmed four visible rows with the rod equipped, wrapping in both directions, cancellation with left, and axe selection on release. CommonUI consumes up/down, so the POC listens to the panel's next/previous actions. Unregistering the actions instead let those buttons affect spheres and building.
 
 ## Controller prototype, December 20, 2026
 

@@ -266,6 +266,101 @@ def test_grapple_chord_takes_over_aim_and_restores_weapon(lua, tmp_path, gesture
     """)
 
 
+def test_y_toggles_grapple_repeatedly_during_one_aim(lua, tmp_path):
+    from test_grapple_aim import setup_grapple
+
+    (tmp_path / "gamepad-poc.enabled").touch()
+    setup_grapple(lua, tmp_path)
+    pad_controls(lua)
+    lua.execute("""
+        function shooter:StartAim()
+            assert(keys.Gamepad_LeftTrigger)
+            aimed=true
+        end
+        aimed=true
+        controls(false,true)
+        for i=1,2 do
+            controls(true,true) settle() sample() sample()
+            assert(aimed and loadout:Get(index).item==grapple)
+            controls(false,true)
+            controls(true,true) settle() sample() sample()
+            assert(aimed and index==original and swap_guard)
+            controls(false,true)
+        end
+        controls(false,false) settle() sample()
+        restored()
+        assert(not swap_guard and not palette_guard and not aim_guard)
+        loadout:Get(6).item=nil
+        aimed=true
+        controls(false,true) controls(true,true)
+        assert(aimed and not swap_guard and not palette_guard and not aim_guard)
+    """)
+
+
+def test_palette_cycles_equipped_slots_and_checks_identity(lua):
+    lua.execute("""
+        local palette=require("SmartUtilities.gamepad_ui")
+        local state={address=123, direct=true, size=10, index=0, items={
+            [6]={name="GrapplingGun4",id="g"}, [7]={},
+            [8]={name="Axe_Steal",id="a"}, [9]={name="FishingRod_03_1",id="f"}}}
+        local page=palette.page(state)
+        assert(page:choice(state)=="grapple")
+        page:move(-1)
+        assert(page:choice(state)=="rod")
+        page:move(1) page:move(1)
+        assert(page:choice(state)=="axe")
+        state.index=8
+        assert(not page:choice(state))
+        state.index=0 state.items[8].id="other"
+        assert(not page:choice(state))
+        state.items[8].id="a" state.address=456
+        assert(not page:choice(state))
+    """)
+
+
+def test_tool_page_refreshes_native_timer_and_exits_on_left(lua):
+    lua.execute("""
+        local ui=require("SmartUtilities.gamepad_ui")
+        local shortcuts=require("SLib.shortcuts")
+        local held={}
+        shortcuts.held=function(_,name) return held[name] or false end
+        local function widget(id)
+            return {IsValid=function() return true end, GetAddress=function() return id end}
+        end
+        local ctx={pc=widget(1),pawn_id=2}
+        local panel=widget(3)
+        panel.VerticalBox_List=widget(4)
+        function panel:GetOwningPlayer() return ctx.pc end
+        panel.BoundLoadoutConatiner=widget(5)
+        function panel:GetOuter() return self end
+        function panel:ResetDisableWeaponChangeTimer() self.refreshed=true end
+        local state={address=5,pawn=2,direct=true,size=10,index=0,items={
+            [6]={name="GrapplingGun4",id="g"}, [7]={name="Pickaxe_Steal",id="p"}}}
+        local page=ui.page(state)
+        page.panel=panel
+        local function row(id)
+            local w=widget(id)
+            function w:GetParent() return panel.VerticalBox_List end
+            function w:AnmEvent_Focus() self.focused=true end
+            function w:AnmEvent_Unfocus() self.focused=false end
+            function w:RemoveFromParent() self.removed=true end
+            return w
+        end
+        page.rows,page.hidden={row(6),row(7)},{}
+        local events={}
+        function RegisterHook(path, fn) events[path:match("OnInputAction_(.*)")]=fn end
+        assert(page:listen())
+        events.NextWeapon(widget(100))
+        events.NextWeapon(panel)
+        assert(page:sample(ctx) and page:sample(ctx))
+        assert(page:choice(state)=="pickaxe" and page.rows[2].focused)
+        events.PrevWeapon(panel)
+        assert(page:choice(state)=="grapple")
+        held.Gamepad_DPad_Left=true
+        assert(page:sample(ctx) and not page.rows and panel.refreshed)
+    """)
+
+
 def test_playable_y_selects_the_riders_rod(lua, tmp_path):
     from test_context_tools import setup_fishing
 

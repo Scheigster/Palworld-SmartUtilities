@@ -116,6 +116,13 @@ ENTRY(a_down) { return key(true); }
 ENTRY(a_up) { return key(false); }
 ENTRY(y_down) { return gamepad(L"Gamepad_FaceButton_Top", true); }
 ENTRY(y_up) { return gamepad(L"Gamepad_FaceButton_Top", false); }
+#define DPAD(dir, name) \
+    ENTRY(dir##_down) { return gamepad(L"Gamepad_DPad_" name, true); } \
+    ENTRY(dir##_up) { return gamepad(L"Gamepad_DPad_" name, false); }
+DPAD(right_pad, L"Right")
+DPAD(left_pad, L"Left")
+DPAD(up_pad, L"Up")
+DPAD(down_pad, L"Down")
 ENTRY(lb_down) { return gamepad(L"Gamepad_LeftShoulder", true); }
 ENTRY(lb_up) { return gamepad(L"Gamepad_LeftShoulder", false); }
 ENTRY(ls_down) { return gamepad(L"Gamepad_LeftThumbstick", true); }
