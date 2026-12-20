@@ -50,9 +50,10 @@ local function schema(lang, warnings)
     add("smart_spheres", tr("Sphères intelligentes", "Smart Spheres"), "bool", nil,
         tr("Suggère une sphère quand tu vises un Pal sauvage.", "Suggest a sphere when aiming at a wild Pal."))
     add("language", tr("Langue", "Language"), "enum", { "Auto", "Français", "English" })
+    local gestures = tr("Appui bref pour l’outil ou la monture, double pour voler. Maintiens pour le grappin et utilise la molette pour choisir un outil.",
+        "Tap for a tool or mount, double tap to fly. Hold for the grapple or scroll while holding to choose a tool.")
     add("master_key", tr("Touche principale", "Master key"), "enum",
-        { tr("Alt gauche", "Left Alt"), tr("Ctrl gauche", "Left Ctrl"), tr("Maj gauche", "Left Shift"), tr("Autre", "Other") },
-        tr("Appui bref pour l’outil ou la monture, double pour voler, maintien pour le grappin.", "Tap for a tool or mount, double tap to fly, hold for the grapple."))
+        { tr("Alt gauche", "Left Alt"), tr("Ctrl gauche", "Left Ctrl"), tr("Maj gauche", "Left Shift"), tr("Autre", "Other") }, gestures)
     local custom = add("custom_master", tr("Touche pour « Autre »", "Key for Other"), "keycapture", nil,
         tr("Clique ici puis appuie sur une lettre, un chiffre ou une touche de fonction.",
             "Click here, then press a letter, number or function key."))
@@ -65,9 +66,7 @@ local function schema(lang, warnings)
         tr("En mode personnalisé, appuie sur une touche seule. Le tiret conserve la touche du jeu.",
             "In Custom mode, press one key. A dash keeps the game key.")).dependsOn = "smart_spheres"
     section(tr("Gestes de la touche principale", "Master key gestures"))
-    add("gestures", tr("Appui bref, double et maintien", "Tap, double tap and hold"), "bool", nil,
-        tr("Appui bref pour l’outil ou la monture, double pour voler, maintien pour le grappin.",
-            "Tap for a tool or mount, double tap to fly, hold for the grapple."))
+    add("gestures", tr("Appui bref, double et maintien", "Tap, double tap and hold"), "bool", nil, gestures)
     add("double_tap_ms", tr("Double appui (ms)", "Double tap (ms)"), "number", nil,
         tr("Délai maximal entre les deux appuis.", "Maximum time between taps.")).dependsOn = "gestures"
     section(tr("Pals utilitaires", "Utility Pals"), "utility_pals")

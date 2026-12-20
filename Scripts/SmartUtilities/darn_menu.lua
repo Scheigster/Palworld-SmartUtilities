@@ -25,7 +25,22 @@ local function technical_settings(cfg, config)
     return issue
 end
 
+local function migrate_profile(root)
+    local chunk = loadfile(root .. "/../DarnMenu/Scripts/writers.lua")
+    if not chunk then return end
+    local writers = chunk()
+    local path = root .. "/../shared/SmartUtilities_user.lua"
+    local state = writers.readState(path)
+    if state.status ~= "ok" then return end
+    local profile = settings.migrate(state.value)
+    if profile and settings.resolve(profile) then
+        assert(writers.write(path, profile, { expectedRaw = state.primaryRaw }))
+    end
+end
+
 function menu.open(root, config, log, culture)
+    local ok, err = pcall(migrate_profile, root)
+    if not ok then log("Shortcut migration failed: %s", tostring(err)) end
     return require("SLib.darn_menu").open("SmartUtilities", root, config, log, culture,
         settings, schema, technical_settings)
 end

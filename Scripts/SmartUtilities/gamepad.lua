@@ -19,34 +19,12 @@ function pad.open()
         scroll_up={KeyName=FName("MouseScrollUp")}, scroll_down={KeyName=FName("MouseScrollDown")}}, pad)
 end
 
-function pad:configure(cfg, key)
-    if not cfg.utility_tools or key == false then return end
-    key = key or "V"
-    if type(key) ~= "string" then return log("Invalid palette_key") end
-    key = key:upper()
-    local binding = shortcuts.resolve({master_key=cfg.master_key, custom_master=cfg.custom_master,
-        mode_palette="master", key_palette=key}, {{id="palette", linked="palette"}})
-    if not binding then return log("Invalid palette_key") end
-    for action, name in pairs(cfg.linked) do
-        if name == binding.linked.palette then return log("Palette key already used by %s", action) end
-    end
-    cfg.linked.palette, cfg.physical.palette = binding.linked.palette, key
-end
-
-local function options(menu)
-    return menu:IsVisible() and menu.CurrentTabType == 7 and ue.valid(menu.CurrentContentWidget)
-        and menu.CurrentContentWidget:GetClass():GetFName():ToString() == "WBP_MenuESC_C"
-end
-
 function pad:release()
     local press = self.press
     self.press = nil
     if not press then return end
     press.allowed = false
     if press.page then pcall(press.page.close, press.page) end
-    if press.keyboard and hud.owned(self.panel, press.pc) then
-        pcall(function() self.panel:GetOuter():GetOuter():DisableWeaponChangeList() end)
-    end
     if ue.valid(press.shooter) then
         pcall(function() press.shooter:SetDisableChangeWeaponFlag(self.tag, false) end)
     end
@@ -64,34 +42,21 @@ function pad:stop_scroll()
     end
 end
 
--- Wheel notches last one frame. Route each one to the interactive page
--- while V is held, otherwise to direct selection while the master key is held.
-function pad:watch_scroll(pc)
-    if self.scroll_tick then return end
-    local function tick()
-        if self.scroll_tick ~= tick then return end
-        local press = self.press
-        local target = self.scroll
-        if press and press.keyboard then
-            target = press.page.rows and hud.owned(press.page.panel, pc) and press.page
-        elseif target and not shortcuts.held(pc, target.master) then
-            target = nil
-        end
-        if not target then self.scroll_tick = nil return end
-        if pc:WasInputKeyJustPressed(self.scroll_up) then target.delta = target.delta - 1 end
-        if pc:WasInputKeyJustPressed(self.scroll_down) then target.delta = target.delta + 1 end
-        ExecuteInGameThreadWithDelay(1, tick)
-    end
-    self.scroll_tick = tick
-    ExecuteInGameThreadWithDelay(1, tick)
-end
-
 function pad:start_scroll(ctx, state, master)
     if self.press or not state or state.riding ~= false or not ui.page(state) then return end
     local shooter = ctx.pawn.ShooterComponent
     if not ue.valid(shooter) or not pcall(function() shooter:SetDisableChangeWeaponFlag(self.scroll_tag, true) end) then return end
-    self.scroll = {shooter=shooter, scope=sessions.capture(ctx), address=state.address, master=master, delta=0}
-    self:watch_scroll(ctx.pc)
+    local pc = ctx.pc
+    local scroll = {shooter=shooter, scope=sessions.capture(ctx), address=state.address, delta=0}
+    self.scroll = scroll
+    -- Wheel notches last only one frame.
+    local function tick()
+        if self.scroll ~= scroll or not shortcuts.held(pc, master) then return end
+        if pc:WasInputKeyJustPressed(self.scroll_up) then scroll.delta = scroll.delta - 1 end
+        if pc:WasInputKeyJustPressed(self.scroll_down) then scroll.delta = scroll.delta + 1 end
+        ExecuteInGameThreadWithDelay(1, tick)
+    end
+    ExecuteInGameThreadWithDelay(1, tick)
 end
 
 function pad:scroll_choice(ctx)
@@ -110,6 +75,38 @@ function pad:close_preview()
     self.preview, self.preview_until = nil, nil
 end
 
+function pad:show_preview(pc, state, open)
+    local page = ui.page(state)
+    if not page or not (open or page.start_tools) then return end
+    self:close_preview()
+    page.panel, page.keyboard, page.equipped = self.panel, true, state.index
+    self.preview = page
+    local ok, err = pcall(function()
+        if open then
+            local gauge = self.panel:GetOuter():GetOuter()
+            if not self.panel:IsActivated() then gauge:EnableWeaponChangeList() end
+            if not page:bound(pc) then return self:close_preview() end
+            gauge:ResetDisableWeaponChangeTimer()
+        end
+        page:tools(pc, state)
+    end)
+    if not ok then
+        self:close_preview()
+        log("Tool preview unavailable: %s", tostring(err))
+    end
+end
+
+function pad:preview_hold(ctx, state)
+    local scroll = self.scroll
+    if not scroll or not scroll.scope:matches(ctx) or scroll.address ~= state.address then return end
+    -- Palworld binds the loadout only when the weapon list opens.
+    self.panel = hud.find(ctx.pc, "WBP_Ingame_WeaponChange_C", function(panel)
+        return ue.valid(panel:GetParent())
+    end, self.panel)
+    if self.panel then self:show_preview(ctx.pc, state, true) end
+    return true
+end
+
 function pad:sample_preview(pc, selection)
     if selection ~= self.selection then
         self:close_preview()
@@ -118,7 +115,7 @@ function pad:sample_preview(pc, selection)
     end
     if self.preview then
         if not self.preview:bound(pc) or not self.preview.panel:IsActivated()
-            or adapter.selected_weapon_index(pc) ~= selection.index then self:close_preview() end
+            or adapter.selected_weapon_index(pc) ~= self.preview.equipped then self:close_preview() end
     elseif self.preview_until then
         if os.clock() > self.preview_until then return self:close_preview() end
         self.panel = hud.weapons(pc, self.panel, selection.address)
@@ -127,51 +124,8 @@ function pad:sample_preview(pc, selection)
         local state = ctx and adapter.tool_snapshot(ctx)
         if not state or state.address ~= selection.address or state.index ~= selection.index
             or state.selected ~= selection.id then return end
-        local page = ui.page(state)
-        if not page or not page.start_tools then return end
-        page.panel, page.keyboard = self.panel, true
-        self.preview = page
-        local ok, err = pcall(page.tools, page, pc, state)
-        if not ok then
-            self:close_preview()
-            log("Tool preview unavailable: %s", tostring(err))
-        end
+        self:show_preview(pc, state)
     end
-end
-
-function pad:open_keyboard(ctx, key)
-    if self.press or not key or not shortcuts.held(ctx.pc, key) then return end
-    local state = adapter.tool_snapshot(ctx)
-    if not state or state.riding ~= false then return end
-    local page = ui.page(state)
-    if not page then return end
-    self.panel = hud.find(ctx.pc, "WBP_Ingame_WeaponChange_C", nil, self.panel)
-    if not self.panel then return end
-    local shooter = ctx.pawn.ShooterComponent
-    if not ue.valid(shooter) then return end
-    page.panel, page.keyboard, page.start_tools = self.panel, true, true
-    if self.scroll then self.scroll.delta = 0 end
-    self:close_preview()
-    self.press = {keyboard=key, page=page, pc=ctx.pc, shooter=shooter, scope=assert(sessions.capture(ctx))}
-    shooter:SetDisableChangeWeaponFlag(self.tag, true)
-    if not self.panel:IsActivated() then self.panel:GetOuter():GetOuter():EnableWeaponChangeList() end
-end
-
-function pad:sample_keyboard(pc, context)
-    local press = self.press
-    local ctx = context(true)
-    local down = shortcuts.held(pc, press.keyboard)
-    local escape = press.cancelled or require("SLib.inventory").pressed(pc, "Escape")
-    if escape then
-        self:reset()
-        self.escape = press.scope
-        return
-    end
-    if not press.scope:matches(ctx) or down == nil or not hud.owned(self.panel, pc)
-        or not self.panel:IsActivated() then return self:reset() end
-    self.wheel = true
-    if not down then return self:commit(ctx) end
-    return self:navigate(ctx)
 end
 
 function pad:commit(ctx)
@@ -191,9 +145,7 @@ function pad:navigate(ctx)
     local ok, live, stow = pcall(page.sample, page, ctx, adapter)
     if not ok then log("Tool palette unavailable: %s", tostring(live)) end
     if not ok or not live then return self:reset() end
-    if press.keyboard then
-        if not tools_open and page.rows then self:watch_scroll(ctx.pc) end
-    elseif tools_open ~= (page.rows ~= nil) then
+    if tools_open ~= (page.rows ~= nil) then
         -- Keep CommonUI consuming directions so they cannot reach spheres or building.
         press.shooter:SetDisableChangeWeaponFlag(self.tag, not tools_open)
     end
@@ -211,13 +163,12 @@ function pad:end_restored_aim()
 end
 
 function pad:reset()
-    self.scroll_tick = nil
     self:close_preview()
     self:stop_scroll()
     self:end_restored_aim()
     self:release()
     ui.hide()
-    self.panel, self.hint_at, self.selection, self.escape = nil, nil, nil, nil
+    self.panel, self.hint_at, self.selection = nil, nil, nil
     self.y_ready = false
     self.stick, self.neutral, self.down_at = nil, nil, nil
 end
@@ -281,15 +232,7 @@ function pad:sample(pc, cfg, context, target)
     self.lt = shortcuts.held(pc, "Gamepad_LeftTrigger")
     if not self.lt and self.restored_aim then self:end_restored_aim() end
     self.wheel = false
-    -- SU cancels on key-down, but Palworld opens Options on key-up.
-    if self.escape and shortcuts.held(pc, "Escape") ~= true then
-        local scope = self.escape
-        self.escape = nil
-        local menu = hud.find(pc, "WBP_InGameMainMenu_C", options)
-        if menu and scope:matches(adapter.get_context()) then menu:Close() end
-    end
     self:sample_preview(pc, cfg.utility_tools and not y and not press and not self.controller and direct.current() or nil)
-    if press and press.keyboard then return self:sample_keyboard(pc, context) end
     if y == nil then return self:reset() end
     if cfg.utility_tools and (y or press) then
         self.stick, self.neutral, self.down_at = nil, false, nil

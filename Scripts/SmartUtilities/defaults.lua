@@ -19,7 +19,7 @@ return {
     double_tap_ms = options.double_tap_ms,
     grapple_hold_ms = options.grapple_hold_ms,
     toast_duration_frames = 300,
-    tool_keys = { grapple = "One", pickaxe = "Two", axe = "Three", rod = "Four" },
+    tool_keys = {},
     master_key = options.master_key,
     hotkeys = {},
     -- Exact CharacterID takes precedence over the base species.

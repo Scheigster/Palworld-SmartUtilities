@@ -14,7 +14,7 @@ def test_import_migrates_legacy_bindings_and_unlocks(lua):
         local cfg = assert(settings.resolve(user))
         assert(cfg.progression=="free" and not cfg.auto_mount and not cfg.grapple_hold_ms)
         assert(cfg.master=="LeftAlt" and cfg.gestures and not cfg.hotkeys.smart)
-        assert(cfg.linked.ground_mount=="Five" and not cfg.linked.water_mount)
+        assert(cfg.linked.ground_mount=="One" and not cfg.linked.water_mount)
         assert(cfg.hotkeys.flying_mount[1]=="J" and cfg.hotkeys.flying_mount[2]=="SHIFT")
         assert(not cfg.linked.axe and cfg.linked.rod=="P")
         assert(not cfg.hotkeys.shrink and not cfg.hotkeys.menu and not cfg.hotkeys.tool_report)
@@ -32,7 +32,7 @@ def test_invalid_or_duplicate_bindings_fail_as_a_group(lua):
     lua.execute("""
         local settings = require("SmartUtilities.settings")
         local cfg, err = settings.resolve({mode_water_mount="custom",key_water_mount={key="ONE",modifiers={"ALT"}}})
-        assert(not cfg and err:find("tool_grapple") and err:find("water_mount"))
+        assert(not cfg and err:find("ground_mount") and err:find("water_mount"))
         assert(not settings.resolve({master_key="custom",custom_master="ONE"}))
         assert(not settings.resolve({key_tool_axe={key="E", modifiers={"META"}}}))
         assert(not settings.resolve({key_tool_axe=false}))
@@ -41,7 +41,7 @@ def test_invalid_or_duplicate_bindings_fail_as_a_group(lua):
         assert(not settings.resolve({key_tool_axe={key="E", modifiers={[2]="CONTROL"}}}))
         assert(not settings.resolve({key_ground_mount="F9000"}))
         assert(not settings.resolve({double_tap_ms=-1}))
-        cfg = assert(settings.resolve({master_key="custom", custom_master="G", key_tool_rod="H"}))
+        cfg = assert(settings.resolve({master_key="custom", custom_master="G", mode_tool_rod="master", key_tool_rod="H"}))
         assert(cfg.master=="G" and cfg.hints.tool_rod=="G+H")
     """)
 
@@ -96,7 +96,9 @@ def test_conflicts_ignore_disabled_keys_and_prioritize_internal_duplicates(lua):
         local settings=require("SmartUtilities.settings")
         local schema=require("SmartUtilities.menu_schema")
         local _,_,draft=settings.resolve({master_key="custom",custom_master="ONE",
-            key_tool_rod="TWO",mode_tool_axe="off"})
+            key_ground_mount="FIVE",key_water_mount="SIX",key_flying_mount="SEVEN",
+            mode_tool_grapple="master",key_tool_grapple="ONE",
+            mode_tool_rod="master",key_tool_rod="TWO",mode_tool_pickaxe="master",key_tool_pickaxe="TWO"})
         local warnings,signature=schema.conflicts("en",draft,{One={Jump=true},Three={Attack=true},
             Five={Zoom=true,Interact=true}})
         local _,reordered=schema.conflicts("en",draft,{Five={Interact=true,Zoom=true},One={Jump=true}})
@@ -207,11 +209,11 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
         refresh({LeftAlt={DirectAttackOrder=true}, Four={PartnerPalInstructions=true}})
         local fields=controls()
         assert(fields.master_key.note=="Conflit" and fields.master_key.help:find("attaque"))
-        assert(fields.key_tool_rod.note=="Conflit" and fields.key_tool_rod.help:find("Ordre au Pal"))
+        assert(not fields.key_tool_rod.note)
         assert(not fields.key_tool_axe.note)
         refresh({})
         assert(not controls().master_key.note)
-        refresh({Five={Jump=true}})
+        refresh({One={Jump=true}})
         assert(controls().key_ground_mount.note=="Conflit")
         assert(writers.apply(path,{auto_mount=false, progression="milestones", key_ground_mount="H",
             block_utility_mount_attacks=false, force_utility_peaceful_order=false,
@@ -219,11 +221,11 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
         poll()
         assert(cfg.block_utility_work == false)
         assert(not cfg.block_utility_mount_attacks and not cfg.force_utility_peaceful_order and cfg.exclude_utility_bonuses)
-        assert(not cfg.auto_mount and cfg.progression=="free" and cfg.linked.ground_mount=="Five")
+        assert(not cfg.auto_mount and cfg.progression=="free" and cfg.linked.ground_mount=="One")
         assert(not controls().key_ground_mount.note)
         assert(writers.apply(path,{key_water_mount="H"}))
         local _, conflict=poll()
-        assert(not conflict and cfg.linked.water_mount=="Six")
+        assert(not conflict and cfg.linked.water_mount=="Two")
         fields=controls()
         assert(fields.key_water_mount.note=="Conflit" and fields.key_ground_mount.note=="Conflit")
         assert(fields.key_water_mount.help:find(fields.mode_ground_mount.label,1,true))
@@ -231,13 +233,25 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
         assert(not issue and controls().key_ground_mount.note=="Conflit")
         assert(nextcfg.progression=="milestones" and nextcfg.linked.ground_mount=="H")
         assert(nextcfg.exclude_utility_bonuses==false)
-        assert(nextcfg.linked.water_mount=="Six" and not nextcfg.auto_mount)
+        assert(nextcfg.linked.water_mount=="Two" and not nextcfg.auto_mount)
         assert(writers.apply(path,{key_water_mount="SIX"}))
         assert(nextpoll())
         assert(not controls().key_ground_mount.note)
         assert(writers.apply(path,{double_tap_ms=-1}))
         local _,invalid=nextpoll()
         assert(invalid=="double_tap_ms")
+
+        local legacy=writers.read(path)
+        legacy.shortcut_layout,legacy.double_tap_ms=nil,300
+        legacy.mode_tool_pickaxe,legacy.key_tool_pickaxe="master","TWO"
+        assert(writers.write(path,legacy))
+        local migrated=menu.open(root,{},print)
+        local saved=writers.read(path)
+        assert(migrated.linked.water_mount=="Two" and not migrated.linked.pickaxe)
+        assert(saved.key_water_mount=="TWO" and saved.mode_tool_pickaxe=="off")
+        assert(writers.apply(path,{key_water_mount="SIX",mode_tool_pickaxe="master",key_tool_pickaxe="TWO"}))
+        local custom=menu.open(root,{},print)
+        assert(custom.linked.water_mount=="Six" and custom.linked.pickaxe=="Two")
     """)
     (scripts / "writers.lua").unlink()
     lua.execute("""
@@ -289,7 +303,7 @@ def test_master_key_gestures_direct_mount_without_maintenance_shortcut(lua, tmp_
         party:Get(5).pal,box:Get(0).pal=wolf,nil
         function sample() timers[16]() end
         keys.G=true sample()
-        keys.Five=true sample()
+        keys.One=true sample()
         keys={} sample()
         assert(active==5 and not timers[300])
         timers[350]()
@@ -439,11 +453,11 @@ def test_repeated_controller_restarts_keep_native_conflicts_out_of_toasts(lua, t
         assert(#messages==0,table.concat(messages," / "))
         assert(pages==1 and fields.master_key.note=="Conflict")
         assert(fields.master_key.help:find("Tap") and fields.master_key.help:find("Direct attack order"))
-        assert(fields.key_tool_rod.help=="Palworld · Pal commands")
+        assert(not fields.key_tool_rod.note)
         pc.bShowMouseCursor=true timers[900]()
         mappings.DirectAttackOrder=nil
         pc.bShowMouseCursor=false timers[900]()
-        assert(pages==2 and not fields.master_key.note and fields.key_tool_rod.note)
+        assert(pages==2 and not fields.master_key.note and not fields.key_tool_rod.note)
         assert(#messages==0)
     """)
 
@@ -481,7 +495,7 @@ def test_module_switches_and_effective_bindings(lua):
         local user={utility_pals=false, mode_ground_mount="custom", key_ground_mount="R",
             mode_sphere="custom", key_sphere="R"}
         local cfg=assert(settings.resolve(user))
-        assert(not cfg.hotkeys.ground_mount and cfg.linked.axe and cfg.sphere_input=="R")
+        assert(not cfg.hotkeys.ground_mount and not cfg.linked.axe and cfg.sphere_input=="R")
         user.utility_pals=true
         assert(not settings.resolve(user))
         user.smart_spheres=false
@@ -492,4 +506,40 @@ def test_module_switches_and_effective_bindings(lua):
             master_key="custom",custom_master="R",mode_sphere="custom",key_sphere="R"}))
         assert(alone.sphere_input=="R" and not alone.bindings.master_key)
         assert(fields.key_sphere.dependsOn=="smart_spheres")
+    """)
+
+
+def test_import_preserves_explicit_tool_chords_that_use_new_mount_keys(lua):
+    lua.execute("""
+        local settings=require("SmartUtilities.settings")
+        local user=settings.import({tool_keys={pickaxe="Two"},hotkeys={tool_rod={"THREE","ALT"}}})
+        local cfg=assert(settings.resolve(user))
+        assert(cfg.linked.pickaxe=="Two" and cfg.hotkeys.tool_rod[1]=="THREE")
+        assert(cfg.linked.ground_mount=="One" and cfg.linked.water_mount=="Six" and cfg.linked.flying_mount=="Seven")
+    """)
+
+
+def test_old_profile_migrates_once_and_keeps_custom_bindings(lua):
+    lua.execute("""
+        local settings=require("SmartUtilities.settings")
+        local user={
+            mode_ground_mount="master", key_ground_mount="FIVE",
+            mode_water_mount="master", key_water_mount="SIX",
+            mode_flying_mount="off", key_flying_mount="SEVEN",
+            mode_tool_grapple="master", key_tool_grapple="ONE",
+            mode_tool_pickaxe="master", key_tool_pickaxe="P",
+            mode_tool_axe="custom", key_tool_axe={key="TWO",modifiers={"ALT"}},
+            mode_tool_rod="master",key_tool_rod="FOUR", other="untouched"
+        }
+        local cfg=assert(settings.resolve(user))
+        assert(cfg.linked.ground_mount=="One" and cfg.linked.water_mount=="Six" and not cfg.linked.flying_mount)
+        assert(not cfg.linked.grapple and not cfg.linked.rod and cfg.linked.pickaxe=="P")
+        assert(cfg.hotkeys.tool_axe[1]=="TWO" and cfg.hotkeys.tool_axe[2]=="ALT")
+        local migrated=settings.migrate(user)
+        assert(migrated.other=="untouched" and migrated.key_water_mount=="SIX")
+        migrated.mode_tool_rod,migrated.key_tool_rod="master","FOUR"
+        migrated.key_ground_mount="FIVE"
+        assert(not settings.migrate(migrated))
+        local custom=assert(settings.resolve(migrated))
+        assert(custom.linked.rod=="Four" and custom.linked.ground_mount=="Five")
     """)

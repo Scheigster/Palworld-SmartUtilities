@@ -246,13 +246,13 @@ def start_dismount(lua, tmp_path, *, switch=False):
         if switch then
             party:Get(7).pal=mount_pal(12,"JetDragon")
             active=-1
-            chord("Five")
+            chord("One")
             timers[350]()
             assert(active==5 and riding)
         end
         pc.Pawn,riding=mount,true
         timers[900]()
-        if switch then chord("Seven") else tap() end
+        if switch then chord("Three") else tap() end
         assert(animated and gestures==0 and active==5 and not forced, "wait for dismount")
     """)
 
@@ -384,7 +384,7 @@ def test_direct_chords_switch_deployed_mounts(lua, tmp_path, source, target, aut
     setup_recall(lua, tmp_path, direct=True)
     lua.execute("""
         local source,target,auto_mount,mounted=...
-        local names={[5]="Five",[6]="Six",[7]="Seven"}
+        local names={[5]="One",[6]="Two",[7]="Three"}
         party:Get(6).pal=mount_pal(11,"Serpent")
         party:Get(7).pal=mount_pal(12,"JetDragon")
         local rider=player:GetComponentByClass()
@@ -417,17 +417,17 @@ def test_same_chord_recalls_and_invalid_destination_does_not_dismount(lua, tmp_p
         local rider=player:GetComponentByClass()
         function rider:GetOff() dismounted=true return true end
         riding=true
-        chord("Seven")
+        chord("Three")
         assert(not dismounted and gestures==0 and active==5 and not forced)
         local flyer=mount_pal(12,"JetDragon")
         party:Get(7).pal=flyer
         function flyer:TryGetIndividualParameter()
             return obj({SaveParameter={CharacterID="JetDragon", HP={Value=0}}})
         end
-        chord("Seven")
+        chord("Three")
         assert(not dismounted and gestures==0 and active==5 and not forced)
         riding=false
-        chord("Five")
+        chord("One")
         check_gesture()
         finish_return(mount,wolf)
         assert(active==-1 and selected==2 and not timers[50])
@@ -442,7 +442,7 @@ def test_unavailable_animation_never_forces_a_switch(lua, tmp_path, hook_availab
         local rider=player:GetComponentByClass()
         function rider:GetOff(skip) if skip then riding=false end return false end
         riding=true
-        chord("Seven")
+        chord("Three")
         assert(riding and active==5 and not forced and not timers[50])
     """)
 
@@ -458,7 +458,7 @@ def test_expired_switch_releases_shortcuts_and_never_resumes(lua, tmp_path):
         assert(not timers[50] and not forced and active==5)
         finish_return(mount,wolf)
         assert(active==-1 and not riding)
-        chord("Five")
+        chord("One")
         assert(active==5)
     """)
 

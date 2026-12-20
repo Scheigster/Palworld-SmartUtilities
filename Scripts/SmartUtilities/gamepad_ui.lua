@@ -157,7 +157,7 @@ function page:tools(pc, state)
         if self.keyboard then wheel_icon(row) else arrow(row, "L") end
     end
     self.rows[self.index]:AnmEvent_Focus()
-    if self.keyboard then self.delta = 0 else self:listen() end
+    if not self.keyboard then self:listen() end
 end
 
 local function edge(self, pc, key)
@@ -181,10 +181,7 @@ function page:sample(ctx, adapter)
         panel:GetOuter():GetOuter():ResetDisableWeaponChangeTimer()
         self.refresh = now + 1
     end
-    local right, left
-    if not self.keyboard then
-        right, left = edge(self, pc, "Right"), edge(self, pc, "Left")
-    end
+    local right, left = edge(self, pc, "Right"), edge(self, pc, "Left")
     if self.rows then
         if not ue.valid(self.rows[1]) or ue.address(self.rows[1]:GetParent()) ~= ue.address(panel.VerticalBox_List) then
             return false
