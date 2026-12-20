@@ -1805,27 +1805,30 @@ local function grapple_module(pawn, weapon)
     return owned
 end
 
-function adapter.start_grapple_aim(ctx, id, gamepad)
+function adapter.start_grapple_aim(ctx, id, take_over)
+    local requested, aiming
     local ok, result = pcall(function()
         assert(is_valid(ctx.pawn), "missing player")
         local shooter = ctx.pawn.ShooterComponent
         assert(is_valid(shooter), "missing shooter")
         local weapon = shooter:GetHasWeapon()
         assert(is_valid(weapon) and item_identity(weapon:GetItemId()) == id, "grapple changed")
-        local requested, aiming = shooter:IsRequestAiming(), shooter:IsAiming()
-        -- LT may have started native aim before the chord was sampled.
-        assert((requested == false and aiming == false) or (gamepad and aiming == true), "aim already active")
+        requested, aiming = shooter:IsRequestAiming(), shooter:IsAiming()
+        assert(type(requested) == "boolean" and type(aiming) == "boolean", "aim state unavailable")
+        -- A borrowed tool or an LT chord owns the aim until it is returned.
+        -- Alt over an already aimed, manually equipped grapple leaves native aim alone.
         local aim = { shooter = shooter, weapon = weapon, pawn = ctx.pawn,
-            module = grapple_module(ctx.pawn, weapon) }
+            module = grapple_module(ctx.pawn, weapon), owned = take_over or not aiming,
+            requested = requested, already_aiming = aiming }
         if not aiming then shooter:StartAim() end
         return aim
     end)
     if ok then return result end
-    return nil, result
+    return nil, ("%s (requested=%s aiming=%s)"):format(result, tostring(requested), tostring(aiming))
 end
 
 function adapter.end_grapple_aim(aim, log)
-    if not aim or not is_valid(aim.shooter) then return end
+    if not aim or not aim.owned or not is_valid(aim.shooter) then return end
     local ok, issue = pcall(function() aim.shooter:EndAim(false) end)
     if not ok then log("Grapple EndAim failed: %s", tostring(issue)) end
 end
@@ -1840,6 +1843,7 @@ end
 
 local reserved = { "LeftControl", "RightControl", "LeftAlt", "RightAlt", "LeftShift", "RightShift",
     "Tab", "Escape", "F4", "NumPadZero" }
+local master_digits = { "One", "Two", "Three", "Four", "Five", "Six", "Seven" }
 
 function adapter.grapple_activity(aim, pc, gamepad)
     local left = is_valid(pc) and pressed(pc, gamepad and "Gamepad_RightTrigger" or "LeftMouseButton") == true
@@ -1860,7 +1864,17 @@ local shortcuts = require("SLib.shortcuts")
 adapter.held = shortcuts.held
 
 function adapter.master_input(pc, master, keys, tracking)
-    return shortcuts.sample(pc, master, keys, tracking, reserved, 7)
+    return shortcuts.sample(pc, master, keys, tracking, reserved, #master_digits)
+end
+
+function adapter.master_blocking_key(pc, master)
+    for _, name in ipairs(reserved) do
+        if name ~= master and pressed(pc, name) then return name end
+    end
+    for _, name in ipairs(master_digits) do
+        if name ~= master and pressed(pc, name) then return name end
+    end
+    return "unknown"
 end
 
 -- Reserve Pal Orders before the digit reaches the native wheel.

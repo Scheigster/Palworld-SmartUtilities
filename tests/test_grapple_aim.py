@@ -4,8 +4,11 @@ import pytest
 from test_pickaxe import ready
 
 
-def setup_grapple(lua, tmp_path, *, full=True, contextual=False):
-    if contextual:
+def setup_grapple(lua, tmp_path, *, full=True, contextual=False, direct=False):
+    if direct:
+        from test_direct_tools import direct_loadout
+        direct_loadout(lua, tmp_path)
+    elif contextual:
         from test_context_tools import setup_aim
         setup_aim(lua, tmp_path)
     else:
@@ -225,6 +228,43 @@ def test_manually_drawn_grapple_is_not_borrowed_or_stowed_again(lua, tmp_path):
         assert(selections==1 and exchanges==1)
         press("One","LeftAlt") settle()
         assert(index==1)
+    """)
+
+
+@pytest.mark.parametrize("already_aiming", [False, True])
+@pytest.mark.parametrize("direct", [False, True])
+def test_keyboard_hold_restores_borrowed_grapple_with_native_aim(lua, tmp_path, already_aiming, direct):
+    setup_grapple(lua, tmp_path, direct=direct)
+    lua.globals().aimed = already_aiming
+    lua.execute("""
+        function shooter:IsRequestAiming() return true end
+        hold()
+        assert(aimed and loadout:Get(index).item==grapple)
+        release()
+        restored()
+    """)
+
+
+def test_grapple_inputs_and_aim_state_are_logged_without_debug(lua, tmp_path):
+    setup_grapple(lua, tmp_path)
+    lua.execute("""
+        local logs={}
+        print=function(s) logs[#logs+1]=s end
+        function shooter:IsRequestAiming() return true end
+        keys.RightMouseButton=true
+        hold()
+        press("Two") settle()
+        release()
+        press("One","LeftAlt") settle()
+        keys.LeftAlt=true sample()
+        press("LeftShift")
+        release()
+        local text=table.concat(logs)
+        assert(text:find("input=LeftAlt right_mouse=true",1,true))
+        assert(text:find("requested=true aiming=false",1,true))
+        assert(text:find("LeftAlt+Two action=pickaxe",1,true))
+        assert(text:find("LeftAlt+One action=grapple",1,true))
+        assert(text:find("LeftAlt+LeftShift action=reserved",1,true))
     """)
 
 

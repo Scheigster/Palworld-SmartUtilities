@@ -436,7 +436,10 @@ end
 local function handle(action, press)
     local ctx = adapter.get_context()
     local reason = shortcut_block(ctx)
-    if reason then return trace("Shortcut %s ignored: %s", action, reason) end
+    if reason then
+        local report = action == "tool_grapple" and log or trace
+        return report("Shortcut %s ignored: %s", action, reason)
+    end
     if session.conflict then return notify("conflict") end
     if (action == "smart" or action == "context_tool") and press and context_tools then
         local target = context_target(ctx, press.target)
@@ -799,17 +802,27 @@ local function begin_grapple(press)
         if not down or chord then return end
     end
     local ctx = adapter.get_context()
-    if shortcut_block(ctx) or session.conflict then
+    local reason = shortcut_block(ctx)
+    local trigger = press.gamepad and "Gamepad_LeftTrigger+Gamepad_FaceButton_Top" or cfg.master
+    if reason or session.conflict then
         press.used = true
-        return
+        return log("Grapple hold ignored: input=%s reason=%s", trigger, reason or "session conflict")
     end
     local state = hold.plan(adapter.tool_snapshot(ctx), adapter.movement(ctx), press.gamepad)
     if not state then return end
     if state.rod_aim and not adapter.stop_rod_aim(ctx, state.previous) then return end
+    state.input = trigger
+    local fire_key = press.gamepad and "Gamepad_RightTrigger" or "LeftMouseButton"
+    log("Grapple hold: input=%s right_mouse=%s %s=%s borrowed=%s", trigger,
+        tostring(adapter.held(ctx.pc, "RightMouseButton")), fire_key, tostring(adapter.held(ctx.pc, fire_key)),
+        tostring(state.borrowed == true))
     pending, press.used, state.press = nil, true, press
     if state.borrowed then
         tools.run("tool_grapple", ctx, root, adapter, notify, log, delayed, { draw_only = true, grapple = state })
-        if not operation then return end
+        if not operation then
+            log("Grapple draw unavailable: input=%s", state.input)
+            return
+        end
     end
     grapple = state
     return true
@@ -840,18 +853,20 @@ local function sample_grapple()
     local reason = shortcut_context_block(ctx)
     if reason or session.conflict then
         adapter.end_grapple_aim(state.aim, log)
+        if not state.cancelled then log("Grapple aim cancelled: input=%s reason=%s", state.input, reason or "session conflict") end
         state.aim, state.cancelled, state.skip, state.override = nil, true, 0, nil
         return
     end
     if not released and not state.cancelled and state.ready and adapter.movement(ctx).riding == false then
         if state.aim then return end
-        local aim, issue = adapter.start_grapple_aim(ctx, state.id, state.press.gamepad)
+        local aim, issue = adapter.start_grapple_aim(ctx, state.id, state.press.gamepad or state.borrowed)
         if aim then
             state.aim, state.skip = aim, 0
-            trace("Grapple aim started: borrowed=%s module=%s", tostring(state.borrowed == true), tostring(aim.module ~= nil))
+            log("Grapple aim: input=%s requested=%s aiming=%s owned=%s module=%s", state.input,
+                tostring(aim.requested), tostring(aim.already_aiming), tostring(aim.owned == true), tostring(aim.module ~= nil))
             return
         end
-        log("Grapple aim unavailable: %s", tostring(issue))
+        log("Grapple aim unavailable: input=%s reason=%s", state.input, tostring(issue))
     end
     adapter.end_grapple_aim(state.aim, log)
     grapple = nil
@@ -888,8 +903,9 @@ local function sample_master(physical)
     if down and not master_press then
         local ctx = adapter.get_context()
         local reason = shortcut_context_block(ctx)
-        master_press = { allowed = not reason and not session.conflict
-            and not operation and not grapple }
+        local blocked_by = reason or (session.conflict and "session conflict")
+            or (operation and "action pending") or (grapple and "grapple active")
+        master_press = { allowed = not blocked_by, blocked_by = blocked_by }
         if context_tools and master_press.allowed and not chord then
             master_press.target = context_target(ctx)
             if master_press.target then pending = nil end
@@ -906,7 +922,15 @@ local function sample_master(physical)
     if not press then return end
     if chord then
         pending, press.used = nil, true
-        if chord == true then press.allowed = false end
+        if chord == true then press.allowed, press.blocked_by = false, "reserved key" end
+        if press.chord ~= chord and cfg.utility_tools and (chord == "grapple" or grapple
+            or (chord == true and cfg.grapple_hold_ms)) then
+            local key = chord == true and adapter.master_blocking_key(input_pc, cfg.master)
+                or (physical and cfg.physical[chord] or cfg.linked[chord])
+            log("Grapple shortcut: %s+%s action=%s source=%s status=%s", cfg.master, key,
+                chord == true and "reserved" or chord, chord ~= true and physical and "UE4SS" or "Unreal",
+                press.blocked_by or "accepted")
+        end
         if press.allowed and press.chord ~= chord then
             trace("Master shortcut: %s (%s)", chord, physical and "UE4SS" or "Unreal")
             if chord == "palette" then
@@ -1052,6 +1076,9 @@ local function bind(action, spec)
             guarded(function()
                 if not master_press and adapter.held(input_pc, cfg.master) then sample_master() end
                 if master_press then master_press.used = true end
+                if action == "tool_grapple" then
+                    log("Grapple shortcut: %s action=grapple source=UE4SS", shortcuts.signature(spec[1], { table.unpack(spec, 2) }))
+                end
                 handle(action)
             end)
         end)
