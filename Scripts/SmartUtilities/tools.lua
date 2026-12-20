@@ -126,7 +126,7 @@ end
 
 -- An edit may have reached the server immediately before a quit. Accept only
 -- one of its two complete endpoint pairs, including the original bag identity.
-local function reconcile(rec, s, path)
+local function reconcile(rec, s, path, choice)
     local edit, dirty = rec.edit, rec.edit ~= nil
     local returned, issue
     if edit then
@@ -136,6 +136,14 @@ local function reconcile(rec, s, path)
             assign(rec, edit.home, edit.after)
         elseif a.id ~= edit.before or b.id ~= edit.after then return false end
         rec.edit = nil
+    elseif choice and choice.id and s.direct and not rec.legacy and not rec.swap and not rec.last_swap then
+        -- Native removal can leave the journal pointing at an empty slot.
+        -- Stage the exact tool's return until the edit validates both endpoints.
+        local home, source = s.items[choice.home], s.items[choice.source]
+        if home and not home.id and source and source.id == choice.id
+            and rec.slots[tostring(choice.home)] == choice.id then
+            assign(rec, choice.home, nil)
+        end
     end
     if rec.swap then
         local where = slots.pair(s, rec.swap)
@@ -314,16 +322,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             tostring(s.selected), tostring(s.held or s.hand_actor))
         return notify(block_reason)
     end
-    -- Native removal can leave the journal pointing at an empty tool slot.
-    -- Stage only the exact tool's return. The edit below validates both
-    -- endpoints before persisting the empty slot and the pending transfer.
-    if editing and s.direct and not rec.legacy and not rec.edit and not rec.swap and not rec.last_swap
-        and choice and choice.source and choice.id and rec.slots[tostring(choice.home)] == choice.id
-        and s.items[choice.source] and s.items[choice.source].id == choice.id
-        and s.items[choice.home] and not s.items[choice.home].id then
-        assign(rec, choice.home, nil)
-    end
-    local reconciled, result = reconcile(rec, s, path)
+    local reconciled, result = reconcile(rec, s, path, editing and choice)
     if not reconciled then
         if result == "tool_missing" then return notify(result, pending.index + 1) end
         if result == "tool_failed" then return fail("Cannot update tool journal") end

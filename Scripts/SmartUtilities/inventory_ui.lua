@@ -257,20 +257,19 @@ local function quick_role(ui, state, name)
     return role
 end
 
-local function quick(ui, widget)
+local function quick(ui, widget, press)
     if ui.withdraw_only then return end
     if not ui.state or ui.state.size ~= 10 then return end
     -- Sorting can rebind a bag button between two display polls.
     local state = ui.state
-    local tool = adapter.bag_tool(widget, state)
-    if not tool then return end
-    local source = tool.source
-    if state.items[source].id ~= tool.id then
+    local source, id, name = adapter.bag_tool(widget, state)
+    if not source or (press and (source ~= press.source or id ~= press.item)) then return end
+    if state.items[source].id ~= id then
         state = adapter.tool_snapshot(ui.ctx, true)
         if not state or state.address ~= ui.state.address or state.bag_address ~= ui.state.bag_address
-            or state.size ~= 10 or not state.items[source] or state.items[source].id ~= tool.id then return end
+            or state.size ~= 10 or not state.items[source] or state.items[source].id ~= id then return end
     end
-    local role = quick_role(ui, state, tool.name)
+    local role = quick_role(ui, state, name)
     if not role then return end
     local assign = choice(ui, role, source, { quick = true, snapshot = state })
     return function()
@@ -338,11 +337,15 @@ local function ready(ui)
         and inventory.current(ui) and ui.session:available() and input.gamepad(ui.pc)
 end
 
+local function focused(ui, press)
+    return press and reserved == press and ui == press.ui and valid(press.button)
+        and address(press.button) == address(ui.page.CurrentSlot)
+end
+
 local function matches(ui, press)
-    if not press or reserved ~= press or ui ~= press.ui or not valid(press.button)
-        or address(press.button) ~= address(ui.page.CurrentSlot) then return false end
-    local tool = adapter.bag_tool(press.button, ui.state)
-    return tool and tool.source == press.source and tool.id == press.item
+    if not focused(ui, press) then return false end
+    local source, id = adapter.bag_tool(press.button, ui.state)
+    return source == press.source and id == press.item
 end
 
 local function removable(ui, button)
@@ -367,9 +370,9 @@ end
 local function reserve_bag(ui, button)
     if ui.withdraw_only or ui.state.size ~= 10 or button.IsEnableQuickEquip ~= true
         or address(ui.page.CurrentSlot) ~= address(button) then return end
-    local tool = adapter.bag_tool(button, ui.state)
-    if tool and quick_role(ui, ui.state, tool.name) then
-        reserved = { ui = ui, button = button, source = tool.source, item = tool.id }
+    local source, id, name = adapter.bag_tool(button, ui.state)
+    if source and quick_role(ui, ui.state, name) then
+        reserved = { ui = ui, button = button, source = source, item = id }
         button.IsEnableQuickEquip = false
     end
 end
@@ -393,8 +396,8 @@ end
 local function use(ui, button)
     if not ready(ui) or button.IsEnableQuickEquip ~= false then return end
     local press, id, cell, submit = reserved, address(button)
-    if matches(ui, press) and id == address(press.button) then
-        submit = quick(ui, button)
+    if focused(ui, press) and id == address(press.button) then
+        submit = quick(ui, button, press)
         if not submit then return end
     else
         cell = removable(ui, button)

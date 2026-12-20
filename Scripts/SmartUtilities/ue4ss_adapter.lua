@@ -592,31 +592,34 @@ local function tool_index(state, slot)
     end
 end
 
-local function tool_source(state, slot, item, count)
-    if count ~= 1 then return end
-    local i = tool_index(state, slot)
-    local entry = state.items[i]
-    if entry and entry.id and entry.id == item_identity(item) then return i end
+local function widget_source(widget, state)
+    local slot = adapter.inventory_slot(widget)
+    if not is_valid(slot) or slot:IsEmpty() ~= false or slot:GetStackCount() ~= 1 then return end
+    local index = tool_index(state, slot:GetSlotId())
+    if index then return index, slot:GetItemId() end
+end
+
+local function matching_source(state, index, item)
+    local entry = state.items[index]
+    if entry and entry.id and entry.id == item_identity(item) then return index end
 end
 
 function adapter.drag_source(widget, state)
-    local slot = adapter.inventory_slot(widget)
     return safe(function()
-        if not is_valid(slot) or slot:IsEmpty() ~= false then return end
-        return tool_source(state, slot:GetSlotId(), slot:GetItemId(), slot:GetStackCount())
+        return matching_source(state, widget_source(widget, state))
     end)
 end
 
+local function read_bag_tool(widget, state)
+    local source, item = widget_source(widget, state)
+    if not source or source >= 0 then return end
+    local name = to_text(item.StaticId)
+    if tool_slots.is_tool(name) then return source, item_identity(item), name end
+end
+
 function adapter.bag_tool(widget, state)
-    local slot = adapter.inventory_slot(widget)
-    return safe(function()
-        if not is_valid(slot) or slot:IsEmpty() ~= false or slot:GetStackCount() ~= 1 then return end
-        local source = tool_index(state, slot:GetSlotId())
-        if not source or source >= 0 then return end
-        local item = slot:GetItemId()
-        local name = to_text(item.StaticId)
-        if tool_slots.is_tool(name) then return { source = source, id = item_identity(item), name = name } end
-    end)
+    local ok, source, id, name = pcall(read_bag_tool, widget, state)
+    if ok then return source, id, name end
 end
 
 function adapter.drop_destination(widget, state)
@@ -652,13 +655,13 @@ function adapter.tool_lift(pc, state)
     local home
     local source = safe(function()
         local slot, info = model.SourceItemSlotId, model.SourceLiftItemInfo
+        if info.Num ~= 1 then return end
         local i = math.tointeger(slot.SlotIndex)
         if i and i >= 6 and i < state.size and guid_to_string(slot.ContainerId) == state.id then
-            local entry = state.items[i]
-            if info.Num == 1 and entry.id and entry.id == item_identity(info.ItemId) then home = i end
+            home = matching_source(state, i, info.ItemId)
             return
         end
-        return tool_source(state, slot, info.ItemId, info.Num)
+        return matching_source(state, tool_index(state, slot), info.ItemId)
     end)
     return source or false, model, home
 end
