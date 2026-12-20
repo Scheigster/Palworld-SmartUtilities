@@ -6,7 +6,7 @@ function hold.plan(state, movement, gamepad)
         or state.held ~= state.selected then return end
     local rod_aim = gamepad and state.rod_aim and state.items[state.index]
         and slots.kind(state.items[state.index].name) == "rod"
-    if slots.blocked(state, rod_aim and "cancel_rod_aim") then return end
+    if slots.blocked(state, "tool_grapple", rod_aim) then return end
     local current = state.selected and slots.kind(state.items[state.index].name)
     if current == "grapple" then
         return { id = state.held, ready = true }

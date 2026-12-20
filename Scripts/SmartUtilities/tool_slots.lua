@@ -70,10 +70,10 @@ function slots.resolve_context(state, capability, borrowed_home)
     end
 end
 
-function slots.activity_blocked(s, action)
+function slots.activity_blocked(s, action, allow_rod_aim)
     if s.riding and action ~= "tool_auto_stow" and action ~= "tool_rod" then return "tool_riding" end
     if s.grappling then return "tool_grappling" end
-    if s.fishing and action ~= "cancel_rod_aim" then return "tool_fishing" end
+    if s.fishing and not (allow_rod_aim and s.rod_aim) then return "tool_fishing" end
 end
 
 function slots.unarmed(s)
@@ -81,8 +81,8 @@ function slots.unarmed(s)
     return s.index == -1 or (s.index >= 0 and s.index < s.unlocked and s.items[s.index] and not s.items[s.index].id)
 end
 
-function slots.blocked(s, action)
-    local reason = slots.activity_blocked(s, action)
+function slots.blocked(s, action, allow_rod_aim)
+    local reason = slots.activity_blocked(s, action, allow_rod_aim)
     if reason then return reason end
     if s.direct and slots.unarmed(s) then return end
     local editing = action == "tool_edit"

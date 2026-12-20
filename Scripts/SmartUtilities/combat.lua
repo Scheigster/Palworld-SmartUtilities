@@ -1,14 +1,17 @@
 local combat = {}
 
+local function load_export(root, name)
+    return package.loadlib(root .. "/Scripts/SmartUtilities/Combat.dll", "su_" .. name)
+end
+
 function combat.enable_palette(root)
-    local start = package.loadlib(root .. "/Scripts/SmartUtilities/Combat.dll", "su_palette")
+    local start = load_export(root, "palette")
     return start and start(true)
 end
 
 local function connect(root, cfg)
-    local path = root .. "/Scripts/SmartUtilities/Combat.dll"
     local function export(name)
-        return assert(package.loadlib(path, "su_" .. name))
+        return assert(load_export(root, name))
     end
     local start, slot = export("start"), export("combat_slot")
     local exclude = export("exclude_bonuses")

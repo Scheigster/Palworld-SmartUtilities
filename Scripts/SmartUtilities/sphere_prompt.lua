@@ -1,4 +1,5 @@
 local input = require("SLib.input")
+local controls = require("SLib.pal_controls")
 local widgets = require("SLib.widgets")
 local anchors = require("SLib.hud")
 local ue = require("SLib.ue4ss_read")
@@ -72,17 +73,10 @@ local function build(gauge, boss_bar)
     font.Size = 10
     key:SetFont(font)
     key:SetColorAndOpacity({ SpecifiedColor = srgb(33, 50, 59), ColorUseRule = 0 })
-    local check
-    local path = "/Game/Pal/Texture/UI/IngameMenu/T_prt_mission_check.T_prt_mission_check"
-    local texture = ue.safe(function() return StaticFindObject(path) end)
-    if not valid(texture) then
-        pcall(function() LoadAsset(path) end)
-        texture = ue.safe(function() return StaticFindObject(path) end)
-    end
-    if valid(texture) then
-        check = image(nil, 5, 5, 22, 16, 3)
-        check:SetBrushFromTexture(texture, false)
-        check:SetColorAndOpacity(srgb(80, 255, 125))
+    local check = controls.image_for({ tree = tree }, "/Game/Pal/Texture/UI/IngameMenu/T_prt_mission_check",
+        srgb(80, 255, 125))
+    if check then
+        add(check, 5, 5, 22, 16, 3)
         check:SetVisibility(collapsed)
     end
     local icon = image(nil, 30, 2, 23, 23, 3)
@@ -155,17 +149,17 @@ local function update(target, choice, lang, caption, load_texture, controller)
         fit(ui.label, ui.has_icon and 44 or 68)
         ui.text = text
     end
-    local selected = choice.already_selected
-    local show_key = not selected and not choice.manual
-    if ui.controller ~= controller or ui.show_key ~= show_key or ui.selected ~= selected then
+    local mode = choice.already_selected and "selected" or choice.manual and "hidden"
+        or controller and "gamepad" or "keyboard"
+    if ui.mode ~= mode then
         ui.guide = input.keycap(gauge:GetOwningPlayer(), ui.root, ui.key, ui.plate, ui.guide,
-            show_key and controller and "SphereChange", 4, 1, 24)
-        if not show_key then
+            mode == "gamepad" and "SphereChange", 4, 1, 24)
+        if mode == "selected" or mode == "hidden" then
             ui.key:SetVisibility(collapsed)
             ui.plate:SetVisibility(collapsed)
         end
-        if ui.check then ui.check:SetVisibility(selected and passive or collapsed) end
-        ui.controller, ui.show_key, ui.selected = controller, show_key, selected
+        if ui.check then ui.check:SetVisibility(mode == "selected" and passive or collapsed) end
+        ui.mode = mode
     end
     if ui.caption ~= caption then
         ui.key:SetText(FText(caption))

@@ -42,31 +42,21 @@ function spheres.choose(pal, owned_counts, current_id, opts)
     opts = type(opts) == "table" and opts or {}
     local target_rate = fraction(opts.target_rate, 0.65)
     local current = normalize_id(current_id)
-    local owned, candidates = {}, {}
+    local owned, pick = {}, nil
     for _, def in ipairs(spheres.list) do
         local count = tonumber(owned_counts[def.id]) or 0
         if count > 0 then
             owned[#owned + 1] = def.id
-            local rate, exact = spheres.estimate_rate(pal, def, opts.bonuses)
-            candidates[#candidates + 1] = {
-                id = def.id, key = def.key, tier = def.tier, count = math.floor(count),
-                rate = rate, exact = exact,
-            }
+            if not pick or pick.below_target then
+                local rate, exact = spheres.estimate_rate(pal, def, opts.bonuses)
+                pick = {
+                    id = def.id, key = def.key, tier = def.tier, count = math.floor(count),
+                    rate = rate, exact = exact, below_target = not (rate >= target_rate),
+                }
+            end
         end
     end
-    if #candidates == 0 then return nil, "no_spheres" end
-    local pick
-    for _, item in ipairs(candidates) do
-        if item.rate >= target_rate then
-            pick = item
-            pick.below_target = false
-            break
-        end
-    end
-    if not pick then
-        pick = candidates[#candidates]
-        pick.below_target = true
-    end
+    if not pick then return nil, "no_spheres" end
     pick.already_selected = current ~= nil and pick.id == current
     pick.owned = owned
     return pick

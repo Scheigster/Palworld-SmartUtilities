@@ -425,16 +425,16 @@ local function select_resource(ctx, report, pressed, aim, background)
     return hit
 end
 
-local function context_target(ctx, pressed)
+local function context_target(ctx, pressed, state)
     local target = select_resource(ctx, nil, pressed)
     if not target then return end
-    local _, reason = tools.can_draw(adapter.tool_snapshot(ctx), target.role)
+    local ready, reason = tools.can_draw(state or adapter.tool_snapshot(ctx), target.role)
     if reason == "aim_held" then return end
-    return target
+    return target, ready
 end
 
-local function handle(action, press)
-    local ctx = adapter.get_context()
+local function handle(action, press, ctx)
+    ctx = ctx or adapter.get_context()
     local reason = shortcut_block(ctx)
     if reason then
         local report = action == "tool_grapple" and log or trace
@@ -794,14 +794,14 @@ local function sample_prompt()
     return busy
 end
 
-local function begin_grapple(press)
+local function begin_grapple(press, ctx)
     if not press.allowed or grapple then return end
     if not press.gamepad then
         if master_press ~= press or press.used or press.physical then return end
         local down, chord = adapter.master_input(input_pc, cfg.master, cfg.linked, true)
         if not down or chord then return end
     end
-    local ctx = adapter.get_context()
+    ctx = ctx or adapter.get_context()
     local reason = shortcut_block(ctx)
     local trigger = press.gamepad and "Gamepad_LeftTrigger+Gamepad_FaceButton_Top" or cfg.master
     if reason or session.conflict then
@@ -957,11 +957,10 @@ local function pad_context(keyboard)
     if not shortcut_block(ctx) then return ctx end
 end
 
-local function pad_target(ctx)
+local function pad_target(ctx, state)
     if not context_tools or not anchor or not anchor.ready then return end
-    local hit = context_target(ctx, anchor)
-    if resource.same(anchor, hit) and hit.actionable ~= false
-        and tools.can_draw(adapter.tool_snapshot(ctx), hit.role) then return hit end
+    local hit, ready = context_target(ctx, anchor, state)
+    if ready and resource.same(anchor, hit) and hit.actionable ~= false then return hit end
 end
 
 local function sample_pad()
@@ -987,11 +986,11 @@ local function sample_pad()
         return
     end
     pending = nil
-    if action == "tool" then return handle("context_tool", press) end
-    if action:match("^tool_") then return handle(action) end
+    if action == "tool" then return handle("context_tool", press, ctx) end
+    if action:match("^tool_") then return handle(action, nil, ctx) end
     if action == "grapple" or action == "toggle" then
         press.weapon_aim, press.restore = nil, nil
-        if not begin_grapple(press) then pad:reset() end
+        if not begin_grapple(press, ctx) then pad:reset() end
         return
     end
     smart(ctx, action == "air", true)

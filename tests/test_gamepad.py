@@ -142,8 +142,15 @@ def test_playable_y_only_reserves_a_ready_tool(lua, tmp_path):
         controls(false,false)
         assert(active==-1 and not aim_guard)
         target=rock frames()
+        local adapter=require("SmartUtilities.ue4ss_adapter")
+        local snapshot, reads=adapter.tool_snapshot, 0
+        adapter.tool_snapshot=function(...)
+            reads=reads+1
+            return snapshot(...)
+        end
         controls(true,false)
-        assert(swap_guard)
+        adapter.tool_snapshot=snapshot
+        assert(swap_guard and reads==1, "Loadout reads on Y: "..reads)
         wheel=true controls(true,false)
         wheel=false controls(false,false) settle()
         assert(not swap_guard and loadout:Get(index).item~=pick)
@@ -387,13 +394,19 @@ def test_tool_page_refreshes_native_timer_and_exits_on_left(lua):
         page.rows,page.hidden={row(6),row(7)},{}
         local events={}
         function RegisterHook(path, fn) events[path:match("OnInputAction_(.*)")]=fn end
-        assert(page:listen())
+        page:listen()
         events.NextWeapon(widget(100))
         events.NextWeapon(panel)
         assert(page:sample(ctx) and page:sample(ctx))
         assert(page:choice(state)=="pickaxe" and page.rows[2].focused)
         events.PrevWeapon(panel)
         assert(page:choice(state)=="grapple")
+        local poll=shortcuts.held
+        page.keyboard=true
+        shortcuts.held=function() error("Keyboard palette polled the D-pad") end
+        assert(page:sample(ctx) and page.rows[1].focused)
+        page.keyboard=false
+        shortcuts.held=poll
         held.Gamepad_DPad_Left=true
         assert(page:sample(ctx, {tool_snapshot=function() return state end}) and not page.rows and panel.refreshed)
     """)

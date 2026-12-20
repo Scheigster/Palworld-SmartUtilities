@@ -190,7 +190,7 @@ local function read_player_bonuses(ctx)
 end
 
 -- The aiming reticle applies capture bonuses and converts the roll to a HUD percentage.
-local function aiming_rates(ctx, actor)
+local function aiming_rates(ctx, actor, owner, owner_id)
     if not hud.owned(reticle, ctx.pc) then
         local now = os.clock()
         if reticle_retry and now < reticle_retry then return end
@@ -198,8 +198,6 @@ local function aiming_rates(ctx, actor)
         reticle_retry = now + 1
         if not reticle then return end
     end
-    local owner = engine.equipment_owner(ctx.pc, ctx.pawn)
-    local owner_id = ue.address(owner)
     if not owner_id then return end
     local loadout = engine.loadout_selector(ctx.pc, owner)
     if not is_valid(loadout) then return end
@@ -223,11 +221,10 @@ local function aiming_rates(ctx, actor)
     return rates
 end
 
-local function inspect_wild_pal(ctx, actor, loc, player_loc)
+local function inspect_wild_pal(ctx, actor, loc, player_loc, owner_id)
     if not is_valid(actor) then return nil end
     local actor_id = ue.address(actor)
-    local owner_pawn = engine.equipment_owner(ctx.pc, ctx.pawn)
-    if not actor_id or actor_id == ctx.pawn_id or actor_id == ue.address(owner_pawn) then return nil end
+    if not actor_id or actor_id == ctx.pawn_id or actor_id == owner_id then return nil end
     if safe(function() return actor.bHidden end) == true
         or safe(function() return actor:IsActorBeingDestroyed() end) == true then return nil end
     if safe(function() return actor:IsPlayerControlled() end) == true then return nil end
@@ -311,22 +308,21 @@ local function visible_target(ctx, previous)
     end
     if #candidates == 0 then return end
     table.sort(candidates, function(a, b) return a.offset < b.offset end)
-    local function matches(candidate)
-        return previous and previous.id == ue.address(candidate.actor)
-            and ue.address(previous.gauge) == ue.address(candidate.gauge)
-    end
-    if matches(candidates[1]) then return previous end
+    local closest = candidates[1]
+    if previous and previous.id == ue.address(closest.actor)
+        and ue.address(previous.gauge) == ue.address(closest.gauge) then return previous end
     local lib = get_kismet()
     local camera = ctx.pc.PlayerCameraManager
     if not lib or not is_valid(camera) then return end
     local origin, player = camera:GetCameraLocation(), ctx.pawn:K2_GetActorLocation()
     local ignore = { ctx.pawn }
     local rider = engine.equipment_owner(ctx.pc, ctx.pawn)
-    if is_valid(rider) and ue.address(rider) ~= ctx.pawn_id then ignore[2] = rider end
+    local owner_id = ue.address(rider)
+    if owner_id and owner_id ~= ctx.pawn_id then ignore[2] = rider end
     for _, candidate in ipairs(candidates) do
-        local pal = inspect_wild_pal(ctx, candidate.actor, candidate.loc, player)
+        local pal = inspect_wild_pal(ctx, candidate.actor, candidate.loc, player, owner_id)
         if pal and has_line_of_sight(lib, ctx.pawn, origin, pal, ignore) then
-            pal.native_rates = aiming_rates(ctx, candidate.actor)
+            pal.native_rates = aiming_rates(ctx, candidate.actor, rider, owner_id)
             pal.gauge, pal.boss_bar = candidate.gauge, candidate.boss
             return pal
         end

@@ -240,8 +240,8 @@ function pad:sample(pc, cfg, context, target)
             local on_foot = ue.address(owner) == ctx.pawn_id
             local state = on_foot and adapter.tool_snapshot(ctx)
             local holding_tool = state and state.direct and state.index >= 6
-            local hit = not lt and not wheel and not holding_tool and target(ctx)
-            local grapple = cfg.grapple_hold_ms and on_foot and hold.plan(state, adapter.movement(ctx), true)
+            local hit = not lt and not wheel and not holding_tool and target(ctx, state)
+            local grapple = cfg.grapple_hold_ms and on_foot and hold.plan(state, adapter.movement(ctx), true) ~= nil
             if lt and not grapple then return end
             press = {pc=pc, shooter=owner.ShooterComponent, target=hit, allowed=true, gamepad=true,
                 grapple=grapple, on_foot=on_foot}

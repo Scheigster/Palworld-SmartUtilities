@@ -55,17 +55,6 @@ def test_deploy_rejects_duplicate_legacy_installation(tmp_path):
     assert not (mods / "PalSchema").exists()
 
 
-def test_main_requires_slib_1_12(lua):
-    main_lua = (REPO_ROOT / "Scripts/main.lua").as_posix()
-    lua.execute(f"""
-        package.loaded["SLib.version"] = {{ major = 1, minor = 11 }}
-        printed = {{}}
-        print = function(msg) printed[#printed + 1] = tostring(msg) end
-        dofile("{main_lua}")
-        assert(#printed == 1 and printed[1]:find("SLib 1.12", 1, true))
-    """)
-
-
 @pytest.mark.skipif(os.name != "nt", reason="Windows deployment")
 def test_deploy_refuses_slib_older_than_1_12(tmp_path):
     mods = tmp_path / "Mods/NativeMods/UE4SS/Mods"

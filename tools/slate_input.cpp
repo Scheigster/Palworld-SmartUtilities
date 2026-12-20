@@ -115,35 +115,26 @@ ENTRY(escape_down) { return key(true, VK_ESCAPE, 0); }
 ENTRY(escape_up) { return key(false, VK_ESCAPE, 0); }
 ENTRY(scroll_up) { return gamepad(L"MouseScrollUp", true) | gamepad(L"MouseScrollUp", false); }
 ENTRY(scroll_down) { return gamepad(L"MouseScrollDown", true) | gamepad(L"MouseScrollDown", false); }
-ENTRY(y_down) { return gamepad(L"Gamepad_FaceButton_Top", true); }
-ENTRY(y_up) { return gamepad(L"Gamepad_FaceButton_Top", false); }
-ENTRY(confirm_down) { return gamepad(L"Gamepad_FaceButton_Bottom", true); }
-ENTRY(confirm_up) { return gamepad(L"Gamepad_FaceButton_Bottom", false); }
-ENTRY(back_down) { return gamepad(L"Gamepad_FaceButton_Right", true); }
-ENTRY(back_up) { return gamepad(L"Gamepad_FaceButton_Right", false); }
-ENTRY(x_down) { return gamepad(L"Gamepad_FaceButton_Left", true); }
-ENTRY(x_up) { return gamepad(L"Gamepad_FaceButton_Left", false); }
-ENTRY(menu_down) { return gamepad(L"Gamepad_Special_Right", true); }
-ENTRY(menu_up) { return gamepad(L"Gamepad_Special_Right", false); }
-ENTRY(rb_down) { return gamepad(L"Gamepad_RightShoulder", true); }
-ENTRY(rb_up) { return gamepad(L"Gamepad_RightShoulder", false); }
-#define DPAD(dir, name) \
-    ENTRY(dir##_down) { return gamepad(L"Gamepad_DPad_" name, true); } \
-    ENTRY(dir##_up) { return gamepad(L"Gamepad_DPad_" name, false); }
-DPAD(right_pad, L"Right")
-DPAD(left_pad, L"Left")
-DPAD(up_pad, L"Up")
-DPAD(down_pad, L"Down")
-ENTRY(lb_down) { return gamepad(L"Gamepad_LeftShoulder", true); }
-ENTRY(lb_up) { return gamepad(L"Gamepad_LeftShoulder", false); }
-ENTRY(ls_down) { return gamepad(L"Gamepad_LeftThumbstick", true); }
-ENTRY(ls_up) { return gamepad(L"Gamepad_LeftThumbstick", false); }
+#define PAD_BUTTON(id, name) \
+    ENTRY(id##_down) { return gamepad(L"Gamepad_" name, true); } \
+    ENTRY(id##_up) { return gamepad(L"Gamepad_" name, false); }
+PAD_BUTTON(y, L"FaceButton_Top")
+PAD_BUTTON(confirm, L"FaceButton_Bottom")
+PAD_BUTTON(back, L"FaceButton_Right")
+PAD_BUTTON(x, L"FaceButton_Left")
+PAD_BUTTON(menu, L"Special_Right")
+PAD_BUTTON(rb, L"RightShoulder")
+PAD_BUTTON(right_pad, L"DPad_Right")
+PAD_BUTTON(left_pad, L"DPad_Left")
+PAD_BUTTON(up_pad, L"DPad_Up")
+PAD_BUTTON(down_pad, L"DPad_Down")
+PAD_BUTTON(lb, L"LeftShoulder")
+PAD_BUTTON(ls, L"LeftThumbstick")
+PAD_BUTTON(lt, L"LeftTrigger")
+PAD_BUTTON(rt, L"RightTrigger")
+#undef PAD_BUTTON
 ENTRY(forward_down) { return forward(1.0f); }
 ENTRY(forward_up) { return forward(0.0f); }
-ENTRY(lt_down) { return gamepad(L"Gamepad_LeftTrigger", true); }
-ENTRY(lt_up) { return gamepad(L"Gamepad_LeftTrigger", false); }
-ENTRY(rt_down) { return gamepad(L"Gamepad_RightTrigger", true); }
-ENTRY(rt_up) { return gamepad(L"Gamepad_RightTrigger", false); }
 ENTRY(middle_down) {
     pos = {1280, 660};
     return button(1, true);

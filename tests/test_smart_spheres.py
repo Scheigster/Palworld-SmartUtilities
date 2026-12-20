@@ -9,9 +9,15 @@ def test_sphere_selector_picks_cheapest_above_target_or_strongest_in_stock(lua):
         local owned = { PalSphere = 20, PalSphere_Giga = 15, PalSphere_Master = 10, PalSphere_Exotic = 5 }
 
         local low = { id = "p1", level = 4, hp_ratio = 0.2 }
+        local estimate, calls = spheres.estimate_rate, 0
+        spheres.estimate_rate = function(...)
+            calls = calls + 1
+            return estimate(...)
+        end
         local pick = assert(spheres.choose(low, owned, "PalSphere_Master",
             { target_rate = 65, bonuses = { lifmunk_level = 4 } }))
         assert(pick.id == "PalSphere" and not pick.below_target and not pick.already_selected)
+        assert(calls == 1 and #pick.owned == 4 and pick.owned[4] == "PalSphere_Exotic")
 
         local mid = { id = "p2", level = 32, hp_ratio = 0.15 }
         local mid_pick = assert(spheres.choose(mid, owned, "PalSphere", { target_rate = 65 }))

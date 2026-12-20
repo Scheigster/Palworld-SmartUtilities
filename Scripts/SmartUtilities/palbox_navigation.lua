@@ -1,5 +1,6 @@
 local widgets = require("SLib.widgets")
 local input = require("SLib.input")
+local native_dialog = require("SmartUtilities.native_dialog")
 local valid, safe, address = widgets.valid, widgets.safe, widgets.address
 local navigation = {}
 local LEFT, RIGHT, UP, DOWN = 0, 1, 2, 3
@@ -31,15 +32,8 @@ end
 -- Let CommonUI own cancel and suspend the Palbox shortcuts. SLib already
 -- draws the window in the Palbox canvas, including its live detail preview.
 local function open_dialog(ui)
-    local utility = StaticFindObject("/Script/Pal.Default__PalUtility")
-    local class = StaticFindObject("/Script/Pal.PalDialogParameterDialog")
-    if not valid(utility) or not valid(class) then return end
-    local hud = utility:GetHUDService(ui.pc)
-    if not valid(hud) then return end
-    local param = StaticConstructObject(class, hud, 0, 0, 0, nil, false, false, nil)
-    if not valid(param) then return end
-    param:SetParameters(FText(""), 1, true, 1)
-    utility:DialogWithParameter(ui.pc, param)
+    local param = native_dialog(ui.pc, "")
+    if not param then return end
     for _, dialog in ipairs(FindAllOf("WBP_PalDialog_C") or {}) do
         if valid(dialog) and address(dialog.Parameter) == address(param)
             and address(dialog:GetOwningPlayer()) == address(ui.pc) then

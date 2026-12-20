@@ -1,3 +1,4 @@
+local native_dialog = require("SmartUtilities.native_dialog")
 local dialog = {}
 local nexus, steam = "Nexus Mods", "Steam Workshop"
 local urls = {
@@ -130,16 +131,8 @@ function dialog.show(root, reason, installed, required)
         local action = reason == "missing" and text.install or reason == "outdated" and text.update or text.repair
         local body = text.body:format(text[reason]:format(installed), action, required)
         if right == steam then body = body .. "\n" .. text.back end
-        local utility = StaticFindObject("/Script/Pal.Default__PalUtility")
-        local class = StaticFindObject("/Script/Pal.PalDialogParameterDialog")
-        if not valid(utility) or not valid(class) then return end
-        local hud = utility:GetHUDService(pc)
-        if not valid(hud) then return end
-        local param = StaticConstructObject(class, hud, 0, 0, 0, nil, false, false, nil)
-        if not valid(param) then return end
-        -- Native Yes/No dialog, negative by default, centered message.
-        param:SetParameters(FText(body), 1, true, 1)
-        utility:DialogWithParameter(pc, param)
+        local param = native_dialog(pc, body)
+        if not param then return end
         local widget = visible("WBP_PalDialog_C")
         if not widget or not valid(widget.Parameter) or widget.Parameter:GetAddress() ~= param:GetAddress() then return end
         local popup = widget.WBP_CommonPopupWindow

@@ -29,7 +29,6 @@ function page:listen()
     end
     self.delta, self.owner = 0, assert(ue.address(self.panel))
     active = self
-    return true
 end
 
 function ui.page(state)
@@ -47,8 +46,12 @@ function ui.page(state)
     if #self.items > 0 then return self end
 end
 
+local function shifted_index(self, delta)
+    return (self.index - 1 + delta) % #self.items + 1
+end
+
 function page:choice(state)
-    local item = self.items[(self.index - 1 + (self.delta or 0)) % #self.items + 1]
+    local item = self.items[shifted_index(self, self.delta or 0)]
     local home = item.role.home
     if state and state.direct and state.address == self.address and state.pawn == self.pawn
         and state.index ~= home and state.items[home] and state.items[home].id == item.id then
@@ -58,7 +61,7 @@ end
 
 function page:move(delta)
     local previous = self.index
-    self.index = (previous - 1 + delta) % #self.items + 1
+    self.index = shifted_index(self, delta)
     if self.rows and previous ~= self.index then
         self.rows[previous]:AnmEvent_Unfocus()
         self.rows[self.index]:AnmEvent_Focus()
@@ -188,12 +191,15 @@ function page:sample(ctx, adapter)
         panel:GetOuter():GetOuter():ResetDisableWeaponChangeTimer()
         self.refresh = now + 1
     end
-    local right, left = edge(self, pc, "Right"), edge(self, pc, "Left")
+    local right, left
+    if not self.keyboard then
+        right, left = edge(self, pc, "Right"), edge(self, pc, "Left")
+    end
     if self.rows then
         if not ue.valid(self.rows[1]) or ue.address(self.rows[1]:GetParent()) ~= ue.address(panel.VerticalBox_List) then
             return false
         end
-        if left and not self.keyboard then
+        if left then
             self:weapons()
             local state = adapter.tool_snapshot(ctx)
             for _, item in ipairs(self.items) do

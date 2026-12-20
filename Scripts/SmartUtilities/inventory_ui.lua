@@ -249,6 +249,15 @@ local function click(ui, c)
     end
 end
 
+local function quick_role(ui, state, source)
+    if not source or source >= 0 then return end
+    if adapter.tool_lift(ui.pc, state) ~= nil then return end
+    local role = slots.quick_target(state, state.items[source].name)
+    if not role or not ui.claimed[role.home - 5] then return end
+    if ui.columns and ui.columns[role.home - 5] == 2 then return end
+    return role
+end
+
 local function quick(ui, widget)
     if ui.withdraw_only then return end
     if not ui.state or ui.state.size ~= 10 then return end
@@ -261,10 +270,8 @@ local function quick(ui, widget)
             or state.size ~= 10 then return end
         source = adapter.drag_source(widget, state)
     end
-    if not source or source >= 0 or adapter.tool_lift(ui.pc, state) ~= nil then return end
-    local role = slots.quick_target(state, state.items[source].name)
-    if not role or not ui.claimed[role.home - 5] then return end
-    if ui.columns and ui.columns[role.home - 5] == 2 then return end
+    local role = quick_role(ui, state, source)
+    if not role then return end
     local assign = choice(ui, role, source, nil, state)
     return function()
         if adapter.drag_source(widget, state) == source then assign() end
@@ -370,9 +377,10 @@ local function hover(ui, button)
         if not ok then error(err) end
         return
     end
-    if button.IsEnableQuickEquip ~= true or address(ui.page.CurrentSlot) ~= address(button) then return end
+    if ui.withdraw_only or ui.state.size ~= 10 or button.IsEnableQuickEquip ~= true
+        or address(ui.page.CurrentSlot) ~= address(button) then return end
     local source = adapter.drag_source(button, ui.state)
-    if source and source < 0 and quick(ui, button) then
+    if quick_role(ui, ui.state, source) then
         reserved = { ui = ui, button = button, source = source, item = ui.state.items[source].id }
         button.IsEnableQuickEquip = false
     end

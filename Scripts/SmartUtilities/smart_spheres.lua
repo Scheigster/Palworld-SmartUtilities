@@ -99,12 +99,11 @@ local function handle_switch(ctx, cur_ball, blocked)
     local prev_ball = cur.last_ball
     cur.last_ball = cur_ball
     local inv = adapter.sphere_inventory(ctx, true)
+    sphere_skip = 0
     -- Only intercept deliberate player switches, not exhausting the last sphere of a stack.
     if not inv or inv.loadout_id ~= cur.loadout_id or (inv.counts[prev_ball] or 0) <= 0 then
-        sphere_skip = 0
         return
     end
-    sphere_skip = 0
     local now = os.clock()
     if not custom_key and (cur.choice.already_selected or sphere_tracker:is_suppressed(cur.target.id, now)) then
         sphere_tracker:suppress(cur.target.id, now)

@@ -11,7 +11,8 @@ from conftest import SCRIPTS_DIR, require_mod
 def test_bad_version_stops_before_gameplay_and_schedules_warning(lua, version, reason):
     lua.execute(f"""
         package.loaded["SLib.version"] = {version}
-        function print(msg) log = msg end
+        local log
+        function print(msg) assert(not log) log = msg end
         function ExecuteInGameThreadWithDelay(_, fn) pending = fn end
         dofile("{SCRIPTS_DIR.as_posix()}/main.lua")
         assert(not package.loaded["SmartUtilities.slot_manager"])
