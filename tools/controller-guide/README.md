@@ -1,6 +1,12 @@
 # Smart Utilities controller guide
 
-Run `Build.jsx` in desktop Photoshop with **File > Scripts > Browse**. Keep the script beside `assets` and install the static **Montserrat Bold** and **Montserrat Medium** fonts first. Photoshop writes a layered 3840 × 2160 PSD and five PNGs to a new `Generated` folder, adding a number on subsequent runs. The script uses Photoshop's built-in SVG importer.
+Run `Build.jsx` in desktop Photoshop with **File > Scripts > Browse**. Keep `GuideLayers.jsxinc` and `assets` beside the script and install the static **Montserrat Bold** and **Montserrat Medium** fonts first. Photoshop writes a layered 3840 × 2160 PSD and five PNGs to a new `Generated` folder, adding a number on subsequent runs. The script uses Photoshop's built-in SVG importer.
+
+## Titled layout
+
+Open the edited `Smart Utilities2.psd` with its two-line title and centered thumbnail backdrop, install **Montserrat ExtraBold**, then run `GamepadSupport.jsx` beside `GuideLayers.jsxinc`. It opens a duplicate and scales the four vector facets to the 4K canvas. Save the duplicate as a new PSD.
+
+In **Window > Layer Comps**, select **Gamepad support - Xbox** or **Gamepad support - PlayStation**. Both share the title and three callouts in the `Gamepad support` group. The five original compositions remain available separately.
 
 ## Edit the PSD
 
