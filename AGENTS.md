@@ -11,7 +11,7 @@ Update both English and French when changing player-facing text.
 ## SLib and local setup
 
 - Install SLib 1.11 or later in the 1.x series as a separate UE4SS mod beside SmartUtilities. `Scripts/main.lua` loads it from `../SLib/Scripts` relative to the installed mod directory. DarnMenu is optional.
-- For development, use `../PalworldSLib` and the PalworldMods workspace (`../..` under `MyMods`, `../PalworldMods` for sibling clones). Set `SLIB_ROOT` and `PALWORLD_MODS_ROOT` for alternate source roots. Use the revisions in [CI](.github/workflows/ci.yml) to reproduce a failure. The deployed mods cannot substitute for these checkouts.
+- For development, use `../Palworld-SLib` and the PalworldMods workspace (`../..` under `MyMods`, `../PalworldMods` for sibling clones). Set `SLIB_ROOT` and `PALWORLD_MODS_ROOT` for alternate source roots. Use the revisions in [CI](.github/workflows/ci.yml) to reproduce a failure. The deployed mods cannot substitute for these checkouts.
 - Reuse SLib directly for session checks, inventory access, transfers, journals, widgets, the Pal picker, shortcuts and sphere tracking. Keep gameplay decisions in `Scripts/SmartUtilities/`. For example, `SLib.targets` tracks the target and `sphere_selector.lua` chooses the sphere.
 - When a change needs a new SLib API, check the version gates in `Scripts/main.lua` and `Deploy-Mod.ps1`, the CI pin, [installation requirements](README.md#installation) and `tests/test_pack.py`. Update the deployment allowlist when adding or renaming runtime modules.
 

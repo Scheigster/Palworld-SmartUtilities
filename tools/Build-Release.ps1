@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $outPath = [IO.Path]::GetFullPath($OutDir, $PWD.Path)
-$slibRoot = if ($env:SLIB_ROOT) { $env:SLIB_ROOT } else { Join-Path $repoRoot "..\PalworldSLib" }
+$slibRoot = if ($env:SLIB_ROOT) { $env:SLIB_ROOT } else { Join-Path $repoRoot "..\Palworld-SLib" }
 $slibDeploy = Join-Path $slibRoot "Deploy-Mod.ps1"
 if (-not (Test-Path -LiteralPath $slibDeploy -PathType Leaf)) {
     throw "Missing SLib deploy script: $slibDeploy"

@@ -243,11 +243,11 @@ The old `auto` and `palschema` modes now use Towers. Purchases no longer unlock 
 <details>
 <summary>Deploy locally, build release archives and run targeted tests</summary>
 
-Use PowerShell 7 from the repository root with a sibling `PalworldSLib` checkout. Set `SLIB_ROOT` for a different source location. Back up your saves and close Palworld. Deploy SLib first, then choose one Smart Utilities command.
+Use PowerShell 7 from the repository root with a sibling `Palworld-SLib` checkout. Set `SLIB_ROOT` for a different source location. Back up your saves and close Palworld. Deploy SLib first, then choose one Smart Utilities command.
 
 ```pwsh
 # Deploy the library from the sibling checkout before the mod
-pwsh -NoProfile -File ..\PalworldSLib\Deploy-Mod.ps1
+pwsh -NoProfile -File ..\Palworld-SLib\Deploy-Mod.ps1
 
 # Mod with native filters and tower progression
 pwsh -NoProfile -File .\Deploy-Mod.ps1 -PreserveConfig

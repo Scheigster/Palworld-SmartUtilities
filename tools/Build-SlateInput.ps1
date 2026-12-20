@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if ($TestWorld -eq ('0' * 32)) { throw 'Expected a reserved solo copy.' }
-$lib = if ($env:SLIB_ROOT) { $env:SLIB_ROOT } else { Join-Path $PSScriptRoot '../../PalworldSLib' }
+$lib = if ($env:SLIB_ROOT) { $env:SLIB_ROOT } else { Join-Path $PSScriptRoot '../../Palworld-SLib' }
 $headers = (Resolve-Path -LiteralPath (Join-Path $lib 'native')).Path
 $dest = [IO.Path]::GetFullPath($Output, $PWD.Path)
 if ([IO.Path]::GetExtension($dest) -ne '.dll' -or (Test-Path -LiteralPath $dest)) { throw 'Expected a new DLL path.' }
