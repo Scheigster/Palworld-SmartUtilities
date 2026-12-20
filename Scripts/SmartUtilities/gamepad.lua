@@ -162,10 +162,21 @@ function pad:sample_stick(pc, context)
     local quick = (not ls or self.down_at ~= nil) and ue.safe(function()
         return pc:WasInputKeyJustPressed(self.ls) and pc:WasInputKeyJustReleased(self.ls)
     end)
-    local now = os.clock() * 1000
+    if not self.tracking and not ls and not quick then
+        self.neutral = true
+        return
+    end
+    -- Sprint can stall the game thread after Unreal has sampled the button.
+    -- Timestamp both edges on the controller's frame clock, before that stall.
+    local seconds = ue.safe(function() return pc:GetGameTimeSinceCreation() end)
+    if not seconds then
+        self.tracking, self.neutral, self.down_at = nil, false, nil
+        return
+    end
+    local now = math.floor(seconds * 1000 + 0.5)
     if not self.tracking or now > self.tracking then
         if not ls and not quick then
-            self.neutral = true
+            self.tracking, self.neutral = nil, true
             return
         end
         if not self.neutral then return end
@@ -219,7 +230,11 @@ function pad:sample(pc, cfg, context, target)
         local ctx = adapter.get_context()
         if scope:matches(ctx) and ue.safe(function() return ctx.holder:GetSelectedOtomoID() end) == press.pal then
             local gauge = hud.party(ctx.pc)
-            if gauge then pcall(function() gauge["Update Otomo List"]() end) end
+            -- Update Otomo List only refreshes portraits. Status follows the cached index.
+            if gauge and gauge.CachedSelectedOtomoIndex ~= press.pal then
+                local ok, err = pcall(function() gauge["On Update Otomo Index"]() end)
+                if not ok then log("Gamepad POC: Pal status refresh failed: %s", tostring(err)) end
+            end
         end
     end
     local y = shortcuts.held(pc, "Gamepad_FaceButton_Top")

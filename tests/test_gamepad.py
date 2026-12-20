@@ -123,7 +123,8 @@ def start_stick(lua, tmp_path, hold):
         local options = obj({GetPadSettings=function() return {bIsDashHold=dash_hold} end})
         function FindFirstOf(n) if n=="PalOptionSubsystem" then return options end return find(n) end
         local now=0
-        os.clock=function() return now/1000 end
+        os.clock=function() return (now+(lag or 0))/1000 end
+        function pc:GetGameTimeSinceCreation() return now/1000 end
         function stick(ms,down)
             now=now+ms
             keys.Gamepad_LeftThumbstick=down
@@ -182,6 +183,19 @@ def test_medium_single_click_still_sprints(lua, tmp_path):
         assert(active==-1)
         frames(80,true) frames(416,false)
         assert(active==5)
+    """)
+
+
+@pytest.mark.parametrize("hold", [True, False])
+def test_stick_uses_input_frame_time_during_slow_sprint_frames(lua, tmp_path, hold):
+    start_stick(lua, tmp_path, hold)
+    lua.execute("""
+        lag=191 stick(13,true)
+        lag=19 stick(230,false)
+        lag=0 stick(94,false)
+        lag=220 stick(17,true)
+        lag=18 stick(225,false)
+        assert(active==7, "Slow press frame pushed the second click past the deadline")
     """)
 
 
@@ -364,10 +378,15 @@ def test_y_reserves_the_selected_pal_only_during_the_press(lua, tmp_path, direct
     lua.execute("""
         local cycle=hooks["/Script/Pal.PalOtomoHolderComponentBase:"..direction.."SelectOtomoID"]
         local neighbor=direction=="Increment" and 3 or 1
-        local label, refreshes=2,0
+        local label, portrait, refreshes=2,2,0
         local gauge=obj({GetOwningPlayer=function() return pc end,IsVisible=function() return true end,
             GetParent=function() return pc end})
-        gauge["Update Otomo List"]=function() label=selected refreshes=refreshes+1 end
+        gauge["Update Otomo List"]=function() portrait=selected end
+        gauge["On Update Otomo Index"]=function()
+            gauge.CachedSelectedOtomoIndex=selected
+            label=selected
+            refreshes=refreshes+1
+        end
         local find=FindAllOf
         function FindAllOf(n)
             if n=="WBP_Ingame_PalHPGauge_C" then return {gauge} end
@@ -377,13 +396,16 @@ def test_y_reserves_the_selected_pal_only_during_the_press(lua, tmp_path, direct
             selected=neighbor
             cycle()
             -- The native cycle can finish updating the label after the holder hook.
+            gauge.CachedSelectedOtomoIndex=neighbor
             label=neighbor
+            portrait=selected
             sample()
         end
         selected=2
         controls(true,false)
         arrow()
-        assert(selected==2 and label==2, "Pal name no longer matches the selected Pal")
+        assert(selected==2 and portrait==2)
+        assert(label==2 and gauge.CachedSelectedOtomoIndex==2, "Pal name no longer matches the selected Pal")
         controls(false,false)
         arrow()
         assert(selected==neighbor and label==neighbor and refreshes==1)
