@@ -19,6 +19,8 @@ Smart Utilities 1.0 supports **single-player** on Palworld 1.1 for Windows (Stea
 4. Launch Palworld. Before opening a world, check `UE4SS.log` for `Utility Pals=true Utility Tools=true Smart Spheres=true` with default settings. With Utility Pals enabled, also look for `Native combat filters ready`.
 5. Resolve any dependency, configuration or party size errors before loading a save. Try a copy of your world first.
 
+If Smart Utilities cannot load SLib, it stays disabled. A title screen warning offers the [Nexus Mods files](https://www.nexusmods.com/palworld/mods/6281?tab=files) or the [Steam Workshop item](https://steamcommunity.com/sharedfiles/filedetails/?id=3859254147). If both appear, choose the source you use for SLib or use Back to dismiss the warning. Close Palworld, install or repair SLib, then restart **before loading a world**. Dismissing the warning leaves Smart Utilities disabled. Check `UE4SS.log` if the dialog cannot appear.
+
 <details>
 <summary>Check the installed files and native filters</summary>
 

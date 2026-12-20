@@ -4,6 +4,17 @@ The [shared procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/doc
 
 This guide covers the scenarios, autosave probe, and observations specific to SmartUtilities.
 
+## SLib title warning, December 20, 2026
+
+Steam Windows 1.1 build 27199634, UE4SS 4.0.0, 2048 × 1152, English and French. Keep the game at the title screen throughout. Close it before each package change. Keep the original mod folders and journals outside the loader while substituting test packages. Restore them after testing.
+
+1. With SLib missing and the folder named `SmartUtilities`, verify the native dialog appears after both loading overlays disappear. Activate the left button through the popup's click delegate. Check the Nexus files URL in `UE4SS.log`. Open the normal quit confirmation and verify its original labels.
+2. With the folder named `PalworldSmartUtilities` and Workshop SLib 1.11, verify the installed and minimum versions and the Steam Workshop button. Exercise the download and Close actions on separate starts.
+3. Rename the test package to an unrecognized name. Exercise Back and the right button on separate starts. Both hooks must unregister after dismissal. Only the right button should request the Steam page.
+4. Remove `targets.lua` from a disposable SLib 1.12 copy and check the reinstall prompt. Restore a complete 1.12 and verify normal startup without a warning.
+
+All four scenarios passed through UEBridge. Both download requests reached Unreal's `LaunchURL`. Close and Back requested no URL. The healthy startup logged all three modules enabled and native combat filters ready. The tests used local package layouts. They did not exercise Workshop subscription enforcement, external browser navigation or physical controller input.
+
 ## Base worker transfers, December 19, 2026
 
 Steam Windows 1.1 build 27199634, secondary solo copy. On `7142bd7`, the generic container swap moved both IDs but failed to spawn the incoming worker. After reloading with Galeclaw in the base, moving it to the glider slot left both a base controller and a party controller active. Both failures reproduced with BasePalSpawnImprovements enabled and disabled.
