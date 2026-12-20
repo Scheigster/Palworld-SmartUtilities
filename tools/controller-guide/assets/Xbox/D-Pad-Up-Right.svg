@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-64 -64 128 128">
+<defs>
+<linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3f5fa"/><stop offset="0.25" stop-color="#94959b"/><stop offset="0.5" stop-color="#46474b"/><stop offset="0.75" stop-color="#8d8e94"/><stop offset="1" stop-color="#494a4d"/></linearGradient>
+<linearGradient id="pearl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.333" stop-color="#f4f5f7"/><stop offset="0.667" stop-color="#e4e4e6"/><stop offset="1" stop-color="#b8bac0"/></linearGradient>
+<linearGradient id="key" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#44454a"/><stop offset="0.333" stop-color="#313337"/><stop offset="0.667" stop-color="#232428"/><stop offset="1" stop-color="#191a1c"/></linearGradient>
+<linearGradient id="disc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2e2f32"/><stop offset="0.5" stop-color="#4a4b4d"/><stop offset="1" stop-color="#292a2c"/></linearGradient>
+</defs>
+<ellipse cx="0" cy="3" rx="57" ry="57" fill="#09090b"/>
+<ellipse cx="0" cy="0" rx="54" ry="54" fill="url(#disc)" stroke="url(#metal)" stroke-width="2"/>
+<ellipse cx="0" cy="0" rx="51" ry="51" fill="none" stroke="#232426" stroke-width="1.5"/>
+<g transform="rotate(0)">
+<path d="M-18 -18L-18 -48Q0 -54 18 -48V-18Z" fill="url(#pearl)" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M-17 -47Q0 -53 17 -47" fill="none" stroke="#afb0b4" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<g transform="rotate(90)">
+<path d="M-18 -18L-18 -48Q0 -54 18 -48V-18Z" fill="url(#pearl)" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M-17 -47Q0 -53 17 -47" fill="none" stroke="#afb0b4" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<g transform="rotate(180)">
+<path d="M-18 -18L-18 -48Q0 -54 18 -48V-18Z" fill="url(#key)" stroke="#101114" stroke-width="1.6"/>
+<path d="M-17 -47Q0 -53 17 -47" fill="none" stroke="#afb0b4" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<g transform="rotate(270)">
+<path d="M-18 -18L-18 -48Q0 -54 18 -48V-18Z" fill="url(#key)" stroke="#101114" stroke-width="1.6"/>
+<path d="M-17 -47Q0 -53 17 -47" fill="none" stroke="#afb0b4" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<rect x="-18" y="-18" width="36" height="36" rx="1" fill="#292a2d"/>
+<path d="M-18 -18V18M18 -18V18" fill="none" stroke="#4f5053" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

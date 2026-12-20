@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-64 -64 128 128">
+<defs>
+<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f9f9fb"/><stop offset="0.25" stop-color="#a9a9ad"/><stop offset="0.5" stop-color="#62646b"/><stop offset="0.75" stop-color="#333439"/><stop offset="1" stop-color="#16171b"/></linearGradient>
+<radialGradient id="shade" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000000" stop-opacity="0.94"/><stop offset="0.5" stop-color="#000000" stop-opacity="0.56"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></radialGradient>
+<radialGradient id="grip" cx=".60" cy=".82" r=".87"><stop offset="0" stop-color="#191a1c"/><stop offset="0.333" stop-color="#2a2a2b"/><stop offset="0.667" stop-color="#36373a"/><stop offset="1" stop-color="#17181b"/></radialGradient>
+</defs>
+<ellipse cx="0" cy="6" rx="62" ry="58" fill="url(#shade)"/>
+<ellipse cx="0" cy="3" rx="54" ry="54" fill="#060607"/>
+<ellipse cx="0" cy="0" rx="52" ry="52" fill="#191a1d" stroke="url(#edge)" stroke-width="3"/>
+<ellipse cx="0" cy="0" rx="47" ry="47" fill="none" stroke="#696a6d" stroke-width="5" stroke-dasharray="1.25 1.8"/>
+<ellipse cx="0" cy="0" rx="42" ry="42" fill="url(#grip)" stroke="#111215" stroke-width="1.4"/>
+<ellipse cx="0" cy="0" rx="40" ry="40" fill="none" stroke="#444448" stroke-width="1"/>
+<path d="M-1.96 13.05L-21.09 13.05L-21.09-13.05L-15.05-13.05L-15.05 8.13L-1.96 8.13L-1.96 13.05ZM10.01 13.50L10.01 13.50Q6.88 13.50 4.01 12.66Q1.14 11.82-0.62 10.48L-0.62 10.48L1.44 5.93Q3.11 7.12 5.41 7.89Q7.70 8.65 10.05 8.65L10.05 8.65Q11.84 8.65 12.94 8.30Q14.04 7.94 14.56 7.31Q15.08 6.68 15.08 5.85L15.08 5.85Q15.08 4.81 14.26 4.20Q13.44 3.58 12.10 3.19Q10.76 2.80 9.14 2.44Q7.51 2.09 5.89 1.57Q4.27 1.04 2.93 0.22Q1.58-0.60 0.75-1.94Q-0.09-3.28-0.09-5.37L-0.09-5.37Q-0.09-7.61 1.12-9.45Q2.33-11.30 4.77-12.40Q7.22-13.50 10.91-13.50L10.91-13.50Q13.37-13.50 15.76-12.92Q18.14-12.34 19.97-11.19L19.97-11.19L18.11-6.60Q16.28-7.65 14.45-8.15Q12.62-8.65 10.87-8.65L10.87-8.65Q9.12-8.65 8.00-8.24Q6.88-7.83 6.40-7.18Q5.91-6.53 5.91-5.67L5.91-5.67Q5.91-4.66 6.73-4.05Q7.55-3.43 8.89-3.06Q10.24-2.69 11.86-2.31Q13.48-1.94 15.10-1.45Q16.73-0.97 18.07-0.15Q19.41 0.67 20.25 2.01Q21.09 3.36 21.09 5.41L21.09 5.41Q21.09 7.61 19.86 9.44Q18.63 11.26 16.19 12.38Q13.74 13.50 10.01 13.50Z" fill="#f8f9fc"/>
+</svg>

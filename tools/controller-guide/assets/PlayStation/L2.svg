@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-64 -64 128 128">
+<defs>
+<linearGradient id="pearl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.333" stop-color="#f4f5f7"/><stop offset="0.667" stop-color="#e4e4e6"/><stop offset="1" stop-color="#b8bac0"/></linearGradient>
+<radialGradient id="shade" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000000" stop-opacity="0.94"/><stop offset="0.5" stop-color="#000000" stop-opacity="0.56"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></radialGradient>
+<radialGradient id="gloss" cx=".43" cy=".02" r=".8"><stop offset="0" stop-color="#ffffff" stop-opacity="0.38"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.015"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="0" cy="30" rx="64" ry="28" fill="url(#shade)"/>
+<g transform="translate(0 4) scale(1)">
+<path d="M-57 32Q-50 -9 -39 -25Q-31 -43 0 -43Q31 -43 39 -25Q50 -9 57 32Q59 39 52 39Q0 35 -52 39Q-59 39 -57 32Z" fill="#0b0c0e"/>
+</g>
+<g transform="translate(0 2) scale(1)">
+<path d="M-57 32Q-50 -9 -39 -25Q-31 -43 0 -43Q31 -43 39 -25Q50 -9 57 32Q59 39 52 39Q0 35 -52 39Q-59 39 -57 32Z" fill="#818286"/>
+</g>
+<path d="M-57 32Q-50 -9 -39 -25Q-31 -43 0 -43Q31 -43 39 -25Q50 -9 57 32Q59 39 52 39Q0 35 -52 39Q-59 39 -57 32Z" fill="url(#pearl)" stroke="#e2e3e5" stroke-width="1.8"/>
+<path d="M-57 32Q-50 -9 -39 -25Q-31 -43 0 -43Q31 -43 39 -25Q50 -9 57 32Q59 39 52 39Q0 35 -52 39Q-59 39 -57 32Z" fill="url(#gloss)"/>
+<path d="M-1.07 12L-23.42 12L-23.42-17.41L-15.11-17.41L-15.11 5.40L-1.07 5.40L-1.07 12ZM23.42 12L0.53 12L0.53 6.79L11.53-3.50Q12.71-4.60 13.28-5.44Q13.84-6.28 14.03-6.97Q14.22-7.66 14.22-8.25L14.22-8.25Q14.22-9.68 13.28-10.48Q12.33-11.28 10.44-11.28L10.44-11.28Q8.84-11.28 7.46-10.56Q6.07-9.85 5.19-8.42L5.19-8.42L-0.99-11.87Q0.65-14.64 3.76-16.32Q6.87-18.00 11.20-18.00L11.20-18.00Q14.60-18.00 17.16-16.91Q19.73-15.82 21.18-13.80Q22.63-11.78 22.63-9.05L22.63-9.05Q22.63-7.62 22.25-6.21Q21.87-4.81 20.80-3.23Q19.73-1.66 17.63 0.28L17.63 0.28L8.89 8.34L7.50 5.40L23.42 5.40L23.42 12Z" fill="#0b0c0e"/>
+</svg>

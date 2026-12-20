@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-64 -64 128 128">
+<defs>
+<linearGradient id="pearl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.333" stop-color="#f4f5f7"/><stop offset="0.667" stop-color="#e4e4e6"/><stop offset="1" stop-color="#b8bac0"/></linearGradient>
+<radialGradient id="shade" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000000" stop-opacity="0.94"/><stop offset="0.5" stop-color="#000000" stop-opacity="0.56"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></radialGradient>
+<radialGradient id="gloss" cx=".43" cy=".02" r=".8"><stop offset="0" stop-color="#ffffff" stop-opacity="0.38"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.015"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="0" cy="30" rx="64" ry="28" fill="url(#shade)"/>
+<g transform="translate(0 4) scale(1)">
+<path d="M-57 32Q-50 -9 -39 -25Q-31 -43 0 -43Q31 -43 39 -25Q50 -9 57 32Q59 39 52 39Q0 35 -52 39Q-59 39 -57 32Z" fill="#0b0c0e"/>
+</g>
+<g transform="translate(0 2) scale(1)">
+<path d="M-57 32Q-50 -9 -39 -25Q-31 -43 0 -43Q31 -43 39 -25Q50 -9 57 32Q59 39 52 39Q0 35 -52 39Q-59 39 -57 32Z" fill="#818286"/>
+</g>
+<path d="M-57 32Q-50 -9 -39 -25Q-31 -43 0 -43Q31 -43 39 -25Q50 -9 57 32Q59 39 52 39Q0 35 -52 39Q-59 39 -57 32Z" fill="url(#pearl)" stroke="#e2e3e5" stroke-width="1.8"/>
+<path d="M-57 32Q-50 -9 -39 -25Q-31 -43 0 -43Q31 -43 39 -25Q50 -9 57 32Q59 39 52 39Q0 35 -52 39Q-59 39 -57 32Z" fill="url(#gloss)"/>
+<path d="M-17.84 12L-26.16 12L-26.16-17.41L-13.00-17.41Q-6.58-17.41-3.11-14.49Q0.36-11.57 0.36-6.53L0.36-6.53Q0.36-3.21-1.24-0.79Q-2.84 1.62-5.76 2.90Q-8.68 4.18-12.71 4.18L-12.71 4.18L-21.53 4.18L-17.84 0.70L-17.84 12ZM0.95 12L-7.96 12L-15.27 1.29L-6.41 1.29L0.95 12ZM-17.84-14.68L-17.84 1.58L-21.53-2.24L-13.21-2.24Q-10.61-2.24-9.33-3.38Q-8.05-4.51-8.05-6.53L-8.05-6.53Q-8.05-8.59-9.33-9.72Q-10.61-10.86-13.21-10.86L-13.21-10.86L-21.53-10.86L-17.84-14.68ZM26.16 12L3.26 12L3.26 6.79L14.26-3.50Q15.44-4.60 16.01-5.44Q16.58-6.28 16.76-6.97Q16.95-7.66 16.95-8.25L16.95-8.25Q16.95-9.68 16.01-10.48Q15.06-11.28 13.17-11.28L13.17-11.28Q11.58-11.28 10.19-10.56Q8.80-9.85 7.92-8.42L7.92-8.42L1.74-11.87Q3.38-14.64 6.49-16.32Q9.60-18.00 13.93-18.00L13.93-18.00Q17.33-18.00 19.89-16.91Q22.46-15.82 23.91-13.80Q25.36-11.78 25.36-9.05L25.36-9.05Q25.36-7.62 24.98-6.21Q24.60-4.81 23.53-3.23Q22.46-1.66 20.36 0.28L20.36 0.28L11.62 8.34L10.23 5.40L26.16 5.40L26.16 12Z" fill="#0b0c0e"/>
+</svg>

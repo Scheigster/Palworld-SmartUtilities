@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-64 -64 128 128">
+<defs>
+<radialGradient id="shade" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000000" stop-opacity="0.94"/><stop offset="0.5" stop-color="#000000" stop-opacity="0.56"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></radialGradient>
+<radialGradient id="grip" cx=".60" cy=".82" r=".87"><stop offset="0" stop-color="#191a1c"/><stop offset="0.333" stop-color="#2a2a2b"/><stop offset="0.667" stop-color="#36373a"/><stop offset="1" stop-color="#17181b"/></radialGradient>
+<linearGradient id="ring" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9dbde"/><stop offset="0.5" stop-color="#54565a"/><stop offset="1" stop-color="#69d7bc"/></linearGradient>
+</defs>
+<ellipse cx="0" cy="6" rx="62" ry="58" fill="url(#shade)"/>
+<ellipse cx="0" cy="3" rx="54" ry="54" fill="#060607"/>
+<ellipse cx="0" cy="0" rx="52" ry="52" fill="#191a1d" stroke="url(#ring)" stroke-width="3"/>
+<ellipse cx="0" cy="0" rx="47" ry="47" fill="none" stroke="#696a6d" stroke-width="5" stroke-dasharray="1.25 1.8"/>
+<ellipse cx="0" cy="0" rx="42" ry="42" fill="url(#grip)" stroke="#111215" stroke-width="1.4"/>
+<ellipse cx="0" cy="0" rx="40" ry="40" fill="none" stroke="#444448" stroke-width="1"/>
+<path d="M-0.97 13.04L-20.42 13.04L-20.42-13.50L-14.28-13.50L-14.28 8.04L-0.97 8.04L-0.97 13.04ZM9.42 13.50L9.42 13.50Q6.66 13.50 3.92 12.76Q1.19 12.02-0.70 10.66L-0.70 10.66L1.69 5.95Q3.20 7.05 5.21 7.70Q7.22 8.34 9.27 8.34L9.27 8.34Q11.58 8.34 12.91 7.43Q14.24 6.52 14.24 4.93L14.24 4.93Q14.24 3.41 13.06 2.54Q11.89 1.67 9.27 1.67L9.27 1.67L6.47 1.67L6.47-2.39L13.86-10.77L14.54-8.57L0.63-8.57L0.63-13.50L19.21-13.50L19.21-9.52L11.85-1.14L8.74-2.92L10.52-2.92Q15.42-2.92 17.92-0.72Q20.42 1.48 20.42 4.93L20.42 4.93Q20.42 7.17 19.25 9.12Q18.07 11.07 15.64 12.29Q13.22 13.50 9.42 13.50Z" fill="#f8f9fc"/>
+</svg>
