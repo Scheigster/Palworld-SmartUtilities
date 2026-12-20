@@ -4,6 +4,7 @@ local native = require("SLib.pal_ui")
 local picker = require("SmartUtilities.palbox_picker")
 local navigation = require("SmartUtilities.palbox_navigation")
 local input = require("SmartUtilities.palbox_input")
+local controls = require("SLib.input")
 local widgets = require("SLib.widgets")
 local view = require("SmartUtilities.view_model")
 local status_ui = require("SLib.pal_status")
@@ -405,9 +406,17 @@ local function favorites(ui)
     end
 end
 
-function palbox.sample()
+function palbox.sample(refresh_menu)
     local ui = active
-    if not ui or not ui.panel then return end
+    if not ui then return end
+    if not ui.panel then
+        -- Rebuild on the first list frame, before the next 300 ms menu poll.
+        if ui.team_return and palbox.current(ui) then
+            refresh_menu()
+            if not ui.panel then ui.team_return = nil end
+        end
+        return
+    end
     if not palbox.current(ui) then
         if ui.team or ui.build then suspend(ui) end
         return
@@ -421,7 +430,13 @@ function palbox.sample()
         navigation.slots(ui)
         favorites(ui)
     end
+    local origin = ui.team_return
+    ui.team_return = nil
     if ui.busy then return end
+    if origin and address(ui.screen) == origin.screen and same_context(origin, ui.ctx)
+        and adapter.party_preview(origin.ctx, origin) then
+        ui.restore_role = origin.role
+    end
     navigation.sample(ui)
     local hovered, status = input.hover(ui)
     local choice
@@ -655,7 +670,14 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
     ui.slate = safe(function() return StaticFindObject("/Script/UMG.Default__SlateBlueprintLibrary") end)
     if ui.team and not ui.open then
         ui.open = function(row)
-            if palbox.current(ui) and not ui.busy then adapter.open_team_pal(ui.ctx, ui.menu, row.pal) end
+            if not palbox.current(ui) or ui.busy then return end
+            adapter.open_team_pal(ui.ctx, ui.menu, row.pal)
+            if active == ui and controls.gamepad(ui.pc) and safe(function() return ui.screen.isShowStatusWithList end) then
+                suspend(ui)
+                active.screen = ui.screen
+                active.team_return = { screen = address(ui.screen), ctx = ui.ctx, role = row.role.key,
+                    stable_id = row.pal.stable_id, slot_index = row.pal.slot_index }
+            end
         end
     elseif not ui.team and not ui.current then
         ui.current = palbox.current

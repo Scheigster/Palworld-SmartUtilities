@@ -2497,6 +2497,18 @@ def test_team_utility_slots_open_read_only_details_in_the_party_tab(lua, tmp_pat
         status.WBP_MainMenu_Pal_00=list
         list.isShowStatusWithList=false
         list.Canvas_DropGuide=obj({GetCachedGeometry=function() return {} end})
+        local pad,focused=true,nil
+        require("SLib.input").gamepad=function() return pad end
+        local lib=StaticFindObject("WidgetBlueprintLibrary")
+        local create=lib.Create
+        function lib:Create(...)
+            local w=create(self,...)
+            w.WBP_PalInvisibleButton=obj({SetUserFocus=function(_,player)
+                assert(player==pc)
+                focused=w
+            end})
+            return w
+        end
         local find=StaticFindObject
         local hud=obj({})
         local slate=obj({GetLocalSize=function() return {X=386,Y=46} end,
@@ -2580,9 +2592,15 @@ def test_team_utility_slots_open_read_only_details_in_the_party_tab(lua, tmp_pat
         assert(list["Is Lock"])
         list.isShowStatusWithList=false
         status.detailActions=false
+        focused=combat
         hooks[path.."BackToList"](status)
         assert(not list["Is Lock"], "combat Pals must remain editable")
-        timers[300]()
+        timers[16]()
+        timers[16]()
+        assert(focused==buttons.Ground and focused~=hovered, "restore focus to the rebuilt utility button")
+        focused=combat
+        timers[16]()
+        assert(focused==combat, "do not override subsequent navigation")
         hovered=assert(buttons.Ground)
         opened=nil
         local set_lock=list.SetLockEdit
@@ -2608,7 +2626,27 @@ def test_team_utility_slots_open_read_only_details_in_the_party_tab(lua, tmp_pat
         status.detailActions=false
         hooks[path.."BackToList"](status)
         assert(list["Is Lock"], "preserve a lock owned by the game")
+        pad=false
+        timers[300]()
+        timers[16]()
+        assert(focused==combat, "switching to mouse must cancel focus restoration")
+        hovered=assert(buttons.Ground)
+        pad=true
         list:SetLockEdit(false)
+        opened=nil
+        click(hovered)
+        pending()
+        assert(opened==mount)
+        party:Get(5).pal=wolf
+        list.isShowStatusWithList=false
+        status.detailActions=false
+        hooks[path.."BackToList"](status)
+        timers[300]()
+        timers[16]()
+        assert(focused==combat, "do not focus a replacement Pal")
+        party:Get(5).pal=mount
+        timers[300]()
+        hovered=assert(buttons.Ground)
         opened=nil
         click(hovered)
         status.WBP_MainMenu_Pal_00=widget("WBP_MainMenu_Pal_00_C")
