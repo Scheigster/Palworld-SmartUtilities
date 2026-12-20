@@ -916,7 +916,7 @@ local function sample_master(physical)
         local state
         if cfg.utility_tools and master_press.allowed and chord ~= true then
             state = adapter.tool_snapshot(ctx)
-            pad:start_scroll(ctx, state, master_press, cfg.master)
+            pad:start_scroll(ctx, state, cfg.master)
         end
         if context_tools and master_press.allowed and not chord then
             master_press.target = context_target(ctx, nil, state)

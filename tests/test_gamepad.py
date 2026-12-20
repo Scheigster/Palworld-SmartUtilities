@@ -119,6 +119,9 @@ def pad_controls(lua):
         function pc:SetDisableSelectingBulletFlag(tag,on) palette_guard=on end
         local find=FindAllOf
         local palette=obj({GetOwningPlayer=function() return pc end,IsActivated=function() return wheel==true end})
+        function palette:GetOuter() return self end
+        function palette:EnableWeaponChangeList() wheel=true end
+        function palette:DisableWeaponChangeList() wheel=false end
         function FindAllOf(n)
             if n=="WBP_Ingame_WeaponChange_C" then return {palette} end
             return find(n)
@@ -349,24 +352,10 @@ def test_palette_cycles_equipped_slots_and_checks_identity(lua):
 
 @pytest.mark.parametrize("cancel", [True, False])
 def test_keyboard_page_uses_v_release_and_cancels_master_gestures(lua, tmp_path, cancel):
-    from test_grapple_aim import setup_grapple
-
-    setup_grapple(lua, tmp_path)
-    pad_controls(lua)
+    setup_scroll(lua, tmp_path)
+    keyboard_panel(lua)
     lua.globals().cancel = cancel
     lua.execute("""
-        local panel=FindAllOf("WBP_Ingame_WeaponChange_C")[1]
-        function panel:GetOuter() return self end
-        function panel:EnableWeaponChangeList() wheel=true end
-        function panel:DisableWeaponChangeList() wheel=false end
-        local ui=require("SmartUtilities.gamepad_ui")
-        function ui.page()
-            return {
-                sample=function(self) self.rows={} return true end,
-                choice=function() return "grapple" end,
-                close=function() closed=true end
-            }
-        end
         keys.LeftAlt=true sample()
         keys.V=true sample()
         assert(wheel and swap_guard)
@@ -375,7 +364,7 @@ def test_keyboard_page_uses_v_release_and_cancels_master_gestures(lua, tmp_path,
         assert(wheel and index==original and not aimed)
         keys.Escape=cancel sample()
         if cancel then
-            assert(closed and not wheel)
+            assert(not focused and not wheel)
             local find=FindAllOf
             local menu=obj({CurrentTabType=7,GetOwningPlayer=function() return pc end,
                 IsVisible=function() return true end,Close=function() options_closed=true end,
@@ -391,7 +380,7 @@ def test_keyboard_page_uses_v_release_and_cancels_master_gestures(lua, tmp_path,
         end
         keys.V=false sample()
         keys={} sample() settle()
-        assert(not wheel and not swap_guard and closed)
+        assert(not wheel and not swap_guard and not focused)
         if cancel then restored() else assert(loadout:Get(index).item==grapple) end
         assert(not timers[300] and not aimed and active==-1)
     """)
@@ -404,13 +393,16 @@ def setup_scroll(lua, tmp_path):
     pad_controls(lua)
     lua.execute("""
         local schedule=ExecuteInGameThreadWithDelay
+        polls={}
         function ExecuteInGameThreadWithDelay(ms,fn)
-            if ms==1 then poll=fn else schedule(ms,fn) end
+            if ms==1 then table.insert(polls,fn) else schedule(ms,fn) end
         end
+        local notch
         function pc:WasInputKeyJustPressed(key) return key.KeyName==notch end
         function scroll(key)
-            notch=key
-            poll()
+            local callbacks=polls
+            polls,notch={},key
+            for _,poll in ipairs(callbacks) do poll() end
             notch=nil
             sample() settle() sample()
         end
@@ -436,28 +428,55 @@ def test_alt_scroll_selects_equipped_tools_and_releases_weapon_cycle(lua, tmp_pa
     """)
 
 
-def test_alt_scroll_resumes_after_releasing_v(lua, tmp_path):
-    setup_scroll(lua, tmp_path)
+def keyboard_panel(lua):
     lua.execute("""
-        local ui=require("SmartUtilities.gamepad_ui")
-        local page=ui.page
-        function ui.page(state)
-            local p=page(state)
-            function p:sample() return true end
-            return p
-        end
         local panel=FindAllOf("WBP_Ingame_WeaponChange_C")[1]
-        function panel:GetOuter() return self end
-        function panel:EnableWeaponChangeList() wheel=true end
-        function panel:DisableWeaponChangeList() wheel=false end
+        panel.BoundLoadoutConatiner=loadout
+        function panel:GetParent() return pc end
+        function panel:ResetDisableWeaponChangeTimer() end
+        local box=obj({GetChildrenCount=function() return 0 end, AddChild=function() end})
+        panel.VerticalBox_List=box
+        local widgets=require("SLib.widgets")
+        local blueprint=widgets.blueprint
+        function widgets.blueprint(owner,asset)
+            if not asset:find("WeaponChangeList") then return blueprint(owner,asset) end
+            local row=obj({Text_WeaponName={GetParent=function() return {WidthOverride=0} end},
+                WBP_PlayerInputKeyGuideIcon_4={SetVisibility=function() end,
+                    Image_32={SetBrushFromTexture=function() end,SetVisibility=function() end}}})
+            function row:GetParent() return box end
+            function row:ForceLayoutPrepass() end
+            function row:SetWeaponSlot(slot) self.slot=slot end
+            function row:AnmEvent_Focus() focused=self.slot end
+            function row:AnmEvent_Unfocus() focused=nil end
+            function row:RemoveFromParent() if focused==self.slot then focused=nil end end
+            return row
+        end
+    """)
+
+
+@pytest.mark.parametrize("release_alt_first", [False, True])
+def test_one_wheel_listener_follows_alt_and_v_release_order(lua, tmp_path, release_alt_first):
+    setup_scroll(lua, tmp_path)
+    keyboard_panel(lua)
+    lua.globals().release_alt_first = release_alt_first
+    lua.execute("""
         keys.LeftAlt=true sample()
         keys.V=true sample()
-        assert(wheel)
-        keys.V=false sample()
-        assert(not wheel)
+        assert(wheel and focused==loadout:Get(6))
         scroll("MouseScrollDown")
-        release()
-        assert(index==7 and not aimed)
+        assert(#polls==1, "wheel listeners: "..#polls)
+        assert(focused==loadout:Get(7) and index==original)
+        if release_alt_first then keys.LeftAlt=false sample() end
+        keys.V=false sample() settle() sample()
+        assert(not wheel and index==7)
+        scroll("MouseScrollUp")
+        if release_alt_first then
+            assert(index==7 and #polls==0)
+        else
+            assert(index==6 and #polls==1)
+            release()
+        end
+        assert(not aimed)
     """)
 
 
@@ -476,28 +495,14 @@ def test_scrolling_with_only_the_grapple_stops_aim_without_stowing(lua, tmp_path
 
 
 def test_keyboard_selection_previews_current_tool_until_native_close(lua, tmp_path):
-    from test_direct_tools import direct_loadout
-
-    direct_loadout(lua, tmp_path)
-    pad_controls(lua)
+    setup_scroll(lua, tmp_path)
+    keyboard_panel(lua)
     lua.execute("""
-        local panel=FindAllOf("WBP_Ingame_WeaponChange_C")[1]
-        panel.BoundLoadoutConatiner=loadout
-        function panel:GetParent() return pc end
-        local ui=require("SmartUtilities.gamepad_ui")
-        local page=ui.page
-        function ui.page(state)
-            local p=page(state)
-            function p:tools()
-                focused=self.items[self.index].role.key
-                assert(self.keyboard and self.preview)
-            end
-            function p:close() focused=nil end
-            return p
-        end
         toggle("Two")
         wheel=true sample()
-        assert(focused=="pickaxe")
+        assert(focused==loadout:Get(7))
+        scroll("MouseScrollUp")
+        assert(#polls==0 and focused==loadout:Get(7))
         wheel=false sample()
         assert(not focused and index==7)
     """)

@@ -50,11 +50,12 @@ local function shifted_index(self, delta)
     return (self.index - 1 + delta) % #self.items + 1
 end
 
-function page:choice(state)
-    local item = self.items[shifted_index(self, self.delta or 0)]
+function page:choice(state, delta)
+    local item = self.items[shifted_index(self, delta or self.delta or 0)]
     local home = item.role.home
     if state and state.direct and state.address == self.address and state.pawn == self.pawn
-        and state.index ~= home and state.items[home] and state.items[home].id == item.id then
+        and state.items[home] and state.items[home].id == item.id then
+        if state.index == home then return nil, true end
         return item.role.key
     end
 end
@@ -138,22 +139,6 @@ local function wheel_icon(row)
     key:SetVisibility(3)
 end
 
-function ui.watch_scroll(pc, owner, active_scroll)
-    local up = {KeyName=FName("MouseScrollUp")}
-    local down = {KeyName=FName("MouseScrollDown")}
-    -- Wheel notches are one-frame events. The regular 16 ms gesture loop can miss them.
-    local function tick()
-        if not active_scroll() then return end
-        if not owner.paused then
-            if pc:WasInputKeyJustPressed(up) then owner.delta = owner.delta - 1 end
-            if pc:WasInputKeyJustPressed(down) then owner.delta = owner.delta + 1 end
-        end
-        ExecuteInGameThreadWithDelay(1, tick)
-    end
-    owner.delta = 0
-    ExecuteInGameThreadWithDelay(1, tick)
-end
-
 function page:tools(pc, state)
     local panel = self.panel
     local box = panel.VerticalBox_List
@@ -172,10 +157,7 @@ function page:tools(pc, state)
         if self.keyboard then wheel_icon(row) else arrow(row, "L") end
     end
     self.rows[self.index]:AnmEvent_Focus()
-    if not self.keyboard then self:listen()
-    elseif not self.preview then
-        ui.watch_scroll(pc, self, function() return self.rows and hud.owned(self.panel, pc) end)
-    end
+    if self.keyboard then self.delta = 0 else self:listen() end
 end
 
 local function edge(self, pc, key)
@@ -185,11 +167,14 @@ local function edge(self, pc, key)
     return pressed
 end
 
+function page:bound(pc)
+    return hud.owned(self.panel, pc) and ue.address(self.panel.BoundLoadoutConatiner) == self.address
+end
+
 function page:sample(ctx, adapter)
     local pc = ctx.pc
     local panel = self.panel
-    if not hud.owned(panel, pc) or ctx.pawn_id ~= self.pawn then return false end
-    if ue.address(panel.BoundLoadoutConatiner) ~= self.address then return false end
+    if ctx.pawn_id ~= self.pawn or not self:bound(pc) then return false end
     -- Tool navigation does not change the native weapon, so its two-second timer would expire.
     local now = os.clock()
     if not self.refresh or now >= self.refresh then

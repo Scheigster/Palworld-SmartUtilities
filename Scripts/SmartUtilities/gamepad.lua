@@ -15,7 +15,8 @@ local limits = {tap=180, click=300, gap=300, hold=350}
 
 function pad.open()
     return setmetatable({tag=FName("SmartUtilitiesGamepad"), scroll_tag=FName("SmartUtilitiesScroll"),
-        ls={KeyName=FName("Gamepad_LeftThumbstick")}}, pad)
+        ls={KeyName=FName("Gamepad_LeftThumbstick")},
+        scroll_up={KeyName=FName("MouseScrollUp")}, scroll_down={KeyName=FName("MouseScrollDown")}}, pad)
 end
 
 function pad:configure(cfg, key)
@@ -42,7 +43,6 @@ function pad:release()
     self.press = nil
     if not press then return end
     press.allowed = false
-    if press.keyboard and self.scroll then self.scroll.paused = false end
     if press.page then pcall(press.page.close, press.page) end
     if press.keyboard and hud.owned(self.panel, press.pc) then
         pcall(function() self.panel:GetOuter():GetOuter():DisableWeaponChangeList() end)
@@ -64,15 +64,34 @@ function pad:stop_scroll()
     end
 end
 
-function pad:start_scroll(ctx, state, press, master)
+-- Wheel notches last one frame. Route each one to the interactive page
+-- while V is held, otherwise to direct selection while the master key is held.
+function pad:watch_scroll(pc)
+    if self.scroll_tick then return end
+    local function tick()
+        if self.scroll_tick ~= tick then return end
+        local press = self.press
+        local target = self.scroll
+        if press and press.keyboard then
+            target = press.page.rows and hud.owned(press.page.panel, pc) and press.page
+        elseif target and not shortcuts.held(pc, target.master) then
+            target = nil
+        end
+        if not target then self.scroll_tick = nil return end
+        if pc:WasInputKeyJustPressed(self.scroll_up) then target.delta = target.delta - 1 end
+        if pc:WasInputKeyJustPressed(self.scroll_down) then target.delta = target.delta + 1 end
+        ExecuteInGameThreadWithDelay(1, tick)
+    end
+    self.scroll_tick = tick
+    ExecuteInGameThreadWithDelay(1, tick)
+end
+
+function pad:start_scroll(ctx, state, master)
     if self.press or not state or state.riding ~= false or not ui.page(state) then return end
     local shooter = ctx.pawn.ShooterComponent
     if not ue.valid(shooter) or not pcall(function() shooter:SetDisableChangeWeaponFlag(self.scroll_tag, true) end) then return end
-    local scroll = {shooter=shooter, scope=sessions.capture(ctx), address=state.address}
-    self.scroll = scroll
-    ui.watch_scroll(ctx.pc, scroll, function()
-        return self.scroll == scroll and press.allowed and shortcuts.held(ctx.pc, master)
-    end)
+    self.scroll = {shooter=shooter, scope=sessions.capture(ctx), address=state.address, master=master, delta=0}
+    self:watch_scroll(ctx.pc)
 end
 
 function pad:scroll_choice(ctx)
@@ -83,8 +102,7 @@ function pad:scroll_choice(ctx)
     local state = adapter.tool_snapshot(ctx)
     local page = ui.page(state)
     if not page or page.address ~= scroll.address or state.riding ~= false then return self:stop_scroll() end
-    page:move(delta)
-    return page:choice(state), page.items[page.index].role.home == state.index
+    return page:choice(state, delta)
 end
 
 function pad:close_preview()
@@ -99,8 +117,7 @@ function pad:sample_preview(pc, selection)
         if selection then self.preview_until = os.clock() + 0.6 end
     end
     if self.preview then
-        if not hud.owned(self.panel, pc) or not self.panel:IsActivated()
-            or ue.address(self.panel.BoundLoadoutConatiner) ~= selection.address
+        if not self.preview:bound(pc) or not self.preview.panel:IsActivated()
             or adapter.selected_weapon_index(pc) ~= selection.index then self:close_preview() end
     elseif self.preview_until then
         if os.clock() > self.preview_until then return self:close_preview() end
@@ -112,7 +129,7 @@ function pad:sample_preview(pc, selection)
             or state.selected ~= selection.id then return end
         local page = ui.page(state)
         if not page or not page.start_tools then return end
-        page.panel, page.keyboard, page.preview = self.panel, true, true
+        page.panel, page.keyboard = self.panel, true
         self.preview = page
         local ok, err = pcall(page.tools, page, pc, state)
         if not ok then
@@ -133,7 +150,7 @@ function pad:open_keyboard(ctx, key)
     local shooter = ctx.pawn.ShooterComponent
     if not ue.valid(shooter) then return end
     page.panel, page.keyboard, page.start_tools = self.panel, true, true
-    if self.scroll then self.scroll.paused, self.scroll.delta = true, 0 end
+    if self.scroll then self.scroll.delta = 0 end
     self:close_preview()
     self.press = {keyboard=key, page=page, pc=ctx.pc, shooter=shooter, scope=assert(sessions.capture(ctx))}
     shooter:SetDisableChangeWeaponFlag(self.tag, true)
@@ -174,8 +191,10 @@ function pad:navigate(ctx)
     local ok, live, stow = pcall(page.sample, page, ctx, adapter)
     if not ok then log("Tool palette unavailable: %s", tostring(live)) end
     if not ok or not live then return self:reset() end
-    -- Keep CommonUI consuming directions so they cannot reach spheres or building.
-    if not press.keyboard and tools_open ~= (page.rows ~= nil) then
+    if press.keyboard then
+        if not tools_open and page.rows then self:watch_scroll(ctx.pc) end
+    elseif tools_open ~= (page.rows ~= nil) then
+        -- Keep CommonUI consuming directions so they cannot reach spheres or building.
         press.shooter:SetDisableChangeWeaponFlag(self.tag, not tools_open)
     end
     if stow then
@@ -192,6 +211,7 @@ function pad:end_restored_aim()
 end
 
 function pad:reset()
+    self.scroll_tick = nil
     self:close_preview()
     self:stop_scroll()
     self:end_restored_aim()
@@ -269,9 +289,9 @@ function pad:sample(pc, cfg, context, target)
         if menu and scope:matches(adapter.get_context()) then menu:Close() end
     end
     self:sample_preview(pc, cfg.utility_tools and not y and not press and not self.controller and direct.current() or nil)
-    if self.press and self.press.keyboard then return self:sample_keyboard(pc, context) end
+    if press and press.keyboard then return self:sample_keyboard(pc, context) end
     if y == nil then return self:reset() end
-    if cfg.utility_tools and (y or self.press) then
+    if cfg.utility_tools and (y or press) then
         self.stick, self.neutral, self.down_at = nil, false, nil
         local lt = self.lt
         if not press and not self.y_ready then return end
@@ -302,6 +322,7 @@ function pad:sample(pc, cfg, context, target)
         if wheel == nil then return self:reset() end
         if wheel and not press and not pc:IsSelectingBullet() then wheel = false end
         self.wheel = wheel
+        local now
         if not press then
             local owner = adapter.equipment_owner(pc, ctx.pawn)
             if not ue.valid(owner) or not ue.valid(owner.ShooterComponent) then return end
@@ -311,8 +332,9 @@ function pad:sample(pc, cfg, context, target)
             local hit = not lt and not wheel and not holding_tool and target(ctx, state)
             local grapple = cfg.grapple_hold_ms and on_foot and hold.plan(state, adapter.movement(ctx), true) ~= nil
             if lt and not grapple then return end
+            now = grapple and input.frame_ms(pc)
             press = {pc=pc, shooter=owner.ShooterComponent, target=hit, allowed=true, gamepad=true,
-                grapple=grapple, on_foot=on_foot, down_at=input.frame_ms(pc)}
+                grapple=grapple, on_foot=on_foot, down_at=now}
             self.press = press
             if hit then press.shooter:SetDisableChangeWeaponFlag(self.tag, true) end
         elseif wheel and press.target then
@@ -338,8 +360,9 @@ function pad:sample(pc, cfg, context, target)
                 press.shooter:SetDisableChangeWeaponFlag(self.tag, false)
                 pc:SetDisableSelectingBulletFlag(self.tag, true)
             end
-            local now = input.frame_ms(pc)
-            if not now or not press.down_at or now - press.down_at < cfg.grapple_hold_ms then return end
+            if not press.down_at then return end
+            now = now or input.frame_ms(pc)
+            if not now or now - press.down_at < cfg.grapple_hold_ms then return end
             if press.page then press.page:close() press.page = nil end
             press.used, press.y = true, y
             press.shooter:SetDisableChangeWeaponFlag(self.tag, true)
