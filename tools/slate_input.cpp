@@ -71,6 +71,33 @@ int key(bool down) {
     using Key = bool (*)(Object, int, int, bool);
     return reinterpret_cast<Key>(base + (down ? 0x3956fe0 : 0x39572d0))(app + 0x148, 0x41, 'A', false);
 }
+unsigned long long inputName(const wchar_t *keyName) {
+    using FindName = void (*)(void *, const wchar_t *, int, void *);
+    auto findName = reinterpret_cast<FindName>(GetProcAddress(
+        GetModuleHandleW(L"UE4SS.dll"), "??0FName@Unreal@RC@@QEAA@PEB_WW4EFindName@12@PEAX@Z"));
+    if (!findName)
+        return 0;
+    unsigned long long name[2]{};
+    findName(name, keyName, 0, nullptr);
+    return name[0];
+}
+int gamepad(const wchar_t *keyName, bool down) {
+    auto app = slate();
+    auto name = app ? inputName(keyName) : 0;
+    if (!name)
+        return 0;
+    // OnControllerButtonPressed / Released for the first local user and device.
+    using Button = bool (*)(Object, unsigned long long, int, int, bool);
+    return reinterpret_cast<Button>(base + (down ? 0x3955b10 : 0x3955c90))(app + 0x148, name, 0, 0, false);
+}
+int forward(float value) {
+    auto app = slate();
+    auto name = app ? inputName(L"Gamepad_LeftY") : 0;
+    if (!name)
+        return 0;
+    using Analog = bool (*)(Object, unsigned long long, int, int, float);
+    return reinterpret_cast<Analog>(base + 0x3955870)(app + 0x148, name, 0, 0, value);
+}
 int button(int which, bool down) {
     auto app = slate();
     if (!app || !pos.x)
@@ -87,6 +114,16 @@ int button(int which, bool down) {
 ENTRY(ready) { return slate() != nullptr; }
 ENTRY(a_down) { return key(true); }
 ENTRY(a_up) { return key(false); }
+ENTRY(y_down) { return gamepad(L"Gamepad_FaceButton_Top", true); }
+ENTRY(y_up) { return gamepad(L"Gamepad_FaceButton_Top", false); }
+ENTRY(lb_down) { return gamepad(L"Gamepad_LeftShoulder", true); }
+ENTRY(lb_up) { return gamepad(L"Gamepad_LeftShoulder", false); }
+ENTRY(ls_down) { return gamepad(L"Gamepad_LeftThumbstick", true); }
+ENTRY(ls_up) { return gamepad(L"Gamepad_LeftThumbstick", false); }
+ENTRY(forward_down) { return forward(1.0f); }
+ENTRY(forward_up) { return forward(0.0f); }
+ENTRY(lt_down) { return gamepad(L"Gamepad_LeftTrigger", true); }
+ENTRY(lt_up) { return gamepad(L"Gamepad_LeftTrigger", false); }
 ENTRY(middle_down) {
     pos = {1280, 660};
     return button(1, true);
