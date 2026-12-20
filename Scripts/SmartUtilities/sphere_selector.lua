@@ -34,14 +34,13 @@ function spheres.estimate_rate(pal, sphere, bonuses)
     local rate = 1 / (1 + math.exp(-0.28 * (effective - required)))
     local world_rate = tonumber(bonuses.world_capture_rate)
     if world_rate and world_rate > 0 then rate = rate * world_rate end
-    return clamp(rate, 0.01, 1.0), false
+    return clamp(rate, 0, 1.0), false
 end
 
 function spheres.choose(pal, owned_counts, current_id, opts)
     if type(pal) ~= "table" or type(owned_counts) ~= "table" then return nil, "invalid_target" end
     opts = type(opts) == "table" and opts or {}
     local target_rate = fraction(opts.target_rate, 0.65)
-    local min_rate = fraction(opts.min_rate, 0.15)
     local current = normalize_id(current_id)
     local owned, candidates = {}, {}
     for _, def in ipairs(spheres.list) do
@@ -55,7 +54,7 @@ function spheres.choose(pal, owned_counts, current_id, opts)
             }
         end
     end
-    if #candidates < 2 then return nil, "few_spheres" end
+    if #candidates == 0 then return nil, "no_spheres" end
     local pick
     for _, item in ipairs(candidates) do
         if item.rate >= target_rate then
@@ -65,11 +64,7 @@ function spheres.choose(pal, owned_counts, current_id, opts)
         end
     end
     if not pick then
-        local strongest = candidates[#candidates]
-        if strongest.rate < min_rate then
-            return nil, "rate_too_low", strongest
-        end
-        pick = strongest
+        pick = candidates[#candidates]
         pick.below_target = true
     end
     pick.already_selected = current ~= nil and pick.id == current

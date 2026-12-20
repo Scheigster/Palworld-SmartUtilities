@@ -3,7 +3,7 @@ local t = require("SmartUtilities.i18n").t
 
 local live = { mode_sphere = true, key_sphere = true, sphere_input = true,
     auto_mount = true, context_tools = true, smart_spheres = true,
-    sphere_target_rate = true, sphere_min_rate = true, block_in_arena = true, double_tap_ms = true,
+    sphere_target_rate = true, block_in_arena = true, double_tap_ms = true,
     block_utility_mount_attacks = true, force_utility_peaceful_order = true, block_utility_work = true,
     grapple_enabled = true, grapple_hold_ms = true, require_saddle = true, allow_hybrid_mounts = true,
     gestures = true, language = true }
@@ -104,11 +104,8 @@ local function schema(lang, warnings)
         tr("Durée d’appui avant de viser au grappin.", "Hold this long to aim the grapple."))
     section(tr("Sphères intelligentes", "Smart Spheres"), "smart_spheres")
     add("sphere_target_rate", tr("Taux cible (%)", "Target capture rate (%)"), "number", nil,
-        tr("Choisit la sphère disponible la moins chère qui atteint au moins ce taux.",
-            "Pick the cheapest available sphere reaching at least this capture rate."))
-    add("sphere_min_rate", tr("Seuil minimal (%)", "Minimum rate (%)"), "number", nil,
-        tr("Évite de proposer une sphère rare si même la plus forte reste sous ce seuil.",
-            "Avoid suggesting a rare sphere when even the strongest stays below this floor."))
+        tr("Choisit la sphère disponible la moins chère qui atteint ce taux, sinon la plus puissante.",
+            "Pick the cheapest available sphere that reaches this rate, or the strongest if none does."))
     local titles = {
         smart = tr("Smart Mount séparé", "Separate Smart Mount"),
         tool_report = tr("Diagnostic", "Diagnostic"),

@@ -28,6 +28,7 @@ Update both English and French when changing player-facing text.
 
 ## Settings and UI
 
+- Before sourcing visual assets, adding icons or generating development previews, follow the [shared visual asset rules](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/VANILLA_UI.md#visual-assets).
 - Keep gameplay defaults and migrations in `settings.lua` and live option flags in `menu_schema.lua`. DarnMenu imports gameplay settings once. The saved profile still wins after DarnMenu is uninstalled. Technical overrides stay in `Scripts/config.lua`.
 - Before changing UI, follow the [vanilla UI procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/VANILLA_UI.md). Capture the in-game reference before coding and provide before and after screenshots.
 - Route notifications through `notify` in `Scripts/main.lua` and `SLib.hud_toast`. Outside debug mode, reserve toasts for slot removal and inventory locks. Keep contextual prompts on their targets.

@@ -20,7 +20,7 @@ end
 settings.defaults = {
     utility_pals = true, utility_tools = true, mode_sphere = "native", key_sphere = "-",
     language = "auto", progression = "milestones", allow_hybrid_mounts = true, require_saddle = true,
-    auto_mount = true, context_tools = true, smart_spheres = true, sphere_target_rate = 65, sphere_min_rate = 15,
+    auto_mount = true, context_tools = true, smart_spheres = true, sphere_target_rate = 65,
     block_in_arena = true, double_tap_ms = 300,
     block_utility_mount_attacks = true, force_utility_peaceful_order = true,
     block_utility_work = true, exclude_utility_bonuses = true,
@@ -90,7 +90,7 @@ settings.enums = {
 }
 settings.bounds = {
     double_tap_ms = { 1, 2000 }, grapple_hold_ms = { 1, 5000 },
-    sphere_target_rate = { 20, 100, 5 }, sphere_min_rate = { 1, 50, 5 },
+    sphere_target_rate = { 20, 100, 5 },
 }
 
 function settings.resolve(user)

@@ -11,7 +11,6 @@ return {
     context_tools = options.context_tools,
     smart_spheres = options.smart_spheres,
     sphere_target_rate = options.sphere_target_rate,
-    sphere_min_rate = options.sphere_min_rate,
     block_in_arena = options.block_in_arena,
     block_utility_mount_attacks = options.block_utility_mount_attacks,
     force_utility_peaceful_order = options.force_utility_peaceful_order,

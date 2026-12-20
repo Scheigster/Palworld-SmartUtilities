@@ -151,9 +151,11 @@ Press Left Alt before **4** to keep the Pal commands wheel closed. Holding Left 
 
 ## Smart Spheres
 
-Carry at least two sphere types and aim at a wild Pal. Look below its HP bar, or on the boss bar for an Alpha. The prompt shows the selection key, sphere and estimated capture chance for the eligible Pal nearest the crosshair.
+Aim at a wild Pal with at least one sphere in stock. Look below its HP bar, or on the boss bar for an Alpha. Smart Spheres shows the recommendation for the eligible Pal nearest the crosshair. A green check replaces the shortcut when you have the suggested sphere equipped. Press again to cycle freely. The sphere and percentage stay visible while you cycle.
 
-By default, the mod suggests the cheapest sphere that reaches **65%**. If none does, it suggests your strongest sphere only if it reaches **15%**. Both thresholds are adjustable. The prompt disappears when you equip the suggestion.
+The mod suggests the cheapest sphere that reaches your **Target capture rate** (65% by default). If none does, it shows your strongest available sphere in amber, even below 1%. Older profiles can keep their previous minimum rate setting. It has no effect.
+
+The percentage comes from the game's aiming reticle. An **≈** marks an estimate when the reticle rate is unavailable. **< 1%** means a positive chance below one percent.
 
 To keep your usual key for manual cycling, set **Select suggested sphere** to **Custom**, pick a **Custom sphere key** and select **Apply**. An unset key or one already used for cycling keeps the default behavior.
 
@@ -165,7 +167,7 @@ Open **Esc → Darn Mod Options → Smart Utilities**, choose your modules under
 
 | Change | When it takes effect |
 | --- | --- |
-| Smart Spheres, its key and thresholds, tool prompts or grapple timing | On Apply |
+| Smart Spheres, its key and target rate, tool prompts or grapple timing | On Apply |
 | Utility Pals, Utility Tools, progression, master key, direct shortcuts or bonus exclusion | After restarting Palworld |
 
 Before turning off a slot module, [empty its slots in every world](#saves-and-uninstallation). Turning it back on and restarting gives you empty slots with your settings intact.
