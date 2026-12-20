@@ -803,7 +803,10 @@ local function begin_grapple(press)
         return
     end
     local state = hold.plan(adapter.tool_snapshot(ctx), adapter.movement(ctx))
-    if not state then return end
+    if not state then
+        if press.gamepad then log("Gamepad POC: grapple unavailable for current movement or loadout") end
+        return
+    end
     pending, press.used, state.press = nil, true, press
     if state.borrowed then
         tools.run("tool_grapple", ctx, root, adapter, notify, log, delayed, { draw_only = true, grapple = state })
@@ -842,7 +845,7 @@ local function sample_grapple()
     end
     if not released and not state.cancelled and state.ready and adapter.movement(ctx).riding == false then
         if state.aim then return end
-        local aim, issue = adapter.start_grapple_aim(ctx, state.id)
+        local aim, issue = adapter.start_grapple_aim(ctx, state.id, state.press.gamepad)
         if aim then
             state.aim, state.skip = aim, 0
             trace("Grapple aim started: borrowed=%s module=%s", tostring(state.borrowed == true), tostring(aim.module ~= nil))

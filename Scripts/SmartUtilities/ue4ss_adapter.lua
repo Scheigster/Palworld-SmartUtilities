@@ -1761,17 +1761,19 @@ local function grapple_module(pawn, weapon)
     return owned
 end
 
-function adapter.start_grapple_aim(ctx, id)
+function adapter.start_grapple_aim(ctx, id, gamepad)
     local ok, result = pcall(function()
         assert(is_valid(ctx.pawn), "missing player")
         local shooter = ctx.pawn.ShooterComponent
         assert(is_valid(shooter), "missing shooter")
         local weapon = shooter:GetHasWeapon()
         assert(is_valid(weapon) and item_identity(weapon:GetItemId()) == id, "grapple changed")
-        assert(shooter:IsRequestAiming() == false and shooter:IsAiming() == false, "aim already active")
+        local requested, aiming = shooter:IsRequestAiming(), shooter:IsAiming()
+        -- LT may have started native aim before the chord was sampled.
+        assert((requested == false and aiming == false) or (gamepad and aiming == true), "aim already active")
         local aim = { shooter = shooter, weapon = weapon, pawn = ctx.pawn,
             module = grapple_module(ctx.pawn, weapon) }
-        shooter:StartAim()
+        if not aiming then shooter:StartAim() end
         return aim
     end)
     if ok then return result end
