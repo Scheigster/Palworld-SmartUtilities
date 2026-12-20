@@ -10,8 +10,10 @@ local log = require("SmartUtilities.log").write
 local pad = {}
 pad.__index = pad
 
-function pad.stick_button()
-    local started, deadline, double, mode, last_tap
+local single_ms, click_ms, gap_ms = 180, 300, 300
+
+function pad.stick_button(trace)
+    local started, deadline, double, mode, last_tap, single
     local ignored = true
     return function(frame)
         local now = frame.ms
@@ -28,14 +30,17 @@ function pad.stick_button()
         end
         if deadline and now > deadline then
             deadline = nil
-            if mode then
+            if mode and single then
                 if frame.ls then started, double = now, false
-                elseif quick then deadline = now + 300 end
+                elseif quick then deadline = now + gap_ms end
                 return "mount"
             end
         end
         if frame.ls then
-            if not started then
+            if quick and started then
+                -- Unreal saw a release and a new press between two down samples.
+                double, started = now - started <= click_ms, now
+            elseif not started then
                 started, double, deadline = now, deadline ~= nil, nil
             elseif not mode and now - started >= 350 then
                 ignored, started = true, nil
@@ -45,9 +50,10 @@ function pad.stick_button()
             local elapsed = started and now - started or 0
             local second = started and double or deadline ~= nil
             started = nil
-            if elapsed <= 180 then
+            if trace then trace("Gamepad POC: L3 %.0f ms, second=%s", elapsed, tostring(second)) end
+            if elapsed <= click_ms then
                 if second then deadline = nil return "air" end
-                deadline = now + 300
+                single, deadline = elapsed <= single_ms, now + gap_ms
             end
         end
     end
@@ -153,7 +159,7 @@ end
 function pad:sample_stick(pc, context)
     local ls = shortcuts.held(pc, "Gamepad_LeftThumbstick")
     if ls == nil then return self:reset() end
-    local quick = not ls and ue.safe(function()
+    local quick = (not ls or self.down_at ~= nil) and ue.safe(function()
         return pc:WasInputKeyJustPressed(self.ls) and pc:WasInputKeyJustReleased(self.ls)
     end)
     local now = os.clock() * 1000
@@ -163,7 +169,7 @@ function pad:sample_stick(pc, context)
             return
         end
         if not self.neutral then return end
-        self.stick, self.down_at = pad.stick_button(), nil
+        self.stick, self.down_at = pad.stick_button(log), nil
     end
     if not context() then
         self.tracking, self.neutral = nil, not ls
@@ -178,8 +184,8 @@ function pad:sample_stick(pc, context)
     local action = self.stick({ms=now, ls=ls, ls_tap=quick, dash_hold=mode})
     -- Stop polling the world and settings once a sustained sprint is unambiguous.
     if not ls then self.down_at = nil
-    elseif not self.down_at then self.down_at = now end
-    if action or (ls and mode and now - self.down_at > 180) then
+    elseif not self.down_at or quick then self.down_at = now end
+    if action or (ls and mode and now - self.down_at > click_ms) then
         self.tracking, self.neutral, self.down_at = nil, not ls, nil
     end
     return action
@@ -205,6 +211,17 @@ function pad:guide(pc, cfg, context, grapple, lang)
 end
 
 function pad:sample(pc, cfg, context, target)
+    -- Let the native cycle finish writing the neighbor's status before refreshing the gauge.
+    local press = self.press
+    if press and press.refresh_party then
+        local scope = press.refresh_party
+        press.refresh_party = nil
+        local ctx = adapter.get_context()
+        if scope:matches(ctx) and ue.safe(function() return ctx.holder:GetSelectedOtomoID() end) == press.pal then
+            local gauge = hud.party(ctx.pc)
+            if gauge then pcall(function() gauge["Update Otomo List"]() end) end
+        end
+    end
     local y = shortcuts.held(pc, "Gamepad_FaceButton_Top")
     self.lt = shortcuts.held(pc, "Gamepad_LeftTrigger")
     self.wheel = false
@@ -229,7 +246,6 @@ function pad:sample(pc, cfg, context, target)
     if y == nil then return self:reset() end
     if cfg.utility_tools and (y or self.press) then
         self.tracking, self.neutral = nil, false
-        local press = self.press
         local lt = self.lt
         if not press and not self.y_ready then return end
         self.y_ready = false
