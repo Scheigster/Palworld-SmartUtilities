@@ -399,9 +399,12 @@ On the isolated secondary copy, use the Slate helper directly. The diagnostic ru
 
 - Toggle sprint on the controller. Hold LS for 350 ms to summon or recall Ground or Water. With hold-to-sprint, tap LS for at most 180 ms instead. The single tap waits 300 ms for a possible second press. Double-click LS for Air when no utility mount is out. Normal sprint remains active during these gestures.
 - Tap Y at the tool prompt. Check the equipped item and repeat Y to cycle normally. Hold Y to open the weapon palette. Native interactions can still take priority.
-- On foot, press Y first, then hold LT before the palette appears. Release Y. Release LT to cancel, or press RT to fire. Check the original weapon again after the pull. Simultaneous Y and LT can reach the game before the first sample.
+- On foot, hold LT and tap Y, press both together, then try Y first. Keep LT held and release Y. Check that the grapple is in hand and aiming. Release LT to cancel, or press RT to fire. Check the original weapon again after the pull. Verify LT alone still aims the weapon.
+- Hold Y until the weapon palette opens, then hold LT. The grapple should equip even if the palette was already visible. Release Y to close the palette while keeping LT held.
 
 Steam build 27199634 with synthetic Slate input, SU and SLib loaded. Verified Ground, Water and Air possession and recall, both sprint settings, pickaxe at an ore node, axe at an oak, fishing rod while riding Water, normal weapon cycling and the weapon palette. The first mounted test exposed an invalid shooter on the mount. After switching to the rider's equipment owner and restarting, Y equipped the rod in slot 9 while the player remained on mount 6. Confirmed grapple aim, cancellation, RT firing, active pull and restoration of the previous selection. Physical controllers and Steam Input remain untested.
+
+Grapple regression check on the secondary copy with synthetic Slate input. Before the fix, simultaneous input, LT first and LT after the palette opened all left a regular weapon aiming. After the fix, all three equipped slot 6 and restored the previous selection on cancellation. Confirmed RT firing, pull and restoration with both LT first and simultaneous input.
 
 ## Controller prototype, December 20, 2026
 

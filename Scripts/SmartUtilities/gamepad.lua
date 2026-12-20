@@ -122,10 +122,7 @@ function pad:sample(pc, cfg, context, target)
         self.tracking, self.neutral = nil, false
         local press = self.press
         local lt = shortcuts.held(pc, "Gamepad_LeftTrigger")
-        if not press and (not self.y_ready or lt ~= false) then
-            self.y_ready = false
-            return
-        end
+        if not press and not self.y_ready then return end
         self.y_ready = false
         if press and press.used then
             if not lt then press.allowed = false end
@@ -133,11 +130,13 @@ function pad:sample(pc, cfg, context, target)
             return
         end
         local ctx = context()
-        if not ctx or lt == nil or wheel_open(pc) ~= false
+        if not ctx or lt == nil
             or shortcuts.held(pc, "Gamepad_RightShoulder") ~= false
             or shortcuts.held(pc, "Gamepad_LeftShoulder") ~= false then return self:reset() end
+        local wheel = wheel_open(pc)
+        if wheel == nil or (wheel and not press) then return self:reset() end
         if not press then
-            local hit = target(ctx)
+            local hit = not lt and target(ctx)
             local owner = adapter.equipment_owner(pc, ctx.pawn)
             local grapple = cfg.grapple_hold_ms and ue.address(owner) == ctx.pawn_id
             if not hit and not grapple then return end
@@ -146,11 +145,16 @@ function pad:sample(pc, cfg, context, target)
             self.press = press
             if hit then press.shooter:SetDisableChangeWeaponFlag(self.tag, true) end
             if grapple then pc:SetDisableAimInputFlag(self.tag, true) end
-        elseif lt and press.grapple then
+        elseif wheel and press.target then
+            press.target = nil
+            press.shooter:SetDisableChangeWeaponFlag(self.tag, false)
+        end
+        -- LT can already be down on the first Y sample, or arrive as Y is released.
+        if lt and press.grapple then
             press.used = true
             press.shooter:SetDisableChangeWeaponFlag(self.tag, true)
             pc:SetDisableSelectingBulletFlag(self.tag, true)
-            if y then return "grapple", press end
+            return "grapple", press
         elseif not y then
             self:release()
             self.y_ready = true

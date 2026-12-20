@@ -236,6 +236,36 @@ def test_playable_grapple_follows_lt_and_returns_after_rt(lua, tmp_path):
     """)
 
 
+@pytest.mark.parametrize("gesture", [
+    "aimed=true controls(true,true)",
+    "aimed=true controls(false,true) assert(aimed and not aim_guard) controls(true,true)",
+    "controls(true,false) wheel=true controls(true,false) controls(true,true) wheel=false",
+    "controls(true,false) controls(false,true)",
+], ids=["simultaneous", "aim-first", "palette", "release-at-trigger"])
+def test_grapple_chord_takes_over_aim_and_restores_weapon(lua, tmp_path, gesture):
+    from test_grapple_aim import setup_grapple
+
+    (tmp_path / "gamepad-poc.enabled").touch()
+    setup_grapple(lua, tmp_path)
+    pad_controls(lua)
+    lua.execute("""
+        function shooter:StartAim()
+            assert(loadout:Get(index).item==grapple and keys.Gamepad_LeftTrigger)
+            starts=starts+1
+            aimed=true
+        end
+    """)
+    lua.execute(gesture)
+    lua.execute("""
+        controls(false,true) settle() sample() sample()
+        assert(loadout:Get(index).item==grapple and aimed)
+        assert(swap_guard and palette_guard and aim_guard)
+        controls(false,false) settle() sample()
+        restored()
+        assert(not swap_guard and not palette_guard and not aim_guard)
+    """)
+
+
 def test_playable_y_selects_the_riders_rod(lua, tmp_path):
     from test_context_tools import setup_fishing
 
