@@ -1,10 +1,6 @@
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 package.path = root .. "/../SLib/Scripts/?.lua;" .. package.path
-local ok_lib, version = pcall(require, "SLib.version")
-if not ok_lib or version.major ~= 1 or (version.minor or 0) < 12 then
-    print("[SmartUtilities] SLib 1.12 or later (1.x) required. Install SLib alongside this mod.\n")
-    return
-end
+if not require("SmartUtilities.dependency").ready(root) then return end
 
 local shortcuts = require("SLib.shortcuts")
 local sessions = require("SLib.session")
