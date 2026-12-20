@@ -4,6 +4,8 @@ The [shared procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/doc
 
 This guide covers the scenarios, autosave probe, and observations specific to SmartUtilities.
 
+For a release candidate, start with the [pre-release test plan](PRE_RELEASE.md). Historical world names, package versions and controls below describe past runs. Check today's authorized world in the shared procedure before using any example.
+
 ## QuickEquip from the bag, December 20, 2026
 
 Steam Windows 1.1 build 27199634, Smart Utilities `328389f`, 2560 × 1440, isolated solo copy. Input came from synthetic Slate mouse and gamepad events. The driver focused the native inner button before sending Y. The test did not cover physical controllers or Steam Input.
