@@ -10,3 +10,4 @@ live.local.toml
 .venv-live/
 docs-local/
 dist/
+.tmp/
