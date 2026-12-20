@@ -35,17 +35,7 @@
         ]
     };
 
-    function group(parent, name) {
-        var g = parent.layerSets.add();
-        g.name = name;
-        return g;
-    }
-
-    function rgb(hex) {
-        var color = new SolidColor();
-        color.rgb.hexValue = hex;
-        return color;
-    }
+    #include "GuideLayers.jsxinc"
 
     function background(parent, name) {
         var layer = parent === doc ? doc.activeLayer : parent.artLayers.add();
@@ -89,62 +79,6 @@
         layer.name = name;
         if (layer.parent.id !== parent.id) layer.move(parent, ElementPlacement.INSIDE);
         return layer;
-    }
-
-    // One vector mask per leader keeps the line, bend and dot editable together.
-    function polygon(coords) {
-        var points = [];
-        for (var i = 0; i < coords.length; i++) {
-            var pt = new PathPointInfo();
-            pt.kind = PointKind.CORNERPOINT;
-            pt.anchor = [coords[i][0] * 2, coords[i][1] * 2];
-            pt.leftDirection = pt.rightDirection = pt.anchor;
-            points.push(pt);
-        }
-        var part = new SubPathInfo();
-        part.operation = ShapeOperation.SHAPEADD;
-        part.closed = true;
-        part.entireSubPath = points;
-        return part;
-    }
-
-    function shape(parent, name, paths, hex) {
-        doc.activeLayer = parent;
-        var path = doc.pathItems.add("Outline", paths);
-        path.select();
-        var make = new ActionDescriptor(), ref = new ActionReference();
-        ref.putClass(s("contentLayer"));
-        make.putReference(c("null"), ref);
-        var layer = new ActionDescriptor(), fill = new ActionDescriptor();
-        var color = new ActionDescriptor(), v = rgb(hex).rgb;
-        color.putDouble(c("Rd  "), v.red);
-        color.putDouble(c("Grn "), v.green);
-        color.putDouble(c("Bl  "), v.blue);
-        fill.putObject(c("Clr "), c("RGBC"), color);
-        layer.putObject(c("Type"), s("solidColorLayer"), fill);
-        make.putObject(c("Usng"), s("contentLayer"), layer);
-        executeAction(c("Mk  "), make, DialogModes.NO);
-        path.remove();
-        doc.activeLayer.name = name;
-        if (doc.activeLayer.parent.id !== parent.id) doc.activeLayer.move(parent, ElementPlacement.INSIDE);
-    }
-
-    function leader(g, name, start, y, bend, end, stop, dark) {
-        var dx = end - bend, dy = stop - y;
-        var h = dark ? 4 : 1.65, radius = dark ? 10 : 7;
-        var k = h / Math.sqrt(dx * dx + dy * dy);
-        var overlap = bend + (dx > 0 ? 1 : -1) * h;
-        var dot = [];
-        for (var i = 0; i < 32; i++) {
-            var a = Math.PI * i / 16;
-            dot.push([end + Math.cos(a) * radius, stop + Math.sin(a) * radius]);
-        }
-        shape(g, name, [
-            polygon([[start, y-h], [overlap, y-h], [overlap, y+h], [start, y+h]]),
-            polygon([[bend+dy*k, y-dx*k], [end+dy*k, stop-dx*k],
-                [end-dy*k, stop+dx*k], [bend-dy*k, y+dx*k]]),
-            polygon(dot)
-        ], dark ? "292A2E" : white);
     }
 
     function device(ps5) {
