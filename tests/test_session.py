@@ -2483,9 +2483,11 @@ def test_team_empty_slots_are_inert_and_closed_status_cannot_reopen(lua, tmp_pat
 
 
 @pytest.mark.parametrize("full_team", [False, True])
-def test_team_utility_slots_preview_and_open_read_only_details(lua, tmp_path, full_team):
+@pytest.mark.parametrize("quick_click", [False, True])
+def test_team_utility_slots_open_read_only_details_in_the_party_tab(lua, tmp_path, full_team, quick_click):
     setup_palbox(lua, tmp_path)
     lua.globals().full_team = full_team
+    lua.globals().quick_click = quick_click
     lua.execute("""
         close_box()
         buttons={}
@@ -2507,10 +2509,14 @@ def test_team_utility_slots_preview_and_open_read_only_details(lua, tmp_path, fu
             return find(path)
         end
         function hud:CreateDispatchParameterForK2Node() return obj({}) end
-        function hud:ShowCommonUI(kind,param)
-            assert(kind==2 and param.IsEditable==false)
-            opened=param.IndividualHandle
+        function hud:ShowCommonUI() popup=true end
+        list["Is Lock"]=false
+        function list:SetLockEdit(locked) self["Is Lock"]=locked end
+        function list:ListToStatus(handle)
+            self.isShowStatusWithList=true
+            opened=handle
         end
+        status["Setup Input Action"]=function(self) self.detailActions=true end
         local path="/Game/Pal/Blueprint/UI/PalStatus/WBP_PalStatus.WBP_PalStatus_C:"
         function status:IsVisible() return true end
         function list:IsVisible() return true end
@@ -2519,6 +2525,7 @@ def test_team_utility_slots_preview_and_open_read_only_details(lua, tmp_path, fu
             hooks[path.."Setup"](self,handles)
         end
         function status:HoveredAnyPalPanel_Internal(handle)
+            self.LastHoveredPalHandle=handle
             self.model,self.drop,self.calls=handle,true,(self.calls or 0)+1
         end
         function status:UnhoveredAnyPalPanel_Internal() self.drop=false end
@@ -2542,9 +2549,13 @@ def test_team_utility_slots_preview_and_open_read_only_details(lua, tmp_path, fu
         assert(buttons.Ground.position.X==21 and buttons.Ground.position.Y==44)
         assert(badge.position.X==25 and badge.position.Y==97)
         hovered=assert(buttons.Ground)
-        timers[16]()
-        timers[16]()
-        assert(status.calls==1 and status.model==mount and not status.drop)
+        if quick_click then
+            status:HoveredAnyPalPanel_Internal(combat)
+        else
+            timers[16]()
+            timers[16]()
+            assert(status.calls==1 and status.model==mount and not status.drop)
+        end
         for w in pairs(panel.children) do
             if w.visibility==3 and w.color then
                 assert(not (w.color.R==0 and w.color.B>0.8), "extra blue outline over native focus")
@@ -2553,10 +2564,57 @@ def test_team_utility_slots_preview_and_open_read_only_details(lua, tmp_path, fu
         local pending
         function ExecuteInGameThread(fn) pending=fn end
         click(hovered)
-        assert(not opened)
+        assert(not opened and not popup)
         pending()
-        assert(opened==mount and not window and not hovered.tooltip)
+        assert(not popup, "a second detail window overlays the Party model")
+        assert(list.isShowStatusWithList and opened==mount and status.model==mount)
+        assert(status.calls==(quick_click and 2 or 1))
+        assert(list["Is Lock"] and status.detailActions and not status.drop)
+        assert(#status.displayHandles==(full_team and 5 or 1) and status.displayHandles[1]==combat)
+        assert(not window and not hovered.tooltip)
+        timers[16]()
+        assert(not next(root.children))
+        local other=widget("WBP_PalStatus_C")
+        other.WBP_MainMenu_Pal_00=widget("WBP_MainMenu_Pal_00_C")
+        hooks[path.."BackToList"](other)
+        assert(list["Is Lock"])
+        list.isShowStatusWithList=false
+        status.detailActions=false
+        hooks[path.."BackToList"](status)
+        assert(not list["Is Lock"], "combat Pals must remain editable")
+        timers[300]()
+        hovered=assert(buttons.Ground)
         opened=nil
+        local set_lock=list.SetLockEdit
+        function list:SetLockEdit(locked)
+            set_lock(self,locked)
+            if locked then error("widget interrupted while locking") end
+        end
+        click(hovered)
+        pending()
+        assert(not opened and not list["Is Lock"])
+        list.SetLockEdit=set_lock
+        local transition=list.ListToStatus
+        list.ListToStatus=function() end
+        click(hovered)
+        pending()
+        assert(not list["Is Lock"] and not status.detailActions)
+        list.ListToStatus=transition
+        list:SetLockEdit(true)
+        click(hovered)
+        pending()
+        assert(opened==mount)
+        list.isShowStatusWithList=false
+        status.detailActions=false
+        hooks[path.."BackToList"](status)
+        assert(list["Is Lock"], "preserve a lock owned by the game")
+        list:SetLockEdit(false)
+        opened=nil
+        click(hovered)
+        status.WBP_MainMenu_Pal_00=widget("WBP_MainMenu_Pal_00_C")
+        pending()
+        assert(not opened and not list["Is Lock"])
+        status.WBP_MainMenu_Pal_00=list
         click(hovered)
         party:Get(5).pal=wolf
         pending()

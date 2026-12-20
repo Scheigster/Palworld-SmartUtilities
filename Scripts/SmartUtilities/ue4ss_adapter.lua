@@ -944,9 +944,7 @@ function adapter.party_preview(origin, pal)
     if current and current.stable_id == pal.stable_id then return slot, current.handle end
 end
 
-function adapter.preview_team_pal(ctx, status, pal)
-    local _, handle = adapter.party_preview(ctx, pal)
-    if not is_valid(handle) or not is_valid(status) then return end
+local function preview_handle(status, handle)
     -- The native hover renders the skin and partner skill, but also binds Drop Pal.
     -- Its unhover only unregisters that action and leaves the preview intact.
     status:UnhoveredAnyPalPanel_Internal()
@@ -955,18 +953,40 @@ function adapter.preview_team_pal(ctx, status, pal)
     if not ok then error(err) end
 end
 
-function adapter.open_team_pal(ctx, pal)
+function adapter.preview_team_pal(ctx, status, pal)
     local _, handle = adapter.party_preview(ctx, pal)
-    if not is_valid(handle) then return end
-    local utility = StaticFindObject("/Script/Pal.Default__PalUtility")
-    local class = StaticFindObject("/Script/Pal.PalHUDDispatchParameter_MonsterDetail")
-    if not is_valid(utility) or not is_valid(class) then return end
-    local hud = utility:GetHUDService(ctx.pc)
-    if not is_valid(hud) then return end
-    local param = hud:CreateDispatchParameterForK2Node(ctx.pc, class)
-    if not is_valid(param) then return end
-    param.IndividualHandle, param.IsEditable = handle, false
-    hud:ShowCommonUI(2, param) -- MonsterDetail
+    if is_valid(handle) and is_valid(status) then preview_handle(status, handle) end
+end
+
+local back_hooked, locked_list
+
+local function restore_team_editing(status)
+    if not locked_list or not is_valid(status) then return end
+    local list = safe(function() return status.WBP_MainMenu_Pal_00 end)
+    if ue.address(list) ~= locked_list then return end
+    if pcall(function() list:SetLockEdit(false) end) then locked_list = nil end
+end
+
+function adapter.open_team_pal(ctx, status, pal)
+    local _, handle = adapter.party_preview(ctx, pal)
+    if not back_hooked or not is_valid(handle) or not is_valid(status) then return end
+    local list = status.WBP_MainMenu_Pal_00
+    local id = ue.address(list)
+    if not id or list.isShowStatusWithList ~= false then return end
+    if not same_slot(status.LastHoveredPalHandle, handle) then preview_handle(status, handle) end
+    -- The native click handler requires a combat index. Use its transition
+    -- directly so the Party capture and displayHandles stay in place.
+    local ok, err = pcall(function()
+        if list["Is Lock"] == false then
+            locked_list = id
+            list:SetLockEdit(true)
+        end
+        if list["Is Lock"] ~= true then return end
+        list:ListToStatus(handle)
+        if list.isShowStatusWithList then status["Setup Input Action"](status) end
+    end)
+    if is_valid(list) and list.isShowStatusWithList == false then restore_team_editing(status) end
+    if not ok then error(err) end
 end
 
 function adapter.box_preview(ctx, index, id)
@@ -2034,6 +2054,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
     local function on_status_setup(param)
         if updating_status then return end
         local widget = unwrap(param)
+        restore_team_editing(widget)
         local origin = adapter.get_context()
         if not is_valid(widget) or not origin then return end
         local ticket = { owner = ue.address(widget) }
@@ -2072,8 +2093,14 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
         if status_hooked then return end
         status_hooked = pcall(RegisterHook, STATUS .. "Setup", on_status_setup)
         if status_hooked then
+            back_hooked = pcall(RegisterHook, STATUS .. "BackToList", function(param)
+                restore_team_editing(unwrap(param))
+            end)
+            if not back_hooked then error_log("Party BackToList hook unavailable. Utility details disabled.") end
             pcall(RegisterHook, STATUS .. "Destruct", function(param)
-                local id = ue.address(unwrap(param))
+                local widget = unwrap(param)
+                restore_team_editing(widget)
+                local id = ue.address(widget)
                 if pending_status and pending_status.owner == id then pending_status = nil end
                 if close_team then close_team(id) end
             end)
@@ -2138,6 +2165,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
     end)
     local map_ok, map_error = pcall(RegisterLoadMapPreHook, function()
         pending_status = nil
+        locked_list = nil
         added_slots = {}
         if tool_rollback and not adapter.recover_tools(adapter.get_context(), error_log) and tool_rollback then
             error_log("Leaving map with an incomplete loadout. Restore the save backup before playing.")

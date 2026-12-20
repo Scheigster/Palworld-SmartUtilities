@@ -68,6 +68,7 @@ function palbox.current(ui)
     return active == ui and visible(ui.menu) and visible(ui.screen)
         and (not ui.team or safe(function()
             return not ui.menu.IsOnePalModel and ui.screen.isShowStatusWithList == false
+                and address(ui.menu.WBP_MainMenu_Pal_00) == address(ui.screen)
         end))
 end
 
@@ -654,7 +655,7 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
     ui.slate = safe(function() return StaticFindObject("/Script/UMG.Default__SlateBlueprintLibrary") end)
     if ui.team and not ui.open then
         ui.open = function(row)
-            if palbox.current(ui) and not ui.busy then adapter.open_team_pal(ui.ctx, row.pal) end
+            if palbox.current(ui) and not ui.busy then adapter.open_team_pal(ui.ctx, ui.menu, row.pal) end
         end
     elseif not ui.team and not ui.current then
         ui.current = palbox.current
