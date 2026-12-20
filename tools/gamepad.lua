@@ -39,51 +39,9 @@ local function weapon_button()
     end
 end
 
-local function stick_button()
-    local started, deadline, double, mode, last_tap
-    local ignored = true
-    return function(frame)
-        local now = frame.ms
-        local quick = frame.ls_tap and not last_tap
-        last_tap = frame.ls_tap
-        if frame.blocked or frame.wheel or frame.y or frame.lb or frame.rb or frame.lt
-            or type(frame.dash_hold) ~= "boolean" or frame.dash_hold ~= mode then
-            started, deadline, double, mode = nil, nil, nil, frame.dash_hold
-            ignored = true
-        end
-        if ignored then
-            ignored = frame.ls
-            return
-        end
-        if deadline and now > deadline then
-            deadline = nil
-            if mode then
-                if frame.ls then started, double = now, false
-                elseif quick then deadline = now + 300 end
-                return "mount"
-            end
-        end
-        if frame.ls then
-            if not started then
-                started, double, deadline = now, deadline ~= nil, nil
-            elseif not mode and now - started >= 350 then
-                ignored, started = true, nil
-                return "mount"
-            end
-        elseif started or quick then
-            local elapsed = started and now - started or 0
-            local second = started and double or deadline ~= nil
-            started = nil
-            if elapsed <= 180 then
-                if second then deadline = nil return "air" end
-                deadline = now + 300
-            end
-        end
-    end
-end
 
 return function()
-    local weapon, stick = weapon_button(), stick_button()
+    local weapon, stick = weapon_button(), require("SmartUtilities.gamepad").stick_button()
     return function(frame)
         local action = weapon(frame)
         local mount = stick(frame)
