@@ -8,7 +8,7 @@ local safe, is_valid, unwrap = ue.safe, ue.valid, ue.unwrap
 local engine
 local adapter = {}
 
-local sphere_rate_probe
+local reticle, reticle_retry
 local sphere_bonuses_cache
 local sphere_inv_cache
 local stock = require("SLib.sphere_stock")
@@ -67,6 +67,7 @@ end
 function adapter.clear_sphere_cache()
     sphere_bonuses_cache, sphere_inv_cache = nil, nil
     cached_kismet, cached_layout, cached_pal_util, cached_canvas = nil, nil, nil, nil
+    reticle, reticle_retry = nil, nil
     canvas_retry = 0
 end
 
@@ -188,7 +189,41 @@ local function read_player_bonuses(ctx)
     return bonuses
 end
 
-local function inspect_wild_pal(ctx, actor, loc, player_loc, report)
+-- The aiming reticle applies capture bonuses and converts the roll to a HUD percentage.
+local function aiming_rates(ctx, actor)
+    if not hud.owned(reticle, ctx.pc) then
+        local now = os.clock()
+        if reticle_retry and now < reticle_retry then return end
+        reticle = hud.find(ctx.pc, "WBP_CaptureReticle_C")
+        reticle_retry = now + 1
+        if not reticle then return end
+    end
+    local owner = engine.equipment_owner(ctx.pc, ctx.pawn)
+    local owner_id = ue.address(owner)
+    if not owner_id then return end
+    local loadout = engine.loadout_selector(ctx.pc, owner)
+    if not is_valid(loadout) then return end
+    local prisms = safe(function() return loadout:GetPalSphereActorMap() end)
+    if type(prisms) ~= "table" then return end
+    local rates = {}
+    for key, value in pairs(prisms) do
+        local prism = unwrap(value)
+        local id = spheres.normalize_id(safe(function() return engine.to_text(unwrap(key)) end))
+        if id and is_valid(prism) and ue.address(safe(function() return prism:GetOwner() end)) == owner_id then
+            local percent = safe(function()
+                local result = {}
+                reticle:GetAimingDisplayPercent(prism, actor, result, {})
+                return result.Rate
+            end)
+            if type(percent) == "number" and percent >= 0 and percent <= 100 then
+                rates[id] = percent / 100
+            end
+        end
+    end
+    return rates
+end
+
+local function inspect_wild_pal(ctx, actor, loc, player_loc)
     if not is_valid(actor) then return nil end
     local actor_id = ue.address(actor)
     local owner_pawn = engine.equipment_owner(ctx.pc, ctx.pawn)
@@ -225,9 +260,13 @@ local function inspect_wild_pal(ctx, actor, loc, player_loc, report)
     end
     local level = tonumber(safe(function() return save_param.Level end))
         or tonumber(safe(function() return indiv:GetLevel() end)) or 1
-    local hp = read_fixed_point(safe(function() return indiv:GetHP() end) or safe(function() return save_param.HP end))
-    local max_hp = read_fixed_point(safe(function() return indiv:GetMaxHP() end)
-        or safe(function() return save_param.MaxHP end))
+    -- GetHP and GetMaxHP_withBuff use FixedPoint64. GetMaxHP returns whole HP.
+    local hp = read_fixed_point(safe(function() return indiv:GetHP() end)) or read_fixed_point(safe(function() return save_param.HP end))
+    local max_hp = read_fixed_point(safe(function() return indiv:GetMaxHP_withBuff() end))
+    if not max_hp then
+        local base = safe(function() return indiv:GetMaxHP() end)
+        max_hp = type(base) == "number" and base * 1000 or read_fixed_point(base)
+    end
     if hp and hp <= 0 then return nil end
     local hp_ratio = (hp and max_hp and max_hp > 0) and (hp / max_hp) or 1.0
     local z_extent = 70
@@ -237,13 +276,6 @@ local function inspect_wild_pal(ctx, actor, loc, player_loc, report)
         if ez and ez > 10 then z_extent = math.min(ez, 180) end
     end
     local center = { X = loc.X, Y = loc.Y, Z = loc.Z + z_extent * 0.3 }
-    if report and not sphere_rate_probe then
-        local setting = safe(function() return FindFirstOf("PalGameSetting") end)
-        local has_setting_fn = is_valid(setting) and safe(function() return setting.CalcCaptureRate ~= nil end) == true
-        local has_util_fn = is_valid(pal_util) and safe(function() return pal_util.CalcCaptureRate ~= nil end) == true
-        sphere_rate_probe = string.format("PalGameSetting.CalcCaptureRate=%s PalUtility.CalcCaptureRate=%s",
-            tostring(has_setting_fn), tostring(has_util_fn))
-    end
     return {
         id = actor_id, species_id = species_id, level = level, hp_ratio = hp_ratio,
         boss = species_id:match("^BOSS_") ~= nil,
@@ -268,7 +300,7 @@ end
 
 -- The HUD owns both the binding and the lifetime of a nameplate. Several can
 -- be visible in combat, but only the one closest to the reticle gets the key.
-local function visible_target(ctx, previous, report)
+local function visible_target(ctx, previous)
     local canvas = gauge_canvas(ctx.pc)
     if not canvas or not canvas:IsVisible() then return end
     local layout = get_layout_lib()
@@ -292,8 +324,9 @@ local function visible_target(ctx, previous, report)
     local rider = engine.equipment_owner(ctx.pc, ctx.pawn)
     if is_valid(rider) and ue.address(rider) ~= ctx.pawn_id then ignore[2] = rider end
     for _, candidate in ipairs(candidates) do
-        local pal = inspect_wild_pal(ctx, candidate.actor, candidate.loc, player, report)
+        local pal = inspect_wild_pal(ctx, candidate.actor, candidate.loc, player)
         if pal and has_line_of_sight(lib, ctx.pawn, origin, pal, ignore) then
+            pal.native_rates = aiming_rates(ctx, candidate.actor)
             pal.gauge, pal.boss_bar = candidate.gauge, candidate.boss
             return pal
         end
@@ -302,15 +335,15 @@ end
 
 function adapter.sphere_target(ctx, report, previous)
     if not ctx or not is_valid(ctx.pc) or not is_valid(ctx.pawn) then return end
-    local ok, target = pcall(visible_target, ctx, previous, report)
+    local ok, target = pcall(visible_target, ctx, previous)
     if not ok then
         if report then report("Sphere aim failed: %s", tostring(target)) end
         return
     end
     if report then
         if target then
-            report("Sphere aim: pal=%s lv=%d dist=%.0f cm probe=(%s)",
-                target.species_id, target.level, target.distance, tostring(sphere_rate_probe or "none"))
+            report("Sphere aim: pal=%s lv=%d dist=%.0f cm hp=%.1f%%",
+                target.species_id, target.level, target.distance, target.hp_ratio * 100)
         else
             report("Sphere aim: no eligible visible gauge")
         end

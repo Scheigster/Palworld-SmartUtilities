@@ -16,7 +16,6 @@ local config = require("SmartUtilities.defaults")
 -- config.key_sphere = "-" -- Single key in custom mode, e.g. "R". A dash follows the game.
 -- config.smart_spheres = true    -- Show a 3D sphere prompt on aimed wild Pals.
 -- config.sphere_target_rate = 65 -- Target capture rate (%) for the suggested sphere.
--- config.sphere_min_rate = 15    -- Minimum rate (%) before suggesting a sphere.
 -- config.block_in_arena = true
 -- config.block_utility_mount_attacks = true
 -- config.force_utility_peaceful_order = true

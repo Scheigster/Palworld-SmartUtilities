@@ -203,7 +203,17 @@ On a backed-up solo clone with the matching Sphere Pouch lab, compare Smart Sphe
 
 ## In-game interfaces
 
-Follow the [shared vanilla UI integration procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/VANILLA_UI.md). For Smart Spheres, compare a wild Pal and an Alpha Pal with several sphere types available and a sphere other than the recommended one equipped. Check the prompt under the former's HP bar and on the latter's boss bar. Move the crosshair away until the bar closes, aim at the target again, then switch between the two Pals. Check bar visibility, Pal identity, and recommendation together. Equipping the recommended sphere should hide only the prompt.
+Follow the [shared vanilla UI integration procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/VANILLA_UI.md). For Smart Spheres, compare a wild Pal and an Alpha Pal with several sphere types available and a sphere other than the recommended one equipped. Check the prompt under the former's HP bar and on the latter's boss bar. Move the crosshair away until the bar closes, aim at the target again, then switch between the two Pals. Check bar visibility, Pal identity, and recommendation together. Equip the suggestion. The mission check replaces the shortcut while the sphere and percentage stay in place. Cycle twice and check that the recommendation remains visible without forcing a switch back. Repeat with one sphere type, then with none.
+
+### Smart Spheres capture rates, December 20, 2026
+
+Steam 1.1 build 27199634, English, isolated secondary copy, 2560 × 1440 at 1920 × 1080 layout units, SLib 1.12 or later and Sphere Pouch. Compare the same wild Pal and the same player-owned capture prism with the local `WBP_CaptureReticle_C:GetAimingDisplayPercent` result. Keep the bonus state fixed. On the reserved copy only, vary HP and restore it in the same GameThread call. Verify the original HP after the probe.
+
+- A level 4 Lifmunk and a basic Pal Sphere gave 64.2685%, 88.1166% and 93.7792% at full, half and one tenth HP. The mod displayed 64%, 88% and 94% in the formatting probe, then 64% after restoration. These are aiming percentages, not measured outcomes from repeated throws.
+- `GetHP().Value` and `GetMaxHP_withBuff().Value` were both 695000 at full HP, while `GetMaxHP()` returned 695. Check that the fallback uses consistent units.
+- The active enemy gauge showed the Mega Sphere and 86% (85.5502% native). Advancing the loadout selected Mega, replaced the A key with the green mission check, then advanced to Giga on the next change. The same row kept the Mega icon and 86% throughout.
+- With the local loadout map, a level 4 Flambelle showed a Pal Sphere at 70%. Two further manual steps selected Mega then Giga. The same three HP samples returned 69.8733%, 95.8011% and 100% in the reticle and 70%, 96% and 100% in the mod. Turning away removed the target.
+- Level 40 Alpha Needoll showed Exotic at 77% (77.0450% native) on the boss bar before and after the switch from Giga. On the full copy, a sphere without a loaded prism showed an approximate rate until its prism became available.
 
 ### Inventory coexistence, December 18, 2026
 

@@ -3,26 +3,26 @@ import pytest
 from test_session import setup_host
 
 
-def test_sphere_selector_picks_cheapest_above_target_and_blocks_waste(lua):
+def test_sphere_selector_picks_cheapest_above_target_or_strongest_in_stock(lua):
     lua.execute("""
         local spheres = require("SmartUtilities.sphere_selector")
         local owned = { PalSphere = 20, PalSphere_Giga = 15, PalSphere_Master = 10, PalSphere_Exotic = 5 }
 
         local low = { id = "p1", level = 4, hp_ratio = 0.2 }
         local pick = assert(spheres.choose(low, owned, "PalSphere_Master",
-            { target_rate = 65, min_rate = 15, bonuses = { lifmunk_level = 4 } }))
+            { target_rate = 65, bonuses = { lifmunk_level = 4 } }))
         assert(pick.id == "PalSphere" and not pick.below_target and not pick.already_selected)
 
         local mid = { id = "p2", level = 32, hp_ratio = 0.15 }
-        local mid_pick = assert(spheres.choose(mid, owned, "PalSphere", { target_rate = 65, min_rate = 15 }))
+        local mid_pick = assert(spheres.choose(mid, owned, "PalSphere", { target_rate = 65 }))
         assert(mid_pick.id == "PalSphere_Master" and not mid_pick.below_target)
 
         local boss_full = { id = "p3", level = 58, hp_ratio = 1.0, boss = true }
-        local none, reason, strongest = spheres.choose(boss_full, owned, "PalSphere", { target_rate = 65, min_rate = 15 })
-        assert(not none and reason == "rate_too_low" and strongest and strongest.id == "PalSphere_Exotic")
+        local strongest = spheres.choose(boss_full, owned, "PalSphere", { target_rate = 65 })
+        assert(strongest.below_target and strongest.rate < 0.15 and strongest.id == "PalSphere_Exotic")
 
         local boss_low = { id = "p3", level = 58, hp_ratio = 0.05, boss = true }
-        local boss_pick = assert(spheres.choose(boss_low, owned, "PalSphere", { target_rate = 65, min_rate = 15 }))
+        local boss_pick = assert(spheres.choose(boss_low, owned, "PalSphere", { target_rate = 65 }))
         assert(boss_pick.id == "PalSphere_Exotic" and boss_pick.rate >= 0.15)
     """)
 
@@ -35,11 +35,14 @@ def test_sphere_selector_prefers_native_rates_and_marks_already_selected(lua):
             id = "p1", level = 50, hp_ratio = 1.0,
             native_rates = { PalSphere = 0.10, PalSphere_Mega = 0.72, PalSphere_Legend = 0.99 },
         }
-        local pick = assert(spheres.choose(pal, owned, "PalSphere_Mega", { target_rate = 65, min_rate = 15 }))
+        local pick = assert(spheres.choose(pal, owned, "PalSphere_Mega", { target_rate = 65 }))
         assert(pick.id == "PalSphere_Mega" and pick.exact and pick.already_selected and pick.rate == 0.72)
 
-        local only_one, reason = spheres.choose(pal, { PalSphere_Mega = 8 }, "PalSphere_Mega", {})
-        assert(not only_one and reason == "few_spheres")
+        local only_one = spheres.choose(pal, { PalSphere_Mega = 8 }, "PalSphere_Mega", {})
+        assert(only_one.already_selected and only_one.rate == 0.72)
+        assert(not spheres.choose(pal, {}, "PalSphere", {}))
+        local tiny = spheres.estimate_rate({ level = 70, boss = true }, spheres.find("PalSphere"))
+        assert(tiny > 0 and tiny < 0.01)
     """)
 
 
@@ -154,10 +157,10 @@ def test_smart_spheres_settings_and_menu_schema(lua):
         local settings = require("SmartUtilities.settings")
         local schema = require("SmartUtilities.menu_schema")
         local cfg = assert(settings.resolve({}))
-        assert(cfg.smart_spheres == true and cfg.sphere_target_rate == 65 and cfg.sphere_min_rate == 15)
+        assert(cfg.smart_spheres == true and cfg.sphere_target_rate == 65 and cfg.sphere_min_rate == nil)
         assert(not settings.resolve({ smart_spheres = "yes" }))
         assert(not settings.resolve({ sphere_target_rate = 10 }))
-        assert(not settings.resolve({ sphere_min_rate = 99 }))
+        assert(settings.resolve({ sphere_min_rate = 99 }).sphere_min_rate == nil)
 
         for _, lang in ipairs({ "fr", "en" }) do
             local fields = {}
@@ -167,19 +170,17 @@ def test_smart_spheres_settings_and_menu_schema(lua):
             assert(fields.smart_spheres and fields.smart_spheres.live)
             assert(fields.sphere_target_rate and fields.sphere_target_rate.dependsOn == "smart_spheres"
                 and fields.sphere_target_rate.step == 5)
-            assert(fields.sphere_min_rate and fields.sphere_min_rate.dependsOn == "smart_spheres"
-                and fields.sphere_min_rate.step == 5)
+            assert(fields.sphere_min_rate == nil)
         end
     """)
 
 
-@pytest.mark.parametrize("rate, should_suggest", [(0.30, True), (0.01, True), (0.009, False)])
-def test_smart_spheres_uses_one_percent_minimum_in_prompt_and_diagnostic(lua, rate, should_suggest):
+@pytest.mark.parametrize("rate", [0.30, 0.01, 0.009, 0])
+def test_smart_spheres_shows_strongest_in_prompt_and_diagnostic(lua, rate):
     lua.globals().best_rate = rate
-    lua.globals().should_suggest = should_suggest
     lua.execute("""
         local settings = require("SmartUtilities.settings")
-        local cfg = assert(settings.resolve({ sphere_target_rate = 65, sphere_min_rate = 1 }))
+        local cfg = assert(settings.resolve({ sphere_target_rate = 65 }))
         local target = { id = "pal", native_rates = { PalSphere = 0.005, PalSphere_Mega = best_rate } }
         local inventory = {
             current = "PalSphere", owned = { "PalSphere", "PalSphere_Mega" },
@@ -205,14 +206,9 @@ def test_smart_spheres_uses_one_percent_minimum_in_prompt_and_diagnostic(lua, ra
         local ctx = {}
         smart.sample(ctx, cfg, "en", function() return false end)
         smart.report(ctx, cfg)
-        if should_suggest then
-            assert(displayed and displayed.id == "PalSphere_Mega" and displayed.below_target,
-                "Expected the strongest sphere at or above the 1% minimum")
-            assert(last_log:find("recommended=PalSphere_Mega", 1, true))
-        else
-            assert(not displayed)
-            assert(last_log:find("no suggestion (rate_too_low", 1, true))
-        end
+        assert(displayed and displayed.id == "PalSphere_Mega" and displayed.below_target)
+        assert(displayed.rate == best_rate and displayed.exact)
+        assert(last_log:find("recommended=PalSphere_Mega", 1, true))
     """)
 
 
@@ -299,6 +295,7 @@ def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_
             })
         end })
         local gauge = obj({
+            GetOwningPlayer = function() return pc end,
             IsVisible = function() return true end,
             WidgetTree = obj({ RootWidget = panel }),
             BPPalTextBlock_HP = obj({ Font = {} }),
@@ -322,7 +319,7 @@ def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_
                 return true
             end,
         })
-        local prompt_texts, loaded_icon = {}, nil
+        local prompt_texts, loaded_icon, check, key_widget = {}, nil
         local orig_find_first = FindFirstOf
         function FindFirstOf(name)
             if name == "PalItemIDManager" then
@@ -336,6 +333,7 @@ def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_
         end
         local orig_find = StaticFindObject
         function StaticFindObject(path)
+            if path:find("T_prt_mission_check", 1, true) then return obj({}) end
             if path == "/Script/Engine.Default__KismetSystemLibrary" then return kismet end
             if path == "/Script/UMG.Default__WidgetLayoutLibrary" then return layout end
             return orig_find(path)
@@ -351,12 +349,16 @@ def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_
                     SetPosition = function() end, SetSize = function() end, SetZOrder = function() end })
                 return child.Slot
             end
+            w.SetBrushFromTexture = function(self) check = self end
             w.SetBrush = function() end
             w.RemoveFromParent = function(self) self.visible = false end
             w.SetBrushColor = function() end
             w.SetBrushFromSoftTexture = function(_, tex) loaded_icon = tostring(tex) end
             w.SetVisibility = function(self, v) self.visible = v == 3 end
-            w.SetText = function(_, txt) prompt_texts[#prompt_texts + 1] = tostring(txt) end
+            w.SetText = function(self, txt)
+                prompt_texts[#prompt_texts + 1] = tostring(txt)
+                if tostring(txt) == "R" or tostring(txt) == "2" then key_widget = self end
+            end
             w.SetColorAndOpacity = function() end
             w.SetFont = function(self, font) self.Font = font end
             w.SetRenderOpacity = function() end
@@ -389,7 +391,7 @@ def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_
         assert(row.visible, "Reopen immediately even during the inventory cooldown")
         assert(loaded_icon == "Tex:PalSphere_Master", "Expected native sphere icon, got: " .. tostring(loaded_icon))
         local joined = table.concat(prompt_texts, " | ")
-        assert(joined:find("%%"), "Expected capture rate percentage in prompt, got: " .. joined)
+        assert(joined:find("≈ 86%%"), "Expected capture rate percentage in prompt, got: " .. joined)
         assert(not joined:find("Ultra") and not joined:find("×"),
             "Expected icon-only prompt without name or stock count, got: " .. joined)
         assert(prompt_pos and prompt_pos.Y > 30, "Place the row below the native HP bar")
@@ -410,11 +412,11 @@ def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_
             sync(canvas)
             assert(eq_idx==2)
             for _=1,5 do sample_fn() end
-            assert(eq_idx==4 and not row.visible)
+            assert(eq_idx==4 and row.visible and check.visible and not key_widget.visible)
             keys.R=false
             loadout:ChangeNextBallLoadout()
             for _=1,14 do sample_fn() end
-            assert(eq_idx==5 and row.visible)
+            assert(eq_idx==5 and row.visible and not check.visible and key_widget.visible)
             return
         end
         owned_counts.PalSphere = 0
@@ -439,14 +441,22 @@ def test_native_gauge_prompt_tracks_visibility_and_cpp_sphere_switches(lua, tmp_
         assert(loadout.NowEquipBallItemID == "PalSphere_Master",
             "Expected direct jump to PalSphere_Master, got " .. tostring(loadout.NowEquipBallItemID))
         for _ = 1, 12 do sample_fn() end
-        assert(not row.visible, "Expected prompt to hide once recommended sphere is equipped")
+        assert(row.visible and check.visible and not key_widget.visible, "Show check instead of key")
 
         -- Player presses A again manually to step away from recommendation (Master -> Exotic).
         loadout:ChangeNextBallLoadout()
         for _ = 1, 14 do sample_fn() end
         assert(loadout.NowEquipBallItemID == "PalSphere_Exotic",
             "Manual press when already on recommended sphere must cycle freely")
-        assert(not row.visible, "Manual override should suppress re-prompting on the same Pal")
+        assert(row.visible and not check.visible and not key_widget.visible, "Show only the icon and rate during manual cycling")
+        loadout:ChangeNextBallLoadout()
+        for _ = 1, 14 do sample_fn() end
+        assert(row.visible and eq_idx == 1, "The next press must still cycle freely")
+        for _,id in ipairs(owned_order) do owned_counts[id] = 0 end
+        owned_counts.PalSphere = 3
+        require("SmartUtilities.ue4ss_adapter").invalidate_sphere_stock()
+        for _ = 1, 14 do sample_fn() end
+        assert(row.visible and check.visible and loaded_icon == "Tex:PalSphere")
     """)
 
 
@@ -455,6 +465,7 @@ def test_sphere_target_follows_visible_local_gauges_and_rejects_occluded_pals(lu
     lua.execute("""
         local adapter = require("SmartUtilities.ue4ss_adapter")
         local cliff = obj({ GetClass = function() return obj({ GetFName = function() return "StaticMeshActor" end }) end })
+        local hp = 695000
         local function make_wild(x, species)
             return obj({
                 bHidden = false,
@@ -470,8 +481,9 @@ def test_sphere_target_follows_visible_local_gauges_and_rejects_occluded_pals(lu
                         GetIndividualParameter = function()
                             return obj({
                                 IsDead = function() return false end,
-                                GetHP = function() return { Value = 300 } end,
-                                GetMaxHP = function() return { Value = 1000 } end,
+                                GetHP = function() return { Value = hp } end,
+                                GetMaxHP = function() return 695 end,
+                                GetMaxHP_withBuff = function() return { Value = 695000 } end,
                                 SaveParameter = {
                                     CharacterID = species, Level = 28,
                                     OwnerPlayerUId = { A = 0, B = 0, C = 0, D = 0 },
@@ -492,6 +504,21 @@ def test_sphere_target_follows_visible_local_gauges_and_rejects_occluded_pals(lu
         local function gauge(visible)
             return obj({ IsVisible = function() return visible end, WBP_EnemyGauge = obj({ IsVisible = function() return true end }) })
         end
+        -- Steam 27199634, level 4 Lifmunk and a basic Pal Sphere.
+        local observed = { [695000] = 64.268538, [347500] = 88.116623, [69500] = 93.779166 }
+        local prism = obj({
+            GetOwner = function() return pc.Pawn end,
+        })
+        local balls = { PalSphere = prism }
+        pc.Pawn.LoadoutSelectorComponent = obj({
+            GetPalSphereActorMap = function() return balls end,
+        })
+        local reticle = obj({
+            GetOwningPlayer = function() return pc end,
+            GetAimingDisplayPercent = function(_, ball, pal, out)
+                if ball == prism and pal == front_pal then out.Rate = observed[hp] end
+            end,
+        })
         local near, far = gauge(true), gauge(false)
         local entries = { [front_pal] = near, [far_pal] = far }
         local canvas = obj({
@@ -506,6 +533,8 @@ def test_sphere_target_follows_visible_local_gauges_and_rejects_occluded_pals(lu
             if class == "WBP_PalNPCHPGaugeCanvas_C" then
                 return { obj({ GetOwningPlayer = function() return nil end }), canvas }
             end
+            if class == "WBP_CaptureReticle_C" then return { reticle } end
+            assert(class ~= "BP_CapturePrism_C", "Use the local loadout")
             return find(class)
         end
         local kismet = obj({
@@ -541,6 +570,25 @@ def test_sphere_target_follows_visible_local_gauges_and_rejects_occluded_pals(lu
         local ctx = assert(adapter.get_context())
         local found = assert(adapter.sphere_target(ctx))
         assert(found.species_id == "Kitsunebi" and found.gauge == near.WBP_EnemyGauge)
+        local spheres = require("SmartUtilities.sphere_selector")
+        local format = require("SmartUtilities.sphere_prompt").rate_text
+        for _, sample in ipairs({ {695000, 1, 64}, {347500, 0.5, 88}, {69500, 0.1, 94} }) do
+            hp = sample[1]
+            local pal = assert(adapter.sphere_target(ctx))
+            assert(pal.hp_ratio == sample[2], tostring(pal.hp_ratio))
+            local pick = spheres.choose(pal, { PalSphere = 1 }, "PalSphere")
+            assert(pick.exact and format("en", pick.rate, pick.exact) == sample[3] .. "%")
+        end
+        balls = {}
+        assert(not spheres.choose(adapter.sphere_target(ctx), { PalSphere = 1 }, "PalSphere").exact)
+        balls = { PalSphere = prism }
+        assert(spheres.choose(adapter.sphere_target(ctx), { PalSphere = 1 }, "PalSphere").exact)
+        prism.GetOwner = function() return front_pal end
+        local fallback = spheres.choose(adapter.sphere_target(ctx), { PalSphere = 1 }, "PalSphere")
+        assert(not fallback.exact, "A foreign prism cannot supply the rate")
+        hp = 695000
+        local full = spheres.choose(adapter.sphere_target(ctx), { PalSphere = 1 }, "PalSphere")
+        assert(not full.exact and full.rate < fallback.rate, "The estimate must respond to HP loss")
         entries[front_pal] = gauge(false)
         assert(not adapter.sphere_target(ctx), "Hidden nameplates cannot offer a switch")
         cliff_x = 15000
@@ -576,4 +624,17 @@ def test_palworld_11_spheres_use_localized_names_and_capture_levels(lua):
             assert(t("fr",sphere.key)==entry[2] and t("en",sphere.key)==entry[3])
             assert(sphere.power==entry[4])
         end
+    """)
+
+
+def test_capture_percentage_distinguishes_low_estimated_and_exact_rates(lua):
+    lua.execute("""
+        local format = require("SmartUtilities.sphere_prompt").rate_text
+        assert(format("en", 0, true) == "0%")
+        assert(format("fr", 0.0099, true) == "< 1 %")
+        assert(format("en", 0.0001, false) == "≈ < 1%")
+        assert(format("fr", 0.01, true) == "1 %")
+        assert(format("fr", 0.85550238, false) == "≈ 86 %")
+        assert(format("en", 0.64268538, true) == "64%")
+        assert(format("en", 1, true) == "100%")
     """)

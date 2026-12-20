@@ -72,6 +72,19 @@ local function build(gauge, boss_bar)
     font.Size = 10
     key:SetFont(font)
     key:SetColorAndOpacity({ SpecifiedColor = srgb(33, 50, 59), ColorUseRule = 0 })
+    local check
+    local path = "/Game/Pal/Texture/UI/IngameMenu/T_prt_mission_check.T_prt_mission_check"
+    local texture = ue.safe(function() return StaticFindObject(path) end)
+    if not valid(texture) then
+        pcall(function() LoadAsset(path) end)
+        texture = ue.safe(function() return StaticFindObject(path) end)
+    end
+    if valid(texture) then
+        check = image(nil, 5, 5, 22, 16, 3)
+        check:SetBrushFromTexture(texture, false)
+        check:SetColorAndOpacity(srgb(80, 255, 125))
+        check:SetVisibility(collapsed)
+    end
     local icon = image(nil, 30, 2, 23, 23, 3)
     local label = text(gauge.BPPalTextBlock_HP, 75, 44)
     local slot = widgets.add(panel, row, left, top, width, height, 1)
@@ -81,7 +94,7 @@ local function build(gauge, boss_bar)
         slot:SetPosition({ X = 4, Y = -3 })
     end
     return { root = row, slot = slot, gauge = gauge, plate = plate, key = key, icon = icon,
-        label = label, frame = frame, color = tint(outline) }
+        label = label, check = check, frame = frame, color = tint(outline) }
 end
 
 function prompt.hide()
@@ -103,6 +116,11 @@ local function fit(label, limit)
     local size = label:GetDesiredSize()
     local scale = math.min(1, limit / math.max(1, size.X))
     label:SetRenderScale({ X = scale, Y = scale })
+end
+
+function prompt.rate_text(lang, rate, exact)
+    local number = rate > 0 and rate < 0.01 and "< 1" or tostring(math.floor(rate * 100 + 0.5))
+    return (exact and "" or "≈ ") .. t(lang, "sphere_rate", number)
 end
 
 local function update(target, choice, lang, caption, load_texture, controller)
@@ -129,19 +147,25 @@ local function update(target, choice, lang, caption, load_texture, controller)
         ui.icon:SetVisibility(ui.has_icon and passive or collapsed)
         ui.sphere_id = choice.id
     end
-    local pct = math.max(1, math.min(100, math.floor((choice.rate or 0) * 100 + 0.5)))
-    local text = ui.has_icon and t(lang, "sphere_rate", pct)
-        or t(lang, "sphere_prompt", t(lang, choice.key), pct)
+    local rate = prompt.rate_text(lang, choice.rate, choice.exact)
+    local text = ui.has_icon and rate or t(lang, "sphere_prompt", t(lang, choice.key), rate)
     if ui.text ~= text then
         ui.label:SetText(FText(text))
         ui.label.Slot:SetPosition({ X = ui.has_icon and 75 or 64, Y = height / 2 })
         fit(ui.label, ui.has_icon and 44 or 68)
         ui.text = text
     end
-    if ui.controller ~= controller then
+    local selected = choice.already_selected
+    local show_key = not selected and not choice.manual
+    if ui.controller ~= controller or ui.show_key ~= show_key or ui.selected ~= selected then
         ui.guide = input.keycap(gauge:GetOwningPlayer(), ui.root, ui.key, ui.plate, ui.guide,
-            controller and "SphereChange", 4, 1, 24)
-        ui.controller = controller
+            show_key and controller and "SphereChange", 4, 1, 24)
+        if not show_key then
+            ui.key:SetVisibility(collapsed)
+            ui.plate:SetVisibility(collapsed)
+        end
+        if ui.check then ui.check:SetVisibility(selected and passive or collapsed) end
+        ui.controller, ui.show_key, ui.selected = controller, show_key, selected
     end
     if ui.caption ~= caption then
         ui.key:SetText(FText(caption))
