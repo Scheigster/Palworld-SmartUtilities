@@ -4,6 +4,8 @@ local adapter = require("SmartUtilities.ue4ss_adapter")
 local hold = require("SmartUtilities.grapple_hold")
 local ui = require("SmartUtilities.gamepad_ui")
 local hud = require("SLib.hud")
+local sessions = require("SLib.session")
+local slots = require("SmartUtilities.tool_slots")
 local log = require("SmartUtilities.log").write
 local pad = {}
 pad.__index = pad
@@ -58,12 +60,34 @@ function pad.open(root)
     return setmetatable({tag=FName("SmartUtilitiesGamepad"), ls={KeyName=FName("Gamepad_LeftThumbstick")}}, pad)
 end
 
+function pad:configure(cfg, key)
+    if not cfg.utility_tools or key == false then return end
+    key = key or "V"
+    if type(key) ~= "string" then return log("Gamepad POC: invalid palette_key") end
+    key = key:upper()
+    local binding = shortcuts.resolve({master_key=cfg.master_key, custom_master=cfg.custom_master,
+        mode_palette="master", key_palette=key}, {{id="palette", linked="palette"}})
+    if not binding then return log("Gamepad POC: invalid palette_key") end
+    for action, name in pairs(cfg.linked) do
+        if name == binding.linked.palette then return log("Palette key already used by %s", action) end
+    end
+    cfg.linked.palette, cfg.physical.palette = binding.linked.palette, key
+end
+
+local function options(menu)
+    return menu:IsVisible() and menu.CurrentTabType == 7 and ue.valid(menu.CurrentContentWidget)
+        and menu.CurrentContentWidget:GetClass():GetFName():ToString() == "WBP_MenuESC_C"
+end
+
 function pad:release()
     local press = self.press
     self.press = nil
     if not press then return end
     press.allowed = false
     if press.page then pcall(press.page.close, press.page) end
+    if press.keyboard and hud.owned(self.panel, press.pc) then
+        pcall(function() self.panel:GetOuter():GetOuter():DisableWeaponChangeList() end)
+    end
     if press.weapon_aim and adapter.same_grapple(press.weapon_aim, press.pc) then
         adapter.end_grapple_aim(press.weapon_aim, log)
     end
@@ -76,10 +100,52 @@ function pad:release()
     end
 end
 
+function pad:open_keyboard(ctx, key)
+    if self.press or not key or not shortcuts.held(ctx.pc, key) then return end
+    local state = adapter.tool_snapshot(ctx)
+    if not state or state.riding ~= false then return end
+    local page = ui.page(state)
+    if not page then return end
+    self.panel = hud.find(ctx.pc, "WBP_Ingame_WeaponChange_C", nil, self.panel)
+    if not self.panel then return end
+    local shooter = ctx.pawn.ShooterComponent
+    if not ue.valid(shooter) then return end
+    page.panel, page.keyboard, page.start_tools = self.panel, true, true
+    self.dismiss = nil
+    self.press = {keyboard=key, page=page, pc=ctx.pc, shooter=shooter, scope=assert(sessions.capture(ctx))}
+    shooter:SetDisableChangeWeaponFlag(self.tag, true)
+    if not self.panel:IsActivated() then self.panel:GetOuter():GetOuter():EnableWeaponChangeList() end
+end
+
+function pad:sample_keyboard(pc, context)
+    local press = self.press
+    local ctx = context(true)
+    local down = shortcuts.held(pc, press.keyboard)
+    local escape = press.cancelled or require("SLib.inventory").pressed(pc, "Escape")
+    if escape then
+        self:reset()
+        self.escape = press.scope
+        return
+    end
+    if not press.scope:matches(ctx) or down == nil or not hud.owned(self.panel, pc)
+        or not self.panel:IsActivated() then return self:reset() end
+    self.wheel = true
+    if not down then
+        local choice = press.page.rows and press.page:choice(adapter.tool_snapshot(ctx))
+        self:release()
+        if choice then
+            self.dismiss = {scope=press.scope, index=slots.by_key[choice].home, until_time=os.clock()+0.6}
+            return "tool_" .. choice, press
+        end
+    elseif not press.page:sample(ctx, adapter) then
+        self:reset()
+    end
+end
+
 function pad:reset()
     self:release()
     ui.hide()
-    self.panel, self.hint_at = nil, nil
+    self.panel, self.hint_at, self.dismiss, self.escape = nil, nil, nil, nil
     self.y_ready = false
     self.tracking, self.neutral, self.down_at = nil, nil, nil
 end
@@ -119,10 +185,6 @@ function pad:sample_stick(pc, context)
     return action
 end
 
-function pad:browsing()
-    return self.press and self.press.page and self.press.page.rows ~= nil
-end
-
 function pad:guide(pc, cfg, context, grapple, lang)
     if not cfg.utility_tools or not cfg.grapple_hold_ms or not self.lt or self.wheel then
         self.hint_at = nil
@@ -146,6 +208,24 @@ function pad:sample(pc, cfg, context, target)
     local y = shortcuts.held(pc, "Gamepad_FaceButton_Top")
     self.lt = shortcuts.held(pc, "Gamepad_LeftTrigger")
     self.wheel = false
+    -- SU cancels on key-down, but Palworld opens Options on key-up.
+    if self.escape and shortcuts.held(pc, "Escape") ~= true then
+        local scope = self.escape
+        self.escape = nil
+        local menu = hud.find(pc, "WBP_InGameMainMenu_C", options)
+        if menu and scope:matches(adapter.get_context()) then menu:Close() end
+    end
+    -- Keyboard equipment changes can immediately reopen the vanilla weapon list.
+    local dismiss = self.dismiss
+    if dismiss then
+        if y or os.clock() > dismiss.until_time then self.dismiss = nil
+        elseif hud.owned(self.panel, pc) and self.panel:IsActivated()
+            and adapter.selected_weapon_index(pc) == dismiss.index and dismiss.scope:matches(adapter.get_context()) then
+            self.dismiss = nil
+            self.panel:GetOuter():GetOuter():DisableWeaponChangeList()
+        end
+    end
+    if self.press and self.press.keyboard then return self:sample_keyboard(pc, context) end
     if y == nil then return self:reset() end
     if cfg.utility_tools and (y or self.press) then
         self.tracking, self.neutral = nil, false
@@ -168,23 +248,33 @@ function pad:sample(pc, cfg, context, target)
             or shortcuts.held(pc, "Gamepad_LeftShoulder") ~= false then return self:reset() end
         self.panel = hud.find(pc, "WBP_Ingame_WeaponChange_C", nil, self.panel)
         local wheel = self.panel and self.panel:IsActivated()
-        if wheel == nil or (wheel and not press) then return self:reset() end
+        if wheel == nil then return self:reset() end
+        if wheel and not press and not pc:IsSelectingBullet() then wheel = false end
         self.wheel = wheel
         if not press then
-            local hit = not lt and target(ctx)
             local owner = adapter.equipment_owner(pc, ctx.pawn)
             if not ue.valid(owner) or not ue.valid(owner.ShooterComponent) then return end
             local on_foot = ue.address(owner) == ctx.pawn_id
-            local grapple = cfg.grapple_hold_ms and on_foot and hold.plan(adapter.tool_snapshot(ctx), adapter.movement(ctx))
+            local state = on_foot and adapter.tool_snapshot(ctx)
+            local holding_tool = state and state.direct and state.index >= 6
+            local hit = not lt and not wheel and not holding_tool and target(ctx)
+            local grapple = cfg.grapple_hold_ms and on_foot and hold.plan(state, adapter.movement(ctx))
             if lt and not grapple then return end
             press = {pc=pc, shooter=owner.ShooterComponent, target=hit, allowed=true, gamepad=true,
-                grapple=grapple, on_foot=on_foot}
+                grapple=grapple, on_foot=on_foot, started=os.clock(), holder=ctx.holder_id,
+                pal=ue.safe(function() return ctx.holder:GetSelectedOtomoID() end)}
             self.press = press
             if hit then press.shooter:SetDisableChangeWeaponFlag(self.tag, true) end
             if grapple then pc:SetDisableAimInputFlag(self.tag, true) end
         elseif wheel and press.target then
             press.target = nil
             press.shooter:SetDisableChangeWeaponFlag(self.tag, false)
+        end
+        if press.started and (wheel or (y and not lt and os.clock() - press.started > 0.5)) then
+            log("Gamepad POC: Y held %.0f ms, native weapon list=%s, selecting=%s, on foot=%s",
+                (os.clock() - press.started)*1000, tostring(wheel),
+                tostring(ue.safe(function() return pc:IsSelectingBullet() end)), tostring(press.on_foot))
+            press.started = nil
         end
         if wheel and y and press.on_foot and not lt and not press.no_page then
             if not press.page then
@@ -196,12 +286,16 @@ function pad:sample(pc, cfg, context, target)
             end
             if press.page then
                 local tools_open = press.page.rows ~= nil
-                local ok, live = pcall(press.page.sample, press.page, ctx, adapter)
+                local ok, live, stow = pcall(press.page.sample, press.page, ctx, adapter)
                 if not ok then log("Gamepad palette unavailable: %s", tostring(live)) end
                 if not ok or not live then return self:reset() end
                 -- Keep vanilla consuming D-pad events so they don't reach spheres or building.
                 if tools_open ~= (press.page.rows ~= nil) then
                     press.shooter:SetDisableChangeWeaponFlag(self.tag, not tools_open)
+                end
+                if stow then
+                    press.stowing = true
+                    return "tool_" .. stow, press
                 end
             end
         elseif press.page and y and not wheel then

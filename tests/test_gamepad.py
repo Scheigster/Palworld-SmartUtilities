@@ -297,6 +297,24 @@ def test_y_toggles_grapple_repeatedly_during_one_aim(lua, tmp_path):
     """)
 
 
+def test_y_reserves_the_selected_pal_only_during_the_press(lua, tmp_path):
+    from test_direct_tools import direct_loadout
+
+    (tmp_path / "gamepad-poc.enabled").touch()
+    direct_loadout(lua, tmp_path)
+    pad_controls(lua)
+    lua.execute("""
+        local cycle=hooks["/Script/Pal.PalOtomoHolderComponentBase:IncrementSelectOtomoID"]
+        selected=2
+        controls(true,false)
+        selected=3 cycle()
+        assert(selected==2)
+        controls(false,false)
+        selected=3 cycle()
+        assert(selected==3)
+    """)
+
+
 def test_palette_cycles_equipped_slots_and_checks_identity(lua):
     lua.execute("""
         local palette=require("SmartUtilities.gamepad_ui")
@@ -304,6 +322,11 @@ def test_palette_cycles_equipped_slots_and_checks_identity(lua):
             [6]={name="GrapplingGun4",id="g"}, [7]={},
             [8]={name="Axe_Steal",id="a"}, [9]={name="FishingRod_03_1",id="f"}}}
         local page=palette.page(state)
+        assert(not page.start_tools)
+        state.index=8
+        local equipped=palette.page(state)
+        assert(equipped.start_tools and equipped.index==2)
+        state.index=0
         assert(page:choice(state)=="grapple")
         page:move(-1)
         assert(page:choice(state)=="rod")
@@ -315,6 +338,70 @@ def test_palette_cycles_equipped_slots_and_checks_identity(lua):
         assert(not page:choice(state))
         state.items[8].id="a" state.address=456
         assert(not page:choice(state))
+    """)
+
+
+@pytest.mark.parametrize("cancel", [True, False])
+def test_keyboard_page_uses_v_release_and_cancels_master_gestures(lua, tmp_path, cancel):
+    from test_grapple_aim import setup_grapple
+
+    (tmp_path / "gamepad-poc.enabled").touch()
+    setup_grapple(lua, tmp_path)
+    pad_controls(lua)
+    lua.globals().cancel = cancel
+    lua.execute("""
+        local panel=FindAllOf("WBP_Ingame_WeaponChange_C")[1]
+        function panel:GetOuter() return self end
+        function panel:EnableWeaponChangeList() wheel=true end
+        function panel:DisableWeaponChangeList() wheel=false end
+        local ui=require("SmartUtilities.gamepad_ui")
+        function ui.page()
+            return {
+                sample=function(self) self.rows={} return true end,
+                choice=function() return "grapple" end,
+                close=function() closed=true end
+            }
+        end
+        keys.LeftAlt=true sample()
+        keys.V=true sample()
+        assert(wheel and swap_guard)
+        if timers[350] then timers[350]() end
+        keys.LeftAlt=false sample()
+        assert(wheel and index==original and not aimed)
+        keys.Escape=cancel sample()
+        if cancel then
+            assert(closed and not wheel)
+            local find=FindAllOf
+            local menu=obj({CurrentTabType=7,GetOwningPlayer=function() return pc end,
+                IsVisible=function() return true end,Close=function() options_closed=true end,
+                CurrentContentWidget=obj({GetClass=function() return {
+                    GetFName=function() return {ToString=function() return "WBP_MenuESC_C" end} end
+                } end})})
+            function FindAllOf(n)
+                if n=="WBP_InGameMainMenu_C" then return {menu} end
+                return find(n)
+            end
+            keys.Escape=false sample()
+            assert(options_closed, "Palworld handles Escape on release")
+        end
+        keys.V=false sample()
+        keys={} sample() settle()
+        assert(not wheel and not swap_guard and closed)
+        if cancel then restored() else assert(loadout:Get(index).item==grapple) end
+        assert(not timers[300] and not aimed and active==-1)
+    """)
+
+
+def test_palette_key_uses_existing_master_without_replacing_a_slot(lua):
+    lua.execute("""
+        local pad=require("SmartUtilities.gamepad")
+        local cfg={utility_tools=true,master_key="LEFT_CONTROL",linked={axe="Three"},physical={}}
+        pad:configure(cfg, "THREE")
+        assert(not cfg.linked.palette and cfg.linked.axe=="Three")
+        pad:configure(cfg, false)
+        assert(not cfg.linked.palette)
+        pad:configure(cfg, "j")
+        assert(cfg.linked.palette=="J" and cfg.physical.palette=="J")
     """)
 
 
@@ -357,7 +444,7 @@ def test_tool_page_refreshes_native_timer_and_exits_on_left(lua):
         events.PrevWeapon(panel)
         assert(page:choice(state)=="grapple")
         held.Gamepad_DPad_Left=true
-        assert(page:sample(ctx) and not page.rows and panel.refreshed)
+        assert(page:sample(ctx, {tool_snapshot=function() return state end}) and not page.rows and panel.refreshed)
     """)
 
 

@@ -48,7 +48,10 @@ local epoch = 0
 local input_pc, master_press, master_unavailable
 local grapple
 local pad = require("SmartUtilities.gamepad").open(root)
-if pad then log("Gamepad POC enabled") end
+if pad then
+    pad:configure(cfg, config.palette_key)
+    log("Gamepad POC enabled")
+end
 -- Leave the first sample to the native sphere gauge binding.
 local aim_ctx, anchor, aim_skip = nil, nil, 1
 local scan = {}
@@ -910,7 +913,12 @@ local function sample_master(physical)
         if chord == true then press.allowed = false end
         if press.allowed and press.chord ~= chord then
             trace("Master shortcut: %s (%s)", chord, physical and "UE4SS" or "Unreal")
-            if slots.by_key[chord] then
+            if chord == "palette" and pad then
+                local ctx = adapter.get_context()
+                if not grapple and not shortcut_block(ctx) and not session.conflict then
+                    pad:open_keyboard(ctx, cfg.linked.palette)
+                end
+            elseif slots.by_key[chord] then
                 if not grapple then handle(chord) end
             elseif grapple and grapple.press == press then grapple.override = chord
             else handle("tool_" .. chord) end
@@ -923,8 +931,8 @@ local function sample_master(physical)
     end
 end
 
-local function pad_context()
-    if not session or session.conflict or session.inactive or master_press or grapple then return end
+local function pad_context(keyboard)
+    if not session or session.conflict or session.inactive or (master_press and not keyboard) or grapple then return end
     local ctx = adapter.get_context()
     if not shortcut_block(ctx) then return ctx end
 end
@@ -937,6 +945,7 @@ local function pad_target(ctx)
 end
 
 local function sample_pad()
+    if operation and pad.press and pad.press.stowing and shortcuts.held(input_pc, "Gamepad_FaceButton_Top") then return end
     local action, press = pad:sample(input_pc, cfg, pad_context, pad_target)
     if not action then return end
     if action == "toggle" and grapple then
@@ -945,7 +954,7 @@ local function sample_pad()
         end
         return
     end
-    local ctx = pad_context()
+    local ctx = pad_context(press and press.keyboard)
     if not ctx then return end
     if action == "resume" then
         press.weapon_aim = adapter.start_grapple_aim(ctx, press.restore, true)
@@ -1011,9 +1020,8 @@ local function bind_master()
             if pad and input_pc then pad:guide(input_pc, cfg, pad_context, grapple, lang) end
             local scanning = context_tools and sample_prompt()
             sample_spheres(false, scanning)
-            -- The normal HUD watcher adds the held tool to the weapon list. The tool page already has it.
             if cfg.utility_tools and not grapple and not operation and not inventory.active()
-                and not (pad and pad:browsing()) and tools.selection_changed(input_pc, adapter) then
+                and tools.selection_changed(input_pc, adapter, pad ~= nil) then
                 local ctx = adapter.get_context()
                 if not shortcut_block(ctx) and not session.conflict then
                     tools.run("tool_auto_stow", ctx, root, adapter, notify, log, delayed)
@@ -1067,7 +1075,7 @@ end, palbox.close_team, function()
     leave_orders()
 end)
 if not menu_ok then log("Party menu hooks unavailable. Avoid opening the party menu.") end
-if not adapter.install_combat_cycle_guard(cfg, debug_log) then
+if not adapter.install_combat_cycle_guard(cfg, debug_log, pad) then
     log("Combat cycle hooks incomplete. Utility Pals may enter combat rotation.")
 end
 inventory.watch(menu_session, mount_inventory, defer_view)
@@ -1077,6 +1085,7 @@ bind_master()
 if Key.ESCAPE then
     -- Clear only the Lua gesture. The menu may consume Escape before the controller sees it.
     local ok, err = pcall(RegisterKeyBind, Key.ESCAPE, function()
+        if pad and pad.press and pad.press.keyboard then pad.press.cancelled = true end
         inventory.cancel_drag()
         palbox.cancel_drag()
     end)
