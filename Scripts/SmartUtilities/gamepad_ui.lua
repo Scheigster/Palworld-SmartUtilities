@@ -139,7 +139,7 @@ local function wheel_icon(row)
     key:SetVisibility(3)
 end
 
-function page:tools(pc, state)
+function page:tools(pc, state, keyboard)
     local panel = self.panel
     local box = panel.VerticalBox_List
     self.rows, self.hidden = {}, {}
@@ -154,10 +154,10 @@ function page:tools(pc, state)
         box:AddChild(row)
         row:SetWeaponSlot(state.container:Get(item.role.home))
         fit_label(row)
-        if self.keyboard then wheel_icon(row) else arrow(row, "L") end
+        if keyboard then wheel_icon(row) else arrow(row, "L") end
     end
     self.rows[self.index]:AnmEvent_Focus()
-    if not self.keyboard then self:listen() end
+    if not keyboard then self:listen() end
 end
 
 local function edge(self, pc, key)

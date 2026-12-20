@@ -120,17 +120,16 @@ local function schema(lang, warnings)
         elseif i == 5 then section(tr("Raccourcis des montures", "Mount shortcuts"), "utility_pals")
         elseif a.id == "tool_report" then section("Diagnostic", "utility_tools") end
         local name = titles[a.id] or t(lang, a.role or a.id)
-        local follows_master = a.role or a.old
-        local custom_label = follows_master and tr("Personnalisé", "Custom") or tr("Activé", "On")
+        local custom_label = a.linked and tr("Personnalisé", "Custom") or tr("Activé", "On")
         local modes = { { "custom", custom_label }, { "off", tr("Désactivé", "Off") } }
-        if follows_master then
+        if a.linked then
             table.insert(modes, 1, { "master", tr("Principale + touche", "Master + key") })
         end
         add("mode_" .. a.id, name, "enum", modes, help[a.id] or
             tr("En mode personnalisé, la touche principale n’est pas ajoutée automatiquement.",
                 "Custom shortcuts do not automatically include the master key."))
         add("key_" .. a.id, tr("Touche · ", "Key · ") .. name, "keychord", nil,
-            follows_master and tr("Ctrl, Alt et Maj s’ajoutent uniquement en mode personnalisé.",
+            a.linked and tr("Ctrl, Alt et Maj s’ajoutent uniquement en mode personnalisé.",
                 "Ctrl, Alt and Shift apply only in Custom mode.") or
             tr("Choisis une touche seule ou ajoute Ctrl, Alt ou Maj.",
                 "Choose a single key or add Ctrl, Alt or Shift."))

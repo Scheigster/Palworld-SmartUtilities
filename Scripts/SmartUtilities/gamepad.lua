@@ -79,7 +79,7 @@ function pad:show_preview(pc, state, open)
     local page = ui.page(state)
     if not page or not (open or page.start_tools) then return end
     self:close_preview()
-    page.panel, page.keyboard, page.equipped = self.panel, true, state.index
+    page.panel, page.equipped = self.panel, state.index
     self.preview = page
     local ok, err = pcall(function()
         if open then
@@ -88,7 +88,7 @@ function pad:show_preview(pc, state, open)
             if not page:bound(pc) then return self:close_preview() end
             gauge:ResetDisableWeaponChangeTimer()
         end
-        page:tools(pc, state)
+        page:tools(pc, state, true)
     end)
     if not ok then
         self:close_preview()
