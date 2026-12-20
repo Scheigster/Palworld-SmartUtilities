@@ -11,7 +11,7 @@ Update both English and French when changing player-facing text.
 ## SLib and local setup
 
 - Install SLib 1.11 or later in the 1.x series as a separate UE4SS mod beside SmartUtilities. `Scripts/main.lua` loads it from `../SLib/Scripts` relative to the installed mod directory. DarnMenu is optional.
-- For development, use `../Palworld-SLib` and the PalworldMods workspace (`../..` under `MyMods`, `../PalworldMods` for sibling clones). Set `SLIB_ROOT` and `PALWORLD_MODS_ROOT` for alternate source roots. Use the revisions in [CI](.github/workflows/ci.yml) to reproduce a failure. The deployed mods cannot substitute for these checkouts.
+- For development, use `../Palworld-SLib` and the Palworld-Mods workspace (`../..` under `MyMods`, `../Palworld-Mods` for sibling clones). Set `SLIB_ROOT` and `PALWORLD_MODS_ROOT` for alternate source roots. Use the revisions in [CI](.github/workflows/ci.yml) to reproduce a failure. The deployed mods cannot substitute for these checkouts.
 - Reuse SLib directly for session checks, inventory access, transfers, journals, widgets, the Pal picker, shortcuts and sphere tracking. Keep gameplay decisions in `Scripts/SmartUtilities/`. For example, `SLib.targets` tracks the target and `sphere_selector.lua` chooses the sphere.
 - When a change needs a new SLib API, check the version gates in `Scripts/main.lua` and `Deploy-Mod.ps1`, the CI pin, [installation requirements](README.md#installation) and `tests/test_pack.py`. Update the deployment allowlist when adding or renaming runtime modules.
 
@@ -27,7 +27,7 @@ Update both English and French when changing player-facing text.
 ## Settings and UI
 
 - Keep gameplay defaults and migrations in `settings.lua` and live option flags in `menu_schema.lua`. DarnMenu imports gameplay settings once. The saved profile still wins after DarnMenu is uninstalled. Technical overrides stay in `Scripts/config.lua`.
-- Before changing UI, follow the [vanilla UI procedure](https://github.com/Scheigster/PalworldMods/blob/main/docs/VANILLA_UI.md). Capture the in-game reference before coding and provide before and after screenshots.
+- Before changing UI, follow the [vanilla UI procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/VANILLA_UI.md). Capture the in-game reference before coding and provide before and after screenshots.
 - Route notifications through `notify` in `Scripts/main.lua` and `SLib.hud_toast`. Outside debug mode, reserve toasts for slot removal and inventory locks. Keep contextual prompts on their targets.
 
 ## Checks and deployment
@@ -45,4 +45,4 @@ Run PowerShell 7 from the repository root. Install test dependencies with `pytho
 
 For local deployment, close Palworld and [deploy SLib first](README.md#from-source). Restart the game after deployment. Avoid hot reload.
 
-Validate engine behavior on a reserved save copy. Follow the [shared UEBridge procedure](https://github.com/Scheigster/PalworldMods/blob/main/docs/LIVE_TESTS.md) and [Smart Utilities scenarios](docs/LIVE_TESTS.md). Use the shared `.venv-live` and `live.local.toml` in PalworldMods. For slot changes, compare occupants after saving and reloading. Report offline checks and in-game results separately.
+Validate engine behavior on a reserved save copy. Follow the [shared UEBridge procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/LIVE_TESTS.md) and [Smart Utilities scenarios](docs/LIVE_TESTS.md). Use the shared `.venv-live` and `live.local.toml` in Palworld-Mods. For slot changes, compare occupants after saving and reloading. Report offline checks and in-game results separately.
