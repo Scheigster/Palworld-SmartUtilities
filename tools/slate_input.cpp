@@ -115,6 +115,16 @@ ENTRY(scroll_up) { return gamepad(L"MouseScrollUp", true) | gamepad(L"MouseScrol
 ENTRY(scroll_down) { return gamepad(L"MouseScrollDown", true) | gamepad(L"MouseScrollDown", false); }
 ENTRY(y_down) { return gamepad(L"Gamepad_FaceButton_Top", true); }
 ENTRY(y_up) { return gamepad(L"Gamepad_FaceButton_Top", false); }
+ENTRY(confirm_down) { return gamepad(L"Gamepad_FaceButton_Bottom", true); }
+ENTRY(confirm_up) { return gamepad(L"Gamepad_FaceButton_Bottom", false); }
+ENTRY(back_down) { return gamepad(L"Gamepad_FaceButton_Right", true); }
+ENTRY(back_up) { return gamepad(L"Gamepad_FaceButton_Right", false); }
+ENTRY(x_down) { return gamepad(L"Gamepad_FaceButton_Left", true); }
+ENTRY(x_up) { return gamepad(L"Gamepad_FaceButton_Left", false); }
+ENTRY(menu_down) { return gamepad(L"Gamepad_Special_Right", true); }
+ENTRY(menu_up) { return gamepad(L"Gamepad_Special_Right", false); }
+ENTRY(rb_down) { return gamepad(L"Gamepad_RightShoulder", true); }
+ENTRY(rb_up) { return gamepad(L"Gamepad_RightShoulder", false); }
 #define DPAD(dir, name) \
     ENTRY(dir##_down) { return gamepad(L"Gamepad_DPad_" name, true); } \
     ENTRY(dir##_up) { return gamepad(L"Gamepad_DPad_" name, false); }

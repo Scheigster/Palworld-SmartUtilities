@@ -2,6 +2,7 @@ local adapter = require("SmartUtilities.ue4ss_adapter")
 local style = require("SmartUtilities.palbox_style")
 local native = require("SLib.pal_ui")
 local picker = require("SmartUtilities.palbox_picker")
+local navigation = require("SmartUtilities.palbox_navigation")
 local input = require("SmartUtilities.palbox_input")
 local widgets = require("SLib.widgets")
 local view = require("SmartUtilities.view_model")
@@ -23,6 +24,7 @@ local label, rect = style.label, style.rect
 local colors = { allow = rgb(49, 231, 110), deny = rgb(255, 67, 64), focus = accent }
 
 local function remove_panel(ui)
+    navigation.release(ui)
     ui.build = nil
     ui.bars = {}
     picker.release(ui)
@@ -333,7 +335,8 @@ end
 
 local function submit(ui, action, row, pal)
     if not palbox.current(ui) or ui.busy then return end
-    if action ~= "assign" then ui.pick = nil end
+    if action ~= "assign" then ui.pick = nil
+    elseif ui.dialog then ui.restore_role = row.role.key end
     ui.busy = true
     refresh(ui)
     ui.mutate(action, row.role.key, pal, row.pal, ui)
@@ -414,9 +417,11 @@ function palbox.sample()
         end
         ui.build()
         if ui.build then return end
+        navigation.slots(ui)
         favorites(ui)
     end
     if ui.busy then return end
+    navigation.sample(ui)
     local hovered, status = input.hover(ui)
     local choice
     for _, cell in pairs(ui.cells) do
@@ -572,6 +577,7 @@ refresh = function(ui, completed)
         picker.update(ui)
         return place(ui)
     end
+    navigation.remember(ui)
     remove_panel(ui)
     place(ui)
     if not valid(ui.layout) then return end
@@ -589,6 +595,7 @@ refresh = function(ui, completed)
         end
     else
         draw(1, #rows)
+        navigation.slots(ui)
     end
     ui.mounting = nil
     if ui.pick then picker.draw(ui, refresh) end

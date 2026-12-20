@@ -4,6 +4,7 @@ local slots = require("SmartUtilities.tool_slots")
 local store = require("SmartUtilities.tool_store")
 local view = require("SLib.inventory_view")
 local widgets = require("SLib.widgets")
+local input = require("SLib.input")
 local pal = require("SLib.pal_ui")
 local t = require("SmartUtilities.i18n").t
 local rgb = require("SLib.color").srgb_to_linear
@@ -316,8 +317,115 @@ inventory = view.new({
     free = function(ui) return adapter.tool_lift(ui.pc, ui.state) == nil end,
 })
 
+local slot_class = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:"
+local reserved
+local installed = {}
+
+local function release_button()
+    if reserved and valid(reserved.button) then pcall(function() reserved.button.IsEnableQuickEquip = true end) end
+    reserved = nil
+end
+
+local function ready(ui)
+    return ui and ui.state and not (ui.busy or ui.pending or ui.quick or ui.drag or ui.dragging)
+        and inventory.current(ui) and ui.session:available() and input.gamepad(ui.pc)
+end
+
+local function matches(ui, press)
+    if not press or reserved ~= press or ui ~= press.ui or not valid(press.button)
+        or address(press.button) ~= address(ui.page.CurrentSlot) then return false end
+    local source = adapter.drag_source(press.button, ui.state)
+    return source == press.source and ui.state.items[source].id == press.item
+end
+
+local function removable(ui, button)
+    local id = address(button)
+    for _, c in ipairs(ui.cells) do
+        if id and c.button_id == id and c.native and c.can_drag and c.remove then return c end
+    end
+end
+
+local function guide(_, param)
+    local ui = inventory.active_page()
+    if not ready(ui) then return end
+    local data = widgets.unwrap(param)
+    safe(function()
+        local button = data.RelativeWidget
+        if removable(ui, button) and address(data.TargetItemSlot) == address(adapter.inventory_slot(button)) then
+            data.IsEnableQuickEquip = true
+        end
+    end)
+end
+
+local function hover(ui, button)
+    release_button()
+    if not ready(ui) then return end
+    if removable(ui, button) then
+        -- Register Palworld's Remove action, then keep the actual transfer
+        -- on the journaled path when the Blueprint dispatches it.
+        button:UnregisterAction()
+        button.IsEnableQuickEquip = true
+        local ok, err = pcall(function() button:RegisterAction() end)
+        button.IsEnableQuickEquip = false
+        if not ok then error(err) end
+        return
+    end
+    if button.IsEnableQuickEquip ~= true or address(ui.page.CurrentSlot) ~= address(button) then return end
+    local source = adapter.drag_source(button, ui.state)
+    if source and source < 0 and quick(ui, button) then
+        reserved = { ui = ui, button = button, source = source, item = ui.state.items[source].id }
+        button.IsEnableQuickEquip = false
+    end
+end
+
+local function use(ui, button)
+    if not ready(ui) or button.IsEnableQuickEquip ~= false then return end
+    local press, id, cell, submit = reserved, address(button)
+    if matches(ui, press) and id == address(press.button) then
+        submit = quick(ui, button)
+        if not submit then return end
+    else
+        cell = removable(ui, button)
+        if not cell then return end
+    end
+    ExecuteInGameThread(function()
+        if not ready(ui) or not inventory.live(ui) or adapter.tool_lift(ui.pc, ui.state) ~= nil then return end
+        if cell then inventory.right_click(ui, "gamepad", cell)
+        elseif matches(ui, press) then submit() end
+    end)
+end
+
+local function bind(name, fn)
+    if installed[name] then return end
+    installed[name] = pcall(RegisterHook, slot_class .. name, function(param)
+        local ok, err = pcall(fn, inventory.active_page(), widgets.unwrap(param))
+        if not ok then require("SmartUtilities.log").write("Inventory controller: %s", tostring(err)) end
+    end)
+end
+
+local sample, close = inventory.sample, inventory.close
+function inventory.sample(pc)
+    if reserved then
+        local ui = inventory.active_page()
+        if not ready(ui) or not matches(ui, reserved) then release_button() end
+    end
+    sample(pc)
+end
+
+function inventory.close()
+    release_button()
+    close()
+end
+
 local poll = inventory.poll
 function inventory.poll(ctx, root, lang, keys, submit, busy, refresh, page, withdraw_only)
+    bind("On Use or Move Slot Input Pad", use)
+    if installed["On Use or Move Slot Input Pad"] then
+        bind("On Hovered Internal", hover)
+        if not installed.guide and installed["On Hovered Internal"] then
+            installed.guide = pcall(RegisterHook, "/Script/Pal.PalHUDService:ShowCommonItemInfo", guide)
+        end
+    end
     return poll(ctx, busy, refresh, page, root, lang, keys, submit, withdraw_only)
 end
 

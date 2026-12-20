@@ -467,6 +467,108 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False, retiring
     lua.execute("timers[900](); open_box()")
 
 
+@pytest.mark.parametrize("camp", [True, False])
+def test_palbox_navigation_connects_the_last_preset_to_utility_slots(lua, tmp_path, camp):
+    setup_palbox(lua, tmp_path)
+    lua.globals().camp = camp
+    lua.execute("""
+        close_box()
+        local function button()
+            local b=obj({})
+            function b:SetNavigationRuleExplicit(dir,target) self[dir]=target end
+            function b:SetNavigationRuleBase(dir,rule) self[dir]=rule end
+            return b
+        end
+        local lib=StaticFindObject("WidgetBlueprintLibrary")
+        local create=lib.Create
+        function lib:Create(...)
+            local w=create(self,...)
+            w.WBP_PalInvisibleButton=button()
+            return w
+        end
+        local preset,batch=button(),button()
+        screen.WBP_CommonButton_Preset=obj({WBP_PalInvisibleButton=preset,IsVisible=function() return true end})
+        screen.WBP_CommonButton_Preset_1=obj({WBP_PalInvisibleButton=batch,IsVisible=function() return camp end})
+        screen.SizeBox_PresetButton_1=screen.WBP_CommonButton_Preset_1
+        open_box()
+        local last=camp and batch or preset
+        local cursor=last[3]
+        for i=5,8 do
+            assert(cursor==team[i].WBP_PalInvisibleButton and cursor[2]==last)
+            cursor=cursor[1]
+        end
+        assert(team[8].WBP_PalInvisibleButton[0]==team[7].WBP_PalInvisibleButton)
+        close_box()
+        assert(last[3]==0)
+    """)
+
+
+def test_picker_routes_focus_across_pages_and_back_to_the_invoking_slot(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        require("SLib.input").gamepad=function() return true end
+        local lib=StaticFindObject("WidgetBlueprintLibrary")
+        local create=lib.Create
+        function lib:Create(...)
+            local w=create(self,...)
+            w.ArrowHover=obj({SetVisibility=function() end})
+            function w:SetVisibility(v) self.visibility=v end
+            function w:SetRenderScale(v) self.scale=v end
+            function w:SetNavigationRuleExplicit(dir,dest) self[dir]=dest end
+            function w:SetNavigationRuleBase(dir,rule) self[dir]=rule end
+            function w:SetUserFocus(player) assert(player==pc) focused=self end
+            return w
+        end
+        local find,all,construct=StaticFindObject,FindAllOf,StaticConstructObject
+        local dialogClass=obj({})
+        local utility=obj({GetHUDService=function() return obj({}) end})
+        function utility:DialogWithParameter(player,param)
+            local art=obj({SetVisibility=function() end})
+            local root=obj({GetChildAt=function() return art end})
+            dialog=obj({Parameter=param,WidgetTree=obj({RootWidget=root}),WBP_CommonPopupWindow=art,
+                IsVisible=function() return not dismissed end,GetOwningPlayer=function() return player end,
+                OnCancelAction=function() dismissed=true end})
+        end
+        function StaticFindObject(path)
+            if path=="/Script/Pal.Default__PalUtility" then return utility end
+            if path=="/Script/Pal.PalDialogParameterDialog" then return dialogClass end
+            return find(path)
+        end
+        function StaticConstructObject(cls,...)
+            if cls==dialogClass then return obj({SetParameters=function() end}) end
+            return construct(cls,...)
+        end
+        function FindAllOf(cls)
+            if cls=="WBP_PalDialog_C" then return {dialog} end
+            return all(cls)
+        end
+        box=container(8)
+        for i=0,7 do box:Get(i).pal=pal(100+i,"Garm") end
+        timers[300]()
+        press_role(5)
+        timers[16]()
+        assert(dialog and focused and focused[2]==buttons.Name)
+        local first=focused
+        for i=1,6 do focused=focused[3] end
+        assert(focused==buttons[">"] and first[1]==focused)
+        click(focused)
+        timers[16]()
+        assert(focused~=first and focused[0]==buttons["<"])
+        dialog:OnCancelAction()
+        timers[16]()
+        timers[50]()
+        assert(focused==team[5] and party:Get(5):IsEmpty())
+        dismissed=false
+        press_role(5)
+        timers[16]()
+        click(focused)
+        timers[300]()
+        timers[16]()
+        assert(dismissed and focused==team[5] and not party:Get(5):IsEmpty())
+        close_box()
+    """)
+
+
 def test_idle_palbox_skips_party_details_but_detects_moves_and_failed_reads(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""

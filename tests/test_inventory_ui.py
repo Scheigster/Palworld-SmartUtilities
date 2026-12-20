@@ -405,6 +405,61 @@ def test_native_tool_click_lifts_and_cancels_without_moving_the_item(lua, tmp_pa
     """)
 
 
+def test_controller_quick_equip_and_remove_use_the_utility_slot(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        require("SLib.input").gamepad=function() return true end
+        local hover=assert(hooks[base.."On Hovered Internal"])
+        local use=assert(hooks[base.."On Use or Move Slot Input Pad"])
+        local axe=bag:Get(0).item
+        local w=native_slot(bag:Get(0))
+        page.CurrentSlot=w
+        hover(w)
+        assert(not w.IsEnableQuickEquip)
+        use(w)
+        page.CurrentSlot=nil
+        sample()
+        assert(w.IsEnableQuickEquip and loadout:Get(8).item==axe and swaps==1)
+        timers[40]() timers[150]()
+        local button=native[8]
+        local guide=assert(hooks["/Script/Pal.PalHUDService:ShowCommonItemInfo"])
+        local data={RelativeWidget=button,TargetItemSlot=loadout:Get(8),IsEnableQuickEquip=false}
+        guide(nil,data)
+        assert(data.IsEnableQuickEquip and not button.IsEnableQuickEquip)
+        data.RelativeWidget=w
+        data.IsEnableQuickEquip=false
+        guide(nil,data)
+        assert(not data.IsEnableQuickEquip)
+        function button:UnregisterAction() self.bound=false end
+        function button:RegisterAction() self.bound=self.IsEnableQuickEquip end
+        hover(button)
+        assert(button.bound and not button.IsEnableQuickEquip)
+        use(button)
+        assert(loadout:Get(8):IsEmpty() and bag:Get(0).item==axe and swaps==2)
+    """)
+
+
+def test_controller_releases_quick_equip_on_sort_and_ignores_stale_actions(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        require("SLib.input").gamepad=function() return true end
+        local hover=hooks[base.."On Hovered Internal"]
+        local use=hooks[base.."On Use or Move Slot Input Pad"]
+        local w=native_slot(bag:Get(0))
+        page.CurrentSlot=w
+        hover(w)
+        assert(not w.IsEnableQuickEquip)
+        local pending
+        function ExecuteInGameThread(fn) pending=fn end
+        use(w)
+        bag:Get(0).item=item("Axe_Steal",703)
+        sample()
+        assert(w.IsEnableQuickEquip)
+        pending()
+        assert(swaps==0 and loadout:Get(8):IsEmpty())
+    """)
+
+
 def test_bag_right_click_preempts_equip_and_swaps_the_exact_instances(lua, tmp_path):
     native_buttons(lua, tmp_path)
     lua.execute("""

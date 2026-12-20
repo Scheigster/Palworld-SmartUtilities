@@ -404,6 +404,17 @@ After reloading, `WBP_PalStatus_C.displayHandles` contained only the five combat
 
 ## Controller and keyboard palette
 
+### Utility slots and picker, December 20, 2026
+
+Steam 27199634, English, 2560 × 1440, SLib 1.12, isolated secondary copy with synthetic Slate input. PalBoxReorganized128x30, PalboxSearchbar and Sphere Pouch were installed. Start with the controller active and the first combat Pal focused. The first direction can switch devices without navigating.
+
+1. In the base Palbox, go down past both presets. Previously the last preset wrapped to the first Pal. Check all four utility slots horizontally and go up to the batch preset. X opens details. Y moves a Pal to storage and leaves focus on the empty slot.
+2. Press A to open Ground. Previously the picker had no focused row and Back closed the Palbox. Check the first row and its live preview, move down, then right and confirm the page arrow. Check the first row of page two. Go left and confirm to return. Go up from the first row to the sort buttons, then up again to the view tabs. Switch to Passives. RB must leave the underlying box alone. Close with B, Escape or the cross and check the originating slot. Repeat on Water.
+3. Assign a different Ground Pal. Check the two changed positions and focus on Ground. In Party, go down from the fifth Pal, move left from Glider to Ground and open the new Pal's details. Back returns to the list.
+4. In Inventory, move right from the first bag item to the grapple. Check the same Remove guide as on native equipment. Previously Y did nothing here and Equip from the bag put the grapple into a weapon slot. Use Y on the grapple, then on its bag slot. Compare item identities in all ten loadout slots.
+
+These paths passed. The driver focused the bag button directly before sending Equip. All 648 occupied Party and Palbox positions and all nine equipped item IDs matched after saving and reloading. The session also confirmed Ground and Air summon and recall, weapon palette selection and the LT + Y toggle away from native prompts. The base upgrade interaction took priority at the Palbox. The portable layout was covered offline. Physical controllers and Steam Input remain unverified.
+
 Use the reserved secondary copy on the isolated desktop. Build the Slate helper with `./tools/Build-SlateInput.ps1 -TestWorld $secondaryGuid -Output $dll` for a fresh path outside the mod. Use its exported button events through the shared driver with default bindings. Record the actual controller state and native panel activation before sending directions. A first synthetic Y after loading has occasionally failed to open the panel, including before integration.
 
 - Toggle sprint on the controller. Hold LS for 350 ms to summon or recall Ground or Water. With hold-to-sprint, tap LS for at most 180 ms instead. The single tap waits 300 ms for a possible second press. For Air, try two clicks of up to 300 ms each with a gap of at most 300 ms. Test a 210 ms click followed by an 80 ms click, then reverse them. A lone 210 ms click must not summon a mount in either sprint mode. Compare frame time on the player controller with the injected times.
