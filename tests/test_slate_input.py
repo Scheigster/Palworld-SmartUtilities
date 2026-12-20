@@ -63,3 +63,22 @@ def test_shot_requires_same_sample_and_releases_button(monkeypatch, fault):
     else:
         replay.throw(call)
     assert events == ["middle_down", "middle_up"]
+
+
+@pytest.mark.parametrize("x,y", [(410, 290), (1215, 522), (16383, 16383)])
+def test_pointer_encodes_pixel_pairs_in_one_request(lua, x, y):
+    from conftest import REPO_ROOT
+
+    move = lua.execute((REPO_ROOT / "tools/prerelease/input.lua").read_text())
+    events = []
+    move(lambda event: events.append(event) or True, x, y)
+    assert events[0] == "point_begin" and events[-1] == "point_move"
+    assert len(events) == 30
+    bits = "".join("1" if name == "point_one" else "0" for name in events[1:-1])
+    assert (int(bits[:14], 2), int(bits[14:], 2)) == (x, y)
+    lua.globals().move = move
+    assert lua.execute("""
+        local sent = false
+        local ok = pcall(move, function() sent = true end, 16384, 0)
+        return not ok and not sent
+    """)
