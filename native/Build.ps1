@@ -24,7 +24,7 @@ $env:PATH = "$installer;$env:PATH"
 $tests = Join-Path $PSScriptRoot '..\tests\native'
 $Output = [IO.Path]::GetFullPath($Output, $PWD.Path)
 if ($GameExecutable) { $GameExecutable = (Resolve-Path -LiteralPath $GameExecutable).Path }
-$lib = if ($env:SLIB_ROOT) { $env:SLIB_ROOT } else { Join-Path $PSScriptRoot '..\..\PalworldSLib' }
+$lib = if ($env:SLIB_ROOT) { $env:SLIB_ROOT } else { Join-Path $PSScriptRoot '..\..\Palworld-SLib' }
 $headers = (Resolve-Path -LiteralPath (Join-Path $lib 'native')).Path
 Push-Location $work
 try {

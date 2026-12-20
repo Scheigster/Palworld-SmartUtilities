@@ -27,7 +27,7 @@ $modules = @(
 $runtime = @('main.lua', 'config.lua', 'SmartUtilities/Combat.dll', 'SmartUtilities/MinHook-LICENSE.txt')
 $runtime += $modules | ForEach-Object { "SmartUtilities/$_.lua" }
 
-$lib = if ($env:SLIB_ROOT) { $env:SLIB_ROOT } else { Join-Path $PSScriptRoot "..\PalworldSLib" }
+$lib = if ($env:SLIB_ROOT) { $env:SLIB_ROOT } else { Join-Path $PSScriptRoot "..\Palworld-SLib" }
 $slibDir = Join-Path $mods "SLib\Scripts\SLib"
 $versionFile = Join-Path $slibDir "version.lua"
 $versionText = if (Test-Path -LiteralPath $versionFile -PathType Leaf) {
