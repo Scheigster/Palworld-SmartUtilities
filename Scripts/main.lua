@@ -749,7 +749,7 @@ end
 
 local function sample_prompt()
     local ctx = aim_ctx
-    if not ctx or not session or operation or grapple or inventory.active() or palbox.active() then
+    if not ctx or not session or operation or grapple or (pad and pad.wheel) or inventory.active() or palbox.active() then
         anchor, aim_skip = nil, 1
         scan.pose, scan.discover, scan.idle = nil, nil, nil
         tracker:reset()
@@ -823,7 +823,8 @@ local function sample_grapple()
         state.skip = (state.skip + 1) % 8
         if state.skip ~= 0 then return end
     end
-    local released = (not state.press.gamepad and state.press ~= master_press) or not state.press.allowed or state.override
+    local released = (not state.press.gamepad and state.press ~= master_press) or not state.press.allowed
+        or state.override or state.press.restore
     if state.aim then
         local left, active = adapter.grapple_activity(state.aim, input_pc, state.press.gamepad)
         if hold.update(state, left, active, later) then return end
@@ -938,12 +939,28 @@ end
 local function sample_pad()
     local action, press = pad:sample(input_pc, cfg, pad_context, pad_target)
     if not action then return end
+    if action == "toggle" and grapple then
+        if grapple.press == press and grapple.borrowed and not grapple.fired and not grapple.launch then
+            press.restore = grapple.previous
+        end
+        return
+    end
     local ctx = pad_context()
     if not ctx then return end
+    if action == "resume" then
+        press.weapon_aim = adapter.start_grapple_aim(ctx, press.restore, true)
+        press.restore = nil
+        return
+    end
     pending = nil
     log("Gamepad POC: %s", action)
     if action == "tool" then return handle("context_tool", press) end
-    if action == "grapple" then return begin_grapple(press) end
+    if action:match("^tool_") then return handle(action) end
+    if action == "grapple" or action == "toggle" then
+        press.weapon_aim, press.restore = nil, nil
+        if not begin_grapple(press) then pad:reset() end
+        return
+    end
     smart(ctx, action == "air", true)
 end
 
@@ -991,9 +1008,12 @@ local function bind_master()
             if cfg.utility_pals or cfg.utility_tools then sample_master() end
             if pad and input_pc then sample_pad() end
             if cfg.utility_tools then sample_grapple() end
+            if pad and input_pc then pad:guide(input_pc, cfg, pad_context, grapple, lang) end
             local scanning = context_tools and sample_prompt()
             sample_spheres(false, scanning)
-            if cfg.utility_tools and not grapple and not operation and not inventory.active() and tools.selection_changed(input_pc, adapter) then
+            -- The normal HUD watcher adds the held tool to the weapon list. The tool page already has it.
+            if cfg.utility_tools and not grapple and not operation and not inventory.active()
+                and not (pad and pad:browsing()) and tools.selection_changed(input_pc, adapter) then
                 local ctx = adapter.get_context()
                 if not shortcut_block(ctx) and not session.conflict then
                     tools.run("tool_auto_stow", ctx, root, adapter, notify, log, delayed)

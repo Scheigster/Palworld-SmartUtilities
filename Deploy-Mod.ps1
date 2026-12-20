@@ -15,7 +15,7 @@ if ($ModName -ne "SmartUtility" -and (Test-Path -LiteralPath (Join-Path $mods "S
 }
 
 $modules = @(
-    'combat', 'darn_menu', 'defaults', 'deployed_hud', 'direct_tools', 'gamepad', 'grapple_hold', 'i18n',
+    'combat', 'darn_menu', 'defaults', 'deployed_hud', 'direct_tools', 'gamepad', 'gamepad_ui', 'grapple_hold', 'i18n',
     'inventory_ui', 'log', 'menu_schema', 'mount_hud', 'pal_classifier',
     'palbox_input', 'palbox_picker', 'palbox_style', 'palbox_ui', 'resource_prompt', 'resource_scanner',
     'resource_selector', 'resource_target', 'resource_tracker', 'settings', 'slot_definitions',

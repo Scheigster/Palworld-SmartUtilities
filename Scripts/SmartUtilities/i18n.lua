@@ -1,5 +1,6 @@
 local strings = {
     grapple = { "Grappin", "Grapple" },
+    previous_weapon = { "Arme précédente", "Previous weapon" },
     pickaxe = { "Pioche", "Pickaxe" },
     axe = { "Hache", "Axe" },
     multicutter = { "Multicutter", "Multicutter" },
