@@ -5,7 +5,7 @@ local hold = require("SmartUtilities.grapple_hold")
 local ui = require("SmartUtilities.gamepad_ui")
 local hud = require("SLib.hud")
 local sessions = require("SLib.session")
-local slots = require("SmartUtilities.tool_slots")
+local direct = require("SmartUtilities.direct_tools")
 local log = require("SmartUtilities.log").write
 local input = require("SLib.input")
 local gestures = require("SLib.gestures")
@@ -14,7 +14,8 @@ pad.__index = pad
 local limits = {tap=180, click=300, gap=300, hold=350}
 
 function pad.open()
-    return setmetatable({tag=FName("SmartUtilitiesGamepad"), ls={KeyName=FName("Gamepad_LeftThumbstick")}}, pad)
+    return setmetatable({tag=FName("SmartUtilitiesGamepad"), scroll_tag=FName("SmartUtilitiesScroll"),
+        ls={KeyName=FName("Gamepad_LeftThumbstick")}}, pad)
 end
 
 function pad:configure(cfg, key)
@@ -41,12 +42,10 @@ function pad:release()
     self.press = nil
     if not press then return end
     press.allowed = false
+    if press.keyboard and self.scroll then self.scroll.paused = false end
     if press.page then pcall(press.page.close, press.page) end
     if press.keyboard and hud.owned(self.panel, press.pc) then
         pcall(function() self.panel:GetOuter():GetOuter():DisableWeaponChangeList() end)
-    end
-    if press.weapon_aim and adapter.same_grapple(press.weapon_aim, press.pc) then
-        adapter.end_grapple_aim(press.weapon_aim, log)
     end
     if ue.valid(press.shooter) then
         pcall(function() press.shooter:SetDisableChangeWeaponFlag(self.tag, false) end)
@@ -54,6 +53,72 @@ function pad:release()
     if ue.valid(press.pc) then
         pcall(function() press.pc:SetDisableAimInputFlag(self.tag, false) end)
         pcall(function() press.pc:SetDisableSelectingBulletFlag(self.tag, false) end)
+    end
+end
+
+function pad:stop_scroll()
+    local scroll = self.scroll
+    self.scroll = nil
+    if scroll and ue.valid(scroll.shooter) then
+        pcall(function() scroll.shooter:SetDisableChangeWeaponFlag(self.scroll_tag, false) end)
+    end
+end
+
+function pad:start_scroll(ctx, state, press, master)
+    if self.press or not state or state.riding ~= false or not ui.page(state) then return end
+    local shooter = ctx.pawn.ShooterComponent
+    if not ue.valid(shooter) or not pcall(function() shooter:SetDisableChangeWeaponFlag(self.scroll_tag, true) end) then return end
+    local scroll = {shooter=shooter, scope=sessions.capture(ctx), address=state.address}
+    self.scroll = scroll
+    ui.watch_scroll(ctx.pc, scroll, function()
+        return self.scroll == scroll and press.allowed and shortcuts.held(ctx.pc, master)
+    end)
+end
+
+function pad:scroll_choice(ctx)
+    local scroll = self.scroll
+    local delta = scroll.delta
+    scroll.delta = 0
+    if not scroll.scope:matches(ctx) then return self:stop_scroll() end
+    local state = adapter.tool_snapshot(ctx)
+    local page = ui.page(state)
+    if not page or page.address ~= scroll.address or state.riding ~= false then return self:stop_scroll() end
+    page:move(delta)
+    return page:choice(state), page.items[page.index].role.home == state.index
+end
+
+function pad:close_preview()
+    if self.preview then pcall(self.preview.close, self.preview) end
+    self.preview, self.preview_until = nil, nil
+end
+
+function pad:sample_preview(pc, selection)
+    if selection ~= self.selection then
+        self:close_preview()
+        self.selection = selection
+        if selection then self.preview_until = os.clock() + 0.6 end
+    end
+    if self.preview then
+        if not hud.owned(self.panel, pc) or not self.panel:IsActivated()
+            or ue.address(self.panel.BoundLoadoutConatiner) ~= selection.address
+            or adapter.selected_weapon_index(pc) ~= selection.index then self:close_preview() end
+    elseif self.preview_until then
+        if os.clock() > self.preview_until then return self:close_preview() end
+        self.panel = hud.weapons(pc, self.panel, selection.address)
+        if not self.panel or not self.panel:IsActivated() then return end
+        local ctx = adapter.get_context()
+        local state = ctx and adapter.tool_snapshot(ctx)
+        if not state or state.address ~= selection.address or state.index ~= selection.index
+            or state.selected ~= selection.id then return end
+        local page = ui.page(state)
+        if not page or not page.start_tools then return end
+        page.panel, page.keyboard, page.preview = self.panel, true, true
+        self.preview = page
+        local ok, err = pcall(page.tools, page, pc, state)
+        if not ok then
+            self:close_preview()
+            log("Tool preview unavailable: %s", tostring(err))
+        end
     end
 end
 
@@ -68,7 +133,8 @@ function pad:open_keyboard(ctx, key)
     local shooter = ctx.pawn.ShooterComponent
     if not ue.valid(shooter) then return end
     page.panel, page.keyboard, page.start_tools = self.panel, true, true
-    self.dismiss = nil
+    if self.scroll then self.scroll.paused, self.scroll.delta = true, 0 end
+    self:close_preview()
     self.press = {keyboard=key, page=page, pc=ctx.pc, shooter=shooter, scope=assert(sessions.capture(ctx))}
     shooter:SetDisableChangeWeaponFlag(self.tag, true)
     if not self.panel:IsActivated() then self.panel:GetOuter():GetOuter():EnableWeaponChangeList() end
@@ -97,12 +163,7 @@ function pad:commit(ctx)
     local choice = page and page.rows and page:choice(adapter.tool_snapshot(ctx))
     self:release()
     self.y_ready = true
-    if choice then
-        if press.keyboard then
-            self.dismiss = {scope=press.scope, index=slots.by_key[choice].home, until_time=os.clock()+0.6}
-        end
-        return "tool_" .. choice, press
-    end
+    if choice then return "tool_" .. choice, press end
     if press.target then return "tool", press end
 end
 
@@ -123,10 +184,20 @@ function pad:navigate(ctx)
     end
 end
 
+function pad:end_restored_aim()
+    if self.restored_aim and adapter.same_grapple(self.restored_aim, self.restored_pc) then
+        adapter.end_grapple_aim(self.restored_aim, log)
+    end
+    self.restored_aim, self.restored_pc = nil, nil
+end
+
 function pad:reset()
+    self:close_preview()
+    self:stop_scroll()
+    self:end_restored_aim()
     self:release()
     ui.hide()
-    self.panel, self.hint_at, self.dismiss, self.escape = nil, nil, nil, nil
+    self.panel, self.hint_at, self.selection, self.escape = nil, nil, nil, nil
     self.y_ready = false
     self.stick, self.neutral, self.down_at = nil, nil, nil
 end
@@ -188,6 +259,7 @@ function pad:sample(pc, cfg, context, target)
     local press = self.press
     local y = shortcuts.held(pc, "Gamepad_FaceButton_Top")
     self.lt = shortcuts.held(pc, "Gamepad_LeftTrigger")
+    if not self.lt and self.restored_aim then self:end_restored_aim() end
     self.wheel = false
     -- SU cancels on key-down, but Palworld opens Options on key-up.
     if self.escape and shortcuts.held(pc, "Escape") ~= true then
@@ -196,16 +268,7 @@ function pad:sample(pc, cfg, context, target)
         local menu = hud.find(pc, "WBP_InGameMainMenu_C", options)
         if menu and scope:matches(adapter.get_context()) then menu:Close() end
     end
-    -- Keyboard equipment changes can immediately reopen the vanilla weapon list.
-    local dismiss = self.dismiss
-    if dismiss then
-        if y or os.clock() > dismiss.until_time then self.dismiss = nil
-        elseif hud.owned(self.panel, pc) and self.panel:IsActivated()
-            and adapter.selected_weapon_index(pc) == dismiss.index and dismiss.scope:matches(adapter.get_context()) then
-            self.dismiss = nil
-            self.panel:GetOuter():GetOuter():DisableWeaponChangeList()
-        end
-    end
+    self:sample_preview(pc, cfg.utility_tools and not y and not press and not self.controller and direct.current() or nil)
     if self.press and self.press.keyboard then return self:sample_keyboard(pc, context) end
     if y == nil then return self:reset() end
     if cfg.utility_tools and (y or self.press) then
@@ -214,15 +277,20 @@ function pad:sample(pc, cfg, context, target)
         if not press and not self.y_ready then return end
         self.y_ready = false
         if press and press.used then
-            local tap = y and not press.y
-            press.y = y
             if not lt then press.allowed = false end
             if not lt and not y then self:release() self.y_ready = true end
-            if press.allowed and (tap or (press.return_on_release and not y)) then
-                press.return_on_release = nil
-                return "toggle", press
+            -- Restore after Y-up so the same release cannot also cycle the weapon
+            -- or get consumed by the fishing rod's bait picker.
+            if press.allowed and not y then
+                if press.restore then return "resume", press end
+                if press.y then
+                    press.y = false
+                    if press.released then return "previous", press end
+                    press.released = true
+                end
+            elseif y then
+                press.y = true
             end
-            if press.allowed and press.restore then return "resume", press end
             return
         end
         local ctx = context()
@@ -244,10 +312,9 @@ function pad:sample(pc, cfg, context, target)
             local grapple = cfg.grapple_hold_ms and on_foot and hold.plan(state, adapter.movement(ctx), true) ~= nil
             if lt and not grapple then return end
             press = {pc=pc, shooter=owner.ShooterComponent, target=hit, allowed=true, gamepad=true,
-                grapple=grapple, on_foot=on_foot}
+                grapple=grapple, on_foot=on_foot, down_at=input.frame_ms(pc)}
             self.press = press
             if hit then press.shooter:SetDisableChangeWeaponFlag(self.tag, true) end
-            if grapple then pc:SetDisableAimInputFlag(self.tag, true) end
         elseif wheel and press.target then
             press.target = nil
             press.shooter:SetDisableChangeWeaponFlag(self.tag, false)
@@ -264,13 +331,23 @@ function pad:sample(pc, cfg, context, target)
         elseif press.page and y and not wheel then
             return self:reset()
         end
-        -- LT can already be down on the first Y sample, or arrive as Y is released.
-        if lt and press.grapple then
+        if lt and y and press.grapple and cfg.grapple_hold_ms then
+            -- Reserve the long press only. Palworld handles a short Y on release.
+            if not press.aiming then
+                press.aiming, press.target = true, nil
+                press.shooter:SetDisableChangeWeaponFlag(self.tag, false)
+                pc:SetDisableSelectingBulletFlag(self.tag, true)
+            end
+            local now = input.frame_ms(pc)
+            if not now or not press.down_at or now - press.down_at < cfg.grapple_hold_ms then return end
             if press.page then press.page:close() press.page = nil end
             press.used, press.y = true, y
             press.shooter:SetDisableChangeWeaponFlag(self.tag, true)
-            pc:SetDisableSelectingBulletFlag(self.tag, true)
+            pc:SetDisableAimInputFlag(self.tag, true)
             return "grapple", press
+        elseif press.aiming then
+            self:release()
+            self.y_ready = not y
         elseif not y then
             return self:commit(ctx)
         end

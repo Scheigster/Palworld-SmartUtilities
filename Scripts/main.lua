@@ -836,7 +836,7 @@ local function sample_grapple()
         if state.skip ~= 0 then return end
     end
     local released = (not state.press.gamepad and state.press ~= master_press) or not state.press.allowed
-        or state.override or state.press.restore
+        or state.override or state.keep or state.press.restore
     if state.aim then
         local left, active = adapter.grapple_activity(state.aim, input_pc, state.press.gamepad)
         if hold.update(state, left, active, later) then return end
@@ -870,6 +870,7 @@ local function sample_grapple()
     end
     adapter.end_grapple_aim(state.aim, log)
     grapple = nil
+    if state.keep and state.ready and not state.cancelled then return end
     if state.override and state.ready then
         if state.borrowed and state.override == "grapple" then return end
         handle("tool_" .. state.override)
@@ -880,12 +881,18 @@ local function sample_grapple()
     end
 end
 
+local function master_tool(press, role, ctx)
+    if grapple and grapple.press == press then grapple.override = role
+    elseif not grapple then handle("tool_" .. role, nil, ctx) end
+end
+
 -- Observe the master key on the game thread
 -- and wait for release so a held key or another shortcut cannot repeat a summon.
 local function sample_master(physical)
     local down, chord = adapter.master_input(input_pc, cfg.master, cfg.linked, master_press ~= nil)
     if not down or chord == true then adapter.guard_orders(nil, log) end
     if down == nil then
+        pad:stop_scroll()
         if input_pc and not master_unavailable then
             log("Master key input unavailable on the current controller. Retrying.")
             master_unavailable = true
@@ -906,8 +913,13 @@ local function sample_master(physical)
         local blocked_by = reason or (session.conflict and "session conflict")
             or (operation and "action pending") or (grapple and "grapple active")
         master_press = { allowed = not blocked_by, blocked_by = blocked_by }
+        local state
+        if cfg.utility_tools and master_press.allowed and chord ~= true then
+            state = adapter.tool_snapshot(ctx)
+            pad:start_scroll(ctx, state, master_press, cfg.master)
+        end
         if context_tools and master_press.allowed and not chord then
-            master_press.target = context_target(ctx)
+            master_press.target = context_target(ctx, nil, state)
             if master_press.target then pending = nil end
         end
         if cfg.gestures and master_press.allowed and not chord then
@@ -920,6 +932,18 @@ local function sample_master(physical)
     end
     local press = master_press
     if not press then return end
+    if pad.scroll and pad.scroll.delta ~= 0 and not chord and press.allowed then
+        pending, press.used = nil, true
+        if not operation then
+            local ctx = adapter.get_context()
+            if not shortcut_block(ctx) and not session.conflict then
+                local choice, same = pad:scroll_choice(ctx)
+                if choice then master_tool(press, choice, ctx)
+                elseif same and grapple and grapple.press == press then grapple.keep = true end
+            else pad:stop_scroll() end
+        end
+    end
+    if not down or chord == true then pad:stop_scroll() end
     if chord then
         pending, press.used = nil, true
         if chord == true then press.allowed, press.blocked_by = false, "reserved key" end
@@ -940,8 +964,7 @@ local function sample_master(physical)
                 end
             elseif slots.by_key[chord] then
                 if not grapple then handle(chord) end
-            elseif grapple and grapple.press == press then grapple.override = chord
-            else handle("tool_" .. chord) end
+            else master_tool(press, chord) end
         end
     end
     press.chord = chord
@@ -967,29 +990,26 @@ local function sample_pad()
     if operation and pad.press and pad.press.stowing and shortcuts.held(input_pc, "Gamepad_FaceButton_Top") then return end
     local action, press = pad:sample(input_pc, cfg, pad_context, pad_target)
     if not action then return end
-    if action == "toggle" and grapple then
-        if grapple.press == press and grapple.borrowed and not grapple.fired and not grapple.launch then
-            -- Opening the bait selector before Y-up can consume the release.
-            if grapple.rod_aim and press.y then
-                press.return_on_release = true
-            else
-                press.restore = grapple.previous
-            end
+    if action == "previous" then
+        if grapple and grapple.press == press and grapple.borrowed and not grapple.fired and not grapple.launch then
+            press.restore = grapple.previous
         end
         return
     end
     local ctx = pad_context(press and press.keyboard)
     if not ctx then return end
     if action == "resume" then
-        press.weapon_aim = adapter.start_grapple_aim(ctx, press.restore, true)
-        press.restore = nil
+        pad:release()
+        pad.y_ready = true
+        pad.restored_pc = ctx.pc
+        pad.restored_aim = adapter.start_grapple_aim(ctx, press.restore, true)
         return
     end
     pending = nil
     if action == "tool" then return handle("context_tool", press, ctx) end
     if action:match("^tool_") then return handle(action, nil, ctx) end
-    if action == "grapple" or action == "toggle" then
-        press.weapon_aim, press.restore = nil, nil
+    if action == "grapple" then
+        pad.restored_aim, pad.restored_pc = nil, nil
         if not begin_grapple(press, ctx) then pad:reset() end
         return
     end

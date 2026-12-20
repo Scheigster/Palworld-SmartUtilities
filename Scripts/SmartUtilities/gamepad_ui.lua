@@ -138,17 +138,19 @@ local function wheel_icon(row)
     key:SetVisibility(3)
 end
 
-function page:watch_scroll(pc)
+function ui.watch_scroll(pc, owner, active_scroll)
     local up = {KeyName=FName("MouseScrollUp")}
     local down = {KeyName=FName("MouseScrollDown")}
     -- Wheel notches are one-frame events. The regular 16 ms gesture loop can miss them.
     local function tick()
-        if not self.rows or not hud.owned(self.panel, pc) then return end
-        if pc:WasInputKeyJustPressed(up) then self.delta = self.delta - 1 end
-        if pc:WasInputKeyJustPressed(down) then self.delta = self.delta + 1 end
+        if not active_scroll() then return end
+        if not owner.paused then
+            if pc:WasInputKeyJustPressed(up) then owner.delta = owner.delta - 1 end
+            if pc:WasInputKeyJustPressed(down) then owner.delta = owner.delta + 1 end
+        end
         ExecuteInGameThreadWithDelay(1, tick)
     end
-    self.delta = 0
+    owner.delta = 0
     ExecuteInGameThreadWithDelay(1, tick)
 end
 
@@ -170,7 +172,10 @@ function page:tools(pc, state)
         if self.keyboard then wheel_icon(row) else arrow(row, "L") end
     end
     self.rows[self.index]:AnmEvent_Focus()
-    if self.keyboard then self:watch_scroll(pc) else self:listen() end
+    if not self.keyboard then self:listen()
+    elseif not self.preview then
+        ui.watch_scroll(pc, self, function() return self.rows and hud.owned(self.panel, pc) end)
+    end
 end
 
 local function edge(self, pc, key)
@@ -230,35 +235,43 @@ end
 
 local hint
 function ui.hide()
-    if hint then detach(hint.row) end
+    if hint then
+        detach(hint.change)
+        detach(hint.grapple)
+    end
     hint = nil
 end
 
-local function show(pc, label)
+local function guide_row(pc, gauge, label)
+    local row = assert(widgets.blueprint(pc, asset .. "WBP_Ingame_PlayerGauge_KeyGuide"))
+    local key = row.WBP_PlayerInputKeyGuideIcon_ChangeBallAiming_1
+    assert(input.bind(key, "ChangeWeaponNext_GamePad"))
+    key.Image_32:SetVisibility(3)
+    key:SetVisibility(3)
+    row.Text_KeyGuide:SetText(FText(label))
+    local slot = gauge.VerticalBox_CommonKeyGuide:AddChildToVerticalBox(row)
+    slot:SetPadding(gauge.WBP_Ingame_PlayerGauge_KeyGuide_SummonPal.Slot.Padding)
+    row:SetVisibility(3)
+    row:AnmEvent_In()
+    return row
+end
+
+local function show(pc, lang, previous)
     local gauge = hud.find(pc, "WBP_Ingame_PlayerGauge_Separated_C", nil, hint and hint.gauge)
     if not gauge then return ui.hide() end
-    if not hint or not ue.valid(hint.row) or ue.address(hint.gauge) ~= ue.address(gauge) then
-        ui.hide()
-        local row = assert(widgets.blueprint(pc, asset .. "WBP_Ingame_PlayerGauge_KeyGuide"))
-        hint = {row=row, gauge=gauge}
-        local slot = gauge.VerticalBox_CommonKeyGuide:AddChildToVerticalBox(row)
-        slot:SetPadding(gauge.WBP_Ingame_PlayerGauge_KeyGuide_SummonPal.Slot.Padding)
-        row:SetVisibility(3)
-        row:AnmEvent_In()
-    end
-    if label ~= hint.label then
-        local key = hint.row.WBP_PlayerInputKeyGuideIcon_ChangeBallAiming_1
-        assert(input.bind(key, "ChangeWeaponNext_GamePad"))
-        key.Image_32:SetVisibility(3)
-        key:SetVisibility(3)
-        hint.row.Text_KeyGuide:SetText(FText(label))
-        hint.label = label
+    if hint and hint.previous == previous and hint.lang == lang and ue.address(hint.gauge) == ue.address(gauge)
+        and ue.valid(hint.change) and (previous or ue.valid(hint.grapple)) then return end
+    ui.hide()
+    hint = {gauge=gauge, lang=lang, previous=previous}
+    hint.change = guide_row(pc, gauge, t(lang, previous and "previous_weapon" or "change_weapon"))
+    if not previous then
+        hint.grapple = guide_row(pc, gauge, t(lang, "grapple") .. " (" .. t(lang, "stick_hold") .. ")")
     end
 end
 
 local warned
 function ui.hint(pc, lang, previous)
-    local ok, err = pcall(show, pc, t(lang, previous and "previous_weapon" or "grapple"))
+    local ok, err = pcall(show, pc, lang, previous)
     if not ok then
         ui.hide()
         if not warned then log("Gamepad guide unavailable: %s", tostring(err)) warned = true end
