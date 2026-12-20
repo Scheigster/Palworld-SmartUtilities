@@ -20,4 +20,5 @@ def test_default_controls_and_role_offsets(lua):
     assert cfg.hotkeys.shrink is None
     roles = require_mod(lua, "SmartUtilities.slot_definitions")
     assert [roles.index(k, 7) for k in ("ground_mount", "water_mount", "flying_mount", "glider")] == [7, 8, 9, 10]
-    assert [cfg.linked[r.key] for r in roles.list.values() if r.mount] == ["Five", "Six", "Seven"]
+    assert [cfg.linked[r.key] for r in roles.list.values() if r.mount] == ["One", "Two", "Three"]
+    assert all(cfg.linked[key] is None for key in ("grapple", "pickaxe", "axe", "rod", "palette"))

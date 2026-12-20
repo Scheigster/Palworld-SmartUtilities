@@ -278,7 +278,7 @@ def test_startup_preserves_party_size_and_retires_num8_with_old_configs(lua, old
         function FName(value) return value end
         function RegisterHook() end
         Key = {F5=116,F6=117,F7=7,F=70,NUM_ZERO=96,NUM_ONE=97,NUM_TWO=98,NUM_THREE=99,NUM_EIGHT=104}
-        Key.E,Key.FIVE=69,53
+        Key.E,Key.ONE,Key.TWO,Key.THREE,Key.FOUR,Key.FIVE,Key.SIX,Key.SEVEN=69,49,50,51,52,53,54,55
         ModifierKey = {CONTROL=2,ALT=1,SHIFT=4}
         bindings = {}
         function RegisterKeyBind(key,mods,fn)
@@ -291,7 +291,7 @@ def test_startup_preserves_party_size_and_retires_num8_with_old_configs(lua, old
     """)
     lua.execute(f"dofile('{SCRIPTS_DIR.as_posix()}/main.lua')")
     assert lua.globals().setting.OtomoSlotNum == 9
-    expected = {"53:1"}
+    expected = {"49:1", "50:1", "51:1"}
     assert set(lua.globals().bindings.keys()) == expected
     assert lua.globals().read_alt is not None
     lua.globals().tick()

@@ -1,13 +1,14 @@
 local settings = {}
+local shortcut_layout = 2
 
 settings.actions = {
-    { id = "tool_grapple", role = "grapple", key = "ONE" },
-    { id = "tool_pickaxe", role = "pickaxe", key = "TWO" },
-    { id = "tool_axe", role = "axe", key = "THREE" },
-    { id = "tool_rod", role = "rod", key = "FOUR" },
-    { id = "ground_mount", key = "FIVE", old = "NUM_ONE" },
-    { id = "water_mount", key = "SIX", old = "NUM_TWO" },
-    { id = "flying_mount", key = "SEVEN", old = "NUM_THREE" },
+    { id = "tool_grapple", role = "grapple", key = "FOUR", previous = "ONE", optional = true },
+    { id = "tool_pickaxe", role = "pickaxe", key = "FIVE", previous = "TWO", optional = true },
+    { id = "tool_axe", role = "axe", key = "SIX", previous = "THREE", optional = true },
+    { id = "tool_rod", role = "rod", key = "SEVEN", previous = "FOUR", optional = true },
+    { id = "ground_mount", key = "ONE", previous = "FIVE", old = "NUM_ONE" },
+    { id = "water_mount", key = "TWO", previous = "SIX", old = "NUM_TWO" },
+    { id = "flying_mount", key = "THREE", previous = "SEVEN", old = "NUM_THREE" },
     { id = "smart", key = "M", optional = true },
     { id = "tool_report", key = "D", optional = true },
 }
@@ -41,48 +42,6 @@ local function progression(mode)
     return mode
 end
 
-function settings.import(config)
-    if config.hotkeys ~= nil and type(config.hotkeys) ~= "table" then return nil, "hotkeys" end
-    if config.tool_keys ~= nil and type(config.tool_keys) ~= "table" then return nil, "tool_keys" end
-    if config.debug_unlock_all ~= nil and type(config.debug_unlock_all) ~= "boolean" then
-        return nil, "debug_unlock_all"
-    end
-    local user = {}
-    for k, v in pairs(settings.defaults) do
-        user[k] = v
-        if config[k] ~= nil then user[k] = config[k] end
-    end
-    user.progression = config.debug_unlock_all and "free" or progression(user.progression)
-    if config.grapple_hold_ms == false then user.grapple_enabled, user.grapple_hold_ms = false, 350 end
-    if not modifiers[user.master_key] then user.custom_master, user.master_key = user.master_key, "custom" end
-    for _, a in ipairs(settings.actions) do
-        local spec = (config.hotkeys or {})[a.id]
-        local mode, key = "mode_" .. a.id, "key_" .. a.id
-        if a.role then
-            local tool = (config.tool_keys or {})[a.role]
-            if tool == false then user[mode] = "off"
-            elseif type(tool) == "string" then user[key] = tool:upper()
-            elseif tool ~= nil then return nil, key end
-        end
-        if spec == false then
-            user[mode] = "off"
-            if a.id == "smart" then user.gestures = false end
-        elseif spec then
-            if type(spec) ~= "table" or #spec < 1 or #spec > 4 then return nil, a.id end
-            for i in pairs(spec) do
-                if math.type(i) ~= "integer" or i < 1 or i > #spec then return nil, a.id end
-            end
-            local old = a.old and spec[1] == a.old and #spec == 1
-            if a.id == "smart" then
-                old = spec[1] == "LEFT_ALT" or (spec[1] == "F" and spec[2] == "ALT" and #spec == 2)
-                if not old then user.gestures = false end
-            end
-            if not old then user[mode], user[key] = "custom", chord(spec) end
-        end
-    end
-    return user
-end
-
 settings.enums = {
     mode_sphere = { "native", "custom" },
     language = { "auto", "fr", "en" }, progression = { "milestones", "free" },
@@ -93,7 +52,7 @@ settings.bounds = {
     sphere_target_rate = { 20, 100, 5 },
 }
 
-function settings.resolve(user)
+local function resolve(user)
     local cfg = {}
     for k, v in pairs(settings.defaults) do
         cfg[k] = v
@@ -134,6 +93,80 @@ function settings.resolve(user)
     -- The sphere key is sampled live and must never register a permanent UE4SS binding.
     cfg.sphere_input, cfg.hotkeys.sphere = cfg.bindings.key_sphere, nil
     return cfg
+end
+
+local function keep_custom_shortcuts(user, previous)
+    local _, _, draft = resolve(user)
+    if not draft then return end
+    for _, action in ipairs(settings.actions) do
+        local key = "key_" .. action.id
+        if action.old and draft.duplicates[key] and user["mode_" .. action.id] == "master"
+            and user[key] == action.key and (previous[key] == nil or previous[key] == action.previous) then
+            user[key] = action.previous
+        end
+    end
+end
+
+function settings.import(config)
+    if config.hotkeys ~= nil and type(config.hotkeys) ~= "table" then return nil, "hotkeys" end
+    if config.tool_keys ~= nil and type(config.tool_keys) ~= "table" then return nil, "tool_keys" end
+    if config.debug_unlock_all ~= nil and type(config.debug_unlock_all) ~= "boolean" then
+        return nil, "debug_unlock_all"
+    end
+    local user = { shortcut_layout = shortcut_layout }
+    for k, v in pairs(settings.defaults) do
+        user[k] = v
+        if config[k] ~= nil then user[k] = config[k] end
+    end
+    user.progression = config.debug_unlock_all and "free" or progression(user.progression)
+    if config.grapple_hold_ms == false then user.grapple_enabled, user.grapple_hold_ms = false, 350 end
+    if not modifiers[user.master_key] then user.custom_master, user.master_key = user.master_key, "custom" end
+    for _, a in ipairs(settings.actions) do
+        local spec = (config.hotkeys or {})[a.id]
+        local mode, key = "mode_" .. a.id, "key_" .. a.id
+        if a.role then
+            local tool = (config.tool_keys or {})[a.role]
+            if tool == false then user[mode] = "off"
+            elseif type(tool) == "string" then user[mode], user[key] = "master", tool:upper()
+            elseif tool ~= nil then return nil, key end
+        end
+        if spec == false then
+            user[mode] = "off"
+            if a.id == "smart" then user.gestures = false end
+        elseif spec then
+            if type(spec) ~= "table" or #spec < 1 or #spec > 4 then return nil, a.id end
+            for i in pairs(spec) do
+                if math.type(i) ~= "integer" or i < 1 or i > #spec then return nil, a.id end
+            end
+            local old = a.old and spec[1] == a.old and #spec == 1
+            if a.id == "smart" then
+                old = spec[1] == "LEFT_ALT" or (spec[1] == "F" and spec[2] == "ALT" and #spec == 2)
+                if not old then user.gestures = false end
+            end
+            if not old then user[mode], user[key] = "custom", chord(spec) end
+        end
+    end
+    keep_custom_shortcuts(user, config)
+    return user
+end
+
+-- Old profiles saved every default. Only replace unchanged master chords.
+function settings.migrate(user)
+    if user.shortcut_layout ~= nil or not user.mode_ground_mount then return end
+    local migrated = { shortcut_layout = shortcut_layout }
+    for k, v in pairs(user) do migrated[k] = v end
+    for _, action in ipairs(settings.actions) do
+        local mode, key = "mode_" .. action.id, "key_" .. action.id
+        if action.previous and user[mode] == "master" and user[key] == action.previous then
+            migrated[mode], migrated[key] = settings.defaults[mode], action.key
+        end
+    end
+    keep_custom_shortcuts(migrated, user)
+    return migrated
+end
+
+function settings.resolve(user)
+    return resolve(settings.migrate(user) or user)
 end
 
 return settings

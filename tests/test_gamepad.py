@@ -350,42 +350,6 @@ def test_palette_cycles_equipped_slots_and_checks_identity(lua):
     """)
 
 
-@pytest.mark.parametrize("cancel", [True, False])
-def test_keyboard_page_uses_v_release_and_cancels_master_gestures(lua, tmp_path, cancel):
-    setup_scroll(lua, tmp_path)
-    keyboard_panel(lua)
-    lua.globals().cancel = cancel
-    lua.execute("""
-        keys.LeftAlt=true sample()
-        keys.V=true sample()
-        assert(wheel and swap_guard)
-        if timers[350] then timers[350]() end
-        keys.LeftAlt=false sample()
-        assert(wheel and index==original and not aimed)
-        keys.Escape=cancel sample()
-        if cancel then
-            assert(not focused and not wheel)
-            local find=FindAllOf
-            local menu=obj({CurrentTabType=7,GetOwningPlayer=function() return pc end,
-                IsVisible=function() return true end,Close=function() options_closed=true end,
-                CurrentContentWidget=obj({GetClass=function() return {
-                    GetFName=function() return {ToString=function() return "WBP_MenuESC_C" end} end
-                } end})})
-            function FindAllOf(n)
-                if n=="WBP_InGameMainMenu_C" then return {menu} end
-                return find(n)
-            end
-            keys.Escape=false sample()
-            assert(options_closed, "Palworld handles Escape on release")
-        end
-        keys.V=false sample()
-        keys={} sample() settle()
-        assert(not wheel and not swap_guard and not focused)
-        if cancel then restored() else assert(loadout:Get(index).item==grapple) end
-        assert(not timers[300] and not aimed and active==-1)
-    """)
-
-
 def setup_scroll(lua, tmp_path):
     from test_grapple_aim import setup_grapple
 
@@ -430,6 +394,12 @@ def test_alt_scroll_selects_equipped_tools_and_releases_weapon_cycle(lua, tmp_pa
 
 def keyboard_panel(lua):
     lua.execute("""
+        local shortcuts=require("SLib.shortcuts")
+        local held=shortcuts.held
+        function shortcuts.held(owner, key)
+            assert(not key:find("Gamepad_DPad_"),"Keyboard preview polled the D-pad")
+            return held(owner, key)
+        end
         local panel=FindAllOf("WBP_Ingame_WeaponChange_C")[1]
         panel.BoundLoadoutConatiner=loadout
         function panel:GetParent() return pc end
@@ -454,29 +424,35 @@ def keyboard_panel(lua):
     """)
 
 
-@pytest.mark.parametrize("release_alt_first", [False, True])
-def test_one_wheel_listener_follows_alt_and_v_release_order(lua, tmp_path, release_alt_first):
+def test_hold_without_grapple_previews_tools_without_summoning(lua, tmp_path):
     setup_scroll(lua, tmp_path)
     keyboard_panel(lua)
-    lua.globals().release_alt_first = release_alt_first
+    lua.execute("""
+        loadout:Get(4).item=nil
+        choose(6,nil)
+        local panel=FindAllOf("WBP_Ingame_WeaponChange_C")[1]
+        panel.BoundLoadoutConatiner=nil
+        function panel:EnableWeaponChangeList()
+            wheel,self.BoundLoadoutConatiner=true,loadout
+        end
+        hold()
+        assert(wheel and focused==loadout:Get(7) and index==original and not aimed)
+        release()
+        assert(not timers[300] and not swap_guard and index==original)
+        wheel=false sample()
+        assert(not focused)
+    """)
+
+
+def test_alt_v_no_longer_opens_a_keyboard_page(lua, tmp_path):
+    setup_scroll(lua, tmp_path)
+    keyboard_panel(lua)
     lua.execute("""
         keys.LeftAlt=true sample()
-        keys.V=true sample()
-        assert(wheel and focused==loadout:Get(6))
-        scroll("MouseScrollDown")
-        assert(#polls==1, "wheel listeners: "..#polls)
-        assert(focused==loadout:Get(7) and index==original)
-        if release_alt_first then keys.LeftAlt=false sample() end
-        keys.V=false sample() settle() sample()
-        assert(not wheel and index==7)
-        scroll("MouseScrollUp")
-        if release_alt_first then
-            assert(index==7 and #polls==0)
-        else
-            assert(index==6 and #polls==1)
-            release()
-        end
-        assert(not aimed)
+        keys.V=true sample() sample()
+        assert(not wheel and not focused)
+        keys={} sample()
+        assert(not swap_guard)
     """)
 
 
@@ -505,19 +481,6 @@ def test_keyboard_selection_previews_current_tool_until_native_close(lua, tmp_pa
         assert(#polls==0 and focused==loadout:Get(7))
         wheel=false sample()
         assert(not focused and index==7)
-    """)
-
-
-def test_palette_key_uses_existing_master_without_replacing_a_slot(lua):
-    lua.execute("""
-        local pad=require("SmartUtilities.gamepad")
-        local cfg={utility_tools=true,master_key="LEFT_CONTROL",linked={axe="Three"},physical={}}
-        pad:configure(cfg, "THREE")
-        assert(not cfg.linked.palette and cfg.linked.axe=="Three")
-        pad:configure(cfg, false)
-        assert(not cfg.linked.palette)
-        pad:configure(cfg, "j")
-        assert(cfg.linked.palette=="J" and cfg.physical.palette=="J")
     """)
 
 
@@ -559,12 +522,7 @@ def test_tool_page_refreshes_native_timer_and_exits_on_left(lua):
         assert(page:choice(state)=="pickaxe" and page.rows[2].focused)
         events.PrevWeapon(panel)
         assert(page:choice(state)=="grapple")
-        local poll=shortcuts.held
-        page.keyboard=true
-        shortcuts.held=function() error("Keyboard palette polled the D-pad") end
         assert(page:sample(ctx) and page.rows[1].focused)
-        page.keyboard=false
-        shortcuts.held=poll
         held.Gamepad_DPad_Left=true
         assert(page:sample(ctx, {tool_snapshot=function() return state end}) and not page.rows and panel.refreshed)
     """)

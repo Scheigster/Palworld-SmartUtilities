@@ -6,6 +6,12 @@ def start(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
     lua.execute("""
         require("config").pickaxe_poc=true  -- preserved config cannot recreate the prototype
+        -- Exercise opt-in direct tool bindings throughout the inventory scenarios.
+        local config=require("config")
+        config.key_water_mount,config.key_flying_mount="SIX","SEVEN"
+        for role,key in pairs({grapple="ONE",pickaxe="TWO",axe="THREE",rod="FOUR"}) do
+            config["mode_tool_"..role],config["key_tool_"..role]="master",key
+        end
         Key.F5,Key.F6,Key.NUM_EIGHT=116,117,104
         Key.LEFT_MOUSE_BUTTON,Key.RIGHT_MOUSE_BUTTON,Key.ESCAPE=1,2,27
         Key.ONE,Key.TWO,Key.THREE,Key.FOUR=49,50,51,52

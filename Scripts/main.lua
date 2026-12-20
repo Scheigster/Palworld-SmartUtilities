@@ -45,7 +45,6 @@ local input_pc, master_press, master_unavailable
 local grapple
 local input = require("SLib.input")
 local pad = require("SmartUtilities.gamepad").open()
-pad:configure(cfg, config.palette_key)
 -- Leave the first sample to the native sphere gauge binding.
 local aim_ctx, anchor, aim_skip = nil, nil, 1
 local scan = {}
@@ -808,7 +807,12 @@ local function begin_grapple(press, ctx)
         press.used = true
         return log("Grapple hold ignored: input=%s reason=%s", trigger, reason or "session conflict")
     end
-    local state = hold.plan(adapter.tool_snapshot(ctx), adapter.movement(ctx), press.gamepad)
+    local snapshot = adapter.tool_snapshot(ctx)
+    local state, issue = hold.plan(snapshot, adapter.movement(ctx), press.gamepad)
+    if not press.gamepad and (issue == "missing" or (state and state.ready)) then
+        local preview = pad:preview_hold(ctx, snapshot)
+        if not state then return preview end
+    end
     if not state then return end
     if state.rod_aim and not adapter.stop_rod_aim(ctx, state.previous) then return end
     state.input = trigger
@@ -957,12 +961,7 @@ local function sample_master(physical)
         end
         if press.allowed and press.chord ~= chord then
             trace("Master shortcut: %s (%s)", chord, physical and "UE4SS" or "Unreal")
-            if chord == "palette" then
-                local ctx = adapter.get_context()
-                if not grapple and not shortcut_block(ctx) and not session.conflict then
-                    pad:open_keyboard(ctx, cfg.linked.palette)
-                end
-            elseif slots.by_key[chord] then
+            if slots.by_key[chord] then
                 if not grapple then handle(chord) end
             else master_tool(press, chord) end
         end
@@ -974,8 +973,8 @@ local function sample_master(physical)
     end
 end
 
-local function pad_context(keyboard)
-    if not session or session.conflict or session.inactive or (master_press and not keyboard) or grapple then return end
+local function pad_context()
+    if not session or session.conflict or session.inactive or master_press or grapple then return end
     local ctx = adapter.get_context()
     if not shortcut_block(ctx) then return ctx end
 end
@@ -996,7 +995,7 @@ local function sample_pad()
         end
         return
     end
-    local ctx = pad_context(press and press.keyboard)
+    local ctx = pad_context()
     if not ctx then return end
     if action == "resume" then
         pad:release()
@@ -1130,9 +1129,8 @@ palbox.install(wake_palbox)
 for action, spec in pairs(cfg.hotkeys) do bind(action, spec) end
 bind_master()
 if Key.ESCAPE then
-    -- Clear only the Lua gesture. The menu may consume Escape before the controller sees it.
+    -- The menu may consume Escape before the controller sees it.
     local ok, err = pcall(RegisterKeyBind, Key.ESCAPE, function()
-        if pad.press and pad.press.keyboard then pad.press.cancelled = true end
         inventory.cancel_drag()
         palbox.cancel_drag()
     end)

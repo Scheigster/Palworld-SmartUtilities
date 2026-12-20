@@ -12,7 +12,7 @@ function hold.plan(state, movement, gamepad)
         return { id = state.held, ready = true }
     end
     local item = state.items[slots.by_key.grapple.home]
-    if state.size ~= 10 or not item or not item.id or slots.kind(item.name) ~= "grapple" then return end
+    if state.size ~= 10 or not item or not item.id or slots.kind(item.name) ~= "grapple" then return nil, "missing" end
     return {
         id = item.id, address = state.address, container = state.id, borrowed = true,
         rod_aim = rod_aim, previous = state.selected, previous_index = state.index,

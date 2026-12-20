@@ -43,16 +43,11 @@ The DLL checks the game build when it starts. If the file is missing, the execut
 | --- | --- |
 | Tap Left Alt | Equip the suggested tool. Otherwise, recall your mount. If none is out, call Water while swimming or Ground anywhere else. |
 | Double-tap Left Alt | Call Air if no mount is out. Start the second press within 300 ms of releasing the first. |
-| Hold Left Alt | Aim the grapple after 350 ms. Left-click to fire or release to cancel. |
+| Hold Left Alt | Show the tool palette after 350 ms. If you have a grapple equipped, aim it. Left-click to fire or release to cancel. |
 | Left Alt + mouse wheel | Equip the previous or next tool immediately. Scrolling cancels quick grapple aim. |
-| Left Alt + V | Scroll through equipped tools. Release V to equip or press Escape to cancel. |
-| Left Alt + 1 | Equip or stow the grapple. |
-| Left Alt + 2 | Equip or stow the pickaxe. |
-| Left Alt + 3 | Equip or stow the axe. |
-| Left Alt + 4 | Equip or stow the fishing rod. |
-| Left Alt + 5 | Call or recall Ground. |
-| Left Alt + 6 | Call or recall Water. |
-| Left Alt + 7 | Call or recall Air. |
+| Left Alt + 1 | Call or recall Ground. |
+| Left Alt + 2 | Call or recall Water. |
+| Left Alt + 3 | Call or recall Air. |
 | Jump while airborne | Use your glider. |
 | Sphere-switch key | Select the suggested sphere. Press again to cycle manually. |
 
@@ -62,7 +57,9 @@ AltGr stays available. Shortcuts pause in menus, chat and the Palbox. By default
 
 The lower-right palette briefly highlights the tool you equip. With a weapon in hand, scrolling starts from the grapple and skips empty slots. Release Left Alt to switch back to weapons with the wheel.
 
-Set `config.palette_key` in `Scripts/config.lua` to change V, or to `false` to disable the V shortcut. Both wheel controls follow the configured master key. The individual shortcuts remain available.
+Direct tool shortcuts start **Off**. In Darn Mod Options, choose **Master + key** or **Custom** for any tool you want to bind. You can scroll as soon as you press the master key.
+
+On upgrade, the old default tool shortcuts are disabled and the three mounts move from 5–7 to 1–3. Your custom shortcuts stay in place. If one already uses a new mount shortcut, that mount keeps its previous key. The separate Alt + V picker has been removed.
 
 ### Controller
 
@@ -128,13 +125,13 @@ Beside the combat selector, one key marks Ground or Water and two mark Air. Empt
 
 All four tool slots are available immediately. Right-click a tool in your bag to store it. If the slot is full, the old tool takes its place in the bag. Right-click a stored tool to put it back. Stow an equipped tool before moving it.
 
-You can start with empty hands. Equipping a tool leaves it in its own slot on the separate tools page. Even after switching tools, repeating the active tool's shortcut returns you to your original weapon or empty hands. You can also scroll to another weapon.
+You can start with empty hands. Equipping a tool leaves it in its own slot on the separate tools page. Release Left Alt and scroll to switch back to a weapon. If you enabled a direct tool shortcut, press it again to return to your original weapon or empty hands.
 
 | Target | How to use Left Alt |
 | --- | --- |
 | Tree, stump or ore | On foot, face the resource within 5 m. Tap when the tool prompt appears. You can move the camera off the trunk. |
 | Fish shadow or salvage barrel | Aim at the water near the shadow or at the barrel within 25 m. Tap to equip the rod, even while mounted. Casting, salvage and the minigame stay manual. The game's casting range still applies. |
-| Grapple point | On foot or falling, hold until the crosshair appears. Left-click and release. Your previous item returns after the pull. Use Left Alt + 1 to keep the grapple equipped. |
+| Grapple point | On foot or falling, hold until the crosshair appears. Left-click and release. Your previous item returns after the pull. Select the grapple with the wheel to keep it equipped. |
 
 Once you have the right tool in hand, the prompt clears and a tap controls your mount again. Turn off **Context tools** to keep only manual tool selection. **Hold to aim grapple** and **Hold time (ms)** control the grapple separately.
 
@@ -147,9 +144,9 @@ Drag a tool from the bag or an inactive weapon slot. Left-click a stored tool to
 
 The Plasma Multicutter fits either the Pickaxe or Axe slot. Right-clicking one in the bag replaces an existing Multicutter first. Otherwise, it fills the first empty slot, Pickaxe before Axe. If both are full, it replaces the pickaxe. Drag to choose a slot or store two.
 
-Near trees and ore, the Multicutter takes priority even at zero durability. If you have two, the Pickaxe slot wins. Left Alt + 2 and Left Alt + 3 always select their own slot, even if the other holds a Multicutter.
+Near trees and ore, the Multicutter takes priority even at zero durability. If you have two, the Pickaxe slot wins. The wheel lets you select either slot directly.
 
-Press Left Alt before **4** to keep the Pal commands wheel closed. Holding Left Alt with a grapple already equipped only controls aiming. When **Move closer** appears, get within 5 m and face the resource you want.
+If the grapple is already in hand, releasing Left Alt stops aiming and leaves it equipped. When **Move closer** appears, get within 5 m and face the resource you want.
 
 </details>
 
@@ -179,7 +176,7 @@ Before turning off a slot module, [empty its slots in every world](#saves-and-un
 <details>
 <summary>Change shortcuts and check conflicts</summary>
 
-Choose Left Alt, Left Ctrl, Left Shift or **Other** for a letter, digit or function key. In **Master + key** mode, changing Alt to Ctrl changes Alt + 4 to Ctrl + 4. **Custom** keeps the full shortcut you enter, such as Shift + R or R alone. **Off** disables that shortcut.
+Choose Left Alt, Left Ctrl, Left Shift or **Other** for a letter, digit or function key. In **Master + key** mode, changing Alt to Ctrl changes Alt + 1 to Ctrl + 1. **Custom** keeps the full shortcut you enter, such as Shift + R or R alone. **Off** disables that shortcut.
 
 Apply, then reopen Darn Mod Options to see **Conflict** notes. You can keep a binding shared with Palworld. If two Smart Utilities actions share a key, change one and apply again. The last valid settings stay active in the meantime.
 

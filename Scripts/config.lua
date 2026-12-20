@@ -22,21 +22,22 @@ local config = require("SmartUtilities.defaults")
 -- config.block_utility_work = true
 -- config.exclude_utility_bonuses = true  -- Restart to rebuild passive effects.
 -- config.double_tap_ms = 300
--- config.grapple_hold_ms = 350  -- Hold the master key to aim. Set false to disable.
+-- config.grapple_hold_ms = 350  -- config.gestures = true
+-- Hold the master key to aim. Set false to disable.
 -- config.toast_duration_frames = 300
 -- config.debug = false
 
 -- Master key: LEFT_ALT, LEFT_CONTROL, LEFT_SHIFT, or a UE4SS letter, digit or function key.
 -- config.master_key = "LEFT_ALT"
--- config.palette_key = "V"       -- Hold master + V, scroll, release V. Set false to disable.
 -- config.gestures = true
--- config.tool_keys.grapple = "One"
--- config.tool_keys.pickaxe = "Two"
--- config.tool_keys.axe = "Three"
--- config.tool_keys.rod = "Four"
--- config.key_ground_mount = "FIVE"
--- config.key_water_mount = "SIX"
--- config.key_flying_mount = "SEVEN"
+-- Hold the master key and scroll to select tools. Direct tool shortcuts are optional.
+-- config.tool_keys.grapple = "Four"
+-- config.tool_keys.pickaxe = "Five"
+-- config.tool_keys.axe = "Six"
+-- config.tool_keys.rod = "Seven"
+-- config.key_ground_mount = "ONE"
+-- config.key_water_mount = "TWO"
+-- config.key_flying_mount = "THREE"
 
 -- Standalone bindings override the master shortcut. Set false to disable.
 -- config.hotkeys.tool_pickaxe = { "P", "SHIFT" }
