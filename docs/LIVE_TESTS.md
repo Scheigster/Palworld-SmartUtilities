@@ -391,69 +391,30 @@ A follow-up reload through the title screen via UEBridge wrote a new save at 21:
 
 After reloading, `WBP_PalStatus_C.displayHandles` contained only the five combat Pals, in party order. UMG reported five visible rows and a hidden sixth row in `PalPanels`. All nine IDs stayed in place while the menu was open and after it closed. In the 21:29:50 autosave, the party, Palbox, bag, and equipment loadout matched the reference taken before returning to the title screen.
 
-## Playable controller POC, December 20, 2026
+## Controller and keyboard palette
 
-With Palworld closed, create an empty `gamepad-poc.enabled` beside the installed SmartUtilities `Scripts` directory. Remove the marker and restart to disable it. The marker is local and excluded from packages. Use default gamepad bindings and the existing SU settings for contextual tools and grapple aiming. Resource prompts still show the keyboard binding.
+Use the reserved secondary copy on the isolated desktop. Build the Slate helper with `./tools/Build-SlateInput.ps1 -TestWorld $secondaryGuid -Output $dll` for a fresh path outside the mod. Use its exported button events through the shared driver with default bindings. Record the actual controller state and native panel activation before sending directions. A first synthetic Y after loading has occasionally failed to open the panel, including before integration.
 
-On the isolated secondary copy, use the Slate helper directly. The diagnostic runner below supplies its own input flags, so disable the playable POC before running that diagnostic.
-
-- Toggle sprint on the controller. Hold LS for 350 ms to summon or recall Ground or Water. With hold-to-sprint, tap LS for at most 180 ms instead. The single tap waits 300 ms for a possible second press. For Air, try two clicks of up to 300 ms each with a gap of at most 300 ms. Test a 210 ms click followed by an 80 ms click, then reverse them. A lone 210 ms click must not summon a mount in either sprint mode. Check the L3 durations in the POC log.
+- Toggle sprint on the controller. Hold LS for 350 ms to summon or recall Ground or Water. With hold-to-sprint, tap LS for at most 180 ms instead. The single tap waits 300 ms for a possible second press. For Air, try two clicks of up to 300 ms each with a gap of at most 300 ms. Test a 210 ms click followed by an 80 ms click, then reverse them. A lone 210 ms click must not summon a mount in either sprint mode. Compare frame time on the player controller with the injected times.
 - Tap Y at the tool prompt. Check the equipped item and repeat Y to cycle normally. Hold Y to open the weapon palette. Native interactions can still take priority.
 - On foot, hold Y until the weapon palette appears. Check the right direction on the focused row. Press right to browse equipped tools, then use down and up to loop through them. Check the left direction on the highlighted tool. Keep the palette open for over two seconds. Check that the selected sphere and weapon stay unchanged and the build menu stays closed.
 - Press left to cancel and browse weapons again. Reopen tools, highlight a different tool and release Y to equip it. Empty tool slots are skipped.
 - With a tool in hand, hold Y to open the tools directly on that item. Left stows the tool and returns to the weapons alone. A quick Y tap should switch back to a weapon even near a resource. With distinct adjacent Pals, compare the selected party index, the center portrait's `TargetSlot` and the visible party gauge's `Text_PalName` before and after each direction. Check again after the animation and verify normal cycling after releasing Y.
-- Hold the master key and V, scroll down and up, then release V to equip. Repeat with the master key released first and with Escape to cancel. Check immediate reopening. The POC reads `config.palette_key` in `Scripts/config.lua` at startup. Set a different key or false to disable it. The individual tool chords remain available.
+- Hold the master key and V, scroll down and up, then release V to equip. Repeat with the master key released first and with Escape to cancel. Check immediate reopening. Smart Utilities reads `config.palette_key` in `Scripts/config.lua` at startup. Set a different key or false to disable it. The individual tool chords remain available.
 - Hold LT and alternate Y taps between a weapon and the grapple. Check that the native key guide switches between Grapple and Previous weapon. Release LT on each side of the toggle and check that aiming stops. Without a grapple, check that LT and Y are left to the game.
 - On foot, hold LT and tap Y, press both together, then try Y first. Keep LT held and release Y. Check that the grapple is in hand and aiming. Release LT to cancel, or press RT to fire. Check the original weapon again after the pull. Verify LT alone still aims the weapon.
 - Hold Y until the weapon palette opens, then hold LT. The grapple should equip even if the palette was already visible. Release Y to close the palette while keeping LT held.
-
-Steam build 27199634 with synthetic Slate input, SU and SLib loaded. Verified Ground, Water and Air possession and recall, both sprint settings, pickaxe at an ore node, axe at an oak, fishing rod while riding Water, normal weapon cycling and the weapon palette. The first mounted test exposed an invalid shooter on the mount. After switching to the rider's equipment owner and restarting, Y equipped the rod in slot 9 while the player remained on mount 6. Confirmed grapple aim, cancellation, RT firing, active pull and restoration of the previous selection. Physical controllers and Steam Input remain untested.
-
-Grapple regression check on the secondary copy with synthetic Slate input. Before the fix, simultaneous input, LT first and LT after the palette opened all left a regular weapon aiming. After the fix, all three equipped slot 6 and restored the previous selection on cancellation. Confirmed RT firing, pull and restoration with both LT first and simultaneous input.
-
-Controller palette and aim toggle check on the same build at 2560 × 1440 in English. With LT held, the shotgun, grapple, shotgun and grapple were each aiming at successive samples. RT triggered a pull and restored the shotgun. Holding Y through repeated page changes kept the original sphere and weapon until release. Confirmed four visible rows with the rod equipped, wrapping in both directions, cancellation with left, and axe selection on release. CommonUI consumes up/down, so the POC listens to the panel's next/previous actions. Unregistering the actions instead let those buttons affect spheres and building.
-
-Palette regression check on the same copy. With the pickaxe equipped, holding Y showed four tools focused on the pickaxe. Left restored the weapon and showed only five weapon rows. Right, down and release equipped the axe. The Pal index stayed at 0 throughout navigation and changed normally after release. Alt + V accepted both scroll directions and either key release order. Escape cancelled without leaving Options open. Palworld opens Options on key release, after SU has already cancelled on key press.
-
-On separate launches with the playable POC disabled and enabled, the native list was already active at the first sample 320 ms after holding Y following world load. SU and other mods were still installed. This check does not cover input during loading. If Y appears unresponsive, compare the `Gamepad POC: Y held` log entry with world startup. It reports the first active list or a hold exceeding 500 ms after SU accepts the press.
-
-A subsequent launch missed the first synthetic Y after loading. The palette stayed closed and the arrow cycled normally. Confirm that the native panel is active before testing navigation. On the secondary copy, the holder and center portrait stayed on Anubis (0), but the gauge's `CachedSelectedOtomoIndex` changed to Pyrin Noct (1) or Omascul (4). Calling `Update Otomo List` left the wrong name and elements visible. Calling `On Update Otomo Index` on the visible gauge restored the status. After restarting, both directions kept Anubis selected and summoning activated slot 0. Repeated the navigation with Pyrin Noct selected and verified ordinary cycling after releasing Y.
-
-On foot, compare wall time with `GetGameTimeSinceCreation()` and `GetInputKeyTimeDown` on the controller. One synthetic L3 press was first sampled 204 ms into the replay while Unreal's frame clock had advanced only 13 ms. Timing the gesture by frame fixed the missed double click. With toggle sprint enabled, ten consecutive double clicks alternated riding Air (slot 7) and recalling it. A single 217 ms press did nothing and holding L3 summoned and recalled Ground (slot 5). Durations are sampled in-game and can differ from scheduled Slate delays.
+- With a rod equipped, aim at a clear wall. Check that LT shows bait, then alternate Y three times without releasing LT. Confirm the selected indices 9, 6, 9, 6 and aim at each step. Release LT to restore the rod. Repeat and fire RT at a reachable wall. Verify active grappling and restoration. Leave active fishing and catch battles alone.
+- Face the same oak with an ordinary weapon. Change input using V and a short L3 with toggle sprint. Check the same interaction row and party gauge before and after each switch. Repeat on a mounted Pal and with hold-to-sprint enabled.
 
 ### Transient party changes during palette navigation
-
-On Steam 27199634, verify `Gamepad POC: Pal cycling uses native filter` at startup. The Lua fallback restores the final selection but may show a neighbor briefly. Sample at the events themselves. Reading the HUD after an animation misses the defect.
 
 1. On the isolated secondary copy, trace the local holder's `IncrementSelectOtomoID` and `DecrementSelectOtomoID` before and after each call. Also trace `On Update Otomo Index` on the player's visible `WBP_Ingame_PalHPGauge_C`. Record the holder ID, cached selection index, name and timestamp at each event.
 2. Hold Y and alternate right and left four times. Check that the palettes alternate, every sample retains the initial slot and name, and no status update occurs. Release Y. Right should now select the next Pal and trigger a status update. Repeat on that Pal and use left to return.
 3. Inject Y and right in one frame. Check that the Pal stays selected even before the palette appears. Also equip the pickaxe through the tools page and repeat the navigation starting with it equipped.
 
-Before the filter, the name switched from Anubis to Pyrin Noct for 29 ms or Omascul for 22 ms despite the correct final selection. After the filter, all 16 page switches on Anubis and Pyrin Noct produced no status changes. Simultaneous input and the pickaxe check also passed. Ordinary cycling in both directions still updated the status after release.
+### December 20, 2026 verification
 
-## Controller prototype, December 20, 2026
+Steam 27199634, English, 2560 × 1440, isolated secondary copy with synthetic Slate input. Before integration, LT showed the bait picker and set IsAiming while IsFishing and IsCatchBattle stayed false. Y reached the controller but the fishing guard rejected the grapple. Starting rod aim again before Y-up could also swallow that release. Verified repeated toggles, cancellation and RT traction against a wall with return to the rod.
 
-Follow the [shared live test procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/LIVE_TESTS.md). Use Steam build 27199634 and the backed-up **secondary** copy on the isolated desktop. Stand on foot on clear ground, away from interaction prompts, with no Pal out and several weapons equipped. Use the default gamepad bindings. Build the test DLL for that copy's GUID and a new output path outside the mod.
-
-```powershell
-./tools/Build-SlateInput.ps1 -TestWorld $secondaryGuid -Output $dll
-$python = "../../.venv-live/Scripts/python"
-& $python tools/gamepad_probe.py $dll
-& $python tools/gamepad_probe.py $dll --stick
-& $python tools/gamepad_probe.py $dll --stick --move
-```
-
-The last command moves the character forward. Allow room for all four runs. Repeat the stick tests with the other controller sprint setting. The runner reads the current setting. It never writes it. Quit via the driver, disable UEBridge and restore the copy and matching journals after testing.
-
-These are synthetic Slate button and axis events. The test DLL checks the image, desktop, GameThread and world before each event. The Lua probe temporarily sets named input flags and records intents. Vanilla actions can run, including weapon changes, sprint and nearby interactions. No SU tool, grapple or mount action runs. A menu opening aborts the replay. Inspect the active UI and run `status` before resuming.
-
-| Input | Observation |
-| --- | --- |
-| Y tap | Native selection advanced. Setting the shooter's change-weapon flag after observing Y prevented the switch. A nearby mission interaction still opened its menu. |
-| Y hold | The local weapon palette activated and cancelled the tool intent. The probe checks the owning player's widget. |
-| Y then LB or LT | Reserving throw-Pal and aim on Y, then blocking bullet selection on the chord, kept the weapon and prevented ordinary summoning or aiming. Holding LB for 350 ms selected the Air intent. |
-| Y and LT in one frame | Native aim and weapon switching both ran before the Lua sample. No SU intent was emitted. |
-| Y then RB | A separate exploratory run equipped and aimed a sphere despite the flags. RB injection is excluded from the replay. |
-| L3 | `PalOptionSubsystem:GetPadSettings().bIsDashHold` selects tap for hold-to-sprint and hold for toggle-to-sprint. Both modes detected double clicks, including presses and releases in the same frame. |
-
-The prototype accepts a single tap up to 180 ms, allows 300 ms per click for a double tap, waits 300 ms from first release for another press, and recognizes a hold at 350 ms. During forward motion, toggle sprint changed state on each click and hold-to-sprint accelerated during brief clicks. The probe leaves this native behavior intact. Physical controllers, Steam Input, mounted controls and actual gameplay dispatch still need testing.
+The projected WBP_Ingame_Interact row stayed on the same canvas and the party gauge retained its identity during gamepad, keyboard and gamepad input at an oak. The row and button panel stayed visible for 40 GameThread samples spaced 8–25 ms apart. The native icon matched the first keyboard sample and followed the return to controller by one sample (13 ms). On Ground, the same mount stayed possessed through both switches. Verified Ground and Air summon and recall, both sprint settings, contextual axe, separate pages, keyboard wheel, both key release orders and Escape. Four horizontal inputs including a same-frame Y and right produced no status updates, followed by two normal updates after release. Physical controllers and Steam Input remain unverified.

@@ -186,6 +186,21 @@ def test_hud_stacks_plain_portraits_with_native_ko_and_repeated_key(lua, tmp_pat
             end
         end
         assert(single==1 and double==2)
+        local input=require("SLib.input")
+        local stick=obj({})
+        input.stick_texture=function() return stick end
+        input.dash_hold=function() return true end
+        local function count(controller, texture)
+            require("SmartUtilities.deployed_hud").sample(ctx,
+                {base_party_size=5,gestures=true,caption="Alt"},controller,"en")
+            local n=0
+            for child in pairs(assert(next(gauge.WidgetTree.RootWidget.children)).children) do
+                if child.texture==texture then n=n+1 end
+            end
+            return n
+        end
+        assert(count(true,stick)==3)
+        assert(count(false,key)==3)
     """)
 
 

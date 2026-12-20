@@ -1,8 +1,8 @@
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\]Scripts[/\\][^/\\]+$") or "."
 package.path = root .. "/../SLib/Scripts/?.lua;" .. package.path
 local ok_lib, version = pcall(require, "SLib.version")
-if not ok_lib or version.major ~= 1 or (version.minor or 0) < 11 then
-    print("[SmartUtilities] SLib 1.11 or later (1.x) required. Install SLib alongside this mod.\n")
+if not ok_lib or version.major ~= 1 or (version.minor or 0) < 12 then
+    print("[SmartUtilities] SLib 1.12 or later (1.x) required. Install SLib alongside this mod.\n")
     return
 end
 
@@ -47,11 +47,9 @@ local session, operation, pending
 local epoch = 0
 local input_pc, master_press, master_unavailable
 local grapple
-local pad = require("SmartUtilities.gamepad").open(root)
-if pad then
-    pad:configure(cfg, config.palette_key)
-    log("Gamepad POC enabled")
-end
+local input = require("SLib.input")
+local pad = require("SmartUtilities.gamepad").open()
+pad:configure(cfg, config.palette_key)
 -- Leave the first sample to the native sphere gauge binding.
 local aim_ctx, anchor, aim_skip = nil, nil, 1
 local scan = {}
@@ -67,9 +65,9 @@ if cfg.utility_pals then
     else log("Native combat filters ready") end
     sync_mount_hud = update_combat and require("SmartUtilities.mount_hud").install(cfg, log)
 end
-if pad and cfg.utility_tools then
-    pad.native_cycle = require("SmartUtilities.combat").enable_palette(root)
-    log("Gamepad POC: Pal cycling uses %s", pad.native_cycle and "native filter" or "Lua restoration")
+if cfg.utility_tools and (combat_error or not require("SmartUtilities.combat").enable_palette(root)) then
+    log("Native Pal cycling filter unavailable. Controller page switching disabled.")
+    pad.no_pages = true
 end
 
 local function recall(ctx, ...)
@@ -103,7 +101,7 @@ set_operation(nil)
 local function guarded(fn)
     local ok, err = pcall(fn)
     if not ok then
-        if pad then pad:reset() end
+        pad:reset()
         adapter.guard_orders(nil, log)
         pending = nil
         log("Action failed: %s", tostring(err))
@@ -121,7 +119,7 @@ local function later(ms, fn)
 end
 
 local function cancel(possession_change, ctx)
-    if pad then pad:reset() end
+    pad:reset()
     if grapple then adapter.end_grapple_aim(grapple.aim, log) end
     grapple = nil
     epoch, pending = epoch + 1, nil
@@ -756,7 +754,7 @@ end
 
 local function sample_prompt()
     local ctx = aim_ctx
-    if not ctx or not session or operation or grapple or (pad and pad.wheel) or inventory.active() or palbox.active() then
+    if not ctx or not session or operation or grapple or pad.wheel or inventory.active() or palbox.active() then
         anchor, aim_skip = nil, 1
         scan.pose, scan.discover, scan.idle = nil, nil, nil
         tracker:reset()
@@ -793,7 +791,7 @@ local function sample_prompt()
             anchor.refresh, busy = 3, true
         end
     end
-    if anchor and anchor.ready then prompt.show(ctx.pc, anchor, lang, log, cfg.caption) else prompt.hide() end
+    if anchor and anchor.ready then prompt.show(ctx.pc, anchor, lang, log, cfg.caption, pad.controller) else prompt.hide() end
     return busy
 end
 
@@ -809,11 +807,9 @@ local function begin_grapple(press)
         press.used = true
         return
     end
-    local state = hold.plan(adapter.tool_snapshot(ctx), adapter.movement(ctx))
-    if not state then
-        if press.gamepad then log("Gamepad POC: grapple unavailable for current movement or loadout") end
-        return
-    end
+    local state = hold.plan(adapter.tool_snapshot(ctx), adapter.movement(ctx), press.gamepad)
+    if not state then return end
+    if state.rod_aim and not adapter.stop_rod_aim(ctx, state.previous) then return end
     pending, press.used, state.press = nil, true, press
     if state.borrowed then
         tools.run("tool_grapple", ctx, root, adapter, notify, log, delayed, { draw_only = true, grapple = state })
@@ -917,7 +913,7 @@ local function sample_master(physical)
         if chord == true then press.allowed = false end
         if press.allowed and press.chord ~= chord then
             trace("Master shortcut: %s (%s)", chord, physical and "UE4SS" or "Unreal")
-            if chord == "palette" and pad then
+            if chord == "palette" then
                 local ctx = adapter.get_context()
                 if not grapple and not shortcut_block(ctx) and not session.conflict then
                     pad:open_keyboard(ctx, cfg.linked.palette)
@@ -954,7 +950,12 @@ local function sample_pad()
     if not action then return end
     if action == "toggle" and grapple then
         if grapple.press == press and grapple.borrowed and not grapple.fired and not grapple.launch then
-            press.restore = grapple.previous
+            -- Opening the bait selector before Y-up can consume the release.
+            if grapple.rod_aim and press.y then
+                press.return_on_release = true
+            else
+                press.restore = grapple.previous
+            end
         end
         return
     end
@@ -966,7 +967,6 @@ local function sample_pad()
         return
     end
     pending = nil
-    log("Gamepad POC: %s", action)
     if action == "tool" then return handle("context_tool", press) end
     if action:match("^tool_") then return handle(action) end
     if action == "grapple" or action == "toggle" then
@@ -1003,7 +1003,7 @@ local function bind_master()
     local function sample_spheres(visibility_only, defer_search)
         local available = session and not session.conflict
             and not operation and not grapple and not inventory.active() and not palbox.active()
-        smart_spheres.sample(available and sphere_ctx, cfg, lang, shortcut_block, visibility_only, defer_search)
+        smart_spheres.sample(available and sphere_ctx, cfg, lang, shortcut_block, visibility_only, defer_search, pad.controller)
     end
     adapter.on_sphere_gauges_updated(function()
         guarded(function() sample_spheres(true) end)
@@ -1019,19 +1019,20 @@ local function bind_master()
             inventory.sample(input_pc)
             palbox.sample()
             if cfg.utility_pals or cfg.utility_tools then sample_master() end
-            if pad and input_pc then sample_pad() end
+            pad.controller = input.gamepad(input_pc)
+            if input_pc then sample_pad() end
             if cfg.utility_tools then sample_grapple() end
-            if pad and input_pc then pad:guide(input_pc, cfg, pad_context, grapple, lang) end
+            if input_pc then pad:guide(input_pc, cfg, pad_context, grapple, lang) end
             local scanning = context_tools and sample_prompt()
             sample_spheres(false, scanning)
             if cfg.utility_tools and not grapple and not operation and not inventory.active()
-                and tools.selection_changed(input_pc, adapter, pad ~= nil) then
+                and tools.selection_changed(input_pc, adapter) then
                 local ctx = adapter.get_context()
                 if not shortcut_block(ctx) and not session.conflict then
                     tools.run("tool_auto_stow", ctx, root, adapter, notify, log, delayed)
                 end
             end
-            deployed_hud.sample(mount_ctx, cfg)
+            deployed_hud.sample(mount_ctx, cfg, pad.controller, lang)
         end)
     end
     if type(LoopInGameThreadWithDelay) == "function" then
@@ -1079,7 +1080,7 @@ end, palbox.close_team, function()
     leave_orders()
 end)
 if not menu_ok then log("Party menu hooks unavailable. Avoid opening the party menu.") end
-if not adapter.install_combat_cycle_guard(cfg, debug_log, pad) then
+if not adapter.install_combat_cycle_guard(cfg, debug_log) then
     log("Combat cycle hooks incomplete. Utility Pals may enter combat rotation.")
 end
 inventory.watch(menu_session, mount_inventory, defer_view)
@@ -1089,7 +1090,7 @@ bind_master()
 if Key.ESCAPE then
     -- Clear only the Lua gesture. The menu may consume Escape before the controller sees it.
     local ok, err = pcall(RegisterKeyBind, Key.ESCAPE, function()
-        if pad and pad.press and pad.press.keyboard then pad.press.cancelled = true end
+        if pad.press and pad.press.keyboard then pad.press.cancelled = true end
         inventory.cancel_drag()
         palbox.cancel_drag()
     end)

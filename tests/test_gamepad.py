@@ -1,121 +1,9 @@
-from conftest import REPO_ROOT
 import pytest
-
-
-@pytest.fixture
-def sample(lua):
-    new = lua.execute((REPO_ROOT / "tools/gamepad.lua").read_text())
-    step = new()
-    step(lua.table())
-    return lambda **frame: step(lua.table_from(frame))
-
-
-def test_short_and_long_lb_do_not_need_the_sphere_button(sample):
-    assert sample(y=True) == "reserve"
-    assert sample(y=True, lb=True, lb_ms=0) is None
-    assert sample(lb=True, lb_ms=90) is None
-    assert sample() == "mount"
-    assert sample(y=True) == "reserve"
-    assert sample(y=True, lb=True, lb_ms=140) is None
-    assert sample(lb=True, lb_ms=380) == "air"
-    assert sample(lb=True, lb_ms=400) is None
-    assert sample() == "release"
-
-
-def test_tool_tap_and_grapple_are_exclusive(sample):
-    assert sample(y=True) == "reserve"
-    assert sample() == "tool"
-    assert sample(tap=True) == "missed"
-    assert sample(y=True) == "reserve"
-    assert sample(y=True, lt=True) == "grapple"
-    assert sample(lt=True) is None
-    assert sample() == "release"
-
-
-@pytest.mark.parametrize("conflict", [
-    {"wheel": True}, {"blocked": True}, {"rb": True}, {"lb": True, "lt": True},
-])
-def test_conflict_consumes_the_press_until_neutral(sample, conflict):
-    assert sample(y=True) == "reserve"
-    assert sample(y=True, **conflict) == "cancel"
-    assert sample(y=True) is None
-    assert sample() == "release"
-
-
-def test_reversed_or_simultaneous_inputs_do_not_arm(sample):
-    assert sample(lt=True) is None
-    assert sample(y=True, lt=True) is None
-    assert sample(y=True) is None
-    assert sample() is None
-    assert sample(y=True, lb=True, lb_ms=0) is None
-    assert sample() is None
-
-
-@pytest.mark.parametrize("hold", [True, False])
-def test_sprint_mode_keeps_normal_sprint_and_double_click_calls_air(lua, hold):
-    step = lua.execute((REPO_ROOT / "tools/gamepad.lua").read_text())()
-
-    def frame(ms, down=False, **other):
-        return step(lua.table_from(dict(ms=ms, ls=down, dash_hold=hold, **other)))
-
-    frame(0)
-    frame(20, True)
-    assert frame(120) is None
-    assert frame(430) == ("mount" if hold else None)
-    frame(500, True)
-    assert frame(860, True) == (None if hold else "mount")
-    assert frame(900, True) is None
-    assert frame(1040) is None
-    assert frame(1400) is None
-    frame(1500, True)
-    frame(1580)
-    frame(1790, True)
-    assert frame(1830) == "air"
-    assert frame(2300) is None
-
-
-def test_sprint_cancels_pending_tap_in_menu_or_after_settings_change(lua):
-    step = lua.execute((REPO_ROOT / "tools/gamepad.lua").read_text())()
-
-    def frame(ms, down=False, hold=True, blocked=False):
-        return step(lua.table_from(dict(ms=ms, ls=down, dash_hold=hold, blocked=blocked)))
-
-    frame(0)
-    frame(30, True)
-    frame(110)
-    frame(180, blocked=True)
-    assert frame(450) is None
-    frame(600, True)
-    frame(660, True, hold=False)
-    assert frame(1100, True, hold=False) is None
-    frame(1150, hold=False)
-    frame(1200)
-    frame(1300, True)
-    frame(1380)
-    assert frame(1700, True) == "mount"
-    frame(1780)
-    assert frame(2100) == "mount"
-
-
-def test_two_complete_stick_clicks_between_samples_still_call_air_once(lua):
-    step = lua.execute((REPO_ROOT / "tools/gamepad.lua").read_text())()
-
-    def frame(ms, click):
-        return step(lua.table_from(dict(ms=ms, ls=False, ls_tap=click, dash_hold=True)))
-
-    frame(0, False)
-    assert frame(100, True) is None
-    assert frame(116, True) is None
-    assert frame(150, False) is None
-    assert frame(310, True) == "air"
-    assert frame(330, False) is None
-    assert frame(700, False) is None
 
 
 def start_stick(lua, tmp_path, hold):
     from test_pickaxe import start
 
-    (tmp_path / "gamepad-poc.enabled").touch()
     start(lua, tmp_path)
     lua.globals().dash_hold = hold
     lua.execute("""
@@ -246,7 +134,6 @@ def pad_controls(lua):
 def test_playable_y_only_reserves_a_ready_tool(lua, tmp_path):
     from test_context_tools import setup_prompt
 
-    (tmp_path / "gamepad-poc.enabled").touch()
     setup_prompt(lua, tmp_path)
     pad_controls(lua)
     lua.execute("""
@@ -272,7 +159,6 @@ def test_playable_y_only_reserves_a_ready_tool(lua, tmp_path):
 def test_playable_grapple_follows_lt_and_returns_after_rt(lua, tmp_path):
     from test_grapple_aim import setup_grapple
 
-    (tmp_path / "gamepad-poc.enabled").touch()
     setup_grapple(lua, tmp_path)
     pad_controls(lua)
     lua.execute("""
@@ -315,7 +201,6 @@ def test_playable_grapple_follows_lt_and_returns_after_rt(lua, tmp_path):
 def test_grapple_chord_takes_over_aim_and_restores_weapon(lua, tmp_path, gesture):
     from test_grapple_aim import setup_grapple
 
-    (tmp_path / "gamepad-poc.enabled").touch()
     setup_grapple(lua, tmp_path)
     pad_controls(lua)
     lua.execute("""
@@ -339,7 +224,6 @@ def test_grapple_chord_takes_over_aim_and_restores_weapon(lua, tmp_path, gesture
 def test_y_toggles_grapple_repeatedly_during_one_aim(lua, tmp_path):
     from test_grapple_aim import setup_grapple
 
-    (tmp_path / "gamepad-poc.enabled").touch()
     setup_grapple(lua, tmp_path)
     pad_controls(lua)
     lua.execute("""
@@ -367,63 +251,9 @@ def test_y_toggles_grapple_repeatedly_during_one_aim(lua, tmp_path):
     """)
 
 
-@pytest.mark.parametrize("direction", ["Increment", "Decrement"])
-def test_y_restores_selection_when_native_filter_is_unavailable(lua, tmp_path, direction):
+def test_native_cycle_filter_starts_with_tools(lua, tmp_path):
     from test_direct_tools import direct_loadout
 
-    (tmp_path / "gamepad-poc.enabled").touch()
-    direct_loadout(lua, tmp_path)
-    pad_controls(lua)
-    lua.globals().direction = direction
-    lua.execute("""
-        local cycle=hooks["/Script/Pal.PalOtomoHolderComponentBase:"..direction.."SelectOtomoID"]
-        local neighbor=direction=="Increment" and 3 or 1
-        local label, portrait, refreshes=2,2,0
-        local gauge=obj({GetOwningPlayer=function() return pc end,IsVisible=function() return true end,
-            GetParent=function() return pc end})
-        gauge["Update Otomo List"]=function() portrait=selected end
-        gauge["On Update Otomo Index"]=function()
-            gauge.CachedSelectedOtomoIndex=selected
-            label=selected
-            refreshes=refreshes+1
-        end
-        local find=FindAllOf
-        function FindAllOf(n)
-            if n=="WBP_Ingame_PalHPGauge_C" then return {gauge} end
-            return find(n)
-        end
-        local function arrow()
-            selected=neighbor
-            cycle()
-            -- The native cycle can finish updating the label after the holder hook.
-            gauge.CachedSelectedOtomoIndex=neighbor
-            label=neighbor
-            portrait=selected
-            sample()
-        end
-        selected=2
-        controls(true,false)
-        arrow()
-        assert(selected==2 and portrait==2)
-        assert(label==2 and gauge.CachedSelectedOtomoIndex==2, "Pal name no longer matches the selected Pal")
-        controls(false,false)
-        arrow()
-        assert(selected==neighbor and label==neighbor and refreshes==1)
-        controls(true,false)
-        selected=2
-        cycle()
-        pc.Pawn=obj({})
-        sample()
-        assert(refreshes==1)
-    """)
-
-
-@pytest.mark.parametrize("enabled", [True, False])
-def test_native_cycle_filter_only_starts_for_the_poc(lua, tmp_path, enabled):
-    from test_direct_tools import direct_loadout
-
-    if enabled:
-        (tmp_path / "gamepad-poc.enabled").touch()
     lua.execute("""
         starts=0
         package.loadlib=function(_,name)
@@ -434,7 +264,7 @@ def test_native_cycle_filter_only_starts_for_the_poc(lua, tmp_path, enabled):
         end
     """)
     direct_loadout(lua, tmp_path)
-    assert lua.globals().starts == int(enabled)
+    assert lua.globals().starts == 1
 
 
 def test_palette_cycles_equipped_slots_and_checks_identity(lua):
@@ -467,7 +297,6 @@ def test_palette_cycles_equipped_slots_and_checks_identity(lua):
 def test_keyboard_page_uses_v_release_and_cancels_master_gestures(lua, tmp_path, cancel):
     from test_grapple_aim import setup_grapple
 
-    (tmp_path / "gamepad-poc.enabled").touch()
     setup_grapple(lua, tmp_path)
     pad_controls(lua)
     lua.globals().cancel = cancel
@@ -573,7 +402,6 @@ def test_tool_page_refreshes_native_timer_and_exits_on_left(lua):
 def test_playable_y_selects_the_riders_rod(lua, tmp_path):
     from test_context_tools import setup_fishing
 
-    (tmp_path / "gamepad-poc.enabled").touch()
     setup_fishing(lua, tmp_path)
     pad_controls(lua)
     lua.execute("""
@@ -591,4 +419,50 @@ def test_playable_y_selects_the_riders_rod(lua, tmp_path):
         assert(swap_guard and not aim_guard)
         controls(false,false) settle()
         assert(riding and active==6 and loadout:Get(index).item==rod and not swap_guard)
+    """)
+
+
+@pytest.mark.parametrize("blocked", ["cast", "battle", "unknown", "missing", None])
+def test_trigger_then_y_only_interrupts_idle_rod_aim(lua, tmp_path, blocked):
+    from test_grapple_aim import setup_grapple
+
+    setup_grapple(lua, tmp_path)
+    pad_controls(lua)
+    lua.globals().blocked = blocked
+    lua.execute("""
+        local rod=item("FishingRod_03_1",567)
+        loadout:Get(index).item=rod
+        local f=pc.Pawn.FishingComponent
+        function f:IsFishing() return blocked=="cast" end
+        function f:IsCatchBattle()
+            if blocked=="unknown" then error("unavailable") end
+            return blocked=="battle"
+        end
+        if blocked=="missing" then loadout:Get(6).item=nil end
+        function shooter:EndAim()
+            ends=ends+1
+            aimed,aiming=false,false
+        end
+        function shooter:StartAim()
+            aimed=true
+            aiming=loadout:Get(index).item==rod
+        end
+        remember()
+        aimed,aiming=true,true
+        controls(false,true)
+        assert(aiming and ends==0)
+        controls(true,true) controls(false,true) settle() sample() sample()
+        if blocked then
+            assert(aiming and ends==0 and loadout:Get(index).item==rod)
+            return
+        end
+        assert(aimed and not aiming and loadout:Get(index).item==grapple)
+        controls(true,true) settle() sample() sample()
+        assert(not aiming, "bait UI must not consume Y release")
+        controls(false,true) settle() sample() sample()
+        assert(aiming and loadout:Get(index).item==rod)
+        controls(true,true) controls(false,true) settle() sample() sample()
+        assert(aimed and not aiming and loadout:Get(index).item==grapple)
+        controls(false,false) settle() sample()
+        restored()
     """)

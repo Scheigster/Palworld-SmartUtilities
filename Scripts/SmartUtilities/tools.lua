@@ -76,8 +76,8 @@ function tools.resume(root, ctx, adapter, notify)
     return true
 end
 
-function tools.selection_changed(pc, adapter, separate_palette)
-    direct.sample(pc, adapter, separate_palette)
+function tools.selection_changed(pc, adapter)
+    direct.sample(pc, adapter)
     if not equipped then return false end
     if equipped.skip > 0 then
         equipped.skip = equipped.skip - 1

@@ -1055,6 +1055,18 @@ def test_prompt_follows_only_the_interaction_for_its_actor(lua, tmp_path):
         prompt.show(pc,hit,"fr",print,"Ctrl")
         assert(canvas.first.position.Y==336)
         assert(labels.Ctrl and labels.Ctrl.value=="Ctrl")
+        local row=canvas.first
+        local guide=build()
+        local input=require("SLib.input")
+        input.bind=function(icon,action)
+            assert(icon==guide and action=="ChangeWeaponNext_GamePad")
+            return true
+        end
+        require("SLib.widgets").blueprint=function() return guide end
+        prompt.show(pc,hit,"fr",print,"Ctrl",true)
+        assert(canvas.first==row and guide.visibility==3 and labels.Y.visibility==1)
+        prompt.show(pc,hit,"fr",print,"Ctrl",false)
+        assert(canvas.first==row and guide.visibility==1 and labels.Ctrl.visibility==3)
         prompt.hide()
         assert(canvas.first.visibility==1)
     """)

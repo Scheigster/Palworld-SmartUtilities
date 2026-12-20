@@ -1,11 +1,9 @@
 local slots = require("SmartUtilities.tool_slots")
-local hud = require("SmartUtilities.tool_hud")
 local direct = {}
 local active
 local selection_delays = { 40, 60, 150, 250, 250 }
 
 function direct.clear()
-    hud.clear()
     active = nil
 end
 
@@ -49,35 +47,10 @@ local function matches(s, index, id)
         and (id ~= nil or slots.unarmed(s))
 end
 
-function direct.sample(pc, adapter, separate_palette)
+function direct.sample(pc, adapter)
     if not active or not pc then return end
     local index = adapter.selected_weapon_index(pc)
-    if not index then return end
-    if index == active.index then
-        if separate_palette or hud.attached() then return end
-        if active.retry and active.retry > 0 then
-            active.retry = active.retry - 1
-            return
-        end
-        local visible = hud.ready(pc, active.address)
-        if visible == false then return end
-        active.retry = 30
-        if not visible then return end
-        local ctx = adapter.get_context()
-        local s = ctx and adapter.tool_snapshot(ctx)
-        if s and s.address == active.address and matches(s, index, active.id) and adapter.tool_actor_ready(s, index) then
-            local ok, shown = pcall(hud.show, pc, s)
-            if ok and shown then active.retry = nil
-            else
-                hud.clear()
-                if not active.warned then
-                    active.warned = true
-                    require("SmartUtilities.log").write("Tool HUD unavailable: %s", tostring(shown))
-                end
-            end
-        end
-        return
-    end
+    if not index or index == active.index then return end
     local previous = active
     direct.clear()
     -- Scrolling from an extra index can land on another extra slot, even

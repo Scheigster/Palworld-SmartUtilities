@@ -24,7 +24,7 @@ def test_deploy_copy_preserve_and_link(tmp_path):
                     "-PalworldDir", str(tmp_path)], check=True)
     assert (mods / "SLib/Scripts/SLib/pal_ui.lua").is_file()
     run()
-    for module in ("i18n", "journal", "json", "pals", "pal_picker", "pal_status", "pal_controls", "hud", "shortcuts", "targets"):
+    for module in ("i18n", "journal", "json", "pals", "pal_picker", "pal_status", "pal_controls", "hud", "input", "gestures", "shortcuts", "targets"):
         assert (mods / f"SLib/Scripts/SLib/{module}.lua").is_file()
     assert (target / "main.lua").exists()
     for name in ("Combat.dll", "MinHook-LICENSE.txt"):
@@ -55,28 +55,29 @@ def test_deploy_rejects_duplicate_legacy_installation(tmp_path):
     assert not (mods / "PalSchema").exists()
 
 
-def test_main_requires_slib_1_11(lua):
+def test_main_requires_slib_1_12(lua):
     main_lua = (REPO_ROOT / "Scripts/main.lua").as_posix()
     lua.execute(f"""
-        package.loaded["SLib.version"] = {{ major = 1, minor = 10 }}
+        package.loaded["SLib.version"] = {{ major = 1, minor = 11 }}
         printed = {{}}
         print = function(msg) printed[#printed + 1] = tostring(msg) end
         dofile("{main_lua}")
-        assert(#printed == 1 and printed[1]:find("SLib 1.11", 1, true))
+        assert(#printed == 1 and printed[1]:find("SLib 1.12", 1, true))
     """)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows deployment")
-def test_deploy_refuses_slib_older_than_1_11(tmp_path):
+def test_deploy_refuses_slib_older_than_1_12(tmp_path):
     mods = tmp_path / "Mods/NativeMods/UE4SS/Mods"
     lib = mods / "SLib/Scripts/SLib"
     lib.mkdir(parents=True)
     (lib / "pal_ui.lua").write_text("return {}")
-    (lib / "inventory_view.lua").write_text("return {}")
-    (lib / "version.lua").write_text("return { major = 1, minor = 10 }")
+    for module in ("inventory_view", "input", "gestures"):
+        (lib / f"{module}.lua").write_text("return {}")
+    (lib / "version.lua").write_text("return { major = 1, minor = 11 }")
     result = subprocess.run(["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "Deploy-Mod.ps1"),
                              "-PalworldDir", str(tmp_path)], check=False, capture_output=True)
-    assert result.returncode and b"SLib 1.11" in result.stderr
+    assert result.returncode and b"SLib 1.12" in result.stderr
     assert not (mods / "SmartUtilities").exists()
 
 

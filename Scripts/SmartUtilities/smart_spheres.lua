@@ -136,7 +136,7 @@ local function pressed_alone(pc)
     return true
 end
 
-function smart.sample(ctx, cfg, lang, blocked, visibility_only, defer_search)
+function smart.sample(ctx, cfg, lang, blocked, visibility_only, defer_search, controller)
     -- The HUD callback may display a new suggestion, never advance the loadout.
     if visibility_only and sphere_jump then return end
     if not cfg.smart_spheres or not ctx then
@@ -200,7 +200,7 @@ function smart.sample(ctx, cfg, lang, blocked, visibility_only, defer_search)
     end
     if sphere_anchor and sphere_anchor.visible and not sphere_jump then
         sphere_anchor.visible = sphere_prompt.show(sphere_anchor.target, sphere_anchor.choice, lang, log,
-            sphere_binding.caption, adapter.sphere_texture)
+            sphere_binding.caption, adapter.sphere_texture, controller and not custom_key)
     else
         sphere_prompt.hide()
     end

@@ -7,73 +7,24 @@ local hud = require("SLib.hud")
 local sessions = require("SLib.session")
 local slots = require("SmartUtilities.tool_slots")
 local log = require("SmartUtilities.log").write
+local input = require("SLib.input")
+local gestures = require("SLib.gestures")
 local pad = {}
 pad.__index = pad
+local limits = {tap=180, click=300, gap=300, hold=350}
 
-local single_ms, click_ms, gap_ms = 180, 300, 300
-
-function pad.stick_button(trace)
-    local started, deadline, double, mode, last_tap, single
-    local ignored = true
-    return function(frame)
-        local now = frame.ms
-        local quick = frame.ls_tap and not last_tap
-        last_tap = frame.ls_tap
-        if frame.blocked or frame.wheel or frame.y or frame.lb or frame.rb or frame.lt
-            or type(frame.dash_hold) ~= "boolean" or frame.dash_hold ~= mode then
-            started, deadline, double, mode = nil, nil, nil, frame.dash_hold
-            ignored = true
-        end
-        if ignored then
-            ignored = frame.ls
-            return
-        end
-        if deadline and now > deadline then
-            deadline = nil
-            if mode and single then
-                if frame.ls then started, double = now, false
-                elseif quick then deadline = now + gap_ms end
-                return "mount"
-            end
-        end
-        if frame.ls then
-            if quick and started then
-                -- Unreal saw a release and a new press between two down samples.
-                double, started = now - started <= click_ms, now
-            elseif not started then
-                started, double, deadline = now, deadline ~= nil, nil
-            elseif not mode and now - started >= 350 then
-                ignored, started = true, nil
-                return "mount"
-            end
-        elseif started or quick then
-            local elapsed = started and now - started or 0
-            local second = started and double or deadline ~= nil
-            started = nil
-            if trace then trace("Gamepad POC: L3 %.0f ms, second=%s", elapsed, tostring(second)) end
-            if elapsed <= click_ms then
-                if second then deadline = nil return "air" end
-                single, deadline = elapsed <= single_ms, now + gap_ms
-            end
-        end
-    end
-end
-
-function pad.open(root)
-    local marker = io.open(root .. "/gamepad-poc.enabled", "r")
-    if not marker then return end
-    marker:close()
+function pad.open()
     return setmetatable({tag=FName("SmartUtilitiesGamepad"), ls={KeyName=FName("Gamepad_LeftThumbstick")}}, pad)
 end
 
 function pad:configure(cfg, key)
     if not cfg.utility_tools or key == false then return end
     key = key or "V"
-    if type(key) ~= "string" then return log("Gamepad POC: invalid palette_key") end
+    if type(key) ~= "string" then return log("Invalid palette_key") end
     key = key:upper()
     local binding = shortcuts.resolve({master_key=cfg.master_key, custom_master=cfg.custom_master,
         mode_palette="master", key_palette=key}, {{id="palette", linked="palette"}})
-    if not binding then return log("Gamepad POC: invalid palette_key") end
+    if not binding then return log("Invalid palette_key") end
     for action, name in pairs(cfg.linked) do
         if name == binding.linked.palette then return log("Palette key already used by %s", action) end
     end
@@ -136,15 +87,39 @@ function pad:sample_keyboard(pc, context)
     if not press.scope:matches(ctx) or down == nil or not hud.owned(self.panel, pc)
         or not self.panel:IsActivated() then return self:reset() end
     self.wheel = true
-    if not down then
-        local choice = press.page.rows and press.page:choice(adapter.tool_snapshot(ctx))
-        self:release()
-        if choice then
+    if not down then return self:commit(ctx) end
+    return self:navigate(ctx)
+end
+
+function pad:commit(ctx)
+    local press = self.press
+    local page = press.page
+    local choice = page and page.rows and page:choice(adapter.tool_snapshot(ctx))
+    self:release()
+    self.y_ready = true
+    if choice then
+        if press.keyboard then
             self.dismiss = {scope=press.scope, index=slots.by_key[choice].home, until_time=os.clock()+0.6}
-            return "tool_" .. choice, press
         end
-    elseif not press.page:sample(ctx, adapter) then
-        self:reset()
+        return "tool_" .. choice, press
+    end
+    if press.target then return "tool", press end
+end
+
+function pad:navigate(ctx)
+    local press = self.press
+    local page = press.page
+    local tools_open = page.rows ~= nil
+    local ok, live, stow = pcall(page.sample, page, ctx, adapter)
+    if not ok then log("Tool palette unavailable: %s", tostring(live)) end
+    if not ok or not live then return self:reset() end
+    -- Keep CommonUI consuming directions so they cannot reach spheres or building.
+    if not press.keyboard and tools_open ~= (page.rows ~= nil) then
+        press.shooter:SetDisableChangeWeaponFlag(self.tag, not tools_open)
+    end
+    if stow then
+        press.stowing = true
+        return "tool_" .. stow, press
     end
 end
 
@@ -153,57 +128,45 @@ function pad:reset()
     ui.hide()
     self.panel, self.hint_at, self.dismiss, self.escape = nil, nil, nil, nil
     self.y_ready = false
-    self.tracking, self.neutral, self.down_at = nil, nil, nil
+    self.stick, self.neutral, self.down_at = nil, nil, nil
 end
 
 function pad:sample_stick(pc, context)
     local ls = shortcuts.held(pc, "Gamepad_LeftThumbstick")
     if ls == nil then return self:reset() end
-    local quick = (not ls or self.down_at ~= nil) and ue.safe(function()
-        return pc:WasInputKeyJustPressed(self.ls) and pc:WasInputKeyJustReleased(self.ls)
-    end)
-    if not self.tracking and not ls and not quick then
+    local quick = (not ls or self.down_at ~= nil) and input.both_edges(pc, self.ls)
+    if not self.stick and ls and not self.neutral then return end
+    if not self.stick and not ls and not quick then
         self.neutral = true
         return
     end
-    -- Sprint can stall the game thread after Unreal has sampled the button.
-    -- Timestamp both edges on the controller's frame clock, before that stall.
-    local seconds = ue.safe(function() return pc:GetGameTimeSinceCreation() end)
-    if not seconds then
-        self.tracking, self.neutral, self.down_at = nil, false, nil
+    local now = input.frame_ms(pc)
+    if not now or not context() then
+        self.stick, self.neutral, self.down_at = nil, false, nil
         return
     end
-    local now = math.floor(seconds * 1000 + 0.5)
-    if not self.tracking or now > self.tracking then
-        if not ls and not quick then
-            self.tracking, self.neutral = nil, true
-            return
-        end
-        if not self.neutral then return end
-        self.stick, self.down_at = pad.stick_button(log), nil
-    end
-    if not context() then
-        self.tracking, self.neutral = nil, not ls
-        return
-    end
-    local mode = ue.safe(function() return FindFirstOf("PalOptionSubsystem"):GetPadSettings().bIsDashHold end)
-    if self.neutral then
-        self.stick({ms=now, ls=false, dash_hold=mode})
+    local mode = input.dash_hold()
+    if not self.stick then
+        if not self.neutral or mode == nil then return end
+        self.stick, self.mode, self.down_at = gestures.button(limits), mode, nil
         self.neutral = false
+    elseif mode ~= self.mode then
+        self.stick, self.neutral, self.down_at = nil, not ls, nil
+        return
     end
-    if ls or quick then self.tracking = now + 500 end
-    local action = self.stick({ms=now, ls=ls, ls_tap=quick, dash_hold=mode})
-    -- Stop polling the world and settings once a sustained sprint is unambiguous.
+    local gesture, tracking = self.stick(now, ls, quick)
     if not ls then self.down_at = nil
     elseif not self.down_at or quick then self.down_at = now end
-    if action or (ls and mode and now - self.down_at > click_ms) then
-        self.tracking, self.neutral, self.down_at = nil, not ls, nil
+    -- A sustained hold-to-sprint is no longer a candidate for either click.
+    if not tracking or (ls and mode and now - self.down_at > limits.click) then
+        self.stick, self.neutral, self.down_at = nil, not ls, nil
     end
-    return action
+    if gesture == "double" then return "air" end
+    if gesture == (mode and "tap" or "hold") then return "mount" end
 end
 
 function pad:guide(pc, cfg, context, grapple, lang)
-    if not cfg.utility_tools or not cfg.grapple_hold_ms or not self.lt or self.wheel then
+    if not self.controller or not cfg.utility_tools or not cfg.grapple_hold_ms or not self.lt or self.wheel then
         self.hint_at = nil
         return ui.hide()
     end
@@ -216,27 +179,13 @@ function pad:guide(pc, cfg, context, grapple, lang)
     if self.hint_at and now < self.hint_at then return end
     self.hint_at = now + 0.15
     local ctx = context()
-    local plan = ctx and hold.plan(adapter.tool_snapshot(ctx), adapter.movement(ctx))
+    local plan = ctx and hold.plan(adapter.tool_snapshot(ctx), adapter.movement(ctx), true)
     if plan and plan.borrowed then return ui.hint(pc, lang, false) end
     ui.hide()
 end
 
 function pad:sample(pc, cfg, context, target)
-    -- Let the native cycle finish writing the neighbor's status before refreshing the gauge.
     local press = self.press
-    if press and press.refresh_party then
-        local scope = press.refresh_party
-        press.refresh_party = nil
-        local ctx = adapter.get_context()
-        if scope:matches(ctx) and ue.safe(function() return ctx.holder:GetSelectedOtomoID() end) == press.pal then
-            local gauge = hud.party(ctx.pc)
-            -- Update Otomo List only refreshes portraits. Status follows the cached index.
-            if gauge and gauge.CachedSelectedOtomoIndex ~= press.pal then
-                local ok, err = pcall(function() gauge["On Update Otomo Index"]() end)
-                if not ok then log("Gamepad POC: Pal status refresh failed: %s", tostring(err)) end
-            end
-        end
-    end
     local y = shortcuts.held(pc, "Gamepad_FaceButton_Top")
     self.lt = shortcuts.held(pc, "Gamepad_LeftTrigger")
     self.wheel = false
@@ -260,7 +209,7 @@ function pad:sample(pc, cfg, context, target)
     if self.press and self.press.keyboard then return self:sample_keyboard(pc, context) end
     if y == nil then return self:reset() end
     if cfg.utility_tools and (y or self.press) then
-        self.tracking, self.neutral = nil, false
+        self.stick, self.neutral, self.down_at = nil, false, nil
         local lt = self.lt
         if not press and not self.y_ready then return end
         self.y_ready = false
@@ -269,7 +218,10 @@ function pad:sample(pc, cfg, context, target)
             press.y = y
             if not lt then press.allowed = false end
             if not lt and not y then self:release() self.y_ready = true end
-            if press.allowed and tap then return "toggle", press end
+            if press.allowed and (tap or (press.return_on_release and not y)) then
+                press.return_on_release = nil
+                return "toggle", press
+            end
             if press.allowed and press.restore then return "resume", press end
             return
         end
@@ -289,11 +241,10 @@ function pad:sample(pc, cfg, context, target)
             local state = on_foot and adapter.tool_snapshot(ctx)
             local holding_tool = state and state.direct and state.index >= 6
             local hit = not lt and not wheel and not holding_tool and target(ctx)
-            local grapple = cfg.grapple_hold_ms and on_foot and hold.plan(state, adapter.movement(ctx))
+            local grapple = cfg.grapple_hold_ms and on_foot and hold.plan(state, adapter.movement(ctx), true)
             if lt and not grapple then return end
             press = {pc=pc, shooter=owner.ShooterComponent, target=hit, allowed=true, gamepad=true,
-                grapple=grapple, on_foot=on_foot, started=os.clock(), holder=ctx.holder_id,
-                pal=not self.native_cycle and ue.safe(function() return ctx.holder:GetSelectedOtomoID() end)}
+                grapple=grapple, on_foot=on_foot}
             self.press = press
             if hit then press.shooter:SetDisableChangeWeaponFlag(self.tag, true) end
             if grapple then pc:SetDisableAimInputFlag(self.tag, true) end
@@ -301,13 +252,7 @@ function pad:sample(pc, cfg, context, target)
             press.target = nil
             press.shooter:SetDisableChangeWeaponFlag(self.tag, false)
         end
-        if press.started and (wheel or (y and not lt and os.clock() - press.started > 0.5)) then
-            log("Gamepad POC: Y held %.0f ms, native weapon list=%s, selecting=%s, on foot=%s",
-                (os.clock() - press.started)*1000, tostring(wheel),
-                tostring(ue.safe(function() return pc:IsSelectingBullet() end)), tostring(press.on_foot))
-            press.started = nil
-        end
-        if wheel and y and press.on_foot and not lt and not press.no_page then
+        if wheel and y and press.on_foot and not lt and not self.no_pages and not press.no_page then
             if not press.page then
                 press.page = ui.page(adapter.tool_snapshot(ctx))
                 if press.page then
@@ -315,20 +260,7 @@ function pad:sample(pc, cfg, context, target)
                     pc:SetDisableSelectingBulletFlag(self.tag, true)
                 else press.no_page = true end
             end
-            if press.page then
-                local tools_open = press.page.rows ~= nil
-                local ok, live, stow = pcall(press.page.sample, press.page, ctx, adapter)
-                if not ok then log("Gamepad palette unavailable: %s", tostring(live)) end
-                if not ok or not live then return self:reset() end
-                -- Keep vanilla consuming D-pad events so they don't reach spheres or building.
-                if tools_open ~= (press.page.rows ~= nil) then
-                    press.shooter:SetDisableChangeWeaponFlag(self.tag, not tools_open)
-                end
-                if stow then
-                    press.stowing = true
-                    return "tool_" .. stow, press
-                end
-            end
+            if press.page then return self:navigate(ctx) end
         elseif press.page and y and not wheel then
             return self:reset()
         end
@@ -340,11 +272,7 @@ function pad:sample(pc, cfg, context, target)
             pc:SetDisableSelectingBulletFlag(self.tag, true)
             return "grapple", press
         elseif not y then
-            local choice = press.page and press.page.rows and press.page:choice(adapter.tool_snapshot(ctx))
-            self:release()
-            self.y_ready = true
-            if choice then return "tool_" .. choice, press end
-            if press.target then return "tool", press end
+            return self:commit(ctx)
         end
         return
     end
