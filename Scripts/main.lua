@@ -1056,7 +1056,7 @@ local function bind_master()
                 start_polling(true)
             end
             inventory.sample(input_pc)
-            palbox.sample()
+            palbox.sample(tick)
             if cfg.utility_pals or cfg.utility_tools then sample_master() end
             pad.controller = input.gamepad(input_pc)
             if input_pc then sample_pad() end
