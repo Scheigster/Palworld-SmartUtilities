@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Scheigster/Palworld-SLib
-          ref: edd55eee23140f4a3ab128795007abaff96f2b0e
+          ref: a7556ed70c51c4b1929461f48c92067540ed7492
           path: .deps/Palworld-SLib
           ssh-key: ${{ secrets.SLIB_READ_KEY }}
           persist-credentials: false
@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Scheigster/Palworld-Mods
-          ref: ee1ecb37be0d534a0eb8a5ddc97ff15e29e0acb9
+          ref: d37dcc551235b3feac6b95fd349fe146990be114
           path: .deps/Palworld-Mods
           ssh-key: ${{ secrets.PALWORLD_MODS_READ_KEY }}
           persist-credentials: false
