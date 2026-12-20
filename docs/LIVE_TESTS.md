@@ -1,6 +1,6 @@
 # Live tests — SmartUtilities
 
-The [shared procedure](../../PalworldMods/docs/LIVE_TESTS.md) covers setting up UEBridge 1.2.0, starting an isolated session with `launch`, opening the `view` window, driving save copies, and stopping with `quit`. Keep that procedure in the shared guide.
+The [shared procedure](https://github.com/Scheigster/PalworldMods/blob/main/docs/LIVE_TESTS.md) covers setting up UEBridge 1.2.0, starting an isolated session with `launch`, opening the `view` window, driving save copies, and stopping with `quit`. Keep that procedure in the shared guide.
 
 This guide covers the scenarios, autosave probe, and observations specific to SmartUtilities.
 
@@ -108,7 +108,7 @@ The final driver quit completed. Both reserved copies, the mod tree and settings
 
 ## Pal controls, HUD and input, December 18, 2026
 
-Follow the [vanilla UI procedure](../../PalworldMods/docs/VANILLA_UI.md). Compare Smart Utilities 631436b with SLib 1.9 to the migration to [SLib 1.10](https://github.com/Scheigster/PalworldSLib/blob/8d838c7bf878e6d34f8a32dee7fd796f8f860702/docs/CONTROLS.md). Use the same restored full solo copy for both runs. Steam 1.1 build 27199634, English, 2560 × 1440, 1920 × 1080 layout units, PalboxSearchbar, PalBoxReorganized128x30, Base Monitor, Pal Dumper and the matching Sphere Pouch lab. Restart the process between runs. Keep captures and backups private.
+Follow the [vanilla UI procedure](https://github.com/Scheigster/PalworldMods/blob/main/docs/VANILLA_UI.md). Compare Smart Utilities 631436b with SLib 1.9 to the migration to [SLib 1.10](https://github.com/Scheigster/PalworldSLib/blob/8d838c7bf878e6d34f8a32dee7fd796f8f860702/docs/CONTROLS.md). Use the same restored full solo copy for both runs. Steam 1.1 build 27199634, English, 2560 × 1440, 1920 × 1080 layout units, PalboxSearchbar, PalBoxReorganized128x30, Base Monitor, Pal Dumper and the matching Sphere Pouch lab. Restart the process between runs. Keep captures and backups private.
 
 1. At the base, compare the selected combat Pal and both utility portraits in the local party gauge. From UEBridge, attempting another party claim while Smart Utilities used the gauge returned nil. Two requests on the first mount skill row yielded opacity 1, 0, 0, 1 before masking, while masked, after one release and after both. This tests the real widget without riding. Changing native weapon index 1 to 2 resolved the panel bound to the current loadout and its visible VerticalBox_List.
 2. Open the Palbox through the native capsule. Capture the four utility slots. In the probe state, mount the picker on the same live screen with assignments disabled. The root stayed in CanvasPanel_0 of WBP_IngameMenu_PalBox. Both runs showed 19 Ground choices. Highlighting row five used the native Pal detail. Trigger the Passives button, advance to page two, then sort by name. Chillet came first on page one. Focusing search suspended cancel and blocked shortcuts. The Starryon query survived a speed sort and closing returned keyboard focus to Ground.
@@ -160,7 +160,7 @@ Use the shared live driver and its visible read-only viewer. Configure the `full
 
 ```powershell
 ./tools/Build-SlateInput.ps1 -TestWorld $guid -Output "$env:TEMP/slate.dll"
-$python = "../PalworldMods/.venv-live/Scripts/python.exe"
+$python = "../../.venv-live/Scripts/python.exe"
 & $python tools/live.py launch
 & $python tools/live.py load full
 & $python tools/slate_input.py "$env:TEMP/slate.dll" both
@@ -181,7 +181,7 @@ On a backed-up solo clone with the matching Sphere Pouch lab, compare Smart Sphe
 
 ## In-game interfaces
 
-Follow the [shared vanilla UI integration procedure](../../PalworldMods/docs/VANILLA_UI.md). For Smart Spheres, compare a wild Pal and an Alpha Pal with several sphere types available and a sphere other than the recommended one equipped. Check the prompt under the former's HP bar and on the latter's boss bar. Move the crosshair away until the bar closes, aim at the target again, then switch between the two Pals. Check bar visibility, Pal identity, and recommendation together. Equipping the recommended sphere should hide only the prompt.
+Follow the [shared vanilla UI integration procedure](https://github.com/Scheigster/PalworldMods/blob/main/docs/VANILLA_UI.md). For Smart Spheres, compare a wild Pal and an Alpha Pal with several sphere types available and a sphere other than the recommended one equipped. Check the prompt under the former's HP bar and on the latter's boss bar. Move the crosshair away until the bar closes, aim at the target again, then switch between the two Pals. Check bar visibility, Pal identity, and recommendation together. Equipping the recommended sphere should hide only the prompt.
 
 ### Inventory coexistence, December 18, 2026
 
@@ -296,7 +296,7 @@ Test on “SU Palbox Pleine” (Steam 1.1 build 27199634, French, 2560 × 1440, 
 
 ## SmartUtilities scenarios
 
-Run from the root of `Palworld-SmartUtilities` with the shared `PalworldMods` virtual environment. `tools/live.py` resolves `PALWORLD_MODS_ROOT` or `../PalworldMods` and reads `PalworldMods/live.local.toml` unless overridden locally. The commands start in the world under test and return there on success. Use `--label` to name the archive.
+Run from the root of `Palworld-SmartUtilities` with the shared `PalworldMods` virtual environment. `tools/live.py` resolves `PALWORLD_MODS_ROOT` or the workspace root (`../..` under `MyMods`, or `../PalworldMods` for sibling clones) and reads `PalworldMods/live.local.toml` unless overridden locally. The commands start in the world under test and return there on success. Use `--label` to name the archive.
 
 ```powershell
 V:\Projects\PalworldMods\.venv-live\Scripts\python tools/live.py run party-autosave
@@ -433,11 +433,11 @@ Before the filter, the name switched from Anubis to Pyrin Noct for 29 ms or Omas
 
 ## Controller prototype, December 20, 2026
 
-Follow the [shared live test procedure](../../PalworldMods/docs/LIVE_TESTS.md). Use Steam build 27199634 and the backed-up **secondary** copy on the isolated desktop. Stand on foot on clear ground, away from interaction prompts, with no Pal out and several weapons equipped. Use the default gamepad bindings. Build the test DLL for that copy's GUID and a new output path outside the mod.
+Follow the [shared live test procedure](https://github.com/Scheigster/PalworldMods/blob/main/docs/LIVE_TESTS.md). Use Steam build 27199634 and the backed-up **secondary** copy on the isolated desktop. Stand on foot on clear ground, away from interaction prompts, with no Pal out and several weapons equipped. Use the default gamepad bindings. Build the test DLL for that copy's GUID and a new output path outside the mod.
 
 ```powershell
 ./tools/Build-SlateInput.ps1 -TestWorld $secondaryGuid -Output $dll
-$python = "../PalworldMods/.venv-live/Scripts/python"
+$python = "../../.venv-live/Scripts/python"
 & $python tools/gamepad_probe.py $dll
 & $python tools/gamepad_probe.py $dll --stick
 & $python tools/gamepad_probe.py $dll --stick --move

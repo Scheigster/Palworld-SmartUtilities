@@ -268,7 +268,7 @@ pwsh -NoProfile -File ./tools/Build-Release.ps1 -Version 1.0.0 -IncludeSLib
 
 ### Targeted tests
 
-Check Windows deployment, Lua syntax and default controls with the SLib checkout available. For [live tests](docs/LIVE_TESTS.md), use a reserved save copy and the shared tools in `../PalworldMods` or `PALWORLD_MODS_ROOT`.
+Check Windows deployment, Lua syntax and default controls with the SLib checkout available. For [live tests](docs/LIVE_TESTS.md), use a reserved save copy and the shared tools in the workspace root (`../..` under `MyMods`, or `../PalworldMods` for sibling clones) or `PALWORLD_MODS_ROOT`.
 
 ```pwsh
 python -m pip install pytest lupa
