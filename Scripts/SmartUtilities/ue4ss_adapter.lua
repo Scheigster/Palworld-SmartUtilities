@@ -2157,7 +2157,10 @@ function adapter.install_combat_cycle_guard(cfg, log_fn, pad)
         local press = pad and pad.press
         if press and press.gamepad and not press.used and press.holder == ctx.holder_id
             and press.pal and press.pal >= 0 and press.pal < base and cur ~= nil then
-            if cur ~= press.pal then pcall(function() ctx.pc:SetOtomoSlot(press.pal) end) end
+            if cur ~= press.pal then
+                pcall(function() ctx.pc:SetOtomoSlot(press.pal) end)
+                press.refresh_party = sessions.capture(ctx, "holder_id")
+            end
             return
         end
         if cur ~= nil and (cur >= base or cur < 0) then

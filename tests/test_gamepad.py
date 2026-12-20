@@ -112,8 +112,7 @@ def test_two_complete_stick_clicks_between_samples_still_call_air_once(lua):
     assert frame(700, False) is None
 
 
-@pytest.mark.parametrize("hold", [True, False])
-def test_playable_stick_calls_recalls_and_flies(lua, tmp_path, hold):
+def start_stick(lua, tmp_path, hold):
     from test_pickaxe import start
 
     (tmp_path / "gamepad-poc.enabled").touch()
@@ -130,6 +129,17 @@ def test_playable_stick_calls_recalls_and_flies(lua, tmp_path, hold):
             keys.Gamepad_LeftThumbstick=down
             sample()
         end
+        function frames(ms,down)
+            for i=1,ms,16 do stick(16,down) end
+        end
+        stick(10,false)
+    """)
+
+
+@pytest.mark.parametrize("hold", [True, False])
+def test_playable_stick_calls_recalls_and_flies(lua, tmp_path, hold):
+    start_stick(lua, tmp_path, hold)
+    lua.execute("""
         function mount_gesture()
             stick(20,true)
             if dash_hold then
@@ -140,7 +150,6 @@ def test_playable_stick_calls_recalls_and_flies(lua, tmp_path, hold):
                 stick(10,false)
             end
         end
-        stick(10,false)
         mount_gesture()
         assert(active==5 and not timers[300])
         timers[350]()
@@ -148,6 +157,53 @@ def test_playable_stick_calls_recalls_and_flies(lua, tmp_path, hold):
         mount_gesture()
         assert(active==-1 and not riding)
         stick(20,true) stick(80,false) stick(120,true) stick(80,false)
+        assert(active==7)
+    """)
+
+
+@pytest.mark.parametrize("hold", [True, False])
+@pytest.mark.parametrize("first,second", [(208, 80), (80, 208), (96, 96)])
+def test_stick_double_click_with_uneven_clicks(lua, tmp_path, hold, first, second):
+    start_stick(lua, tmp_path, hold)
+    lua.globals().first, lua.globals().second = first, second
+    lua.execute("""
+        frames(first,true)
+        frames(96,false)
+        frames(second,true)
+        frames(32,false)
+        assert(active==7, "Air not summoned, slot="..active)
+    """)
+
+
+def test_medium_single_click_still_sprints(lua, tmp_path):
+    start_stick(lua, tmp_path, True)
+    lua.execute("""
+        frames(224,true) frames(480,false)
+        assert(active==-1)
+        frames(80,true) frames(416,false)
+        assert(active==5)
+    """)
+
+
+@pytest.mark.parametrize("hold", [True, False])
+def test_sprint_or_a_long_gap_does_not_count_as_a_double_click(lua, tmp_path, hold):
+    start_stick(lua, tmp_path, hold)
+    lua.execute("""
+        frames(320,true) frames(64,false)
+        frames(208,true) frames(352,false)
+        frames(208,true) frames(352,false)
+        assert(active==-1)
+    """)
+
+
+def test_stick_release_and_repress_in_one_frame(lua, tmp_path):
+    start_stick(lua, tmp_path, False)
+    lua.execute("""
+        function pc:WasInputKeyJustPressed(key) return edge and key.KeyName=="Gamepad_LeftThumbstick" end
+        function pc:WasInputKeyJustReleased(key) return edge and key.KeyName=="Gamepad_LeftThumbstick" end
+        frames(96,true)
+        edge=true stick(16,true) stick(0,true) edge=false
+        frames(96,true) frames(32,false)
         assert(active==7)
     """)
 
@@ -297,21 +353,46 @@ def test_y_toggles_grapple_repeatedly_during_one_aim(lua, tmp_path):
     """)
 
 
-def test_y_reserves_the_selected_pal_only_during_the_press(lua, tmp_path):
+@pytest.mark.parametrize("direction", ["Increment", "Decrement"])
+def test_y_reserves_the_selected_pal_only_during_the_press(lua, tmp_path, direction):
     from test_direct_tools import direct_loadout
 
     (tmp_path / "gamepad-poc.enabled").touch()
     direct_loadout(lua, tmp_path)
     pad_controls(lua)
+    lua.globals().direction = direction
     lua.execute("""
-        local cycle=hooks["/Script/Pal.PalOtomoHolderComponentBase:IncrementSelectOtomoID"]
+        local cycle=hooks["/Script/Pal.PalOtomoHolderComponentBase:"..direction.."SelectOtomoID"]
+        local neighbor=direction=="Increment" and 3 or 1
+        local label, refreshes=2,0
+        local gauge=obj({GetOwningPlayer=function() return pc end,IsVisible=function() return true end,
+            GetParent=function() return pc end})
+        gauge["Update Otomo List"]=function() label=selected refreshes=refreshes+1 end
+        local find=FindAllOf
+        function FindAllOf(n)
+            if n=="WBP_Ingame_PalHPGauge_C" then return {gauge} end
+            return find(n)
+        end
+        local function arrow()
+            selected=neighbor
+            cycle()
+            -- The native cycle can finish updating the label after the holder hook.
+            label=neighbor
+            sample()
+        end
         selected=2
         controls(true,false)
-        selected=3 cycle()
-        assert(selected==2)
+        arrow()
+        assert(selected==2 and label==2, "Pal name no longer matches the selected Pal")
         controls(false,false)
-        selected=3 cycle()
-        assert(selected==3)
+        arrow()
+        assert(selected==neighbor and label==neighbor and refreshes==1)
+        controls(true,false)
+        selected=2
+        cycle()
+        pc.Pawn=obj({})
+        sample()
+        assert(refreshes==1)
     """)
 
 
