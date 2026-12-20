@@ -60,6 +60,8 @@ end
 
 function navigation.release(ui)
     if valid(ui.entry) then pcall(function() ui.entry:SetNavigationRuleBase(DOWN, ESCAPE) end) end
+    if valid(ui.first_pal) then pcall(function() ui.first_pal:SetNavigationRuleBase(UP, ESCAPE) end) end
+    ui.first_pal = nil
     if active(ui) then pcall(function() ui.dialog:OnCancelAction() end) end
     ui.entry, ui.dialog, ui.parameter, ui.routed = nil, nil, nil, nil
 end
@@ -78,6 +80,14 @@ function navigation.slots(ui)
     if ui.team or ui.busy or ui.pick then return end
     local entry = preset(ui)
     if not entry then return end
+    -- The outer PalList owns vanilla's custom wrap. Only route its inner button.
+    local first = safe(function()
+        local button = ui.screen.WBP_IngameMenu_PalBox_PalList_0.WBP_PalInvisibleButton
+        if valid(button) then return button end
+    end)
+    local wrap = first and safe(function()
+        return not valid(first.Navigation) or first.Navigation.Up.Rule == ESCAPE
+    end)
     local cells = {}
     for _, cell in pairs(ui.cells) do
         if cell.row.unlocked or cell.row.pal then cells[#cells + 1] = cell end
@@ -93,8 +103,13 @@ function navigation.slots(ui)
             else
                 route(entry, DOWN, button)
                 ui.entry = entry
+                if wrap then
+                    route(first, UP, button)
+                    ui.first_pal = first
+                end
             end
             route(button, UP, entry)
+            if first then route(button, DOWN, first) end
             previous = button
         end
     end

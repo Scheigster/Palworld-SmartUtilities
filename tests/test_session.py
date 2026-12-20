@@ -486,20 +486,30 @@ def test_palbox_navigation_connects_the_last_preset_to_utility_slots(lua, tmp_pa
             w.WBP_PalInvisibleButton=button()
             return w
         end
-        local preset,batch=button(),button()
+        local preset,batch,top=button(),button(),button()
+        screen.WBP_IngameMenu_PalBox_PalList_0=obj({WBP_PalInvisibleButton=top})
         screen.WBP_CommonButton_Preset=obj({WBP_PalInvisibleButton=preset,IsVisible=function() return true end})
         screen.WBP_CommonButton_Preset_1=obj({WBP_PalInvisibleButton=batch,IsVisible=function() return camp end})
         screen.SizeBox_PresetButton_1=screen.WBP_CommonButton_Preset_1
         open_box()
         local last=camp and batch or preset
         local cursor=last[3]
+        assert(top[2]==team[5].WBP_PalInvisibleButton, "Up from the first Pal skipped the utility row")
         for i=5,8 do
             assert(cursor==team[i].WBP_PalInvisibleButton and cursor[2]==last)
+            assert(cursor[3]==top)
             cursor=cursor[1]
         end
         assert(team[8].WBP_PalInvisibleButton[0]==team[7].WBP_PalInvisibleButton)
         close_box()
-        assert(last[3]==0)
+        assert(last[3]==0 and top[2]==0)
+        local other=button()
+        top.Navigation=obj({Up={Rule=1}})
+        top[2]=other
+        open_box()
+        assert(top[2]==other, "overrode an existing navigation rule")
+        close_box()
+        assert(top[2]==other)
     """)
 
 
