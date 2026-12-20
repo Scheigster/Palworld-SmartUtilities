@@ -4,6 +4,8 @@ Target single-player Palworld 1.1 on Windows (Steam build 27199634), UE4SS v4.0.
 
 Write repository and GitHub content in English, including code, comments, configuration, READMEs, docs, commits, issues, labels, milestones, pull requests, reviews, discussions and release notes. Keep localized resources and player-facing translations in their target languages. Reply to the user in French.
 
+Follow the [commit and release policy](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/RELEASES.md). Use English Conventional Commits with an imperative title of at most 72 characters. Before publication, prepare separate technical and player drafts and wait for approval of both texts for the exact revision and version.
+
 For issue creation, substantial revision or triage, follow the shared issue-writing guide with English prose and headings ("User impact" and "Acceptance criteria"). Keep attribution, type, readiness and priority conventions. Preserve quoted evidence and third-party authorship.
 
 Update both English and French when changing player-facing text.

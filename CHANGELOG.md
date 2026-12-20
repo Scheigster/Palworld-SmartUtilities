@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-Requires SLib 1.12 or later in the 1.x series.
+### Features
 
-- Call mounts, equip tools and aim the grapple with a controller. Key guides follow the current device and sprint setting.
-- Browse equipped tools with Y / Triangle or the master key and V. Weapon rows stay separate.
-- Switch from an aimed fishing rod to the grapple and back without interfering with an active cast or catch.
+- Handle controller mount gestures using frame time and the player's sprint setting. Update prompts when the device changes. Requires SLib 1.12 or later in the 1.x series. [Input timing](https://github.com/Scheigster/Palworld-SmartUtilities/commit/e4a98b1914fd8f82457d6382e03b1e0d3b366eec) · [Integration](https://github.com/Scheigster/Palworld-SmartUtilities/pull/3)
+- Share a dedicated tool palette across keyboard and controller. Filter Pal cycling during navigation. [Palette](https://github.com/Scheigster/Palworld-SmartUtilities/commit/8eb27a0b159c74cf69c4ab5d3acffa9b3fc8eaa8) · [Native filter](https://github.com/Scheigster/Palworld-SmartUtilities/commit/7cf2704329beb157c05b0cae9ca5c5fce441ad56)
+- Allow grapple switching from an aimed fishing rod while guarding active casts and catches. [Grapple integration](https://github.com/Scheigster/Palworld-SmartUtilities/pull/3)
 
 ## 1.0.0 (2026-12-19)
 
