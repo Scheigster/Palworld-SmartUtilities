@@ -166,7 +166,7 @@ local function shortcut_block(ctx)
     return shortcut_context_block(ctx)
 end
 
-local function delayed(ms, fn, origin)
+local function delayed(ms, fn, origin, refresh)
     local ticket = { inventory = origin and inventory.current(origin) and origin.session or nil }
     local function resume()
         local ctx = adapter.get_context()
@@ -182,7 +182,10 @@ local function delayed(ms, fn, origin)
         if operation ~= ticket then return end
         local ok, err = pcall(resume)
         -- A chained readback already owns the next ticket.
-        if operation == ticket then set_operation(nil) end
+        if operation == ticket then
+            set_operation(nil)
+            if ok and refresh and inventory.current(origin) then refresh() end
+        end
         if not ok then error(err, 0) end
     end)
     set_operation(ticket)
@@ -550,10 +553,14 @@ local function submit_tool(ui, action, choice)
     if operation or blocked(ctx) or not inventory.current(ui) or not adapter.inventory_input(ctx) then return end
     if not cfg.utility_tools and (not choice or choice.source or not choice.expected) then return end
     if not ui.session:begin() then return end
+    ui.busy = true
     pending = nil
     local ok, err = pcall(tools.run, action, ctx, root, adapter, notify, log,
-        function(ms, fn) delayed(ms, fn, ui) end, choice)
-    if not operation or operation.inventory ~= ui.session then ui.session:finish() end
+        function(ms, fn) delayed(ms, fn, ui, choice.quick and ui.refresh) end, choice)
+    if not operation or operation.inventory ~= ui.session then
+        ui.session:finish()
+        ui.busy = operation ~= nil
+    end
     if not ok then error(err, 0) end
 end
 

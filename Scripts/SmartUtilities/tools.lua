@@ -314,6 +314,15 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             tostring(s.selected), tostring(s.held or s.hand_actor))
         return notify(block_reason)
     end
+    -- Native removal can leave the journal pointing at an empty tool slot.
+    -- Stage only the exact tool's return. The edit below validates both
+    -- endpoints before persisting the empty slot and the pending transfer.
+    if editing and s.direct and not rec.legacy and not rec.edit and not rec.swap and not rec.last_swap
+        and choice and choice.source and choice.id and rec.slots[tostring(choice.home)] == choice.id
+        and s.items[choice.source] and s.items[choice.source].id == choice.id
+        and s.items[choice.home] and not s.items[choice.home].id then
+        assign(rec, choice.home, nil)
+    end
     local reconciled, result = reconcile(rec, s, path)
     if not reconciled then
         if result == "tool_missing" then return notify(result, pending.index + 1) end

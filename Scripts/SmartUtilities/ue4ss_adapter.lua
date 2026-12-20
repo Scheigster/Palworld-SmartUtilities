@@ -607,6 +607,18 @@ function adapter.drag_source(widget, state)
     end)
 end
 
+function adapter.bag_tool(widget, state)
+    local slot = adapter.inventory_slot(widget)
+    return safe(function()
+        if not is_valid(slot) or slot:IsEmpty() ~= false or slot:GetStackCount() ~= 1 then return end
+        local source = tool_index(state, slot:GetSlotId())
+        if not source or source >= 0 then return end
+        local item = slot:GetItemId()
+        local name = to_text(item.StaticId)
+        if tool_slots.is_tool(name) then return { source = source, id = item_identity(item), name = name } end
+    end)
+end
+
 function adapter.drop_destination(widget, state)
     local slot = adapter.inventory_slot(widget)
     return safe(function()

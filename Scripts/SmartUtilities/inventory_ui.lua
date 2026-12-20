@@ -64,15 +64,15 @@ local function icon(ui, panel, role, item)
     add(panel, image, 3, 3, 86, 86, 3)
 end
 
-local function choice(ui, role, other, lifted, snapshot)
-    local state = snapshot or ui.state
+local function choice(ui, role, other, options)
+    local state = options.snapshot or ui.state
     local id = other and state.items[other].id
-    local payload = { home = role.home, lifted = lifted, id = id,
+    local payload = { home = role.home, lifted = options.lifted, id = id, quick = options.quick,
         expected = state.items[role.home] and state.items[role.home].id, address = state.address,
         container = state.id, bag = state.bag_id, bag_address = state.bag_address }
     if id then payload.source = other else payload.target = other end
     return function()
-        ui.drag, ui.busy = nil, true
+        ui.drag = nil
         ui.submit(ui, "tool_edit", payload)
     end
 end
@@ -104,7 +104,7 @@ local function drop(ui, role, drag)
             or (source ~= nil and source ~= drag.source) then
             ui.submit(ui, "tool_edit", { invalid_drop = true })
         else
-            choice(ui, role, drag.source, "drag", drag.snapshot)()
+            choice(ui, role, drag.source, { lifted = "drag", snapshot = drag.snapshot })()
         end
         return true
     end
@@ -113,7 +113,7 @@ local function drop(ui, role, drag)
     if not source or not slots.accepts(role.key, state.items[source].name) or state.size ~= 10 then
         ui.submit(ui, "tool_edit", { invalid_drop = true })
     else
-        choice(ui, role, source, true)()
+        choice(ui, role, source, { lifted = true })()
     end
     return true
 end
@@ -206,7 +206,7 @@ local function cell(ui, row)
     view.cell(ui, c, title, function()
         return fallback_button(ui, c, t(ui.lang, role.key), item, index)
     end)
-    if item then c.remove = choice(ui, role) end
+    if item then c.remove = choice(ui, role, nil, { quick = true }) end
 end
 
 local function highlight(c)
@@ -227,7 +227,7 @@ local function destination(ui, c, state, widget)
     local item = state.items[other]
     if ui.withdraw_only and item.id then return end
     if item.id and not slots.accepts(c.role.key, item.name) then return end
-    local submit = choice(ui, c.role, other, nil, state)
+    local submit = choice(ui, c.role, other, { snapshot = state })
     return function()
         if adapter.drop_destination(widget, state) == other then submit() end
     end
@@ -249,10 +249,9 @@ local function click(ui, c)
     end
 end
 
-local function quick_role(ui, state, source)
-    if not source or source >= 0 then return end
+local function quick_role(ui, state, name)
     if adapter.tool_lift(ui.pc, state) ~= nil then return end
-    local role = slots.quick_target(state, state.items[source].name)
+    local role = slots.quick_target(state, name)
     if not role or not ui.claimed[role.home - 5] then return end
     if ui.columns and ui.columns[role.home - 5] == 2 then return end
     return role
@@ -263,16 +262,17 @@ local function quick(ui, widget)
     if not ui.state or ui.state.size ~= 10 then return end
     -- Sorting can rebind a bag button between two display polls.
     local state = ui.state
-    local source = adapter.drag_source(widget, state)
-    if not source then
+    local tool = adapter.bag_tool(widget, state)
+    if not tool then return end
+    local source = tool.source
+    if state.items[source].id ~= tool.id then
         state = adapter.tool_snapshot(ui.ctx, true)
         if not state or state.address ~= ui.state.address or state.bag_address ~= ui.state.bag_address
-            or state.size ~= 10 then return end
-        source = adapter.drag_source(widget, state)
+            or state.size ~= 10 or not state.items[source] or state.items[source].id ~= tool.id then return end
     end
-    local role = quick_role(ui, state, source)
+    local role = quick_role(ui, state, tool.name)
     if not role then return end
-    local assign = choice(ui, role, source, nil, state)
+    local assign = choice(ui, role, source, { quick = true, snapshot = state })
     return function()
         if adapter.drag_source(widget, state) == source then assign() end
     end
@@ -341,8 +341,8 @@ end
 local function matches(ui, press)
     if not press or reserved ~= press or ui ~= press.ui or not valid(press.button)
         or address(press.button) ~= address(ui.page.CurrentSlot) then return false end
-    local source = adapter.drag_source(press.button, ui.state)
-    return source == press.source and ui.state.items[source].id == press.item
+    local tool = adapter.bag_tool(press.button, ui.state)
+    return tool and tool.source == press.source and tool.id == press.item
 end
 
 local function removable(ui, button)
@@ -364,6 +364,16 @@ local function guide(_, param)
     end)
 end
 
+local function reserve_bag(ui, button)
+    if ui.withdraw_only or ui.state.size ~= 10 or button.IsEnableQuickEquip ~= true
+        or address(ui.page.CurrentSlot) ~= address(button) then return end
+    local tool = adapter.bag_tool(button, ui.state)
+    if tool and quick_role(ui, ui.state, tool.name) then
+        reserved = { ui = ui, button = button, source = tool.source, item = tool.id }
+        button.IsEnableQuickEquip = false
+    end
+end
+
 local function hover(ui, button)
     release_button()
     if not ready(ui) then return end
@@ -377,13 +387,7 @@ local function hover(ui, button)
         if not ok then error(err) end
         return
     end
-    if ui.withdraw_only or ui.state.size ~= 10 or button.IsEnableQuickEquip ~= true
-        or address(ui.page.CurrentSlot) ~= address(button) then return end
-    local source = adapter.drag_source(button, ui.state)
-    if quick_role(ui, ui.state, source) then
-        reserved = { ui = ui, button = button, source = source, item = ui.state.items[source].id }
-        button.IsEnableQuickEquip = false
-    end
+    reserve_bag(ui, button)
 end
 
 local function use(ui, button)
@@ -434,7 +438,15 @@ function inventory.poll(ctx, root, lang, keys, submit, busy, refresh, page, with
             installed.guide = pcall(RegisterHook, "/Script/Pal.PalHUDService:ShowCommonItemInfo", guide)
         end
     end
-    return poll(ctx, busy, refresh, page, root, lang, keys, submit, withdraw_only)
+    local result = poll(ctx, busy, refresh, page, root, lang, keys, submit, withdraw_only)
+    -- A swap can change the focused bag item without another hover event.
+    local ui = inventory.active_page()
+    if installed["On Use or Move Slot Input Pad"] and ready(ui) then
+        if reserved and not matches(ui, reserved) then release_button() end
+        local button = ui.page.CurrentSlot
+        if not reserved and valid(button) then reserve_bag(ui, button) end
+    end
+    return result
 end
 
 return inventory

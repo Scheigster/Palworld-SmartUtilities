@@ -151,6 +151,21 @@ def native_buttons(lua, tmp_path):
             hooks[base.."OnMouseButtonUp"](w,{},right)
             assert(w.IsEnableQuickEquip, "button no longer handles vanilla equipment")
         end
+        function focus_bag(slot,gamepad)
+            require("SLib.input").gamepad=function() return gamepad end
+            local w=native_slot(slot)
+            page.CurrentSlot=w
+            hooks[base.."On Hovered Internal"](w)
+            return function()
+                if gamepad then
+                    assert(not w.IsEnableQuickEquip, "Y would equip a weapon")
+                    hooks[base.."On Use or Move Slot Input Pad"](w)
+                else
+                    bag_press(w) bag_release(w)
+                    assert(not vanilla_equips, "right click equipped a weapon")
+                end
+            end
+        end
     """)
 
 
@@ -405,6 +420,98 @@ def test_native_tool_click_lifts_and_cancels_without_moving_the_item(lua, tmp_pa
     """)
 
 
+@pytest.mark.parametrize("gamepad", [False, True])
+def test_quick_equip_returns_the_recorded_tool_after_native_removal(lua, tmp_path, gamepad):
+    stored_axe(lua, tmp_path)
+    lua.execute("""
+        selector.spawnedWeaponsArray={}
+        local weapon=loadout:Get(0).item
+        bag:Get(2).item,loadout:Get(8).item=axe,nil
+        for i=1,6 do timers[150]() end
+        local equip=focus_bag(bag:Get(2),...)
+        equip()
+        assert(loadout:Get(8).item==axe and bag:Get(2):IsEmpty() and swaps==2)
+        assert(loadout:Get(0).item==weapon and exchanges==0)
+        timers[40]()
+    """, gamepad)
+
+
+def test_drag_recovers_the_recorded_pickaxe_from_an_inactive_weapon_slot(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        selector.spawnedWeaponsArray={}
+        drop_on(loadout:Get(4),native[7])
+        timers[150]()
+        assert(loadout:Get(7).item==pick)
+        local rifle=loadout:Get(0).item
+        bag:Get(2).item,loadout:Get(0).item,loadout:Get(7).item=rifle,pick,nil
+        for i=1,6 do timers[150]() end
+        drop_on(loadout:Get(0),native[7])
+        assert(loadout:Get(7).item==pick and loadout:Get(0):IsEmpty())
+        assert(bag:Get(2).item==rifle and swaps==2 and exchanges==0)
+    """)
+
+
+@pytest.mark.parametrize("gamepad", [False, True])
+def test_quick_equip_refuses_a_substitute_even_on_retry(lua, tmp_path, gamepad):
+    stored_axe(lua, tmp_path)
+    journal = next(tmp_path.glob("tools-*.json"))
+    before = journal.read_bytes()
+    lua.execute("""
+        selector.spawnedWeaponsArray={}
+        local other=item("Axe_Steal",702)
+        bag:Get(2).item,loadout:Get(8).item=other,nil
+        for i=1,6 do timers[150]() end
+        local equip=focus_bag(bag:Get(2),...)
+        equip()
+        sample()
+        equip()
+        assert(loadout:Get(8):IsEmpty() and bag:Get(2).item==other and swaps==1 and exchanges==0)
+    """, gamepad)
+    assert journal.read_bytes() == before
+
+
+@pytest.mark.parametrize("gamepad", [False, True])
+def test_quick_equip_after_removal_does_not_wait_for_a_display_poll(lua, tmp_path, gamepad):
+    stored_axe(lua, tmp_path)
+    lua.execute("""
+        local gamepad=...
+        require("SLib.input").gamepad=function() return gamepad end
+        local button=native[8]
+        if gamepad then
+            hooks[base.."On Use or Move Slot Input Pad"](button)
+        else
+            hooks[base.."OnPreviewMouseButtonDown"](button,{},right)
+        end
+        assert(bag:Get(0).item==axe and loadout:Get(8):IsEmpty())
+        local equip=focus_bag(bag:Get(0),gamepad)
+        timers[40]()
+        sample()
+        equip()
+        assert(bag:Get(0):IsEmpty() and loadout:Get(8).item==axe and swaps==3)
+        timers[40]()
+    """, gamepad)
+
+
+@pytest.mark.parametrize("gamepad", [False, True])
+def test_quick_equip_swaps_again_without_leaving_the_bag_button(lua, tmp_path, gamepad):
+    stored_axe(lua, tmp_path)
+    lua.execute("""
+        local second=item("Axe_Steal",702)
+        bag:Get(0).item=second
+        for i=1,6 do timers[150]() end
+        local equip=focus_bag(bag:Get(0),...)
+        equip()
+        assert(loadout:Get(8).item==second and bag:Get(0).item==axe)
+        sample()
+        timers[40]()
+        sample()
+        equip()
+        assert(loadout:Get(8).item==axe and bag:Get(0).item==second and exchanges==2)
+        timers[40]()
+    """, gamepad)
+
+
 def test_controller_quick_equip_and_remove_use_the_utility_slot(lua, tmp_path):
     native_buttons(lua, tmp_path)
     lua.execute("""
@@ -484,16 +591,17 @@ def test_bag_right_click_preempts_equip_and_swaps_the_exact_instances(lua, tmp_p
     """)
 
 
-def test_right_click_resolves_the_live_item_after_sort_before_ui_refresh(lua, tmp_path):
+@pytest.mark.parametrize("gamepad", [False, True])
+def test_quick_equip_resolves_the_live_item_after_sort_before_ui_refresh(lua, tmp_path, gamepad):
     native_buttons(lua, tmp_path)
     lua.execute("""
         local axe=bag:Get(0).item
         bag:Get(3).item,bag:Get(0).item=axe,nil
-        local w=native_slot(bag:Get(3))
-        bag_press(w)
-        bag_release(w)
+        local equip=focus_bag(bag:Get(3),...)
+        sample()
+        equip()
         assert(not vanilla_equips and swaps==1 and loadout:Get(8).item==axe)
-    """)
+    """, gamepad)
 
 
 def test_bag_right_click_leaves_other_items_and_quick_stack_alone(lua, tmp_path):
@@ -1405,7 +1513,7 @@ def test_native_drag_and_removal_of_other_tool_during_borrow(lua, tmp_path):
         buttons.Grapple.IsHovered=function() return true end
         bindings[2]()
         assert(swaps==4 and bag:Get(0).item==tool and loadout:Get(4).item==pick)
-        timers[40]() buttons={} timers[150]()
+        buttons={} timers[40]() timers[150]()
         require("SLib.hud_toast").show=function(message) toast=message end
         buttons.Pickaxe.IsHovered=function() return true end
         bindings[2]()
