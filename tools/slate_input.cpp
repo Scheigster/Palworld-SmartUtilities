@@ -124,6 +124,8 @@ ENTRY(forward_down) { return forward(1.0f); }
 ENTRY(forward_up) { return forward(0.0f); }
 ENTRY(lt_down) { return gamepad(L"Gamepad_LeftTrigger", true); }
 ENTRY(lt_up) { return gamepad(L"Gamepad_LeftTrigger", false); }
+ENTRY(rt_down) { return gamepad(L"Gamepad_RightTrigger", true); }
+ENTRY(rt_up) { return gamepad(L"Gamepad_RightTrigger", false); }
 ENTRY(middle_down) {
     pos = {1280, 660};
     return button(1, true);

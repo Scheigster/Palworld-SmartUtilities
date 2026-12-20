@@ -365,6 +365,7 @@ local function equipment_owner(pc, pawn)
     if is_valid(player) then return player end
     return pawn
 end
+adapter.equipment_owner = equipment_owner
 
 local function loadout_selector(pc, owner)
     local selector = safe(function() return pc:GetLoadoutSelectorComponent() end)
@@ -1794,8 +1795,8 @@ end
 local reserved = { "LeftControl", "RightControl", "LeftAlt", "RightAlt", "LeftShift", "RightShift",
     "Tab", "Escape", "F4", "NumPadZero" }
 
-function adapter.grapple_activity(aim, pc)
-    local left = is_valid(pc) and pressed(pc, "LeftMouseButton") == true
+function adapter.grapple_activity(aim, pc, gamepad)
+    local left = is_valid(pc) and pressed(pc, gamepad and "Gamepad_RightTrigger" or "LeftMouseButton") == true
     local movement = is_valid(aim.pawn) and safe(function() return aim.pawn.CharacterMovement end)
     local pulling
     if is_valid(movement) then pulling = safe(function() return movement:IsGrappling() end) end

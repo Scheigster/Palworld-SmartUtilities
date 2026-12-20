@@ -47,6 +47,8 @@ local session, operation, pending
 local epoch = 0
 local input_pc, master_press, master_unavailable
 local grapple
+local pad = require("SmartUtilities.gamepad").open(root)
+if pad then log("Gamepad POC enabled") end
 -- Leave the first sample to the native sphere gauge binding.
 local aim_ctx, anchor, aim_skip = nil, nil, 1
 local scan = {}
@@ -94,6 +96,7 @@ set_operation(nil)
 local function guarded(fn)
     local ok, err = pcall(fn)
     if not ok then
+        if pad then pad:reset() end
         adapter.guard_orders(nil, log)
         pending = nil
         log("Action failed: %s", tostring(err))
@@ -111,6 +114,7 @@ local function later(ms, fn)
 end
 
 local function cancel(possession_change, ctx)
+    if pad then pad:reset() end
     if grapple then adapter.end_grapple_aim(grapple.aim, log) end
     grapple = nil
     epoch, pending = epoch + 1, nil
@@ -382,14 +386,14 @@ local function mount(ctx, key, switching, expected)
     summon_mount(ctx, index, id)
 end
 
-local function smart(ctx, double)
+local function smart(ctx, double, resolved)
     local movement = adapter.movement(ctx)
     local repeat_tap = double or pending ~= nil
     pending = nil
     if movement.spawned == nil or movement.riding == nil then return notify("failed") end
     local key = manager.smart(movement, repeat_tap, base)
     if key == "recall" then return recall_mount(ctx, movement) end
-    if repeat_tap then return mount(ctx, key) end
+    if resolved or repeat_tap then return mount(ctx, key) end
     local state = adapter.snapshot(ctx, false)
     if not state then return notify("invalid") end
     local pal = manager.find(state.party, slots.index(key, base))
@@ -433,7 +437,7 @@ local function handle(action, press)
     local reason = shortcut_block(ctx)
     if reason then return trace("Shortcut %s ignored: %s", action, reason) end
     if session.conflict then return notify("conflict") end
-    if action == "smart" and press and context_tools then
+    if (action == "smart" or action == "context_tool") and press and context_tools then
         local target = context_target(ctx, press.target)
         if press.target and not resource.same(press.target, target) then return end
         if target then
@@ -787,9 +791,12 @@ local function sample_prompt()
 end
 
 local function begin_grapple(press)
-    if master_press ~= press or not press.allowed or press.used or press.physical or grapple then return end
-    local down, chord = adapter.master_input(input_pc, cfg.master, cfg.linked, true)
-    if not down or chord then return end
+    if not press.allowed or grapple then return end
+    if not press.gamepad then
+        if master_press ~= press or press.used or press.physical then return end
+        local down, chord = adapter.master_input(input_pc, cfg.master, cfg.linked, true)
+        if not down or chord then return end
+    end
     local ctx = adapter.get_context()
     if shortcut_block(ctx) or session.conflict then
         press.used = true
@@ -813,9 +820,9 @@ local function sample_grapple()
         state.skip = (state.skip + 1) % 8
         if state.skip ~= 0 then return end
     end
-    local released = state.press ~= master_press or not state.press.allowed or state.override
+    local released = (not state.press.gamepad and state.press ~= master_press) or not state.press.allowed or state.override
     if state.aim then
-        local left, active = adapter.grapple_activity(state.aim, input_pc)
+        local left, active = adapter.grapple_activity(state.aim, input_pc, state.press.gamepad)
         if hold.update(state, left, active, later) then return end
         if not adapter.same_grapple(state.aim, input_pc) then
             state.override, state.cancelled = nil, true
@@ -912,6 +919,31 @@ local function sample_master(physical)
     end
 end
 
+local function pad_context()
+    if not session or session.conflict or session.inactive or master_press or grapple then return end
+    local ctx = adapter.get_context()
+    if not shortcut_block(ctx) then return ctx end
+end
+
+local function pad_target(ctx)
+    if not context_tools or not anchor or not anchor.ready then return end
+    local hit = context_target(ctx, anchor)
+    if resource.same(anchor, hit) and hit.actionable ~= false
+        and tools.can_draw(adapter.tool_snapshot(ctx), hit.role) then return hit end
+end
+
+local function sample_pad()
+    local action, press = pad:sample(input_pc, cfg, pad_context, pad_target)
+    if not action then return end
+    local ctx = pad_context()
+    if not ctx then return end
+    pending = nil
+    log("Gamepad POC: %s", action)
+    if action == "tool" then return handle("context_tool", press) end
+    if action == "grapple" then return begin_grapple(press) end
+    smart(ctx, action == "air", true)
+end
+
 local function bind_master()
     local registered = {}
     for action, name in pairs(cfg.linked) do
@@ -954,6 +986,7 @@ local function bind_master()
             inventory.sample(input_pc)
             palbox.sample()
             if cfg.utility_pals or cfg.utility_tools then sample_master() end
+            if pad and input_pc then sample_pad() end
             if cfg.utility_tools then sample_grapple() end
             local scanning = context_tools and sample_prompt()
             sample_spheres(false, scanning)

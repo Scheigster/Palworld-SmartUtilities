@@ -110,3 +110,151 @@ def test_two_complete_stick_clicks_between_samples_still_call_air_once(lua):
     assert frame(310, True) == "air"
     assert frame(330, False) is None
     assert frame(700, False) is None
+
+
+@pytest.mark.parametrize("hold", [True, False])
+def test_playable_stick_calls_recalls_and_flies(lua, tmp_path, hold):
+    from test_pickaxe import start
+
+    (tmp_path / "gamepad-poc.enabled").touch()
+    start(lua, tmp_path)
+    lua.globals().dash_hold = hold
+    lua.execute("""
+        local find = FindFirstOf
+        local options = obj({GetPadSettings=function() return {bIsDashHold=dash_hold} end})
+        function FindFirstOf(n) if n=="PalOptionSubsystem" then return options end return find(n) end
+        local now=0
+        os.clock=function() return now/1000 end
+        function stick(ms,down)
+            now=now+ms
+            keys.Gamepad_LeftThumbstick=down
+            sample()
+        end
+        function mount_gesture()
+            stick(20,true)
+            if dash_hold then
+                stick(80,false)
+                stick(310,false)
+            else
+                stick(380,true)
+                stick(10,false)
+            end
+        end
+        stick(10,false)
+        mount_gesture()
+        assert(active==5 and not timers[300])
+        timers[350]()
+        assert(riding)
+        mount_gesture()
+        assert(active==-1 and not riding)
+        stick(20,true) stick(80,false) stick(120,true) stick(80,false)
+        assert(active==7)
+    """)
+
+
+def pad_controls(lua):
+    lua.execute("""
+        local y,lt="Gamepad_FaceButton_Top","Gamepad_LeftTrigger"
+        local shooter=pc.Pawn.ShooterComponent
+        function shooter:SetDisableChangeWeaponFlag(tag,on) swap_guard=on end
+        function pc:SetDisableAimInputFlag(tag,on) aim_guard=on end
+        function pc:SetDisableSelectingBulletFlag(tag,on) palette_guard=on end
+        local find=FindAllOf
+        local palette=obj({GetOwningPlayer=function() return pc end,IsActivated=function() return wheel==true end})
+        function FindAllOf(n)
+            if n=="WBP_Ingame_WeaponChange_C" then return {palette} end
+            return find(n)
+        end
+        function controls(top,trigger)
+            keys[y],keys[lt]=top,trigger
+            sample()
+        end
+        controls(false,false)
+    """)
+
+
+def test_playable_y_only_reserves_a_ready_tool(lua, tmp_path):
+    from test_context_tools import setup_prompt
+
+    (tmp_path / "gamepad-poc.enabled").touch()
+    setup_prompt(lua, tmp_path)
+    pad_controls(lua)
+    lua.execute("""
+        controls(true,false)
+        assert(not swap_guard)
+        controls(false,false)
+        assert(active==-1 and not aim_guard)
+        target=rock frames()
+        controls(true,false)
+        assert(swap_guard)
+        wheel=true controls(true,false)
+        wheel=false controls(false,false) settle()
+        assert(not swap_guard and loadout:Get(index).item~=pick)
+        frames()
+        controls(true,false) controls(false,false) settle()
+        assert(loadout:Get(index).item==pick and not swap_guard and active==-1)
+        controls(true,false)
+        assert(not swap_guard)
+        controls(false,false)
+    """)
+
+
+def test_playable_grapple_follows_lt_and_returns_after_rt(lua, tmp_path):
+    from test_grapple_aim import setup_grapple
+
+    (tmp_path / "gamepad-poc.enabled").touch()
+    setup_grapple(lua, tmp_path)
+    pad_controls(lua)
+    lua.execute("""
+        function shooter:StartAim()
+            assert(loadout:Get(index).item==grapple and keys.Gamepad_LeftTrigger)
+            starts=starts+1
+            aimed=true
+        end
+        controls(true,false)
+        controls(true,true)
+        controls(false,true)
+        settle() sample() sample()
+        assert(aimed and starts==1)
+        controls(false,false)
+        settle() sample()
+        restored()
+        assert(not swap_guard and not aim_guard and not palette_guard)
+
+        controls(true,false) controls(true,true)
+        settle() sample() sample()
+        keys.Gamepad_RightTrigger=true
+        controls(false,true)
+        keys.Gamepad_RightTrigger=false
+        controls(false,false)
+        assert(aimed and timers[500])
+        module.GrapplingGunState=1 sample()
+        module.GrapplingGunState=0 sample()
+        settle() sample()
+        restored()
+        assert(ends==2)
+    """)
+
+
+def test_playable_y_selects_the_riders_rod(lua, tmp_path):
+    from test_context_tools import setup_fishing
+
+    (tmp_path / "gamepad-poc.enabled").touch()
+    setup_fishing(lua, tmp_path)
+    pad_controls(lua)
+    lua.execute("""
+        local rider=pc.Pawn
+        function pc:GetDefaultPlayerCharacter() return rider end
+        function pc:IsRiding() return true end
+        pc.Pawn=obj({GetWorld=rider.GetWorld,K2_GetActorLocation=rider.K2_GetActorLocation,
+            CharacterMovement=obj({IsFalling=function() return false end,IsFlying=function() return true end})})
+        riding,active=true,6
+        hooks["/Script/Engine.PlayerController:ClientRestart"]()
+        timers[900]()
+        target=widget("BP_SimpleWater_C")
+        frames()
+        controls(true,false)
+        assert(swap_guard and not aim_guard)
+        controls(false,false) settle()
+        assert(riding and active==6 and loadout:Get(index).item==rod and not swap_guard)
+    """)

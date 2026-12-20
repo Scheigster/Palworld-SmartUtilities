@@ -391,6 +391,18 @@ A follow-up reload through the title screen via UEBridge wrote a new save at 21:
 
 After reloading, `WBP_PalStatus_C.displayHandles` contained only the five combat Pals, in party order. UMG reported five visible rows and a hidden sixth row in `PalPanels`. All nine IDs stayed in place while the menu was open and after it closed. In the 21:29:50 autosave, the party, Palbox, bag, and equipment loadout matched the reference taken before returning to the title screen.
 
+## Playable controller POC, December 20, 2026
+
+With Palworld closed, create an empty `gamepad-poc.enabled` beside the installed SmartUtilities `Scripts` directory. Remove the marker and restart to disable it. The marker is local and excluded from packages. Use default gamepad bindings and the existing SU settings for contextual tools and grapple aiming. HUD hints still show the keyboard bindings.
+
+On the isolated secondary copy, use the Slate helper directly. The diagnostic runner below supplies its own input flags, so disable the playable POC before running that diagnostic.
+
+- Toggle sprint on the controller. Hold LS for 350 ms to summon or recall Ground or Water. With hold-to-sprint, tap LS for at most 180 ms instead. The single tap waits 300 ms for a possible second press. Double-click LS for Air when no utility mount is out. Normal sprint remains active during these gestures.
+- Tap Y at the tool prompt. Check the equipped item and repeat Y to cycle normally. Hold Y to open the weapon palette. Native interactions can still take priority.
+- On foot, press Y first, then hold LT before the palette appears. Release Y. Release LT to cancel, or press RT to fire. Check the original weapon again after the pull. Simultaneous Y and LT can reach the game before the first sample.
+
+Steam build 27199634 with synthetic Slate input, SU and SLib loaded. Verified Ground, Water and Air possession and recall, both sprint settings, pickaxe at an ore node, axe at an oak, fishing rod while riding Water, normal weapon cycling and the weapon palette. The first mounted test exposed an invalid shooter on the mount. After switching to the rider's equipment owner and restarting, Y equipped the rod in slot 9 while the player remained on mount 6. Confirmed grapple aim, cancellation, RT firing, active pull and restoration of the previous selection. Physical controllers and Steam Input remain untested.
+
 ## Controller prototype, December 20, 2026
 
 Follow the [shared live test procedure](../../PalworldMods/docs/LIVE_TESTS.md). Use Steam build 27199634 and the backed-up **secondary** copy on the isolated desktop. Stand on foot on clear ground, away from interaction prompts, with no Pal out and several weapons equipped. Use the default gamepad bindings. Build the test DLL for that copy's GUID and a new output path outside the mod.
