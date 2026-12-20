@@ -123,9 +123,16 @@ def pad_controls(lua):
             if n=="WBP_Ingame_WeaponChange_C" then return {palette} end
             return find(n)
         end
-        function controls(top,trigger)
+        local clock=0
+        function pc:GetGameTimeSinceCreation() return clock/1000 end
+        function controls(top,trigger,ms)
+            clock=clock+(ms or 0)
             keys[y],keys[lt]=top,trigger
             sample()
+        end
+        function hold_y()
+            controls(true,true)
+            controls(true,true,350)
         end
         controls(false,false)
     """)
@@ -163,6 +170,46 @@ def test_playable_y_only_reserves_a_ready_tool(lua, tmp_path):
     """)
 
 
+def test_aimed_tap_leaves_weapon_change_to_palworld(lua, tmp_path):
+    from test_grapple_aim import setup_grapple
+
+    setup_grapple(lua, tmp_path, direct=True)
+    pad_controls(lua)
+    lua.execute("""
+        aimed=true
+        controls(false,true)
+        controls(true,true)
+        controls(true,true,349)
+        assert(not swap_guard and not aim_guard and aimed and index==original)
+        controls(false,true,1)
+        settle()
+        assert(index==original and aimed and not swap_guard and not palette_guard)
+        controls(true,false)
+        controls(false,true,400)
+        settle()
+        assert(index==original and aimed and not aim_guard)
+    """)
+
+
+def test_controller_uses_configured_grapple_delay(lua, tmp_path):
+    from test_grapple_aim import setup_grapple
+
+    lua.execute('require("config").grapple_hold_ms=475')
+    setup_grapple(lua, tmp_path, direct=True)
+    pad_controls(lua)
+    lua.execute("""
+        aimed=true
+        hold_y()
+        controls(true,true,124)
+        assert(not swap_guard and not aim_guard and index==original)
+        controls(true,true,1)
+        settle() sample()
+        assert(swap_guard and aim_guard and index==6)
+        controls(false,false) settle() sample()
+        restored()
+    """)
+
+
 def test_playable_grapple_follows_lt_and_returns_after_rt(lua, tmp_path):
     from test_grapple_aim import setup_grapple
 
@@ -175,7 +222,7 @@ def test_playable_grapple_follows_lt_and_returns_after_rt(lua, tmp_path):
             aimed=true
         end
         controls(true,false)
-        controls(true,true)
+        hold_y()
         controls(false,true)
         settle() sample() sample()
         assert(aimed and starts==1)
@@ -184,7 +231,7 @@ def test_playable_grapple_follows_lt_and_returns_after_rt(lua, tmp_path):
         restored()
         assert(not swap_guard and not aim_guard and not palette_guard)
 
-        controls(true,false) controls(true,true)
+        controls(true,false) hold_y()
         settle() sample() sample()
         keys.Gamepad_RightTrigger=true
         controls(false,true)
@@ -200,11 +247,10 @@ def test_playable_grapple_follows_lt_and_returns_after_rt(lua, tmp_path):
 
 
 @pytest.mark.parametrize("gesture", [
-    "aimed=true controls(true,true)",
-    "aimed=true controls(false,true) assert(aimed and not aim_guard) controls(true,true)",
-    "controls(true,false) wheel=true controls(true,false) controls(true,true) wheel=false",
-    "controls(true,false) controls(false,true)",
-], ids=["simultaneous", "aim-first", "palette", "release-at-trigger"])
+    "aimed=true hold_y()",
+    "aimed=true controls(false,true) assert(aimed and not aim_guard) hold_y()",
+    "controls(true,false) wheel=true controls(true,false) hold_y() wheel=false",
+], ids=["simultaneous", "aim-first", "palette"])
 def test_grapple_chord_takes_over_aim_and_restores_weapon(lua, tmp_path, gesture):
     from test_grapple_aim import setup_grapple
 
@@ -241,19 +287,20 @@ def test_y_toggles_grapple_repeatedly_during_one_aim(lua, tmp_path):
         aimed=true
         controls(false,true)
         for i=1,2 do
-            controls(true,true) settle() sample() sample()
+            hold_y() settle() sample() sample()
             assert(aimed and loadout:Get(index).item==grapple)
             controls(false,true)
             controls(true,true) settle() sample() sample()
-            assert(aimed and index==original and swap_guard)
-            controls(false,true)
+            assert(swap_guard and loadout:Get(index).item==grapple)
+            controls(false,true) settle() sample() sample()
+            assert(aimed and index==original and not swap_guard)
         end
         controls(false,false) settle() sample()
         restored()
         assert(not swap_guard and not palette_guard and not aim_guard)
         loadout:Get(6).item=nil
         aimed=true
-        controls(false,true) controls(true,true)
+        controls(false,true) hold_y()
         assert(aimed and not swap_guard and not palette_guard and not aim_guard)
     """)
 
@@ -347,6 +394,112 @@ def test_keyboard_page_uses_v_release_and_cancels_master_gestures(lua, tmp_path,
         assert(not wheel and not swap_guard and closed)
         if cancel then restored() else assert(loadout:Get(index).item==grapple) end
         assert(not timers[300] and not aimed and active==-1)
+    """)
+
+
+def setup_scroll(lua, tmp_path):
+    from test_grapple_aim import setup_grapple
+
+    setup_grapple(lua, tmp_path, direct=True)
+    pad_controls(lua)
+    lua.execute("""
+        local schedule=ExecuteInGameThreadWithDelay
+        function ExecuteInGameThreadWithDelay(ms,fn)
+            if ms==1 then poll=fn else schedule(ms,fn) end
+        end
+        function pc:WasInputKeyJustPressed(key) return key.KeyName==notch end
+        function scroll(key)
+            notch=key
+            poll()
+            notch=nil
+            sample() settle() sample()
+        end
+    """)
+
+
+@pytest.mark.parametrize("aim", [False, True])
+def test_alt_scroll_selects_equipped_tools_and_releases_weapon_cycle(lua, tmp_path, aim):
+    setup_scroll(lua, tmp_path)
+    lua.globals().aim = aim
+    lua.execute("""
+        if aim then hold() assert(aimed) else keys.LeftAlt=true sample() end
+        assert(swap_guard)
+        scroll("MouseScrollDown")
+        assert(index==7 and not aimed and ends==(aim and 1 or 0))
+        scroll("MouseScrollUp")
+        assert(index==6 and not aimed)
+        timers[350]()
+        release()
+        assert(not swap_guard and not aimed and index==6 and not timers[300])
+        index=2 sample()
+        assert(index==2 and active==-1)
+    """)
+
+
+def test_alt_scroll_resumes_after_releasing_v(lua, tmp_path):
+    setup_scroll(lua, tmp_path)
+    lua.execute("""
+        local ui=require("SmartUtilities.gamepad_ui")
+        local page=ui.page
+        function ui.page(state)
+            local p=page(state)
+            function p:sample() return true end
+            return p
+        end
+        local panel=FindAllOf("WBP_Ingame_WeaponChange_C")[1]
+        function panel:GetOuter() return self end
+        function panel:EnableWeaponChangeList() wheel=true end
+        function panel:DisableWeaponChangeList() wheel=false end
+        keys.LeftAlt=true sample()
+        keys.V=true sample()
+        assert(wheel)
+        keys.V=false sample()
+        assert(not wheel)
+        scroll("MouseScrollDown")
+        release()
+        assert(index==7 and not aimed)
+    """)
+
+
+def test_scrolling_with_only_the_grapple_stops_aim_without_stowing(lua, tmp_path):
+    setup_scroll(lua, tmp_path)
+    lua.execute("""
+        loadout:Get(4).item=nil
+        choose(7,nil)
+        assert(loadout:Get(4).item==pick)
+        hold()
+        assert(aimed)
+        scroll("MouseScrollDown")
+        release()
+        assert(not aimed and index==6 and ends==1)
+    """)
+
+
+def test_keyboard_selection_previews_current_tool_until_native_close(lua, tmp_path):
+    from test_direct_tools import direct_loadout
+
+    direct_loadout(lua, tmp_path)
+    pad_controls(lua)
+    lua.execute("""
+        local panel=FindAllOf("WBP_Ingame_WeaponChange_C")[1]
+        panel.BoundLoadoutConatiner=loadout
+        function panel:GetParent() return pc end
+        local ui=require("SmartUtilities.gamepad_ui")
+        local page=ui.page
+        function ui.page(state)
+            local p=page(state)
+            function p:tools()
+                focused=self.items[self.index].role.key
+                assert(self.keyboard and self.preview)
+            end
+            function p:close() focused=nil end
+            return p
+        end
+        toggle("Two")
+        wheel=true sample()
+        assert(focused=="pickaxe")
+        wheel=false sample()
+        assert(not focused and index==7)
     """)
 
 
@@ -464,7 +617,7 @@ def test_trigger_then_y_only_interrupts_idle_rod_aim(lua, tmp_path, blocked):
         aimed,aiming=true,true
         controls(false,true)
         assert(aiming and ends==0)
-        controls(true,true) controls(false,true) settle() sample() sample()
+        hold_y() controls(false,true) settle() sample() sample()
         if blocked then
             assert(aiming and ends==0 and loadout:Get(index).item==rod)
             return
@@ -474,7 +627,7 @@ def test_trigger_then_y_only_interrupts_idle_rod_aim(lua, tmp_path, blocked):
         assert(not aiming, "bait UI must not consume Y release")
         controls(false,true) settle() sample() sample()
         assert(aiming and loadout:Get(index).item==rod)
-        controls(true,true) controls(false,true) settle() sample() sample()
+        hold_y() controls(false,true) settle() sample() sample()
         assert(aimed and not aiming and loadout:Get(index).item==grapple)
         controls(false,false) settle() sample()
         restored()

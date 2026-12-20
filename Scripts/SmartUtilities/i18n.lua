@@ -3,6 +3,7 @@ local strings = {
     stick_hold = { "Maintenir", "Hold" },
     stick_tap = { "Appuyer", "Tap" },
     previous_weapon = { "Arme précédente", "Previous weapon" },
+    change_weapon = { "Changer d’arme", "Switch weapon" },
     pickaxe = { "Pioche", "Pickaxe" },
     axe = { "Hache", "Axe" },
     multicutter = { "Multicutter", "Multicutter" },

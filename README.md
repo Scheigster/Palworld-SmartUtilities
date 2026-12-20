@@ -44,6 +44,7 @@ The DLL checks the game build when it starts. If the file is missing, the execut
 | Tap Left Alt | Equip the suggested tool. Otherwise, recall your mount. If none is out, call Water while swimming or Ground anywhere else. |
 | Double-tap Left Alt | Call Air if no mount is out. Start the second press within 300 ms of releasing the first. |
 | Hold Left Alt | Aim the grapple after 350 ms. Left-click to fire or release to cancel. |
+| Left Alt + mouse wheel | Equip the previous or next tool immediately. Scrolling cancels quick grapple aim. |
 | Left Alt + V | Scroll through equipped tools. Release V to equip or press Escape to cancel. |
 | Left Alt + 1 | Equip or stow the grapple. |
 | Left Alt + 2 | Equip or stow the pickaxe. |
@@ -59,7 +60,9 @@ A tap takes effect when you release Left Alt. To call a mount while a tool promp
 
 AltGr stays available. Shortcuts pause in menus, chat and the Palbox. By default, entering the Arena recalls utility Pals and blocks shortcuts.
 
-Set `config.palette_key` in `Scripts/config.lua` to change V, or to `false` to disable the palette shortcut. It follows the configured master key. The individual shortcuts remain available.
+The lower-right palette briefly highlights the tool you equip. With a weapon in hand, scrolling starts from the grapple and skips empty slots. Release Left Alt to switch back to weapons with the wheel.
+
+Set `config.palette_key` in `Scripts/config.lua` to change V, or to `false` to disable the V shortcut. Both wheel controls follow the configured master key. The individual shortcuts remain available.
 
 ### Controller
 
@@ -71,8 +74,9 @@ Use the default controller layout. Prompts follow Palworld when you switch betwe
 | L3 with hold-to-sprint | Tap for up to 180 ms for the same action. Allow 300 ms for a possible second click. |
 | Double L3 | Call Air or recall your mount. Each click and the gap between clicks can last up to 300 ms. |
 | Tap Y / Triangle | Equip the suggested tool, return from a tool to a weapon, or cycle weapons normally. |
-| Hold Y / Triangle | Start on the page for the held item. Right opens tools, left returns to weapons, up and down navigate. Release to equip. |
-| Hold LT / L2 and tap Y / Triangle | Alternate between the grapple and previous item, including an aimed fishing rod. RT / R2 fires. Release LT / L2 to cancel. |
+| Hold Y / Triangle outside aim | Start on the page for the held item. Right opens tools, left returns to weapons, up and down navigate. Release to equip. |
+| Aim with LT / L2 and tap Y / Triangle | Switch weapons normally. During quick grapple aim, return to the previous item. |
+| Aim with LT / L2 and hold Y / Triangle | Aim the grapple after the configured hold time (350 ms by default). RT / R2 fires. Release LT / L2 to cancel. |
 | Y / Triangle in Inventory | Move a tool between the bag and its utility slot. Stow an active tool first. |
 | Down past the presets in the Palbox | Select a utility slot. Move left or right to switch roles. X / Square opens details and Y / Triangle returns the Pal to storage. |
 | A / Cross on a utility slot | In the Palbox, choose a compatible Pal. In Party, open the Pal's details. |

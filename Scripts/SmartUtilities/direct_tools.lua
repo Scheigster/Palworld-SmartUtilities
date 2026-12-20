@@ -7,6 +7,10 @@ function direct.clear()
     active = nil
 end
 
+function direct.current()
+    return active
+end
+
 local function native_return(s)
     if s.index >= 0 and s.index < s.unlocked then
         return { index = s.index, id = s.selected }
