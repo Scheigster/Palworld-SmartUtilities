@@ -21,7 +21,7 @@ $modules = @(
     'resource_selector', 'resource_target', 'resource_tracker', 'settings', 'slot_definitions',
     'slot_manager', 'smart_spheres', 'sphere_adapter', 'sphere_prompt',
     'sphere_selector', 'state_store',
-    'tool_hud', 'tool_slots', 'tool_store', 'tools', 'travel_stats', 'ue4ss_adapter',
+    'tool_slots', 'tool_store', 'tools', 'travel_stats', 'ue4ss_adapter',
     'unlock_policy', 'view_model'
 )
 $runtime = @('main.lua', 'config.lua', 'SmartUtilities/Combat.dll', 'SmartUtilities/MinHook-LICENSE.txt')
@@ -35,10 +35,12 @@ $versionText = if (Test-Path -LiteralPath $versionFile -PathType Leaf) {
 } else { "" }
 $slibOk = (Test-Path -LiteralPath (Join-Path $slibDir "pal_ui.lua") -PathType Leaf) -and
     (Test-Path -LiteralPath (Join-Path $slibDir "inventory_view.lua") -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $slibDir "input.lua") -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $slibDir "gestures.lua") -PathType Leaf) -and
     ($versionText -match 'major\s*=\s*(\d+)') -and ([int]$Matches[1] -eq 1) -and
-    ($versionText -match 'minor\s*=\s*(\d+)') -and ([int]$Matches[1] -ge 11)
+    ($versionText -match 'minor\s*=\s*(\d+)') -and ([int]$Matches[1] -ge 12)
 if (-not $slibOk) {
-    throw 'Install SLib 1.11 or later (1.x) before deploying this mod.'
+    throw 'Install SLib 1.12 or later (1.x) before deploying this mod.'
 }
 . (Join-Path $lib 'tools\Install-ModDirectory.ps1')
 $options = @{ PalworldDir = $PalworldDir; ModName = $ModName; Link = $Link; PreserveConfig = $PreserveConfig }

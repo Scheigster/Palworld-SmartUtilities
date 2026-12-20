@@ -29,7 +29,7 @@ local config = require("SmartUtilities.defaults")
 
 -- Master key: LEFT_ALT, LEFT_CONTROL, LEFT_SHIFT, or a UE4SS letter, digit or function key.
 -- config.master_key = "LEFT_ALT"
--- config.palette_key = "V"       -- POC only. Hold master + V, scroll, release V. Set false to disable.
+-- config.palette_key = "V"       -- Hold master + V, scroll, release V. Set false to disable.
 -- config.gestures = true
 -- config.tool_keys.grapple = "One"
 -- config.tool_keys.pickaxe = "Two"

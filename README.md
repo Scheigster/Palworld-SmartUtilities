@@ -14,7 +14,7 @@ Utility Pals, Utility Tools and Smart Spheres are on by default. You can [turn e
 Smart Utilities 1.0 supports **single-player** on Palworld 1.1 for Windows (Steam build 27199634) with UE4SS v4.0.0. Co-op hosts, clients and dedicated servers are unsupported.
 
 1. Close Palworld. Copy `%LOCALAPPDATA%\Pal\Saved\SaveGames` somewhere safe.
-2. Download [SLib-v1.11.zip](https://github.com/Scheigster/Palworld-SLib/releases/download/v1.11/SLib-v1.11.zip) and [SmartUtilities-v1.0.0.zip](https://github.com/Scheigster/Palworld-SmartUtilities/releases/download/v1.0.0/SmartUtilities-v1.0.0.zip). If you already have SLib 1.11 or newer in the 1.x series, keep it. GitHub's automatic source archives have a different layout. To build from a checkout, see [From source](#from-source).
+2. This checkout requires **SLib 1.12 or later in the 1.x series**. Use [From source](#from-source) until matching packages are available. For packaged builds, download compatible runtime ZIPs from [SLib releases](https://github.com/Scheigster/Palworld-SLib/releases) and [Smart Utilities releases](https://github.com/Scheigster/Palworld-SmartUtilities/releases). GitHub's automatic source archives have a different layout.
 3. Extract the `Mods` folder from each ZIP into `<Palworld>\Mods\NativeMods\UE4SS`, starting with SLib. The two mods should sit side by side.
 4. Launch Palworld. Before opening a world, check `UE4SS.log` for `Utility Pals=true Utility Tools=true Smart Spheres=true` with default settings. With Utility Pals enabled, also look for `Native combat filters ready`.
 5. Resolve any dependency, configuration or party size errors before loading a save. Try a copy of your world first.
@@ -42,6 +42,7 @@ The DLL checks the game build when it starts. If the file is missing, the execut
 | Tap Left Alt | Equip the suggested tool. Otherwise, recall your mount. If none is out, call Water while swimming or Ground anywhere else. |
 | Double-tap Left Alt | Call Air if no mount is out. Start the second press within 300 ms of releasing the first. |
 | Hold Left Alt | Aim the grapple after 350 ms. Left-click to fire or release to cancel. |
+| Left Alt + V | Scroll through equipped tools. Release V to equip or press Escape to cancel. |
 | Left Alt + 1 | Equip or stow the grapple. |
 | Left Alt + 2 | Equip or stow the pickaxe. |
 | Left Alt + 3 | Equip or stow the axe. |
@@ -55,6 +56,23 @@ The DLL checks the game build when it starts. If the file is missing, the execut
 A tap takes effect when you release Left Alt. To call a mount while a tool prompt is visible, turn away or use the mount's number shortcut. The number shortcuts also switch directly between mounts. If Ground or Water is empty, double-tap for Air.
 
 AltGr stays available. Shortcuts pause in menus, chat and the Palbox. By default, entering the Arena recalls utility Pals and blocks shortcuts.
+
+Set `config.palette_key` in `Scripts/config.lua` to change V, or to `false` to disable the palette shortcut. It follows the configured master key. The individual shortcuts remain available.
+
+### Controller
+
+Use the default controller layout. Prompts follow Palworld when you switch between keyboard and controller.
+
+| Control | Action |
+| --- | --- |
+| L3 with toggle sprint | Hold for 350 ms to call Ground or Water, or recall your mount. |
+| L3 with hold-to-sprint | Tap for up to 180 ms for the same action. Allow 300 ms for a possible second click. |
+| Double L3 | Call Air or recall your mount. Each click and the gap between clicks can last up to 300 ms. |
+| Tap Y / Triangle | Equip the suggested tool, return from a tool to a weapon, or cycle weapons normally. |
+| Hold Y / Triangle | Start on the page for the held item. Right opens tools, left returns to weapons, up and down navigate. Release to equip. |
+| Hold LT / L2 and tap Y / Triangle | Alternate between the grapple and previous item, including an aimed fishing rod. RT / R2 fires. Release LT / L2 to cancel. |
+
+Casting and fighting a fish block tool changes. Opening the bait picker alone leaves fishing available. If the native Pal cycling filter cannot load, controller page switching is disabled to avoid changing Pals during navigation.
 
 ## In the Palbox
 
@@ -98,7 +116,7 @@ Beside the combat selector, one key marks Ground or Water and two mark Air. Empt
 
 All four tool slots are available immediately. Right-click a tool in your bag to store it. If the slot is full, the old tool takes its place in the bag. Right-click a stored tool to put it back. Stow an equipped tool before moving it.
 
-You can start with empty hands. Equipping a tool leaves it in its own slot and adds a row to the weapon HUD. Even after switching tools, repeating the active tool's shortcut returns you to your original weapon or empty hands. You can also scroll to another weapon.
+You can start with empty hands. Equipping a tool leaves it in its own slot on the separate tools page. Even after switching tools, repeating the active tool's shortcut returns you to your original weapon or empty hands. You can also scroll to another weapon.
 
 | Target | How to use Left Alt |
 | --- | --- |

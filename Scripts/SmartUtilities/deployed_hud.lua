@@ -1,3 +1,6 @@
+local ue = require("SLib.ue4ss_read")
+local input = require("SLib.input")
+local t = require("SmartUtilities.i18n").t
 local adapter = require("SmartUtilities.ue4ss_adapter")
 local manager = require("SmartUtilities.slot_manager")
 local status = require("SLib.pal_status")
@@ -48,7 +51,11 @@ local function portrait(ui, pal, center, double)
     end
     if ui.caption then
         controls.keycap(ui, x - 8 - ui.key_width, center)
-        if double then controls.keycap(ui, 0, center) end
+        if double then controls.keycap(ui, 0, center)
+        elseif ui.gesture then
+            controls.label(ui, ui.gesture, x - 8 - ui.key_width / 2, center + 17, 0, 0, 10,
+                {R=1,G=1,B=1,A=1})
+        end
     end
     return status.bar(ui, ui.gauge.ProgressBar_HPGauge, x + 1, y + size + 4, size - 2, 2.5)
 end
@@ -57,7 +64,7 @@ local function identity(pal)
     return pal and pal.stable_id .. tostring(pal.dead)
 end
 
-local function build(ctx, target, gauge, caption)
+local function build(ctx, target, gauge, caption, gesture, texture)
     local tree = safe(function() return gauge.WidgetTree end)
     local parent = valid(tree) and safe(function() return tree.RootWidget end)
     if not valid(parent) then return end
@@ -66,7 +73,7 @@ local function build(ctx, target, gauge, caption)
     local ui = { pc = ctx.pc, tree = tree, panel = panel, gauge = gauge, token = ctx.token, owner = ctx.controller_id,
         caption = caption, deployed = target.deployed, primary = identity(target.primary), double = identity(target.double) }
     panel:SetVisibility(3)
-    ui.texture = controls.key_texture(caption)
+    ui.gesture, ui.texture = gesture, texture or controls.key_texture(caption)
     ui.key_width = valid(ui.texture) and 25 or math.max(25, #(caption or "") * 7 + 7)
     ui.portrait_x = caption and (8 + ui.key_width + (target.double and ui.key_width + 2 or 0)) or 0
     local paired = target.primary and target.double
@@ -84,7 +91,7 @@ local function build(ctx, target, gauge, caption)
     return ui
 end
 
-function hud.sample(ctx, cfg)
+function hud.sample(ctx, cfg, controller, lang)
     if not ctx or not valid(ctx.pawn) or not valid(ctx.holder) or adapter.cursor_menu_open(ctx) then
         return hud.reset()
     end
@@ -93,14 +100,22 @@ function hud.sample(ctx, cfg)
     if current and (current.token ~= ctx.token or current.owner ~= ctx.controller_id
         or not valid(current.panel) or not anchors.owned(current.gauge, ctx.pc)
         or not status.visible_gauge(current.gauge)) then hud.reset() end
-    if skip > 0 and (not current or (current.index == index and current.swimming == swimming)) then
+    if skip > 0 and (not current or (current.controller == controller
+        and current.index == index and current.swimming == swimming)) then
         skip = skip - 1
         return
     end
     local target = hud.target(ctx, cfg.base_party_size)
     local caption = cfg.gestures and cfg.caption or cfg.hints.smart
+    local gesture, texture
+    if controller and target then
+        caption = "L3"
+        gesture = t(lang, input.dash_hold() and "stick_tap" or "stick_hold")
+        texture = input.stick_texture(ctx.pc)
+    end
     if current and (not target or current.primary ~= identity(target.primary) or current.double ~= identity(target.double)
-        or current.deployed ~= target.deployed or current.caption ~= caption) then
+        or current.deployed ~= target.deployed or current.caption ~= caption or current.gesture ~= gesture
+        or (controller and ue.address(current.texture) ~= ue.address(texture))) then
         hud.reset()
     end
     skip = 9
@@ -108,9 +123,10 @@ function hud.sample(ctx, cfg)
     if not current then
         local gauge = status.gauge(ctx.pc)
         if not gauge then return end
-        current = build(ctx, target, gauge, caption)
+        current = build(ctx, target, gauge, caption, gesture, texture)
     end
     if not current then return end
+    current.controller = controller
     current.index, current.swimming = index, swimming
     if target.primary then status.update(current.hp, adapter.vitals(target.primary).hp) end
     if target.double then status.update(current.air_hp, adapter.vitals(target.double).hp) end

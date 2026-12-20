@@ -188,52 +188,22 @@ def test_reload_rebuilds_actor_for_saved_selection_and_remembers_return(lua, tmp
     """)
 
 
-def test_native_tool_row_follows_rebuilds_and_never_owns_another_player(lua, tmp_path):
+def test_tool_selection_keeps_native_weapon_rows_separate(lua, tmp_path):
     direct_loadout(lua, tmp_path)
     lua.execute("""
-        local function panel(owner)
-            local box=obj({})
-            local map={}
-            function map:Add(i,row) self[i]=row end
-            function map:Find(i) if self[i] then return {get=function() return self[i] end} end end
-            function map:Remove(i) self[i]=nil end
-            function box:AddChild(row)
-                assert(self.row==nil)
-                self.row=row
-                row.parent=self
-            end
-            return obj({BoundLoadoutConatiner=loadout,VerticalBox_List=box,WeaponListWidgetMap=map,
-                GetOwningPlayer=function() return owner end,GetParent=function() return box end,
-                IsVisible=function() return true end,
-                SelectWeapon=function(self,actor)
-                    local row=map[actor:GetLoadoutSelectorIndex()]
-                    assert(row.slot.item==actor:GetItemId())
-                    self.selected=row
-                end})
-        end
-        local other,localPanel=panel(obj({})),panel(pc)
+        local panel=obj({BoundLoadoutConatiner=loadout, VerticalBox_List=obj({}),
+            GetOwningPlayer=function() return pc end, IsVisible=function() return true end})
         local find=FindAllOf
         function FindAllOf(name)
-            if name=="WBP_Ingame_WeaponChange_C" then return {other,localPanel} end
+            if name=="WBP_Ingame_WeaponChange_C" then return {panel} end
             return find(name)
         end
-        require("SLib.widgets").blueprint=function()
-            return obj({GetParent=function(self) return self.parent end,
-                SetWeaponSlot=function(self,slot) self.slot=slot end,
-                RemoveFromParent=function(self)
-                    if self.parent then self.parent.row=nil self.parent=nil end
-                end})
-        end
+        local created=0
+        require("SLib.widgets").blueprint=function() created=created+1 end
+        toggle("Two") sample() sample()
+        assert(index==7 and created==0)
         toggle("Two")
-        sample() sample()
-        local box=localPanel.VerticalBox_List
-        assert(box.row and box.row==localPanel.selected and not other.selected)
-        local old=box.row
-        old:RemoveFromParent()
-        sample()
-        assert(box.row and box.row~=old and box.row==localPanel.selected)
-        toggle("Two")
-        assert(not box.row and not localPanel.WeaponListWidgetMap[7])
+        assert(index==1 and created==0)
     """)
 
 

@@ -73,7 +73,7 @@ end
 function slots.activity_blocked(s, action)
     if s.riding and action ~= "tool_auto_stow" and action ~= "tool_rod" then return "tool_riding" end
     if s.grappling then return "tool_grappling" end
-    if s.fishing then return "tool_fishing" end
+    if s.fishing and action ~= "cancel_rod_aim" then return "tool_fishing" end
 end
 
 function slots.unarmed(s)

@@ -352,11 +352,28 @@ local function fishing_component(ctx, owner)
     if is_valid(fishing) then return fishing end
 end
 
-local function fishing_active(ctx, owner)
+local function fishing_state(ctx, owner, state)
     local fishing = fishing_component(ctx, owner)
-    if fishing then
-        return safe(function() return fishing:IsFishing() or fishing:IsAiming() or fishing:IsCatchBattle() end)
-    end
+    if not fishing then return end
+    state.fishing = safe(function()
+        if fishing:IsFishing() == false and fishing:IsCatchBattle() == false then
+            state.rod_aim = fishing:IsAiming()
+            return state.rod_aim
+        end
+        return true
+    end)
+end
+
+function adapter.stop_rod_aim(ctx, expected)
+    return safe(function()
+        local shooter = ctx.pawn.ShooterComponent
+        if not is_valid(shooter) then return end
+        local weapon = shooter:GetHasWeapon()
+        if not is_valid(weapon) or item_identity(weapon:GetItemId()) ~= expected then return end
+        shooter:EndAim(false)
+        local state = adapter.tool_snapshot(ctx)
+        return state and state.selected == expected and state.held == expected and state.fishing == false
+    end)
 end
 
 local function equipment_owner(pc, pawn)
@@ -419,7 +436,7 @@ function adapter.tool_snapshot(ctx, with_bag)
             state.selected = inspect_item(selected, state.index, id).id
         end
         state.riding = adapter.movement(ctx).riding
-        state.fishing = fishing_active(ctx, owner)
+        fishing_state(ctx, owner, state)
         state.grappling = safe(function()
             local movement = owner.CharacterMovement
             if is_valid(movement) then return movement:IsGrappling() end
@@ -2145,7 +2162,7 @@ function adapter.install_startup_otomo_size_hook(cfg, log_fn)
     return applied > 0 or ok_notify
 end
 
-function adapter.install_combat_cycle_guard(cfg, log_fn, pad)
+function adapter.install_combat_cycle_guard(cfg, log_fn)
     local base = (cfg and cfg.base_party_size) or 5
     local function clamp_if_needed(direction)
         local ctx = adapter.get_context()
@@ -2154,15 +2171,6 @@ function adapter.install_combat_cycle_guard(cfg, log_fn, pad)
         end
         if not adapter.layout_matches(ctx, base) then return end
         local cur = tonumber(safe(function() return ctx.holder:GetSelectedOtomoID() end))
-        local press = pad and pad.press
-        if press and press.gamepad and not press.used and press.holder == ctx.holder_id
-            and press.pal and press.pal >= 0 and press.pal < base and cur ~= nil then
-            if cur ~= press.pal then
-                pcall(function() ctx.pc:SetOtomoSlot(press.pal) end)
-                press.refresh_party = sessions.capture(ctx, "holder_id")
-            end
-            return
-        end
         if cur ~= nil and (cur >= base or cur < 0) then
             local clamped = logic.next_combat_slot(cur, direction, base)
             pcall(function() ctx.pc:SetOtomoSlot(clamped) end)

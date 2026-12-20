@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Requires SLib 1.12 or later in the 1.x series.
+
+- Call mounts, equip tools and aim the grapple with a controller. Key guides follow the current device and sprint setting.
+- Browse equipped tools with Y / Triangle or the master key and V. Weapon rows stay separate.
+- Switch from an aimed fishing rod to the grapple and back without interfering with an active cast or catch.
+
 ## 1.0.0 (2026-12-19)
 
 For Palworld 1.1 on Windows (Steam build 27199634), single-player, UE4SS v4.0.0 and SLib 1.11 or later in the 1.x series.

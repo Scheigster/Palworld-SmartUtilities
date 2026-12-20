@@ -275,6 +275,7 @@ def test_startup_preserves_party_size_and_retires_num8_with_old_configs(lua, old
     lua.execute("""
         setting = {IsValid=function() return true end, OtomoSlotNum=5}
         function FindAllOf(name) if name=="PalGameSetting" then return {setting} end return {} end
+        function FName(value) return value end
         function RegisterHook() end
         Key = {F5=116,F6=117,F7=7,F=70,NUM_ZERO=96,NUM_ONE=97,NUM_TWO=98,NUM_THREE=99,NUM_EIGHT=104}
         Key.E,Key.FIVE=69,53

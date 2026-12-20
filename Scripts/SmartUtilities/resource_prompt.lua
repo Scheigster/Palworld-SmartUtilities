@@ -10,6 +10,7 @@ local width, height = 256, 40
 local collapsed, passive = 1, 3
 
 local INTERACT = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Interact/WBP_Ingame_Interact"
+local input = require("SLib.input")
 local hud = require("SLib.hud")
 local interaction = hud.interactions()
 
@@ -39,7 +40,7 @@ local function native_row(pc, layout, parent, attached)
     pcall(function() row:SetInteractable(true) end)
     pcall(function() row:SetIsValidInteract(true) end)
     pcall(function() row:AnmEvent_Open() end)
-    return { root = row, slot = slot, key = key, key_base = key_base, label = row.BP_PalTextBlock_C_101,
+    return { root = row, slot = slot, key = key, plate = base, key_base = key_base, panel = row.CanvasPanel_btn, label = row.BP_PalTextBlock_C_101,
         layout = layout, native = true, attached = attached }
 end
 
@@ -78,7 +79,8 @@ local function build(pc, caption, parent, attached)
         rect(teal, 48, y, 6, 3, 2)
         rect(white, 54, y, 2, 3, 3)
     end
-    rect(srgb(217, 247, 255), 10, 9, 36, 22, 2)
+    local plate = widgets.border(tree, srgb(217, 247, 255), true)
+    widgets.add(row, plate, 10, 9, 36, 22, 2)
     local key = widgets.text(tree, caption, 12, srgb(57, 65, 66), true)
     local label = widgets.text(tree, "", 14, srgb(248, 251, 255), true)
     if not key or not label then return end
@@ -88,7 +90,7 @@ local function build(pc, caption, parent, attached)
         or not valid(widgets.add(row, label, 70, 8, width - 72, 28, 3)) then return end
     root:SetVisibility(collapsed)
     root:AddToViewport(15)
-    return { root = root, slot = slot, label = label, key = key, layout = layout }
+    return { root = root, slot = slot, label = label, key = key, layout = layout, panel = row, plate = plate }
 end
 
 function prompt.hide()
@@ -106,7 +108,7 @@ function prompt.reset()
     interaction = hud.interactions()
 end
 
-function prompt.show(pc, target, lang, log, caption)
+function prompt.show(pc, target, lang, log, caption, controller)
     if retry and retry > 0 then
         retry = retry - 1
         return
@@ -137,8 +139,12 @@ function prompt.show(pc, target, lang, log, caption)
         end
         local far = target.distance and target.role ~= "rod" and target.distance > resource.reach_cm
         local label = t(lang, far and "aim_closer" or "draw_" .. (target.draw_kind or target.role))
-        local key = far and "…" or caption
-        if ui.caption ~= label or ui.binding ~= key then
+        local gamepad = controller and not far
+        local key = far and "…" or gamepad and "Y" or caption
+        if ui.caption ~= label or ui.binding ~= key or ui.gamepad ~= gamepad then
+            ui.icon = input.keycap(pc, ui.panel, ui.key, ui.plate, ui.icon,
+                gamepad and "ChangeWeaponNext_GamePad", ui.native and 9 or 13, 5, 30)
+            ui.gamepad = gamepad
             if ui.native then ui.root:SetInteractText(FText(label)) else ui.label:SetText(FText(label)) end
             ui.key:SetText(FText(key))
             ui.caption, ui.binding = label, key

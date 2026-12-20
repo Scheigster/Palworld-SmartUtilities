@@ -1,4 +1,5 @@
 local ue = require("SLib.ue4ss_read")
+local input = require("SLib.input")
 local hud = require("SLib.hud")
 local widgets = require("SLib.widgets")
 local slots = require("SmartUtilities.tool_slots")
@@ -241,7 +242,7 @@ local function show(pc, label)
     end
     if label ~= hint.label then
         local key = hint.row.WBP_PlayerInputKeyGuideIcon_ChangeBallAiming_1
-        key.Image_32:SetBrush(gauge.WBP_PlayerInputKeyGuideIcon_ChangeWeapon_ForGamepad.Image_32.Brush)
+        assert(input.bind(key, "ChangeWeaponNext_GamePad"))
         key.Image_32:SetVisibility(3)
         key:SetVisibility(3)
         hint.row.Text_KeyGuide:SetText(FText(label))

@@ -1,3 +1,4 @@
+local input = require("SLib.input")
 local widgets = require("SLib.widgets")
 local anchors = require("SLib.hud")
 local ue = require("SLib.ue4ss_read")
@@ -64,7 +65,8 @@ local function build(gauge, boss_bar)
     end
     image(base, 1, 1, width - 2, height - 2, 1)
     local frame = image(outline, 0, 0, width, height, 2)
-    add(widgets.border(tree, srgb(218, 248, 255), true), 6, 5, 20, 17, 2)
+    local plate = widgets.border(tree, srgb(218, 248, 255), true)
+    add(plate, 6, 5, 20, 17, 2)
     local key = text(gauge.BPPalTextBlock_HP, 16, 20)
     local font = key.Font
     font.Size = 10
@@ -78,7 +80,7 @@ local function build(gauge, boss_bar)
         slot:SetAnchors({ Minimum = { X = 0, Y = 0.5 }, Maximum = { X = 0, Y = 0.5 } })
         slot:SetPosition({ X = 4, Y = -3 })
     end
-    return { root = row, slot = slot, gauge = gauge, key = key, icon = icon,
+    return { root = row, slot = slot, gauge = gauge, plate = plate, key = key, icon = icon,
         label = label, frame = frame, color = tint(outline) }
 end
 
@@ -103,7 +105,7 @@ local function fit(label, limit)
     label:SetRenderScale({ X = scale, Y = scale })
 end
 
-local function update(target, choice, lang, caption, load_texture)
+local function update(target, choice, lang, caption, load_texture, controller)
     local gauge = target.gauge
     if not valid(gauge) then return end
     if ui and (not valid(ui.root) or not valid(ui.slot) or ue.address(ui.gauge) ~= ue.address(gauge)) then
@@ -136,6 +138,11 @@ local function update(target, choice, lang, caption, load_texture)
         fit(ui.label, ui.has_icon and 44 or 68)
         ui.text = text
     end
+    if ui.controller ~= controller then
+        ui.guide = input.keycap(gauge:GetOwningPlayer(), ui.root, ui.key, ui.plate, ui.guide,
+            controller and "SphereChange", 4, 1, 24)
+        ui.controller = controller
+    end
     if ui.caption ~= caption then
         ui.key:SetText(FText(caption))
         fit(ui.key, 18)
@@ -153,9 +160,9 @@ local function update(target, choice, lang, caption, load_texture)
     return true
 end
 
-function prompt.show(target, choice, lang, log, caption, load_texture)
+function prompt.show(target, choice, lang, log, caption, load_texture, controller)
     if retry and os.clock() < retry then return false end
-    local ok, shown = pcall(update, target, choice, lang, caption or "2", load_texture)
+    local ok, shown = pcall(update, target, choice, lang, caption or "2", load_texture, controller)
     if not ok then
         if not warned then log("Sphere prompt unavailable: %s", tostring(shown)) end
         prompt.reset()

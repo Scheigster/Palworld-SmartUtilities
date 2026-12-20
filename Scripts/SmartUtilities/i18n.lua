@@ -1,5 +1,7 @@
 local strings = {
     grapple = { "Grappin", "Grapple" },
+    stick_hold = { "Maintenir", "Hold" },
+    stick_tap = { "Appuyer", "Tap" },
     previous_weapon = { "Arme précédente", "Previous weapon" },
     pickaxe = { "Pioche", "Pickaxe" },
     axe = { "Hache", "Axe" },
