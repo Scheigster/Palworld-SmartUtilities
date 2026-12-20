@@ -73,6 +73,12 @@ Use the default controller layout. Prompts follow Palworld when you switch betwe
 | Tap Y / Triangle | Equip the suggested tool, return from a tool to a weapon, or cycle weapons normally. |
 | Hold Y / Triangle | Start on the page for the held item. Right opens tools, left returns to weapons, up and down navigate. Release to equip. |
 | Hold LT / L2 and tap Y / Triangle | Alternate between the grapple and previous item, including an aimed fishing rod. RT / R2 fires. Release LT / L2 to cancel. |
+| Y / Triangle in Inventory | Move a tool between the bag and its utility slot. Stow an active tool first. |
+| Down past the presets in the Palbox | Select a utility slot. Move left or right to switch roles. X / Square opens details and Y / Triangle returns the Pal to storage. |
+| A / Cross on a utility slot | In the Palbox, choose a compatible Pal. In Party, open the Pal's details. |
+| B / Circle in the picker | Close the list and return to the same utility slot. |
+
+In the picker, use up and down to browse. Move left or right to a page arrow and confirm to change pages. Move up from the first Pal to sort the list or switch between Stats and Passives.
 
 Casting and fighting a fish block tool changes. Opening the bait picker alone leaves fishing available. If the native Pal cycling filter cannot load, controller page switching is disabled to avoid changing Pals during navigation.
 
