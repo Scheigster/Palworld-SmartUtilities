@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-64 -64 128 128">
+<defs>
+<linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3f5fa"/><stop offset="0.25" stop-color="#94959b"/><stop offset="0.5" stop-color="#46474b"/><stop offset="0.75" stop-color="#8d8e94"/><stop offset="1" stop-color="#494a4d"/></linearGradient>
+<radialGradient id="shade" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000000" stop-opacity="0.94"/><stop offset="0.5" stop-color="#000000" stop-opacity="0.56"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></radialGradient>
+<linearGradient id="black" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#37383d"/><stop offset="0.5" stop-color="#141519"/><stop offset="1" stop-color="#07080a"/></linearGradient>
+</defs>
+<ellipse cx="0" cy="4" rx="56" ry="56" fill="url(#shade)"/>
+<ellipse cx="0" cy="0" rx="47" ry="47" fill="url(#black)" stroke="url(#metal)" stroke-width="3"/>
+<g transform="translate(0 -2) scale(0.82)">
+<path d="M-11 -36V29L3 34V-20Q3 -25 6 -23Q10 -23 10 -14V4C24 10 29 3 28 -9Q28 -25 10 -30Z M6 13L16 10Q28 5 45 12Q58 18 42 23L6 36V26L33 17Q39 14 29 14L6 21Z M-15 25Q-28 25 -42 20Q-55 14 -35 7L-15 0V10L-29 15Q-35 18 -26 18L-15 15Z" fill="#f8f9fc"/>
+</g>
+</svg>
