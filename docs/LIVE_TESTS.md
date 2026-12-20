@@ -4,6 +4,17 @@ The [shared procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/doc
 
 This guide covers the scenarios, autosave probe, and observations specific to SmartUtilities.
 
+## Equipped grenades and Utility Tools, December 20, 2026
+
+Steam Windows 1.1 build 27199634, isolated secondary copy, synthetic Slate input. Before the fix, a stack of three `FragGrenade` items produced `Unknown loadout contents`. A single grenade produced `Uninitialized item ID`. Both GUIDs in the grenade's dynamic ID were zero. The slot reported a maximum stack above one.
+
+1. Capture the original inventory. Equip grenades in the first weapon slot with a pickaxe and grapple in their utility slots. Try one grenade and a stack of three, first holding another weapon and then holding the grenades.
+2. Send Alt + 2 twice through the Slate helper (`alt_down`, `two_down`, `two_up`, `alt_up` per press). Verify the selected slot and held actor switch to the pickaxe and back. Compare all ten slots and the grenade count after each switch.
+3. With the stack selected, hold Alt until the grapple is equipped, then release without firing. Check that the grenades return. Equip the pickaxe again and reload the copy. Compare saved inventories and press Alt + 2 to return to the same grenade slot.
+4. Restore the original equipment and remove only the test items. Reload and compare with the initial capture.
+
+All four combinations passed. The reload with the pickaxe selected preserved all 205 occupied inventory slots. The restored copy matched the original 204 occupied slots.
+
 ## SLib title warning, December 20, 2026
 
 Steam Windows 1.1 build 27199634, UE4SS 4.0.0, 2048 × 1152, English and French. Keep the game at the title screen throughout. Close it before each package change. Keep the original mod folders and journals outside the loader while substituting test packages. Restore them after testing.

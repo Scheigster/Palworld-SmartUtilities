@@ -58,6 +58,62 @@ def test_direct_selection_keeps_every_item_and_restores_hand(lua, tmp_path, init
     """)
 
 
+@pytest.mark.parametrize("position", [1, 2])
+@pytest.mark.parametrize("count", [1, 3])
+def test_draw_and_return_with_equipped_grenades(lua, tmp_path, position, count):
+    direct_loadout(lua, tmp_path)
+    lua.globals().position = position
+    lua.globals().count = count
+    lua.execute("""
+        local stack=grenades(position,count)
+        local original,moves=stack.item,swaps
+        assert(available())
+        toggle("Two")
+        assert(index==7)
+        toggle("Two")
+        assert(index==1 and selections==2 and available())
+        assert(swaps==moves and exchanges==0)
+        assert(stack.item==original and stack:GetStackCount()==count)
+    """)
+
+
+def test_reload_returns_to_the_same_grenade_slot_among_identical_stacks(lua, tmp_path):
+    direct_loadout(lua, tmp_path)
+    lua.execute("""
+        grenades(0,3)
+        grenades(1,3)
+        toggle("Two")
+        assert(index==7)
+        reload()
+        toggle("Two")
+        assert(index==1 and available())
+    """)
+
+
+@pytest.mark.parametrize("invalid", [
+    "unknown_max", "unique", "overflow", "tool", "extra", "wrong_hand", "missing_id", "partial_id",
+])
+def test_unverified_weapon_stacks_block_selection(lua, tmp_path, invalid):
+    direct_loadout(lua, tmp_path)
+    lua.globals().invalid = invalid
+    lua.execute("""
+        local stack=grenades(invalid=="extra" and 8 or 1,invalid=="overflow" and 10000 or 1)
+        if invalid=="unknown_max" then stack.GetMaxStack=nil end
+        if invalid=="unique" then function stack:GetMaxStack() return 1 end end
+        if invalid=="tool" then stack.item.StaticId="Axe_Steal" end
+        if invalid=="missing_id" then stack.item.DynamicId=nil end
+        if invalid=="partial_id" then stack.item.DynamicId.CreatedWorldId={A=1,B=0,C=0,D=0} end
+        if invalid=="wrong_hand" then
+            local actor=pc.Pawn.ShooterComponent:GetHasWeapon()
+            function actor:GetLoadoutSelectorIndex() return 2 end
+        end
+        local moves=swaps
+        assert(not available())
+        toggle("Two")
+        assert(selections==0 and swaps==moves and exchanges==0)
+    """)
+
+
 def test_switch_tools_then_return_to_original_empty_slot(lua, tmp_path):
     direct_loadout(lua, tmp_path)
     lua.execute("""

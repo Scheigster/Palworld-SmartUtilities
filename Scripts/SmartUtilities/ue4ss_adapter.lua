@@ -296,22 +296,41 @@ end
 local weapon_kind = 3
 local tool_slots = require("SmartUtilities.tool_slots")
 
-local function item_identity(item)
+local function dynamic_identity(item)
     local world = assert(guid_to_string(item.DynamicId.CreatedWorldId), "Missing item world")
     local id = assert(guid_to_string(item.DynamicId.LocalIdInCreatedWorld), "Missing item ID")
-    assert(id ~= "0-0-0-0", "Uninitialized item ID")
+    if id == "0-0-0-0" then
+        assert(world == "0-0-0-0", "Incomplete item ID")
+        return nil
+    end
     return world .. "/" .. id
 end
 
-local function inspect_item(slot, index, container_id)
+local function item_identity(item)
+    local id = dynamic_identity(item)
+    assert(id, "Uninitialized item ID")
+    return id
+end
+
+local function inspect_item(slot, index, container_id, native_weapon)
     assert(is_valid(slot), "Invalid loadout slot")
     local id = slot:GetSlotId()
     assert(id.SlotIndex == index and guid_to_string(id.ContainerId) == container_id, "Wrong loadout slot")
     local empty, count = slot:IsEmpty(), slot:GetStackCount()
     if empty == true and count == 0 then return { name = "-" } end
-    assert(empty == false and count == 1, "Unknown loadout contents")
+    assert(empty == false and math.type(count) == "integer" and count > 0, "Unknown loadout contents")
     local item = slot:GetItemId()
-    return { name = to_text(item.StaticId), id = item_identity(item) }
+    local name, identity = to_text(item.StaticId), dynamic_identity(item)
+    if identity then
+        assert(count == 1, "Unexpected dynamic item stack")
+        return { name = name, id = identity }
+    end
+    assert(native_weapon and index >= 0 and index < 6 and name ~= "" and name ~= "None"
+        and not tool_slots.is_tool(name), "Uninitialized item ID")
+    local max = slot:GetMaxStack()
+    assert(math.type(max) == "integer" and max > 1 and count <= max, "Invalid weapon stack")
+    -- A stack can be selected and restored by slot and type, never transferred as a unique item.
+    return { name = name, id = "stack:" .. index .. ":" .. name, stack = true }
 end
 
 -- Negative keys encode Common inventory indices (-1 is bag slot zero).
@@ -423,7 +442,7 @@ function adapter.tool_snapshot(ctx, with_bag)
         state.direct = size == 10 and selector.spawnedWeaponsArray ~= nil
         local seen = {}
         for i = 0, size - 1 do
-            local entry = inspect_item(container:Get(i), i, id)
+            local entry = inspect_item(container:Get(i), i, id, true)
             if entry.id then
                 assert(not seen[entry.id], "Duplicate item identity")
                 seen[entry.id] = true
@@ -433,7 +452,7 @@ function adapter.tool_snapshot(ctx, with_bag)
         if with_bag then inspect_bag(inv, state, seen) end
         local selected = selector:GetNowSelectedItemSlot(weapon_kind)
         if is_valid(selected) and state.index >= 0 and state.items[state.index] then
-            state.selected = inspect_item(selected, state.index, id).id
+            state.selected = inspect_item(selected, state.index, id, true).id
         end
         state.riding = adapter.movement(ctx).riding
         fishing_state(ctx, owner, state)
@@ -449,7 +468,14 @@ function adapter.tool_snapshot(ctx, with_bag)
                 state.hand_actor = "none"
                 return
             end
-            local identity = safe(function() return item_identity(held:GetItemId()) end)
+            local identity = safe(function()
+                local item = held:GetItemId()
+                local entry = state.items[state.index]
+                local dynamic = dynamic_identity(item)
+                if dynamic then return dynamic end
+                if entry and entry.stack and held:GetLoadoutSelectorIndex() == state.index
+                    and to_text(item.StaticId) == entry.name then return entry.id end
+            end)
             if not identity then state.hand_actor = safe(function() return held:GetFullName() end) end
             return identity
         end)
@@ -511,7 +537,7 @@ function adapter.resize_tools(state, size)
         local refs = tool_referencer.ReferencedObjects
         for i = 0, n - 1 do
             local slot = c:Get(i)
-            local entry = inspect_item(slot, i, state.id)
+            local entry = inspect_item(slot, i, state.id, true)
             assert(entry.id == state.items[i].id and (i < 6 or not entry.id), "Slot changed during resize")
             refs[i + 1] = slot
             assert(same_slot(refs[i + 1], slot), "Unrooted loadout slot")
@@ -642,6 +668,7 @@ end
 
 function adapter.move_tool(ctx, state, source, target, log, lifted)
     return pcall(function()
+        assert(not state.items[source].stack and not state.items[target].stack, "Cannot transfer weapon stacks")
         local displaced = state.items[target].id
         local net = adapter.item_channel(ctx, displaced)
         local container = state.container
@@ -686,7 +713,7 @@ local function direct_slot(state, index)
     assert(state.direct and is_valid(state.selector) and is_valid(state.container))
     assert(state.container:Num() == 10 and state.selector:GetNowSelectedIndex(weapon_kind) == state.index)
     local slot = state.container:Get(index)
-    assert(inspect_item(slot, index, state.id).id == state.items[index].id)
+    assert(inspect_item(slot, index, state.id, true).id == state.items[index].id)
     return slot
 end
 
@@ -732,7 +759,7 @@ function adapter.select_tool(state, index)
         assert(is_valid(state.container) and is_valid(state.selector))
         assert(index >= 0 and index < state.unlocked and index < 6)
         local slot = state.container:Get(index)
-        assert(inspect_item(slot, index, state.id).id == assert(state.items[index].id))
+        assert(inspect_item(slot, index, state.id, true).id == assert(state.items[index].id))
         state.selector:SetWeaponLoadoutIndex(index)
     end)
 end

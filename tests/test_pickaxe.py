@@ -52,6 +52,14 @@ def inventory(lua, unlocked=6):
         function item(name,n)
             return {StaticId=name, DynamicId={CreatedWorldId=guid(10),LocalIdInCreatedWorld=guid(n)}}
         end
+        function grenades(i,count)
+            local s=loadout:Get(i)
+            local zero={A=0,B=0,C=0,D=0}
+            s.item={StaticId="FragGrenade",DynamicId={CreatedWorldId=zero,LocalIdInCreatedWorld=zero}}
+            function s:GetStackCount() return count end
+            function s:GetMaxStack() return 9999 end
+            return s
+        end
         local cls=obj({})
         function slot(i)
             return obj({SlotIndex=i,ContainerId={ID=guid(30)}, GetClass=function() return cls end,
@@ -94,6 +102,7 @@ def inventory(lua, unlocked=6):
             return {ForEach=function(_,fn) fn(1,actor) end}
         end
         local weapon=obj({GetItemId=function() return loadout:Get(index).item end})
+        function weapon:GetLoadoutSelectorIndex() return index end
         pc.Pawn.ShooterComponent=obj({GetHasWeapon=function() return weapon end})
         function endpoint(id)
             if id.ContainerId.ID.A==41 then return bag:Get(id.SlotIndex) end

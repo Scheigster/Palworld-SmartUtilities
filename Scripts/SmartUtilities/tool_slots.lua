@@ -118,7 +118,7 @@ function slots.borrow(s)
         if i ~= s.index and not s.items[i].id then return i end
     end
     for i = s.unlocked - 1, 0, -1 do
-        if i ~= s.index then return i end
+        if i ~= s.index and not s.items[i].stack then return i end
     end
 end
 

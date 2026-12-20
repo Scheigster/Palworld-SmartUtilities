@@ -107,6 +107,8 @@ ENTRY(a_down) { return key(true); }
 ENTRY(a_up) { return key(false); }
 ENTRY(alt_down) { return key(true, VK_LMENU, 0); }
 ENTRY(alt_up) { return key(false, VK_LMENU, 0); }
+ENTRY(two_down) { return key(true, '2', '2'); }
+ENTRY(two_up) { return key(false, '2', '2'); }
 ENTRY(v_down) { return key(true, 'V', 'V'); }
 ENTRY(v_up) { return key(false, 'V', 'V'); }
 ENTRY(escape_down) { return key(true, VK_ESCAPE, 0); }

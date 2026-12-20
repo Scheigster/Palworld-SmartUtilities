@@ -73,6 +73,47 @@ def test_tool_shortcut_toasts_require_debug(lua, tmp_path, debug):
     """)
 
 
+def test_equipped_grenades_survive_tool_slot_creation_and_removal(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua)
+    lua.execute("""
+        local first,last=grenades(1,1).item,grenades(5,3).item
+        timers[900]()
+        assert(loadout:Num()==10 and loadout:Get(1).item==first and loadout:Get(5).item==last)
+        assert(not disable_tools())
+        assert(loadout:Num()==6 and loadout:Get(1).item==first and loadout:Get(5).item==last)
+        assert(swaps==0 and selections==0)
+    """)
+
+
+def test_withdrawal_never_uses_a_grenade_slot(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        local grenade=grenades(4,1).item
+        local moves=swaps
+        choose(7,nil)
+        assert(loadout:Get(7).item==pick and swaps==moves and exchanges==0)
+        loadout:Get(3).item=nil
+        choose(7,nil)
+        assert(loadout:Get(3).item==pick and loadout:Get(4).item==grenade)
+    """)
+
+
+def test_legacy_borrow_skips_grenade_stacks_and_returns_to_selected_stack(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        choose(7,4)
+        local first,last=grenades(1,1).item,grenades(4,3).item
+        local displaced=loadout:Get(3).item
+        press("Two","LeftAlt") settle()
+        assert(index==3 and loadout:Get(3).item==pick and loadout:Get(7).item==displaced)
+        press("Two","LeftAlt") settle()
+        assert(index==1 and loadout:Get(1).item==first and loadout:Get(4).item==last)
+        assert(loadout:Get(3).item==displaced and loadout:Get(7).item==pick and exchanges==2)
+    """)
+
+
 def test_switch_through_all_roles_and_restore_full_grid(lua, tmp_path):
     ready(lua, tmp_path)
     lua.execute("""
