@@ -1,5 +1,10 @@
 local combat = {}
 
+function combat.enable_palette(root)
+    local start = package.loadlib(root .. "/Scripts/SmartUtilities/Combat.dll", "su_palette")
+    return start and start(true)
+end
+
 local function connect(root, cfg)
     local path = root .. "/Scripts/SmartUtilities/Combat.dll"
     local function export(name)

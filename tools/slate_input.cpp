@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "palworld_1_1.hpp"
+#include "../native/input_name.hpp"
 #include <string_view>
 
 namespace {
@@ -70,16 +71,6 @@ int key(bool down, int code = 'A', int character = 'A') {
         return 0;
     using Key = bool (*)(Object, int, int, bool);
     return reinterpret_cast<Key>(base + (down ? 0x3956fe0 : 0x39572d0))(app + 0x148, code, character, false);
-}
-unsigned long long inputName(const wchar_t *keyName) {
-    using FindName = void (*)(void *, const wchar_t *, int, void *);
-    auto findName = reinterpret_cast<FindName>(GetProcAddress(
-        GetModuleHandleW(L"UE4SS.dll"), "??0FName@Unreal@RC@@QEAA@PEB_WW4EFindName@12@PEAX@Z"));
-    if (!findName)
-        return 0;
-    unsigned long long name[2]{};
-    findName(name, keyName, 0, nullptr);
-    return name[0];
 }
 int gamepad(const wchar_t *keyName, bool down) {
     auto app = slate();

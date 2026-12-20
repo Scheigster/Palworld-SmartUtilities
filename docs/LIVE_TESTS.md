@@ -421,6 +421,16 @@ A subsequent launch missed the first synthetic Y after loading. The palette stay
 
 On foot, compare wall time with `GetGameTimeSinceCreation()` and `GetInputKeyTimeDown` on the controller. One synthetic L3 press was first sampled 204 ms into the replay while Unreal's frame clock had advanced only 13 ms. Timing the gesture by frame fixed the missed double click. With toggle sprint enabled, ten consecutive double clicks alternated riding Air (slot 7) and recalling it. A single 217 ms press did nothing and holding L3 summoned and recalled Ground (slot 5). Durations are sampled in-game and can differ from scheduled Slate delays.
 
+### Transient party changes during palette navigation
+
+On Steam 27199634, verify `Gamepad POC: Pal cycling uses native filter` at startup. The Lua fallback restores the final selection but may show a neighbor briefly. Sample at the events themselves. Reading the HUD after an animation misses the defect.
+
+1. On the isolated secondary copy, trace the local holder's `IncrementSelectOtomoID` and `DecrementSelectOtomoID` before and after each call. Also trace `On Update Otomo Index` on the player's visible `WBP_Ingame_PalHPGauge_C`. Record the holder ID, cached selection index, name and timestamp at each event.
+2. Hold Y and alternate right and left four times. Check that the palettes alternate, every sample retains the initial slot and name, and no status update occurs. Release Y. Right should now select the next Pal and trigger a status update. Repeat on that Pal and use left to return.
+3. Inject Y and right in one frame. Check that the Pal stays selected even before the palette appears. Also equip the pickaxe through the tools page and repeat the navigation starting with it equipped.
+
+Before the filter, the name switched from Anubis to Pyrin Noct for 29 ms or Omascul for 22 ms despite the correct final selection. After the filter, all 16 page switches on Anubis and Pyrin Noct produced no status changes. Simultaneous input and the pickaxe check also passed. Ordinary cycling in both directions still updated the status after release.
+
 ## Controller prototype, December 20, 2026
 
 Follow the [shared live test procedure](../../PalworldMods/docs/LIVE_TESTS.md). Use Steam build 27199634 and the backed-up **secondary** copy on the isolated desktop. Stand on foot on clear ground, away from interaction prompts, with no Pal out and several weapons equipped. Use the default gamepad bindings. Build the test DLL for that copy's GUID and a new output path outside the mod.
