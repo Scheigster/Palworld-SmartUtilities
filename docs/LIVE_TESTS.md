@@ -4,6 +4,16 @@ The [shared procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/doc
 
 This guide covers the scenarios, autosave probe, and observations specific to SmartUtilities.
 
+## QuickEquip from the bag, December 20, 2026
+
+Steam Windows 1.1 build 27199634, Smart Utilities `328389f`, 2560 × 1440, isolated solo copy. Input came from synthetic Slate mouse and gamepad events. The driver focused the native inner button before sending Y. The test did not cover physical controllers or Steam Input.
+
+1. Start with the journaled steel pickaxe in inactive weapon slot 0, its tool slot 7 empty and the displaced rifle in Common. Drag the pickaxe home. Remove and re-equip it first by right-click, then with Y. Check the same DynamicId at both endpoints and leave weapon slot 0 empty until equipping the rifle.
+2. Equip the rifle with Y. Save, reload and verify all nine equipped items. Record a clean backup here.
+3. Give the test copy a second steel pickaxe. Compare both DynamicIds and all unaffected loadout positions after each exchange. Right-click twice, then press Y twice without moving focus. Swap once more and reload with the two pickaxes exchanged.
+
+Both round trips and the final exchange passed. The mouse button suspended native QuickEquip on press and restored it on release. The focused bag slot retained the controller guard between exchanges. Both pickaxes and the eight other equipped items kept their expected identities after reload. The clean backup and its tool journal were restored after quitting.
+
 ## Equipped grenades and Utility Tools, December 20, 2026
 
 Steam Windows 1.1 build 27199634, isolated secondary copy, synthetic Slate input. Before the fix, a stack of three `FragGrenade` items produced `Unknown loadout contents`. A single grenade produced `Uninitialized item ID`. Both GUIDs in the grenade's dynamic ID were zero. The slot reported a maximum stack above one.
