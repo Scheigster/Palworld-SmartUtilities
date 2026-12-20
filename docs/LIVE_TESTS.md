@@ -390,3 +390,30 @@ On “SU Palbox Pleine,” the driver opened the party menu at 21:16:38 with Pal
 A follow-up reload through the title screen via UEBridge wrote a new save at 21:23:44, which the game then loaded. All nine InstanceIds occupied the same slots in the menu autosave, exit save, reloaded party, and 21:27:20 autosave. Indices 5 through 8 matched the four assignments in `state_store.json`, in ground mount, water mount, flying mount, and glider order. None of these Pals appeared among the 3,840 Pals in the Palbox.
 
 After reloading, `WBP_PalStatus_C.displayHandles` contained only the five combat Pals, in party order. UMG reported five visible rows and a hidden sixth row in `PalPanels`. All nine IDs stayed in place while the menu was open and after it closed. In the 21:29:50 autosave, the party, Palbox, bag, and equipment loadout matched the reference taken before returning to the title screen.
+
+## Controller prototype, December 20, 2026
+
+Follow the [shared live test procedure](../../PalworldMods/docs/LIVE_TESTS.md). Use Steam build 27199634 and the backed-up **secondary** copy on the isolated desktop. Stand on foot on clear ground, away from interaction prompts, with no Pal out and several weapons equipped. Use the default gamepad bindings. Build the test DLL for that copy's GUID and a new output path outside the mod.
+
+```powershell
+./tools/Build-SlateInput.ps1 -TestWorld $secondaryGuid -Output $dll
+$python = "../PalworldMods/.venv-live/Scripts/python"
+& $python tools/gamepad_probe.py $dll
+& $python tools/gamepad_probe.py $dll --stick
+& $python tools/gamepad_probe.py $dll --stick --move
+```
+
+The last command moves the character forward. Allow room for all four runs. Repeat the stick tests with the other controller sprint setting. The runner reads the current setting. It never writes it. Quit via the driver, disable UEBridge and restore the copy and matching journals after testing.
+
+These are synthetic Slate button and axis events. The test DLL checks the image, desktop, GameThread and world before each event. The Lua probe temporarily sets named input flags and records intents. Vanilla actions can run, including weapon changes, sprint and nearby interactions. No SU tool, grapple or mount action runs. A menu opening aborts the replay. Inspect the active UI and run `status` before resuming.
+
+| Input | Observation |
+| --- | --- |
+| Y tap | Native selection advanced. Setting the shooter's change-weapon flag after observing Y prevented the switch. A nearby mission interaction still opened its menu. |
+| Y hold | The local weapon palette activated and cancelled the tool intent. The probe checks the owning player's widget. |
+| Y then LB or LT | Reserving throw-Pal and aim on Y, then blocking bullet selection on the chord, kept the weapon and prevented ordinary summoning or aiming. Holding LB for 350 ms selected the Air intent. |
+| Y and LT in one frame | Native aim and weapon switching both ran before the Lua sample. No SU intent was emitted. |
+| Y then RB | A separate exploratory run equipped and aimed a sphere despite the flags. RB injection is excluded from the replay. |
+| L3 | `PalOptionSubsystem:GetPadSettings().bIsDashHold` selects tap for hold-to-sprint and hold for toggle-to-sprint. Both modes detected double clicks, including presses and releases in the same frame. |
+
+The prototype accepts taps up to 180 ms, waits 300 ms from first release for another press, and recognizes a hold at 350 ms. During forward motion, toggle sprint changed state on each click and hold-to-sprint accelerated during brief clicks. The probe leaves this native behavior intact. Physical controllers, Steam Input, mounted controls and actual gameplay dispatch still need testing.

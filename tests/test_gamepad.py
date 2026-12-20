@@ -1,0 +1,112 @@
+from conftest import REPO_ROOT
+import pytest
+
+
+@pytest.fixture
+def sample(lua):
+    new = lua.execute((REPO_ROOT / "tools/gamepad.lua").read_text())
+    step = new()
+    step(lua.table())
+    return lambda **frame: step(lua.table_from(frame))
+
+
+def test_short_and_long_lb_do_not_need_the_sphere_button(sample):
+    assert sample(y=True) == "reserve"
+    assert sample(y=True, lb=True, lb_ms=0) is None
+    assert sample(lb=True, lb_ms=90) is None
+    assert sample() == "mount"
+    assert sample(y=True) == "reserve"
+    assert sample(y=True, lb=True, lb_ms=140) is None
+    assert sample(lb=True, lb_ms=380) == "air"
+    assert sample(lb=True, lb_ms=400) is None
+    assert sample() == "release"
+
+
+def test_tool_tap_and_grapple_are_exclusive(sample):
+    assert sample(y=True) == "reserve"
+    assert sample() == "tool"
+    assert sample(tap=True) == "missed"
+    assert sample(y=True) == "reserve"
+    assert sample(y=True, lt=True) == "grapple"
+    assert sample(lt=True) is None
+    assert sample() == "release"
+
+
+@pytest.mark.parametrize("conflict", [
+    {"wheel": True}, {"blocked": True}, {"rb": True}, {"lb": True, "lt": True},
+])
+def test_conflict_consumes_the_press_until_neutral(sample, conflict):
+    assert sample(y=True) == "reserve"
+    assert sample(y=True, **conflict) == "cancel"
+    assert sample(y=True) is None
+    assert sample() == "release"
+
+
+def test_reversed_or_simultaneous_inputs_do_not_arm(sample):
+    assert sample(lt=True) is None
+    assert sample(y=True, lt=True) is None
+    assert sample(y=True) is None
+    assert sample() is None
+    assert sample(y=True, lb=True, lb_ms=0) is None
+    assert sample() is None
+
+
+@pytest.mark.parametrize("hold", [True, False])
+def test_sprint_mode_keeps_normal_sprint_and_double_click_calls_air(lua, hold):
+    step = lua.execute((REPO_ROOT / "tools/gamepad.lua").read_text())()
+
+    def frame(ms, down=False, **other):
+        return step(lua.table_from(dict(ms=ms, ls=down, dash_hold=hold, **other)))
+
+    frame(0)
+    frame(20, True)
+    assert frame(120) is None
+    assert frame(430) == ("mount" if hold else None)
+    frame(500, True)
+    assert frame(860, True) == (None if hold else "mount")
+    assert frame(900, True) is None
+    assert frame(1040) is None
+    assert frame(1400) is None
+    frame(1500, True)
+    frame(1580)
+    frame(1790, True)
+    assert frame(1830) == "air"
+    assert frame(2300) is None
+
+
+def test_sprint_cancels_pending_tap_in_menu_or_after_settings_change(lua):
+    step = lua.execute((REPO_ROOT / "tools/gamepad.lua").read_text())()
+
+    def frame(ms, down=False, hold=True, blocked=False):
+        return step(lua.table_from(dict(ms=ms, ls=down, dash_hold=hold, blocked=blocked)))
+
+    frame(0)
+    frame(30, True)
+    frame(110)
+    frame(180, blocked=True)
+    assert frame(450) is None
+    frame(600, True)
+    frame(660, True, hold=False)
+    assert frame(1100, True, hold=False) is None
+    frame(1150, hold=False)
+    frame(1200)
+    frame(1300, True)
+    frame(1380)
+    assert frame(1700, True) == "mount"
+    frame(1780)
+    assert frame(2100) == "mount"
+
+
+def test_two_complete_stick_clicks_between_samples_still_call_air_once(lua):
+    step = lua.execute((REPO_ROOT / "tools/gamepad.lua").read_text())()
+
+    def frame(ms, click):
+        return step(lua.table_from(dict(ms=ms, ls=False, ls_tap=click, dash_hold=True)))
+
+    frame(0, False)
+    assert frame(100, True) is None
+    assert frame(116, True) is None
+    assert frame(150, False) is None
+    assert frame(310, True) == "air"
+    assert frame(330, False) is None
+    assert frame(700, False) is None
