@@ -368,7 +368,7 @@ def test_y_toggles_grapple_repeatedly_during_one_aim(lua, tmp_path):
 
 
 @pytest.mark.parametrize("direction", ["Increment", "Decrement"])
-def test_y_reserves_the_selected_pal_only_during_the_press(lua, tmp_path, direction):
+def test_y_restores_selection_when_native_filter_is_unavailable(lua, tmp_path, direction):
     from test_direct_tools import direct_loadout
 
     (tmp_path / "gamepad-poc.enabled").touch()
@@ -416,6 +416,25 @@ def test_y_reserves_the_selected_pal_only_during_the_press(lua, tmp_path, direct
         sample()
         assert(refreshes==1)
     """)
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_native_cycle_filter_only_starts_for_the_poc(lua, tmp_path, enabled):
+    from test_direct_tools import direct_loadout
+
+    if enabled:
+        (tmp_path / "gamepad-poc.enabled").touch()
+    lua.execute("""
+        starts=0
+        package.loadlib=function(_,name)
+            return function(arg)
+                if name=="su_palette" then starts=starts+1 end
+                return arg
+            end
+        end
+    """)
+    direct_loadout(lua, tmp_path)
+    assert lua.globals().starts == int(enabled)
 
 
 def test_palette_cycles_equipped_slots_and_checks_identity(lua):

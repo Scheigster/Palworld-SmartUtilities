@@ -67,6 +67,10 @@ if cfg.utility_pals then
     else log("Native combat filters ready") end
     sync_mount_hud = update_combat and require("SmartUtilities.mount_hud").install(cfg, log)
 end
+if pad and cfg.utility_tools then
+    pad.native_cycle = require("SmartUtilities.combat").enable_palette(root)
+    log("Gamepad POC: Pal cycling uses %s", pad.native_cycle and "native filter" or "Lua restoration")
+end
 
 local function recall(ctx, ...)
     adapter.recall(ctx, base, ...)

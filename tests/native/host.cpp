@@ -10,6 +10,8 @@ int wmain(int argc, wchar_t** argv) {
     assert(!supportedImage(reinterpret_cast<const unsigned char*>(&invalid)));
     assert(!supportedImage(reinterpret_cast<const unsigned char*>(GetModuleHandleW(nullptr))));
     assert(!su_start(nullptr));
+    assert(!su_palette(nullptr));
+    assert(!blockCycle(nullptr));
     assert(!current.load().attacks && !current.load().bonuses);
     if (argc == 2) assert(matchesGameFile(argv[1]));
     assert(!matchesGameFile(argv[0]));

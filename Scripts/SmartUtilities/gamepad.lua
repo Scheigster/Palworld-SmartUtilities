@@ -293,7 +293,7 @@ function pad:sample(pc, cfg, context, target)
             if lt and not grapple then return end
             press = {pc=pc, shooter=owner.ShooterComponent, target=hit, allowed=true, gamepad=true,
                 grapple=grapple, on_foot=on_foot, started=os.clock(), holder=ctx.holder_id,
-                pal=ue.safe(function() return ctx.holder:GetSelectedOtomoID() end)}
+                pal=not self.native_cycle and ue.safe(function() return ctx.holder:GetSelectedOtomoID() end)}
             self.press = press
             if hit then press.shooter:SetDisableChangeWeaponFlag(self.tag, true) end
             if grapple then pc:SetDisableAimInputFlag(self.tag, true) end

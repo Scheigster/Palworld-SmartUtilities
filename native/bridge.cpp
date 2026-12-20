@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include "combat.hpp"
+#include "input_name.hpp"
 #include "palworld_1_1.hpp"
 
 namespace {
@@ -19,6 +20,9 @@ using Tick = void (*)(Object, float);
 Play play;
 Grant grant;
 Order order;
+Order increment, decrement;
+uint64_t paletteKey{};
+std::atomic_bool paletteEnabled{};
 Order fieldWork, campWork;
 Reserve reserve;
 FixedAssign fixedAssign;
@@ -72,6 +76,22 @@ bool playSkill(Object pc, int index) {
     if (guard.attacks && guard.attack(Party(pc, true), index)) return false;
     return play(pc, index);
 }
+
+bool blockCycle(Object holder) {
+    if (!paletteEnabled.load() || !valid(holder)) return false;
+    auto pc = field<Object>(holder, 0x90);
+    const Party party(pc, false);
+    if (!party.local || party.holder != holder) return false;
+    // Same PlayerInput and FKey layout as APlayerController::IsInputKeyDown.
+    // Read the current frame here, even when Y and a direction arrived together.
+    auto input = field<Object>(pc, 0x408);
+    uint64_t key[3]{paletteKey, 0, 0};
+    using IsPressed = bool (*)(Object, uint64_t*);
+    return valid(input) && reinterpret_cast<IsPressed>(image + 0x5960340)(input, key);
+}
+
+void nextPal(Object holder) { if (!blockCycle(holder)) increment(holder); }
+void previousPal(Object holder) { if (!blockCycle(holder)) decrement(holder); }
 
 void directOrder(Object holder) {
     const auto guard = current.load();
@@ -165,14 +185,32 @@ template<class Fn> bool hook(uintptr_t rva, const char* prefix, Fn callback, Fn&
         && MH_QueueEnableHook(entry) == MH_OK;
 }
 
-bool install() {
+bool initialize() {
     image = reinterpret_cast<unsigned char*>(GetModuleHandleW(nullptr));
     if (!supportedImage(image)) return false;
     // The UE4SS Lua state can be reloaded while native callbacks are still registered.
     HMODULE pinned;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-                            reinterpret_cast<LPCWSTR>(&install), &pinned)) return false;
-    if (MH_Initialize() != MH_OK) return false;
+                            reinterpret_cast<LPCWSTR>(&initialize), &pinned)) return false;
+    return MH_Initialize() == MH_OK;
+}
+
+bool initialized() {
+    static const bool ready = initialize();
+    return ready;
+}
+
+bool installPalette() {
+    if (!initialized()) return false;
+    paletteKey = inputName(L"Gamepad_FaceButton_Top");
+    return paletteKey
+        && hook(0x2cdb760, "\x40\x53\x48\x83\xec", nextPal, increment)
+        && hook(0x2ccf720, "\x40\x53\x48\x83\xec", previousPal, decrement)
+        && MH_ApplyQueued() == MH_OK;
+}
+
+bool install() {
+    if (!initialized()) return false;
     if (hook(0x320f8c0, "\x48\x89\x5c\x24\x08", playSkill, play)
         && hook(0x2ceffe0, "\x48\x89\x5c\x24\x10", directOrder, order)
         && hook(0x2cec550, "\x40\x55\x53\x56\x57", grantSkills, grant)
@@ -192,8 +230,14 @@ bool install() {
 #define LUA_ENTRY(name) extern "C" __declspec(dllexport) int name(void*)
 LUA_ENTRY(su_start) {
     current.store({});
+    paletteEnabled.store(false);
     refreshPending.store(false);
     static const bool ready = install();
+    return ready ? 1 : 0;
+}
+LUA_ENTRY(su_palette) {
+    static const bool ready = installPalette();
+    paletteEnabled.store(ready);
     return ready ? 1 : 0;
 }
 LUA_ENTRY(su_combat_slot) {
