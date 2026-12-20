@@ -38,7 +38,9 @@ function ui.page(state)
         local item = state.items[role.home]
         if item and item.id and slots.accepts(role.key, item.name) then
             self.items[#self.items+1] = {role=role, id=item.id}
-            if state.index == role.home then self.index = #self.items end
+            if state.index == role.home then
+                self.index, self.start_tools = #self.items, true
+            end
         end
     end
     if #self.items > 0 then return self end
@@ -122,6 +124,30 @@ function page:close()
     self.arrow = nil
 end
 
+local function wheel_icon(row)
+    local path = "/Game/Pal/Texture/UI/KeyGuide/mouse/T_MenuKeyGuide_MouseWheelAxis"
+    local texture = StaticFindObject(path .. ".T_MenuKeyGuide_MouseWheelAxis")
+    local key = row.WBP_PlayerInputKeyGuideIcon_4
+    if not ue.valid(texture) then key:SetVisibility(1) return end
+    key.Image_32:SetBrushFromTexture(texture, false)
+    key.Image_32:SetVisibility(3)
+    key:SetVisibility(3)
+end
+
+function page:watch_scroll(pc)
+    local up = {KeyName=FName("MouseScrollUp")}
+    local down = {KeyName=FName("MouseScrollDown")}
+    -- Wheel notches are one-frame events. The regular 16 ms gesture loop can miss them.
+    local function tick()
+        if not self.rows or not hud.owned(self.panel, pc) then return end
+        if pc:WasInputKeyJustPressed(up) then self.delta = self.delta - 1 end
+        if pc:WasInputKeyJustPressed(down) then self.delta = self.delta + 1 end
+        ExecuteInGameThreadWithDelay(1, tick)
+    end
+    self.delta = 0
+    ExecuteInGameThreadWithDelay(1, tick)
+end
+
 function page:tools(pc, state)
     local panel = self.panel
     local box = panel.VerticalBox_List
@@ -137,10 +163,10 @@ function page:tools(pc, state)
         box:AddChild(row)
         row:SetWeaponSlot(state.container:Get(item.role.home))
         fit_label(row)
-        arrow(row, "L")
+        if self.keyboard then wheel_icon(row) else arrow(row, "L") end
     end
     self.rows[self.index]:AnmEvent_Focus()
-    self:listen()
+    if self.keyboard then self:watch_scroll(pc) else self:listen() end
 end
 
 local function edge(self, pc, key)
@@ -166,12 +192,19 @@ function page:sample(ctx, adapter)
         if not ue.valid(self.rows[1]) or ue.address(self.rows[1]:GetParent()) ~= ue.address(panel.VerticalBox_List) then
             return false
         end
-        if left then self:weapons()
+        if left and not self.keyboard then
+            self:weapons()
+            local state = adapter.tool_snapshot(ctx)
+            for _, item in ipairs(self.items) do
+                if state and state.address == self.address and state.index == item.role.home
+                    and state.selected == item.id then return true, item.role.key end
+            end
         elseif self.delta ~= 0 then
             self:move(self.delta)
             self.delta = 0
         end
-    elseif right then
+    elseif right or self.start_tools then
+        self.start_tools = false
         local state = adapter.tool_snapshot(ctx)
         if not state or state.address ~= self.address or state.pawn ~= self.pawn then return false end
         for _, item in ipairs(self.items) do
@@ -182,7 +215,6 @@ function page:sample(ctx, adapter)
         local row = panel.CachedSelectedWeaponListWidget
         if ue.valid(row) and self.focus ~= ue.address(row) then
             detach(self.arrow)
-            if (adapter.selected_weapon_index(pc) or -1) >= 6 then fit_label(row) end
             self.focus, self.arrow = ue.address(row), arrow(row, "R")
         end
     end

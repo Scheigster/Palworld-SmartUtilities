@@ -49,12 +49,12 @@ local function matches(s, index, id)
         and (id ~= nil or slots.unarmed(s))
 end
 
-function direct.sample(pc, adapter)
+function direct.sample(pc, adapter, separate_palette)
     if not active or not pc then return end
     local index = adapter.selected_weapon_index(pc)
     if not index then return end
     if index == active.index then
-        if hud.attached() then return end
+        if separate_palette or hud.attached() then return end
         if active.retry and active.retry > 0 then
             active.retry = active.retry - 1
             return

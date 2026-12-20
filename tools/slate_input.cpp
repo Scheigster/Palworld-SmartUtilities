@@ -64,12 +64,12 @@ Object slate() {
     return app;
 }
 Vec pos{};
-int key(bool down) {
+int key(bool down, int code = 'A', int character = 'A') {
     auto app = slate();
     if (!app)
         return 0;
     using Key = bool (*)(Object, int, int, bool);
-    return reinterpret_cast<Key>(base + (down ? 0x3956fe0 : 0x39572d0))(app + 0x148, 0x41, 'A', false);
+    return reinterpret_cast<Key>(base + (down ? 0x3956fe0 : 0x39572d0))(app + 0x148, code, character, false);
 }
 unsigned long long inputName(const wchar_t *keyName) {
     using FindName = void (*)(void *, const wchar_t *, int, void *);
@@ -114,6 +114,14 @@ int button(int which, bool down) {
 ENTRY(ready) { return slate() != nullptr; }
 ENTRY(a_down) { return key(true); }
 ENTRY(a_up) { return key(false); }
+ENTRY(alt_down) { return key(true, VK_LMENU, 0); }
+ENTRY(alt_up) { return key(false, VK_LMENU, 0); }
+ENTRY(v_down) { return key(true, 'V', 'V'); }
+ENTRY(v_up) { return key(false, 'V', 'V'); }
+ENTRY(escape_down) { return key(true, VK_ESCAPE, 0); }
+ENTRY(escape_up) { return key(false, VK_ESCAPE, 0); }
+ENTRY(scroll_up) { return gamepad(L"MouseScrollUp", true) | gamepad(L"MouseScrollUp", false); }
+ENTRY(scroll_down) { return gamepad(L"MouseScrollDown", true) | gamepad(L"MouseScrollDown", false); }
 ENTRY(y_down) { return gamepad(L"Gamepad_FaceButton_Top", true); }
 ENTRY(y_up) { return gamepad(L"Gamepad_FaceButton_Top", false); }
 #define DPAD(dir, name) \
