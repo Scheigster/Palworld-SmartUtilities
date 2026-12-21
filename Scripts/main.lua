@@ -995,7 +995,7 @@ end
 
 local function sample_pad()
     if operation and pad.press and pad.press.stowing and shortcuts.held(input_pc, "Gamepad_FaceButton_Top") then return end
-    local action, press = pad:sample(input_pc, cfg, pad_context, pad_target)
+    local action, press = pad:sample(input_pc, cfg, pad_context, pad_target, lang)
     if not action then return end
     if action == "previous" then
         if grapple and grapple.press == press and grapple.borrowed and not grapple.fired and not grapple.launch then

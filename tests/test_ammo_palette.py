@@ -33,7 +33,33 @@ def test_ammo_palette_wraps_across_weapons_and_tools(lua):
         local first,last=row(11),row(12)
         function box:GetChildrenCount() return 2 end
         function box:GetChildAt(i) return ({first,last})[i+1] end
-        function box:AddChild() end
+        local strip, texts
+        texts={}
+        function first:GetDesiredSize() return {X=400,Y=50} end
+        function last:GetDesiredSize() return {X=400,Y=50} end
+        function box:AddChild(child)
+            if child.height then assert(not strip) strip=child end
+        end
+        function FText(value) return value end
+        widgets.construct=function()
+            local w=row(20)
+            function w:SetHeightOverride(h) self.height=h end
+            function w:SetWidthOverride() end
+            function w:AddChild() end
+            return w
+        end
+        widgets.border=function() return row(21) end
+        widgets.add=function() return true end
+        widgets.text=function(_,value)
+            local w=row(22)
+            w.value=value
+            function w:SetFont() end
+            function w:SetText(v) self.value=v end
+            function w:SetJustification() end
+            function w:SetRenderTransformAngle(v) self.angle=v end
+            texts[#texts+1]=w
+            return w
+        end
         widgets.blueprint=function() return row(13) end
         panel.VerticalBox_List,panel.CachedSelectedWeaponListWidget=box,last
         panel.BoundLoadoutConatiner=widget(5)
@@ -45,16 +71,20 @@ def test_ammo_palette_wraps_across_weapons_and_tools(lua):
         local events={}
         function RegisterHook(path,fn) events[path:match("OnInputAction_(.*)")]=fn end
         local page=ui.page(state)
-        page.panel=panel
+        page.panel,page.lang=panel,"fr"
         local function step(key)
             if key then events[key](panel) end
             assert(page:sample(ctx,adapter))
         end
         step()
         assert(not page.rows)
+        assert(strip and strip.height==32.5 and texts[2].value==utf8.char(187))
+        assert(texts[1].value=="Outils" and texts[2].angle==90)
         step("NextWeapon")
         assert(first.hidden and page.rows[1].focused and page:choice(state)=="grapple")
+        assert(texts[1].value=="Armes" and texts[2].angle==-90)
         step("PrevWeapon")
+        assert(texts[1].value=="Outils" and texts[2].angle==90)
         assert(not page.rows and last.focused and not last.hidden)
         step("NextWeapon")
         step("NextWeapon")
@@ -75,5 +105,5 @@ def test_ammo_palette_wraps_across_weapons_and_tools(lua):
         end
         local pad=setmetatable({press={page=page}},require("SmartUtilities.gamepad"))
         pad:commit(ctx)
-        assert(equipped==0 and not pad.press)
+        assert(equipped==0 and not pad.press and strip.removed)
     """)

@@ -129,6 +129,45 @@ local function arrow(row, direction)
     return wrap
 end
 
+-- One non-selectable row sits between the native weapons and appended tools.
+local function set_destination(self, tools_open)
+    if not self.strip then return end
+    self.label:SetText(FText(t(self.lang, tools_open and "palette_weapons" or "palette_tools")))
+    self.chevrons:SetRenderTransformAngle(tools_open and -90 or 90)
+end
+
+local function add_transition(self, row)
+    local tree = self.panel.WidgetTree
+    row:ForceLayoutPrepass()
+    local size = row:GetDesiredSize()
+    local height = size.Y * 0.65
+    -- The weapon list reserves the left side for the animated name.
+    local left, divider = size.X - 192, size.X - 76
+    if height <= 0 or left < 0 then return end
+    local strip = assert(widgets.construct(tree, "/Script/UMG.SizeBox"))
+    strip:SetWidthOverride(size.X)
+    strip:SetHeightOverride(height)
+    strip:SetVisibility(3)
+    local canvas = assert(widgets.construct(tree, "/Script/UMG.CanvasPanel"))
+    strip:AddChild(canvas)
+    local function bar(x, y, width, h, color)
+        assert(widgets.add(canvas, widgets.border(tree, color, true), x, y, width, h))
+    end
+    bar(left, 1, 192, height-2, {R=0.005,G=0.024,B=0.04,A=0.88})
+    bar(left, 1, 6, height-2, {R=0.01,G=0.33,B=0.43,A=0.85})
+    bar(divider, 4, 1, height-8, {R=0.55,G=0.85,B=1,A=0.55})
+    local white = {R=1,G=1,B=1,A=1}
+    local label = assert(widgets.text(tree, "", 12, white, true))
+    label:SetFont(row.Text_WeaponName.Font)
+    local chevrons = assert(widgets.text(tree, "\u{bb}", 20, white, true))
+    chevrons:SetJustification(1)
+    assert(widgets.add(canvas, label, left+16, (height-23)/2, divider-left-18, height))
+    assert(widgets.add(canvas, chevrons, size.X-38-height/2, 0, height, height))
+    self.strip, self.label, self.chevrons = strip, label, chevrons
+    set_destination(self, false)
+    self.panel.VerticalBox_List:AddChild(strip)
+end
+
 function page:weapons()
     if active == self and not self.cursor then active = nil end
     if not self.rows then return end
@@ -137,10 +176,13 @@ function page:weapons()
         if ue.valid(saved.row) then pcall(function() saved.row:SetVisibility(saved.visibility) end) end
     end
     self.rows, self.hidden = nil, nil
+    set_destination(self, false)
 end
 
 function page:close()
     if active == self then active = nil end
+    detach(self.strip)
+    self.strip = nil
     self:weapons()
     detach(self.arrow)
     self.arrow = nil
@@ -160,11 +202,12 @@ function page:tools(pc, state, keyboard)
     local panel = self.panel
     local box = panel.VerticalBox_List
     self.rows, self.hidden = {}, {}
-    for i=0,box:GetChildrenCount()-1 do
+    for i=0,(self.weapons_list and #self.weapons_list or box:GetChildrenCount())-1 do
         local row = box:GetChildAt(i)
         self.hidden[#self.hidden+1] = {row=row, visibility=row:GetVisibility()}
         row:SetVisibility(1)
     end
+    set_destination(self, true)
     for i, item in ipairs(self.items) do
         local row = assert(widgets.blueprint(pc, asset .. "WBP_Ingame_WeaponChangeList"))
         self.rows[i] = row
@@ -218,6 +261,12 @@ function page:start_vertical(state)
         or ue.address(weapons[cursor].row) ~= ue.address(self.panel.CachedSelectedWeaponListWidget) then return false end
     self.weapons_list, self.cursor, self.origin = weapons, cursor, state.index
     self:listen()
+    local ok, err = pcall(add_transition, self, weapons[cursor].row)
+    if not ok then
+        detach(self.strip)
+        self.strip = nil
+        log("Palette indicator unavailable: %s", tostring(err))
+    end
     return true
 end
 

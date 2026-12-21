@@ -232,7 +232,7 @@ function pad:guide(pc, cfg, context, grapple, lang)
     ui.hide()
 end
 
-function pad:sample(pc, cfg, context, target)
+function pad:sample(pc, cfg, context, target, lang)
     local press = self.press
     local y = shortcuts.held(pc, "Gamepad_FaceButton_Top")
     self.lt = shortcuts.held(pc, "Gamepad_LeftTrigger")
@@ -294,7 +294,7 @@ function pad:sample(pc, cfg, context, target)
             if not press.page then
                 press.page = ui.page(adapter.tool_snapshot(ctx))
                 if press.page then
-                    press.page.panel = self.panel
+                    press.page.panel, press.page.lang = self.panel, lang
                     pc:SetDisableSelectingBulletFlag(self.tag, true)
                 else press.no_page = true end
             end
