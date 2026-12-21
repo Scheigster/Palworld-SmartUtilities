@@ -55,12 +55,13 @@ local sync_orders, leave_orders = noop, noop
 local update_combat, combat_error, sync_mount_hud
 if cfg.utility_pals then
     sync_orders, leave_orders = adapter.utility_orders(cfg, log)
-    update_combat, combat_error = require("SmartUtilities.combat").open(root, cfg)
+    local attacks_ready
+    update_combat, combat_error, attacks_ready = require("SmartUtilities.combat").open(root, cfg)
     if combat_error then log("Native combat filters unavailable: %s", combat_error)
     else log("Native combat filters ready") end
-    sync_mount_hud = update_combat and require("SmartUtilities.mount_hud").install(cfg, log)
+    sync_mount_hud = attacks_ready and require("SmartUtilities.mount_hud").install(cfg, log)
 end
-if cfg.utility_tools and (combat_error or not require("SmartUtilities.combat").enable_palette(root)) then
+if cfg.utility_tools and not require("SmartUtilities.combat").enable_palette(root) then
     log("Native Pal cycling filter unavailable. Controller page switching disabled.")
     pad.no_pages = true
 end

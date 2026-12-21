@@ -95,7 +95,8 @@ def test_native_filters_load_before_world_and_only_live_flags_change(lua):
                    block_utility_work=true,exclude_utility_bonuses=true}
         local update=assert(require("SmartUtilities.combat").open("mod",cfg))
         assert(table.concat(calls,",")=="su_start,"..string.rep("su_combat_slot,",6)..
-            "su_exclude_bonuses,su_block_attacks,su_force_peace,su_block_work")
+            "su_bonuses,su_exclude_bonuses,su_attacks,su_orders,su_work,"..
+            "su_block_attacks,su_force_peace,su_block_work")
         calls={}
         cfg.exclude_utility_bonuses=false
         update()
@@ -120,6 +121,7 @@ def test_failed_native_start_keeps_peaceful_order_and_does_not_arm_filters(lua, 
     lua.execute("""
         started=0
         package.loadlib=function(path,name)
+            if name=="su_palette" then return nil end
             return function(arg) assert(name=="su_start") started=started+1 end
         end
     """)
@@ -312,4 +314,41 @@ def test_delayed_recall_restores_order_after_desummon(lua, tmp_path):
         active=-1
         timers[900]()
         assert(party:Num()==9 and order==1)
+    """)
+
+
+def test_palette_survives_failed_combat_start(lua, tmp_path):
+    lua.execute("""
+        palette_calls=0
+        package.loadlib=function(_,name)
+            return function(arg)
+                if name=="su_palette" then palette_calls=palette_calls+1 return arg end
+            end
+        end
+    """)
+    start_host(lua, tmp_path)
+    assert lua.globals().palette_calls == 1
+
+
+def test_missing_attack_and_work_hooks_keep_other_filters_live(lua):
+    lua.execute("""
+        local calls={}
+        package.loadlib=function(_,name)
+            if name=="su_attacks" then return nil end
+            return function(arg)
+                if name=="su_work" then return end
+                calls[name]=(calls[name] or 0)+1
+                return arg
+            end
+        end
+        local cfg={base_party_size=5,block_utility_mount_attacks=true,force_utility_peaceful_order=true,
+                   block_utility_work=true,exclude_utility_bonuses=true}
+        local update,missing,attacks=require("SmartUtilities.combat").open("mod",cfg)
+        assert(update and not attacks and missing:find("attacks") and missing:find("work"))
+        assert(calls.su_force_peace and calls.su_exclude_bonuses)
+        assert(not calls.su_block_attacks and not calls.su_block_work)
+        cfg.block_utility_work=false
+        cfg.force_utility_peaceful_order=false
+        update()
+        assert(calls.su_allow_combat and not calls.su_allow_work and not calls.su_refresh_work)
     """)
