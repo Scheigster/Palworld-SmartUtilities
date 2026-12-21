@@ -269,7 +269,8 @@ function pad:sample(pc, cfg, context, target, lang)
         self.panel = hud.find(pc, "WBP_Ingame_WeaponChange_C", nil, self.panel)
         local wheel = self.panel and self.panel:IsActivated()
         if wheel == nil then return self:reset() end
-        if wheel and not press and not pc:IsSelectingBullet() then wheel = false end
+        -- A keyboard preview can stay visible for the entire Y tap.
+        if wheel and not (press and press.page) and not pc:IsSelectingBullet() then wheel = false end
         self.wheel = wheel
         local now
         if not press then
@@ -277,8 +278,7 @@ function pad:sample(pc, cfg, context, target, lang)
             if not ue.valid(owner) or not ue.valid(owner.ShooterComponent) then return end
             local on_foot = ue.address(owner) == ctx.pawn_id
             local state = on_foot and adapter.tool_snapshot(ctx)
-            local holding_tool = state and state.direct and state.index >= 6
-            local hit = not lt and not wheel and not holding_tool and target(ctx, state)
+            local hit = not lt and not wheel and target(ctx, state)
             local grapple = cfg.grapple_hold_ms and on_foot and hold.plan(state, adapter.movement(ctx), true) ~= nil
             if lt and not grapple then return end
             now = grapple and input.frame_ms(pc)

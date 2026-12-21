@@ -117,6 +117,7 @@ def pad_controls(lua):
         function shooter:SetDisableChangeWeaponFlag(tag,on) swap_guard=on end
         function pc:SetDisableAimInputFlag(tag,on) aim_guard=on end
         function pc:SetDisableSelectingBulletFlag(tag,on) palette_guard=on end
+        function pc:IsSelectingBullet() return wheel and not preview end
         local find=FindAllOf
         local palette=obj({GetOwningPlayer=function() return pc end,IsActivated=function() return wheel==true end})
         function palette:GetOuter() return self end
@@ -171,6 +172,103 @@ def test_playable_y_only_reserves_a_ready_tool(lua, tmp_path):
         assert(not swap_guard)
         controls(false,false)
     """)
+
+
+def setup_direct_prompt(lua, tmp_path):
+    from test_context_tools import setup_prompt
+    from test_direct_tools import enable_direct_selection
+
+    setup_prompt(lua, tmp_path)
+    enable_direct_selection(lua)
+    pad_controls(lua)
+
+
+def test_y_switches_directly_between_suggested_tools(lua, tmp_path):
+    setup_direct_prompt(lua, tmp_path)
+    lua.execute("""
+        for n,resource in ipairs({tree,rock,tree,rock}) do
+            target=resource frames()
+            controls(true,false)
+            assert(swap_guard, "Unreserved tap "..n)
+            controls(false,false,80) settle()
+            assert(not swap_guard and index==(resource==tree and 8 or 7))
+            assert(selections==n and exchanges==0)
+        end
+        controls(true,false)
+        assert(not swap_guard)
+        controls(false,false) settle()
+        assert(selections==4)
+        toggle("Two")
+        assert(index==1 and selections==5)
+    """)
+
+
+def test_y_during_keyboard_preview_keeps_the_suggestion_until_a_real_hold(lua, tmp_path):
+    setup_direct_prompt(lua, tmp_path)
+    lua.execute("""
+        toggle("Two")
+        target=tree frames()
+        wheel,preview=true,true
+        controls(true,false)
+        controls(true,false,40)
+        assert(swap_guard and not palette_guard)
+        controls(false,false,40) settle()
+        assert(index==8 and not swap_guard)
+
+        target=rock frames()
+        controls(true,false)
+        assert(swap_guard)
+        preview=false
+        controls(true,false,450)
+        wheel=false controls(false,false) settle()
+        assert(index==8 and not swap_guard)
+    """)
+
+
+@pytest.mark.parametrize("change", ["lost", "different_resource", "different_tree", "missing_tool"])
+def test_y_cancels_a_stale_suggestion_on_release(lua, tmp_path, change):
+    setup_direct_prompt(lua, tmp_path)
+    lua.execute("""
+        local change=...
+        toggle("Two")
+        target=tree frames()
+        controls(true,false)
+        assert(swap_guard)
+        if change=="lost" then target=nil
+        elseif change=="different_resource" then target=rock
+        elseif change=="different_tree" then instance=2
+        elseif change=="missing_tool" then loadout:Get(8).item=nil end
+        controls(false,false,80) settle()
+        assert(not swap_guard and index==7 and selections==1)
+    """, change)
+
+
+@pytest.mark.parametrize("case", ["empty_slot", "multicutter", "no_target", "aiming", "palette"])
+def test_y_leaves_native_controls_available_with_a_tool_in_hand(lua, tmp_path, case):
+    setup_direct_prompt(lua, tmp_path)
+    lua.execute("""
+        local case=...
+        if case=="multicutter" then
+            backpack()
+            bag:Get(0).item=item("LaserMiningTool",811)
+            choose(7,-1)
+        elseif case=="empty_slot" then
+            backpack()
+            choose(8,nil)
+        end
+        toggle("Two")
+        assert(index==7)
+        if case~="no_target" then target=tree end
+        frames()
+        controls(true,case=="aiming")
+        if case=="palette" then
+            assert(swap_guard)
+            wheel=true controls(true,false,450)
+        end
+        assert(not swap_guard)
+        wheel=false controls(false,case=="aiming") settle()
+        assert(not swap_guard and index==7 and selections==1)
+    """, case)
 
 
 def test_aimed_tap_leaves_weapon_change_to_palworld(lua, tmp_path):

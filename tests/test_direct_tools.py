@@ -8,6 +8,12 @@ def direct_loadout(lua, tmp_path):
     lua.execute("""
         choose(7,4)
         loadout:Get(4).item=item("Other",444)
+    """)
+    enable_direct_selection(lua)
+
+
+def enable_direct_selection(lua):
+    lua.execute("""
         local empty=obj({})
         function empty:IsValid() return false end
         function CreateInvalidObject() return empty end
