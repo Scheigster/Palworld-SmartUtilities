@@ -42,11 +42,9 @@ try {
     $ue4ssRoot = Join-Path $staging "Mods\NativeMods\UE4SS"
     New-Item -ItemType Directory -Force -Path (Join-Path $ue4ssRoot "Mods") | Out-Null
 
-    & pwsh -NoProfile -File $slibDeploy -PalworldDir $staging
-    if ($LASTEXITCODE -ne 0) { throw "SLib deployment into staging failed (exit $LASTEXITCODE)." }
+    & $slibDeploy -PalworldDir $staging
 
-    & pwsh -NoProfile -File (Join-Path $repoRoot "Deploy-Mod.ps1") -PalworldDir $staging
-    if ($LASTEXITCODE -ne 0) { throw "SmartUtilities deployment into staging failed (exit $LASTEXITCODE)." }
+    & (Join-Path $repoRoot "Deploy-Mod.ps1") -PalworldDir $staging
 
     New-Item -ItemType Directory -Force -Path $outPath | Out-Null
     $mainZip = Join-Path $outPath "SmartUtilities-v$Version.zip"

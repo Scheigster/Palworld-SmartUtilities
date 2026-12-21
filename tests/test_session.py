@@ -1,13 +1,35 @@
 import json
 import shutil
+from functools import cache
 
 import pytest
-from conftest import SCRIPTS_DIR
+from conftest import SCRIPTS_DIR, SLIB
+
+
+@cache
+def host_sources():
+    # Cache source text only. Each host compiles fresh closures in its own Lua state.
+    return {
+        f"{module.parent.name}.{module.stem}":
+            (module.read_bytes(), '@' + module.as_posix())
+        for root in (SCRIPTS_DIR, SLIB / 'Scripts')
+        for module in root.glob('*/*.lua')
+    }
 
 
 def setup_host(lua, tmp_path):
     scripts = tmp_path / "Scripts"
-    shutil.copytree(SCRIPTS_DIR, scripts)
+    # Only the entry point derives journal paths from its location. conftest supplies the module path.
+    scripts.mkdir(parents=True)
+    shutil.copyfile(SCRIPTS_DIR / "main.lua", scripts / "main.lua")
+    sources = lua.table_from({name: lua.table_from(pair) for name, pair in host_sources().items()})
+    lua.execute("""
+        local sources = ...
+        table.insert(package.searchers, 2, function(name)
+            local file = sources[name]
+            if file then return assert(load(file[1], file[2])), file[2]:sub(2) end
+        end)
+    """, sources)
     lua.globals().test_root = tmp_path.as_posix()
     lua.execute("""
         local address = 0

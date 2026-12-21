@@ -113,6 +113,29 @@ ENTRY(v_down) { return key(true, 'V', 'V'); }
 ENTRY(v_up) { return key(false, 'V', 'V'); }
 ENTRY(escape_down) { return key(true, VK_ESCAPE, 0); }
 ENTRY(escape_up) { return key(false, VK_ESCAPE, 0); }
+#define KEY_PAIR(id, code, character) \
+    ENTRY(id##_down) { return key(true, code, character); } \
+    ENTRY(id##_up) { return key(false, code, character); }
+KEY_PAIR(one, '1', '1')
+KEY_PAIR(three, '3', '3')
+KEY_PAIR(four, '4', '4')
+KEY_PAIR(space, VK_SPACE, ' ')
+KEY_PAIR(tab, VK_TAB, 0)
+KEY_PAIR(enter, VK_RETURN, 0)
+KEY_PAIR(shift, VK_LSHIFT, 0)
+KEY_PAIR(ctrl, VK_LCONTROL, 0)
+KEY_PAIR(r, 'R', 'R')
+KEY_PAIR(f, 'F', 'F')
+KEY_PAIR(p, 'P', 'P')
+KEY_PAIR(e, 'E', 'E')
+KEY_PAIR(q, 'Q', 'Q')
+KEY_PAIR(w, 'W', 'W')
+KEY_PAIR(s, 'S', 'S')
+KEY_PAIR(d, 'D', 'D')
+KEY_PAIR(i, 'I', 'I')
+KEY_PAIR(g, 'G', 'G')
+KEY_PAIR(h, 'H', 'H')
+#undef KEY_PAIR
 ENTRY(scroll_up) { return gamepad(L"MouseScrollUp", true) | gamepad(L"MouseScrollUp", false); }
 ENTRY(scroll_down) { return gamepad(L"MouseScrollDown", true) | gamepad(L"MouseScrollDown", false); }
 #define PAD_BUTTON(id, name) \
@@ -168,7 +191,7 @@ int move(Vec next) {
 }
 
 } // namespace
-// English inventory at 2560 x 1440. Only expose the points in this fixture.
+// Legacy English inventory replay at 2560 x 1440.
 ENTRY(grapple) { return move({1620, 344}); }
 ENTRY(away) { return move({1550, 365}); }
 ENTRY(bag) { return move({410, 290}); }
@@ -178,3 +201,27 @@ ENTRY(cross) { return move({1290, 420}); }
 ENTRY(pickaxe) { return move({1620, 521}); }
 ENTRY(neutral) { return move({965, 1055}); }
 ENTRY(close_menu) { return move({2428, 155}); }
+
+// package.loadlib exposes a Lua C function, but UE4SS does not export the Lua stack API.
+// Assemble two 14-bit coordinates in one Lua call without assuming a lua_State layout.
+namespace {
+thread_local unsigned packed{}, bits{};
+int append(unsigned bit) {
+    if (!slate() || bits >= 28) return 0;
+    packed = (packed << 1) | bit;
+    ++bits;
+    return 1;
+}
+}
+ENTRY(point_begin) {
+    if (!slate()) return 0;
+    bits = packed = 0;
+    return 1;
+}
+ENTRY(point_zero) { return append(0); }
+ENTRY(point_one) { return append(1); }
+ENTRY(point_move) {
+    if (bits != 28 || !slate()) return 0;
+    bits = 0;
+    return move({double(packed >> 14), double(packed & 16383)});
+}

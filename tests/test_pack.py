@@ -16,25 +16,29 @@ def test_deploy_copy_preserve_and_link(tmp_path):
     target = mods / "SmartUtilities/Scripts"
     deploy = REPO_ROOT / "Deploy-Mod.ps1"
 
-    def run(*options):
-        subprocess.run(["pwsh", "-NoProfile", "-File", str(deploy),
-                        "-PalworldDir", str(tmp_path), *options], check=True)
-
-    subprocess.run(["pwsh", "-NoProfile", "-File", str(SLIB / "Deploy-Mod.ps1"),
-                    "-PalworldDir", str(tmp_path)], check=True)
+    # Keep one PowerShell process for this lifecycle, with a new script scope per deployment.
+    subprocess.run(["pwsh", "-NoProfile", "-Command", """
+        $ErrorActionPreference = 'Stop'
+        $root = $env:FIXTURE
+        $scripts = Join-Path $root 'Mods/NativeMods/UE4SS/Mods/SmartUtilities/Scripts'
+        & "$env:SLIB_ROOT/Deploy-Mod.ps1" -PalworldDir $root
+        & $env:DEPLOY -PalworldDir $root
+        if (!(Test-Path "$scripts/main.lua")) { throw 'Missing entry point' }
+        if ((Get-Item $scripts).LinkType) { throw 'Expected a private copy' }
+        Set-Content "$scripts/config.lua" "return { language='en' }"
+        & $env:DEPLOY -PalworldDir $root -PreserveConfig
+        if ((Get-Content "$scripts/config.lua" -Raw) -notmatch "language='en'") { throw 'Lost settings' }
+        & $env:DEPLOY -PalworldDir $root -Link
+        if ((Get-Item $scripts).ResolveLinkTarget($true).FullName -ne $env:SOURCE) { throw 'Wrong junction' }
+        & $env:DEPLOY -PalworldDir $root
+    """], env=dict(os.environ, SLIB_ROOT=str(SLIB), DEPLOY=str(deploy), FIXTURE=str(tmp_path),
+                  SOURCE=str(REPO_ROOT / "Scripts")), check=True)
     assert (mods / "SLib/Scripts/SLib/pal_ui.lua").is_file()
-    run()
     for module in ("i18n", "journal", "json", "pals", "pal_picker", "pal_status", "pal_controls", "hud", "input", "gestures", "shortcuts", "targets"):
         assert (mods / f"SLib/Scripts/SLib/{module}.lua").is_file()
     assert (target / "main.lua").exists()
     for name in ("Combat.dll", "MinHook-LICENSE.txt"):
         assert (target / "SmartUtilities" / name).read_bytes() == (REPO_ROOT / "Scripts/SmartUtilities" / name).read_bytes()
-    (target / "config.lua").write_text("return { language='en' }")
-    run("-PreserveConfig")
-    assert "language='en'" in (target / "config.lua").read_text()
-    run("-Link")
-    assert target.samefile(REPO_ROOT / "Scripts")
-    run()
     assert not target.samefile(REPO_ROOT / "Scripts")
 
 
@@ -138,6 +142,7 @@ def test_release_with_separate_slib_loads_from_clean_extraction(lua, tmp_path):
             assert archive.testzip() is None
             expected = {f"Mods/{mod}/{p.relative_to(source).as_posix()}"
                         for p in (source / "Scripts").rglob("*") if p.is_file()}
+            assert not any("prerelease" in name.lower() for name in archive.namelist())
             assert set(archive.namelist()) == expected | {f"Mods/{mod}/enabled.txt", f"Mods/{mod}/LICENSE"}
             assert archive.read(f"Mods/{mod}/LICENSE") == (source / "LICENSE").read_bytes()
             archive.extractall(ue4ss)
