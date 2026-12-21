@@ -1,14 +1,25 @@
 # Patch notes
 
-## Unreleased
+## 2.0.0
 
-**Before updating**, install [SLib](https://github.com/Scheigster/Palworld-SLib/releases) 1.12 or later in the 1.x series.
+**Requires [SLib](https://github.com/Scheigster/Palworld-SLib/releases) 1.12+** (1.x).
+
+**Shortcut update:** Default mount shortcuts moved from **Alt + 5–7** to **Alt + 1–3**, and direct tool shortcuts are removed in favor of **Hold Alt + Mouse Wheel**.
 
 ### Added
 
-- Call mounts, equip tools and aim the grapple with a controller. Prompts follow your input device. [Controls guide](https://github.com/Scheigster/Palworld-SmartUtilities#shortcuts-outside-the-palbox)
-- Switch from an aimed fishing rod to the grapple and back before casting.
+- Full controller support with dynamic HUD prompts.
+- Title-screen warning if SLib is missing or outdated.
 
 ### Changed
 
-- Browse equipped tools on their own page, separate from weapons, with a keyboard or controller.
+- Tools now use a dedicated palette in the HUD: hold **Left Alt + Mouse Wheel** or **Y / Triangle** on controller.
+- Smart Spheres now always recommends your strongest sphere when none meets your target rate.
+
+### Fixed
+
+- Smart Spheres now stays visible when equipped or cycling.
+- Moving tools from your bag no longer equips them into weapon slots.
+- Utility tools now work while grenades or throwables are equipped.
+- Utility Pal details in the Party screen no longer stack a second 3D model.
+- Holding the grapple shortcut while already aiming now works reliably.

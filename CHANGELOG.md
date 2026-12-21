@@ -1,12 +1,29 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
+
+### Breaking changes
+
+- **SLib 1.12 required**: bump minimum dependency from SLib 1.11 to 1.12 (1.x series) for controller input, device-aware prompts and shared shortcut resolution. ([PR #3](https://github.com/Scheigster/Palworld-SmartUtilities/pull/3), [67578f6](https://github.com/Scheigster/Palworld-SmartUtilities/commit/67578f638b150c2fee08aeeada12b320dac744c3))
+- **Keyboard shortcut layout v2**: move default mount bindings from `Alt+5–7` to `Alt+1–3`, disable default direct tool bindings in favor of `Alt+wheel`, and remove the separate `Alt+V` picker (`config.palette_key`). Saved profiles migrate once on load while preserving custom bindings and avoiding collisions. ([PR #11](https://github.com/Scheigster/Palworld-SmartUtilities/pull/11))
 
 ### Features
 
-- Handle controller mount gestures using frame time and the player's sprint setting. Update prompts when the device changes. Requires SLib 1.12 or later in the 1.x series. [Input timing](https://github.com/Scheigster/Palworld-SmartUtilities/commit/e4a98b1914fd8f82457d6382e03b1e0d3b366eec) · [Integration](https://github.com/Scheigster/Palworld-SmartUtilities/pull/3)
-- Share a dedicated tool palette across keyboard and controller. Filter Pal cycling during navigation. [Palette](https://github.com/Scheigster/Palworld-SmartUtilities/commit/8eb27a0b159c74cf69c4ab5d3acffa9b3fc8eaa8) · [Native filter](https://github.com/Scheigster/Palworld-SmartUtilities/commit/7cf2704329beb157c05b0cae9ca5c5fce441ad56)
-- Allow grapple switching from an aimed fishing rod while guarding active casts and catches. [Grapple integration](https://github.com/Scheigster/Palworld-SmartUtilities/pull/3)
+- **Controller support**: handle L3 mount gestures using controller frame time and the player's sprint setting, add Y / Triangle tool browsing and aimed grapple hold, and update HUD prompts when the input device changes. ([PR #3](https://github.com/Scheigster/Palworld-SmartUtilities/pull/3), [e4a98b1](https://github.com/Scheigster/Palworld-SmartUtilities/commit/e4a98b1914fd8f82457d6382e03b1e0d3b366eec), [bd95130](https://github.com/Scheigster/Palworld-SmartUtilities/commit/bd95130e04d243d517e3635411cf5b883182a66d), [PR #9](https://github.com/Scheigster/Palworld-SmartUtilities/pull/9))
+- **Shared tool palette**: keep equipped tools on a dedicated page shared across keyboard (`Hold Alt + wheel`) and controller (`Hold Y / Triangle`), reusing the native tool list and dismissal timer. Filter native Pal cycling in `Combat.dll` while holding Y. ([8eb27a0](https://github.com/Scheigster/Palworld-SmartUtilities/commit/8eb27a0b159c74cf69c4ab5d3acffa9b3fc8eaa8), [7cf2704](https://github.com/Scheigster/Palworld-SmartUtilities/commit/7cf2704329beb157c05b0cae9ca5c5fce441ad56), [PR #9](https://github.com/Scheigster/Palworld-SmartUtilities/pull/9))
+- **Title-screen SLib warning**: check SLib at startup and display a native Palworld dialog offering Nexus Mods and/or Steam Workshop download links when SLib is missing, outdated, incompatible or incomplete, keeping gameplay hooks disabled. ([PR #4](https://github.com/Scheigster/Palworld-SmartUtilities/pull/4))
+- **Aimed fishing rod to grapple**: allow switching from an aimed fishing rod to the grapple and back while guarding active casts and fish catches. ([PR #3](https://github.com/Scheigster/Palworld-SmartUtilities/pull/3), [860a801](https://github.com/Scheigster/Palworld-SmartUtilities/commit/860a80119e3a67ad275c9bc1787dd79e2aca7acc))
+
+### Fixes
+
+- **Smart Spheres**: read the local aiming reticle rate per loaded sphere, align HP units for fallback estimates, keep the prompt visible when equipped or cycling (including single stacks), and ignore the obsolete minimum rate setting in legacy profiles. ([PR #7](https://github.com/Scheigster/Palworld-SmartUtilities/pull/7))
+- **Inventory & tool transfers**: resolve live bag items so QuickEquip (`Y` / right-click) moves or swaps tools into compatible utility slots instead of weapon slots, reconcile exact journaled tool returns on native removal, and keep utility tools available when throwable stacks (grenades) are equipped. ([328389f](https://github.com/Scheigster/Palworld-SmartUtilities/commit/328389f2069a6c04d9ef2e50ecbafe20d1985d57), [ed62dc7](https://github.com/Scheigster/Palworld-SmartUtilities/commit/ed62dc7f1a948fb6c65f0807dd3488ced7fc9999), [21f2fc5](https://github.com/Scheigster/Palworld-SmartUtilities/commit/21f2fc56c37c67b7bf5a794980043a0e5d8b7a94))
+- **Palbox & Party menus**: add controller navigation and wraparound between party slots, presets and utility slots; reuse the existing Party widget for read-only utility Pal details without stacking a second model; restore controller focus on close. ([PR #5](https://github.com/Scheigster/Palworld-SmartUtilities/pull/5), [PR #6](https://github.com/Scheigster/Palworld-SmartUtilities/pull/6), [PR #8](https://github.com/Scheigster/Palworld-SmartUtilities/pull/8), [PR #10](https://github.com/Scheigster/Palworld-SmartUtilities/pull/10))
+- **Grapple hold during aim**: reuse active aim for verified grapples and preserve the normal return path for borrowed tools. ([1026b26](https://github.com/Scheigster/Palworld-SmartUtilities/commit/1026b260405e1361280ce4c00214b770991d0aa1))
+
+### Performance & internals
+
+- Reuse same-frame equipment and input snapshots, avoid unnecessary palette polling, stop sphere rate evaluation once a sphere qualifies, and share wheel listeners and shortcut defaults across modules. ([29a1d6f](https://github.com/Scheigster/Palworld-SmartUtilities/commit/29a1d6fae01f99e03cd825303513ee5328701da4), [95cab66](https://github.com/Scheigster/Palworld-SmartUtilities/commit/95cab6691242677829a0f49041dc406e46182992), [6e2cef0](https://github.com/Scheigster/Palworld-SmartUtilities/commit/6e2cef03bbcaf740904ae51095f158d8a8392aac))
 
 ## 1.0.0 (2026-12-19)
 

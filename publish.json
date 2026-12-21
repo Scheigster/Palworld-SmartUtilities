@@ -1,0 +1,30 @@
+{
+  "modName": "Smart Utilities",
+  "packageName": "SmartUtilities",
+  "version": "2.0.0",
+  "author": "Scheigster",
+  "minRevision": 82182,
+  "debugMode": false,
+  "thumbnail": "thumbnail.png",
+  "dependencies": [
+    "SLib"
+  ],
+  "tags": [
+    "UE4SS"
+  ],
+  "installRule": [
+    {
+      "Type": "Lua",
+      "Targets": [
+        "./Scripts"
+      ]
+    }
+  ],
+  "targets": {
+    "workshop": false,
+    "nexus": false,
+    "github": true
+  },
+  "workshopId": "",
+  "nexusModId": ""
+}
