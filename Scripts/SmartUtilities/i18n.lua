@@ -124,8 +124,8 @@ local strings = {
     no_progress = { "Progression des tours indisponible", "Tower records unavailable" },
     summon_failed = { "Invocation refusée.", "Summon refused." },
     combat_unavailable = {
-        "Filtres de combat et de travail indisponibles. Seul l’ordre pacifique reste configurable. Consulte le journal UE4SS.",
-        "Combat and work filters unavailable. Only peaceful orders remain available. Check the UE4SS log.",
+        "Certains filtres natifs sont indisponibles. Consulte le journal UE4SS.",
+        "Some native filters are unavailable. Check the UE4SS log.",
     },
 }
 

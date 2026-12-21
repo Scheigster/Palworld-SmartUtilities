@@ -4,10 +4,10 @@
 #include <MinHook.h>
 #include <atomic>
 #include <cstdint>
-#include <cstring>
+#include <initializer_list>
 #include "combat.hpp"
 #include "input_name.hpp"
-#include "palworld_1_1.hpp"
+#include "resolve.hpp"
 
 namespace {
 using Object = void*;
@@ -31,11 +31,31 @@ std::atomic_bool refreshPending{};
 std::atomic<Protection> current{};
 unsigned char* image{};
 
+native::Targets resolve() {
+    wchar_t path[32768];
+    const auto length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+    if (!length || length >= std::size(path)) path[0] = 0;
+    return native::Targets(native::Image(path, image));
+}
+
+const native::Targets& targets() {
+    static const auto result = resolve();
+    return result;
+}
+
 template<class T> T field(Object obj, uintptr_t offset) {
     return *reinterpret_cast<const T*>(static_cast<const unsigned char*>(obj) + offset);
 }
 bool valid(Object obj) {
     return obj && !(field<uint32_t>(obj, 8) & 0x60000000);
+}
+
+Object localHolder(Object pc) {
+    if (!valid(pc) || field<uint8_t>(pc, 0x150) != 3 || !(field<uint8_t>(pc, 0x320) & 2)) return nullptr;
+    const auto isLocal = field<bool(*)(Object)>(field<Object>(pc, 0), 0x768);
+    if (!isLocal(pc)) return nullptr;
+    auto holder = reinterpret_cast<Object(*)(Object)>(image + targets().holder)(pc);
+    return valid(holder) && field<Object>(holder, 0x90) == pc ? holder : nullptr;
 }
 
 struct Party {
@@ -45,49 +65,45 @@ struct Party {
     int count{};
     bool local{};
 
-    explicit Party(Object pc, bool resolveActive) {
-        if (!valid(pc) || field<uint8_t>(pc, 0x150) != 3 || !(field<uint8_t>(pc, 0x320) & 2)) return;
-        const auto isLocal = field<bool(*)(Object)>(field<Object>(pc, 0), 0x768);
-        if (!isLocal(pc)) return;
-        holder = reinterpret_cast<Object(*)(Object)>(image + 0x2c38ed0)(pc);
-        if (!valid(holder) || field<Object>(holder, 0x90) != pc) return;
+    explicit Party(Object pc, bool resolveActive, bool resolvePawn = false) {
+        holder = localHolder(pc);
+        if (!holder) return;
         auto container = field<Object>(holder, 0x240);
         if (!valid(container)) return;
         count = field<int>(container, 0x88);
         local = true;
         if (resolveActive) {
-            active = reinterpret_cast<Object(*)(Object)>(image + 0x2cf0260)(holder);
-            pawn = reinterpret_cast<Object(*)(Object)>(image + 0x56f1950)(pc);
+            active = reinterpret_cast<Object(*)(Object)>(image + targets().active)(holder);
+            if (resolvePawn) pawn = reinterpret_cast<Object(*)(Object)>(image + targets().pawn)(pc);
         }
     }
 
     int combatSize() const {
-        return reinterpret_cast<int(*)(Object)>(image + 0x2a702e0)(holder);
+        return reinterpret_cast<int(*)(Object)>(image + targets().size)(holder);
     }
 
     Object actor(int index) const {
         // TryGetOtomoActorBySlotIndex resolves the current handle, including reserve actors.
-        return reinterpret_cast<Object(*)(Object, int)>(image + 0x2cf0130)(holder, index);
+        return reinterpret_cast<Object(*)(Object, int)>(image + targets().actor)(holder, index);
     }
 };
 
 bool playSkill(Object pc, int index) {
     const auto guard = current.load();
-    if (guard.attacks && guard.attack(Party(pc, true), index)) return false;
+    if (guard.attacks && guard.attack(Party(pc, true, true), index)) return false;
     return play(pc, index);
 }
 
 bool blockCycle(Object holder) {
     if (!paletteEnabled.load() || !valid(holder)) return false;
     auto pc = field<Object>(holder, 0x90);
-    const Party party(pc, false);
-    if (!party.local || party.holder != holder) return false;
+    if (localHolder(pc) != holder) return false;
     // Same PlayerInput and FKey layout as APlayerController::IsInputKeyDown.
     // Read the current frame here, even when Y and a direction arrived together.
     auto input = field<Object>(pc, 0x408);
     uint64_t key[3]{paletteKey, 0, 0};
     using IsPressed = bool (*)(Object, uint64_t*);
-    return valid(input) && reinterpret_cast<IsPressed>(image + 0x5960340)(input, key);
+    return valid(input) && reinterpret_cast<IsPressed>(image + targets().pressed)(input, key);
 }
 
 void nextPal(Object holder) { if (!blockCycle(holder)) increment(holder); }
@@ -105,12 +121,12 @@ void directOrder(Object holder) {
 
 Object actionPawn(Object action) {
     if (!valid(action)) return nullptr;
-    return reinterpret_cast<Object(*)(Object)>(image + 0x2d55d30)(action);
+    return reinterpret_cast<Object(*)(Object)>(image + targets().worker)(action);
 }
 
 Object trainer(Object actor) {
     if (!valid(actor)) return nullptr;
-    return reinterpret_cast<Object(*)(Object)>(image + 0x31feb10)(actor);
+    return reinterpret_cast<Object(*)(Object)>(image + targets().trainer)(actor);
 }
 
 bool preventWork(Object action) {
@@ -121,7 +137,7 @@ bool preventWork(Object action) {
 }
 
 void follow(Object action) {
-    reinterpret_cast<Order>(image + 0x28292d0)(action);
+    reinterpret_cast<Order>(image + targets().follow)(action);
 }
 
 void chooseFieldAction(Object action) { (preventWork(action) ? follow : fieldWork)(action); }
@@ -149,7 +165,7 @@ uint8_t reserveWork(Object manager, Object handle, const void* slot, const void*
     // The base can reserve a worker independently of the Pal's current AI action.
     const auto guard = current.load();
     if (guard.work && valid(handle)) {
-        auto worker = reinterpret_cast<Object(*)(Object)>(image + 0x301e3c0)(handle);
+        auto worker = reinterpret_cast<Object(*)(Object)>(image + targets().handle)(handle);
         constexpr uint8_t noAssignableSlot = 5;
         if (guard.blockWork(Party(trainer(worker), false), worker)) return noAssignableSlot;
     }
@@ -178,16 +194,44 @@ void grantSkills(Object component, Object source, const void* skills, bool self,
     grant(component, source, skills, self, extra, notify);
 }
 
-template<class Fn> bool hook(uintptr_t rva, const char* prefix, Fn callback, Fn& original) {
-    auto entry = image + rva;
-    return !std::memcmp(entry, prefix, 5)
-        && MH_CreateHook(entry, reinterpret_cast<void*>(callback), reinterpret_cast<void**>(&original)) == MH_OK
-        && MH_QueueEnableHook(entry) == MH_OK;
+struct Hook {
+    void* entry;
+    void* callback;
+    void** original;
+
+    template<class Fn> Hook(DWORD rva, Fn replacement, Fn& trampoline)
+        : entry(image + rva), callback(reinterpret_cast<void*>(replacement)),
+          original(reinterpret_cast<void**>(&trampoline)) {}
+};
+
+bool install(std::initializer_list<Hook> hooks) {
+    for (auto& h : hooks) {
+        if (MH_CreateHook(h.entry, h.callback, h.original) != MH_OK) {
+            for (auto& created : hooks) {
+                if (&created == &h) break;
+                MH_RemoveHook(created.entry);
+            }
+            return false;
+        }
+    }
+    // Never queue a failed group for activation by a subsequent feature.
+    // Keep published trampolines alive for callbacks already in flight.
+    for (auto& h : hooks) {
+        if (MH_EnableHook(h.entry) != MH_OK) {
+            for (auto& enabled : hooks) {
+                if (&enabled == &h) break;
+                MH_DisableHook(enabled.entry);
+            }
+            return false;
+        }
+    }
+    return true;
 }
 
 bool initialize() {
     image = reinterpret_cast<unsigned char*>(GetModuleHandleW(nullptr));
-    if (!supportedImage(image)) return false;
+    const auto& t = targets();
+    if (!(t.attacks || t.orders || t.work || t.bonuses || t.palette)) return false;
     // The UE4SS Lua state can be reloaded while native callbacks are still registered.
     HMODULE pinned;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
@@ -200,44 +244,43 @@ bool initialized() {
     return ready;
 }
 
-bool installPalette() {
-    if (!initialized()) return false;
-    paletteKey = inputName(L"Gamepad_FaceButton_Top");
-    return paletteKey
-        && hook(0x2cdb760, "\x40\x53\x48\x83\xec", nextPal, increment)
-        && hook(0x2ccf720, "\x40\x53\x48\x83\xec", previousPal, decrement)
-        && MH_ApplyQueued() == MH_OK;
 }
 
-bool install() {
-    if (!initialized()) return false;
-    if (hook(0x320f8c0, "\x48\x89\x5c\x24\x08", playSkill, play)
-        && hook(0x2ceffe0, "\x48\x89\x5c\x24\x10", directOrder, order)
-        && hook(0x2cec550, "\x40\x55\x53\x56\x57", grantSkills, grant)
-        && hook(0x2829310, "\x48\x89\x5c\x24\x08", chooseFieldAction, fieldWork)
-        && hook(0x2829210, "\x48\x89\x5c\x24\x08", chooseCampAction, campWork)
-        && hook(0x342c9c0, "\x48\x89\x5c\x24\x08", reserveWork, reserve)
-        && hook(0x2d61c70, "\x48\x8b\xc4\x48\x89", assignWork, fixedAssign)
-        && hook(0x2d5ca70, "\x48\x8b\xc4\x48\x89", tickOtomo, tick)
-        && MH_ApplyQueued() == MH_OK) return true;
-    MH_Uninitialize();
-    return false;
-}
-}
-
-// combat.lua calls start(true). Returning one reuses that argument as the success
-// result without linking a second, potentially incompatible Lua runtime.
+// Returning one reuses the caller's true argument without linking another Lua runtime.
 #define LUA_ENTRY(name) extern "C" __declspec(dllexport) int name(void*)
 LUA_ENTRY(su_start) {
     current.store({});
     paletteEnabled.store(false);
     refreshPending.store(false);
-    static const bool ready = install();
-    return ready ? 1 : 0;
+    return initialized() ? 1 : 0;
 }
 LUA_ENTRY(su_palette) {
-    static const bool ready = installPalette();
+    if (!initialized() || !targets().palette) return 0;
+    static const bool ready = [] {
+        paletteKey = inputName(L"Gamepad_FaceButton_Top");
+        return paletteKey && install({{targets().next, nextPal, increment},
+                                      {targets().previous, previousPal, decrement}});
+    }();
     paletteEnabled.store(ready);
+    return ready ? 1 : 0;
+}
+LUA_ENTRY(su_attacks) {
+    static const bool ready = initialized() && targets().attacks && install({{targets().play, playSkill, play}});
+    return ready ? 1 : 0;
+}
+LUA_ENTRY(su_orders) {
+    static const bool ready = initialized() && targets().orders && install({{targets().order, directOrder, order}});
+    return ready ? 1 : 0;
+}
+LUA_ENTRY(su_bonuses) {
+    static const bool ready = initialized() && targets().bonuses && install({{targets().grant, grantSkills, grant}});
+    return ready ? 1 : 0;
+}
+LUA_ENTRY(su_work) {
+    static const bool ready = initialized() && targets().work && install({
+        {targets().field, chooseFieldAction, fieldWork}, {targets().camp, chooseCampAction, campWork},
+        {targets().reserve, reserveWork, reserve}, {targets().assign, assignWork, fixedAssign},
+        {targets().tick, tickOtomo, tick}});
     return ready ? 1 : 0;
 }
 LUA_ENTRY(su_combat_slot) {

@@ -33,7 +33,9 @@ Mods\SmartUtilities\Scripts\main.lua
 Mods\SmartUtilities\Scripts\SmartUtilities\Combat.dll
 ```
 
-The DLL checks the game build when it starts. If the file is missing, the executable differs or the hooks fail, you can only rely on the command wheel's peaceful order. Check the log for `Native combat filters unavailable`.
+The DLL checks each native filter at startup. A missing or ambiguous target disables the filters that depend on it. Check `UE4SS.log` for `Native combat filters unavailable` and the affected groups. The peaceful command wheel order remains available through Lua. Controller page switching requires both Pal cycling hooks and can work even if all combat filters fail.
+
+The [offline native audit](native/README.md) resolves all five groups on Steam build 27405241 (1.1.1). In-game validation of this build is pending.
 
 </details>
 
