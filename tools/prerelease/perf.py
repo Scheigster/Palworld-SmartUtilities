@@ -74,8 +74,9 @@ def run(s, data, args):
         cwd=ROOT,
         text=True,
     ).strip()
+    build = bridge.check_build(s.config.exe)
     key = cache_key(
-        bridge.BUILD,
+        build,
         revision,
         args.route,
         args.seconds,
@@ -166,7 +167,7 @@ def run(s, data, args):
         "route": args.route,
         "seconds": args.seconds,
         "isolated": True,
-        "build": bridge.BUILD,
+        "build": build,
         "errors": errors,
         "peak_rss": max(row["rss"] for row in samples),
         "present": analyze.summarize([ms for _, ms in frames["present"]]),

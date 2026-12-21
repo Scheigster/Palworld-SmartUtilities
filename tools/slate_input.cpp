@@ -6,6 +6,15 @@
 #include <string_view>
 
 namespace {
+// Both reviewed builds share the Slate entry points and layout below.
+// Keep this profile local to the test helper. Other native mods have their own RVAs.
+constexpr PalworldBuild steam27405241{
+    158138952, 0x6b20e3db, 0x9c95000,
+    {
+        0x5b,0x92,0x38,0xf4,0xd5,0x04,0xd1,0x5d,0x89,0x06,0xfa,0x48,0x34,0xfc,0x33,0xc6,
+        0x34,0x7d,0x86,0x80,0x13,0xc6,0x6d,0xe0,0xac,0x83,0x91,0x11,0x37,0x0b,0x13,0xd8
+    }
+};
 using Object = unsigned char *;
 struct Vec {
     double x, y;
@@ -38,7 +47,7 @@ bool isolated() {
     return ok;
 }
 Object slate() {
-    static const bool supported = supportedImage(base);
+    static const bool supported = supportedImage(base) || supportedImage(base, steam27405241);
     if (!supported || !isolated())
         return nullptr;
     auto ue = GetModuleHandleW(L"UE4SS.dll");
