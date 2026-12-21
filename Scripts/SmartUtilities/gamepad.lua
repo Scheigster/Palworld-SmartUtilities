@@ -131,9 +131,15 @@ end
 function pad:commit(ctx)
     local press = self.press
     local page = press.page
-    local choice = page and page.rows and page:choice(adapter.tool_snapshot(ctx))
+    local choice, weapon, state
+    if page and (page.rows or page.cursor) then
+        state = adapter.tool_snapshot(ctx)
+        local _
+        choice, _, weapon = page:choice(state)
+    end
     self:release()
     self.y_ready = true
+    if weapon then adapter.select_tool(state, weapon) end
     if choice then return "tool_" .. choice, press end
     if press.target then return "tool", press end
 end
@@ -141,13 +147,13 @@ end
 function pad:navigate(ctx)
     local press = self.press
     local page = press.page
-    local tools_open = page.rows ~= nil
+    local locked = page.rows ~= nil or page.cursor ~= nil
     local ok, live, stow = pcall(page.sample, page, ctx, adapter)
     if not ok then log("Tool palette unavailable: %s", tostring(live)) end
     if not ok or not live then return self:reset() end
-    if tools_open ~= (page.rows ~= nil) then
+    if locked ~= (page.rows ~= nil or page.cursor ~= nil) then
         -- Keep CommonUI consuming directions so they cannot reach spheres or building.
-        press.shooter:SetDisableChangeWeaponFlag(self.tag, not tools_open)
+        press.shooter:SetDisableChangeWeaponFlag(self.tag, not locked)
     end
     if stow then
         press.stowing = true

@@ -50,7 +50,23 @@ local function shifted_index(self, delta)
     return (self.index - 1 + delta) % #self.items + 1
 end
 
+local function position(self)
+    return (self.cursor - 1 + self.delta) % (#self.weapons_list + #self.items) + 1
+end
+
 function page:choice(state, delta)
+    if self.cursor then
+        if not state or not state.direct or state.address ~= self.address or state.pawn ~= self.pawn
+            or state.index ~= self.origin then return end
+        local pos = position(self)
+        local weapon = self.weapons_list[pos]
+        if weapon then
+            local item = state.items[weapon.slot]
+            if weapon.slot ~= self.origin and item and item.id == weapon.id then return nil, false, weapon.slot end
+            return
+        end
+        delta = pos - #self.weapons_list - self.index
+    end
     local item = self.items[shifted_index(self, delta or self.delta or 0)]
     local home = item.role.home
     if state and state.direct and state.address == self.address and state.pawn == self.pawn
@@ -114,7 +130,7 @@ local function arrow(row, direction)
 end
 
 function page:weapons()
-    if active == self then active = nil end
+    if active == self and not self.cursor then active = nil end
     if not self.rows then return end
     for _, row in ipairs(self.rows) do detach(row) end
     for _, saved in ipairs(self.hidden) do
@@ -124,6 +140,7 @@ function page:weapons()
 end
 
 function page:close()
+    if active == self then active = nil end
     self:weapons()
     detach(self.arrow)
     self.arrow = nil
@@ -154,10 +171,10 @@ function page:tools(pc, state, keyboard)
         box:AddChild(row)
         row:SetWeaponSlot(state.container:Get(item.role.home))
         fit_label(row)
-        if keyboard then wheel_icon(row) else arrow(row, "L") end
+        if keyboard then wheel_icon(row) elseif not self.cursor then arrow(row, "L") end
     end
     self.rows[self.index]:AnmEvent_Focus()
-    if not keyboard then self:listen() end
+    if not keyboard and not self.cursor then self:listen() end
 end
 
 local function edge(self, pc, key)
@@ -171,6 +188,64 @@ function page:bound(pc)
     return hud.owned(self.panel, pc) and ue.address(self.panel.BoundLoadoutConatiner) == self.address
 end
 
+function page:tool_state(ctx, adapter)
+    local state = adapter.tool_snapshot(ctx)
+    if not state or state.address ~= self.address or state.pawn ~= self.pawn then return false end
+    for _, item in ipairs(self.items) do
+        if state.items[item.role.home].id ~= item.id then return false end
+    end
+    return state
+end
+
+local function ammo_visible(widget)
+    return ue.valid(widget:GetParent()) and widget:IsVisible()
+end
+
+function page:start_vertical(state)
+    local box = self.panel.VerticalBox_List
+    local weapons = {}
+    local cursor
+    for slot = 0, state.unlocked - 1 do
+        local item = state.items[slot]
+        if item.id then
+            local row = box:GetChildAt(#weapons)
+            if not ue.valid(row) then return false end
+            weapons[#weapons+1] = {slot=slot, id=item.id, row=row}
+            if slot == state.index then cursor = #weapons end
+        end
+    end
+    if not cursor or #weapons ~= box:GetChildrenCount()
+        or ue.address(weapons[cursor].row) ~= ue.address(self.panel.CachedSelectedWeaponListWidget) then return false end
+    self.weapons_list, self.cursor, self.origin = weapons, cursor, state.index
+    self:listen()
+    return true
+end
+
+function page:vertical(ctx, adapter)
+    if self.delta == 0 then return true end
+    local pos = position(self)
+    local previous, weapon = self.weapons_list[self.cursor], self.weapons_list[pos]
+    self.delta, self.cursor = 0, pos
+    local box = self.panel.VerticalBox_List
+    local function attached(entry)
+        return ue.valid(entry.row) and ue.address(entry.row:GetParent()) == ue.address(box)
+    end
+    if (previous and not attached(previous)) or (weapon and not attached(weapon)) then return false end
+    if previous then previous.row:AnmEvent_Unfocus() end
+    if weapon then
+        self:weapons()
+        weapon.row:AnmEvent_Focus()
+    elseif self.rows then
+        self:move(pos - #self.weapons_list - self.index)
+    else
+        local state = self:tool_state(ctx, adapter)
+        if not state then return false end
+        self.index = pos - #self.weapons_list
+        self:tools(ctx.pc, state)
+    end
+    return true
+end
+
 function page:sample(ctx, adapter)
     local pc = ctx.pc
     local panel = self.panel
@@ -181,11 +256,27 @@ function page:sample(ctx, adapter)
         panel:GetOuter():GetOuter():ResetDisableWeaponChangeTimer()
         self.refresh = now + 1
     end
-    local right, left = edge(self, pc, "Right"), edge(self, pc, "Left")
     if self.rows then
         if not ue.valid(self.rows[1]) or ue.address(self.rows[1]:GetParent()) ~= ue.address(panel.VerticalBox_List) then
             return false
         end
+    end
+    -- IsSelectingBullet also covers weapons with no ammunition picker.
+    if not self.checked_ammo then
+        self.checked_ammo = true
+        self.ammo = hud.find(pc, "WBP_BulletChange_C", ammo_visible)
+        if self.ammo then
+            local state = adapter.tool_snapshot(ctx)
+            if not state or state.address ~= self.address or state.pawn ~= self.pawn
+                or not self:start_vertical(state) then return false end
+        end
+    end
+    if self.cursor then
+        if not hud.owned(self.ammo, pc) or not ammo_visible(self.ammo) then return false end
+        return self:vertical(ctx, adapter)
+    end
+    local right, left = edge(self, pc, "Right"), edge(self, pc, "Left")
+    if self.rows then
         if left then
             self:weapons()
             local state = adapter.tool_snapshot(ctx)
@@ -199,11 +290,8 @@ function page:sample(ctx, adapter)
         end
     elseif right or self.start_tools then
         self.start_tools = false
-        local state = adapter.tool_snapshot(ctx)
-        if not state or state.address ~= self.address or state.pawn ~= self.pawn then return false end
-        for _, item in ipairs(self.items) do
-            if state.items[item.role.home].id ~= item.id then return false end
-        end
+        local state = self:tool_state(ctx, adapter)
+        if not state then return false end
         self:tools(pc, state)
     else
         local row = panel.CachedSelectedWeaponListWidget
