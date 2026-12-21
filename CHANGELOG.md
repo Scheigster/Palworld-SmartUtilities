@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.1.0
+
+### ✨ Features
+
+- feat(gamepad): show compact palette hints during ammo selection by [@Scheigster](https://github.com/Scheigster) in [68bbcb0](https://github.com/Scheigster/Palworld-SmartUtilities/commit/68bbcb0f343039ffbf2ac1e5ddefcc5f14bc3702)
+
+### 🐛 Bug fixes
+
+- fix(native): keep compatible filters working across game patches by [@Scheigster](https://github.com/Scheigster) in [#13](https://github.com/Scheigster/Palworld-SmartUtilities/pull/13)
+- fix(gamepad): cycle vertically through tools during ammo selection by [@Scheigster](https://github.com/Scheigster) in [e8bd247](https://github.com/Scheigster/Palworld-SmartUtilities/commit/e8bd247329811037414a669ac9983bc0b9926b55)
+- fix(gamepad): match palette hints to native weapon rows by [@Scheigster](https://github.com/Scheigster) in [fcf82c8](https://github.com/Scheigster/Palworld-SmartUtilities/commit/fcf82c8e4383ab922579628278633d21720dc7e9)
+- fix(gamepad): equip the suggested tool on the first Y tap by [@Scheigster](https://github.com/Scheigster) in [6c56f6c](https://github.com/Scheigster/Palworld-SmartUtilities/commit/6c56f6cf9878d0a1c5eee083d533c631c2ca29c6)
+
+### 🧪 Tests
+
+- test(live): enable Slate input on Steam build 27405241 by [@Scheigster](https://github.com/Scheigster) in [e40f3b3](https://github.com/Scheigster/Palworld-SmartUtilities/commit/e40f3b3e52c1fc4575fa2101c47bd9edcb5a0617)
+
+**Full Changelog** [v2.0.0...v2.1.0](https://github.com/Scheigster/Palworld-SmartUtilities/compare/v2.0.0...v2.1.0)
+
 ## 2.0.0
 
 ### Breaking changes

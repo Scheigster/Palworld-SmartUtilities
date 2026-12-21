@@ -1,5 +1,13 @@
 # Patch notes
 
+## 2.1.0
+
+### Fixed
+
+- Tap [**Y / Triangle**](https://github.com/Scheigster/Palworld-SmartUtilities#controller) to equip the suggested tool even when holding another tool.
+- With the ammo selector open, follow the up/down arrows to switch between weapons and tools.
+- Game updates that affect only Pal combat no longer disable the controller tool palette.
+
 ## 2.0.0
 
 **Requires [SLib](https://github.com/Scheigster/Palworld-SLib/releases) 1.12+** (1.x).
