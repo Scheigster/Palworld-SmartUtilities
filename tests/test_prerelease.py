@@ -296,3 +296,78 @@ def test_parallel_offline_jobs_finish_after_pytest_failure(tmp_path, monkeypatch
     assert offline.run(report, plan.select("offline"), args) == ["FAIL", "PASS", "PASS"]
     assert "-n" not in next(c for c in commands if "pytest" in c)
     assert len(list(report.attempt.glob("O*.json"))) == 3
+
+
+@pytest.mark.parametrize("selected", [True, False])
+def test_sphere_cycle_checks_two_manual_steps_and_wraps(selected):
+    from prerelease.checks import sphere
+
+    class Session:
+        index = 0
+
+        def call(self, action):
+            assert action == "sphere"
+            return {
+                "target": "one",
+                "current": sequence[self.index],
+                "counts": {},
+                "loadout": "id",
+                "pick": {"id": "c", "owned": ["a", "b", "c"], "already_selected": selected},
+                "binding": {"keys": ["Two"]},
+            }
+
+        def gesture(self, events, target):
+            self.index += 1
+
+    sequence = ["c", "a", "b"] if selected else ["a", "c", "a", "b"]
+    data = {}
+    sphere(Session(), data, "cycle")
+    assert [row["current"] for row in data["steps"]] == sequence[1:]
+
+
+@pytest.mark.parametrize("failure", ["menu", "pawn", "desktop", "sample"])
+def test_failed_gesture_releases_only_held_buttons_in_same_session(lua, failure):
+    from conftest import REPO_ROOT
+
+    lua.globals().script = (REPO_ROOT / "tools/prerelease/probe.lua").as_posix()
+    lua.globals().failure = failure
+    emitted = lua.execute("""
+        local c = {world="world", player="0-0-0-1", token=3, box_id=4, pawn_id=1, controller_id=2,
+                   pawn={}, pc={HasAuthority=function() return true end},
+                   holder={GetSpawnedOtomoID=function() return -1 end, GetSelectedOtomoID=function() return 0 end}}
+        local menu, ready, bad_read = false, true, false
+        package.loaded["SLib.context"] = {get_context=function() return c end}
+        package.loaded["SLib.input"] = {dash_hold=function() return false end, frame_ms=function() return 1 end}
+        package.loaded["SmartUtilities.ue4ss_adapter"] = {
+            menu_open=function() return menu end, on_utility_mount=function() return false end,
+            selected_weapon_index=function() assert(not bad_read, "bad read") return 0 end,
+            tool_snapshot=function() return {id="tools",bag_id="bag",address=10,bag_address=11} end}
+        package.loaded["SmartUtilities.sphere_prompt"] = {}
+        local events, callbacks = {}, {}
+        package.loadlib = function(_, k)
+            return function()
+                if k == "ready" then return ready end
+                events[#events+1] = k
+                return true
+            end
+        end
+        UEB = {streams=function() return {} end}
+        function ExecuteInGameThreadWithDelay(_, fn) callbacks[#callbacks+1] = fn end
+        assert(loadfile(script))(".", ".", "world", "", "", "world:0-0-0-1:1:2:3:4", "gesture",
+            {id="trace",events={{1,"alt_down"},{2,"scroll_down"},{3,"a_down"},{4,"sample"},
+                                {5,"scroll_up"},{6,"a_up"},{7,"alt_up"}},expires=os.time()+5})
+        callbacks[1]()
+        callbacks[2]()
+        bad_read = failure == "sample"
+        callbacks[3]()
+        menu = failure == "menu"
+        if failure == "pawn" then c.pawn_id = 9 end
+        ready = failure ~= "desktop"
+        for i=4,#callbacks do callbacks[i]() end
+        assert(UEB.su_trace.error)
+        return table.concat(events, ",")
+    """)
+    expected = "alt_down,scroll_down,a_down"
+    if failure in ("menu", "sample"):
+        expected += ",a_up,alt_up"
+    assert emitted == expected

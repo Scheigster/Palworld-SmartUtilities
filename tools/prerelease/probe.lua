@@ -236,6 +236,23 @@ local function observe()
     assert(action == "gesture")
     local t = {session=session, id=param.id, samples={}, done=false}
     UEB.su_trace = t
+    local held = {}
+    local function send(name)
+        -- Wheel exports send both edges in one call.
+        local down = name:match("^(.+)_down$")
+        if down and down ~= "scroll" then held[#held+1] = down .. "_up" end
+        event(name)
+        for j = #held, 1, -1 do
+            if held[j] == name then table.remove(held, j) break end
+        end
+    end
+    local function release()
+        for j = #held, 1, -1 do
+            acquire()
+            assert(t == UEB.su_trace and event("ready"), "Unsafe release")
+            event(held[j])
+        end
+    end
     for i, step in ipairs(param.events) do
         ExecuteInGameThreadWithDelay(step[1], function()
             if t.error or t ~= UEB.su_trace then return end
@@ -252,11 +269,16 @@ local function observe()
                 if param.rod and not step[2]:match("_up$") then
                     assert(a.selected_weapon_index(c.pc) == 9, "Rod no longer selected")
                 end
-                if step[2] ~= "sample" then event(step[2]) end
+                if step[2] ~= "sample" then send(step[2]) end
                 t.samples[i] = state(c)
                 t.done = i == #param.events
             end)
-            if not ok then t.error = tostring(err) end
+            if not ok then
+                t.error = tostring(err)
+                local released, reason = pcall(release)
+                t.done = released
+                if not released then t.error = t.error .. "; release blocked: " .. tostring(reason) end
+            end
         end)
     end
     return true

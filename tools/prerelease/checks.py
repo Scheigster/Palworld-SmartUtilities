@@ -181,8 +181,10 @@ def sphere(s, data, action):
         key = {"A": "a", "Two": "two", "E_AccentAigu": "two"}.get(initial["binding"]["keys"][0])
         require(key, "Unsupported sphere key")
         trace = data["steps"] = []
-        wanted = pick["id"]
-        for _ in range(2 if pick["already_selected"] else 3):
+        owned = pick["owned"]
+        start = owned.index(pick["id"])
+        for offset in range(int(pick["already_selected"]), 3):
+            wanted = owned[(start + offset) % len(owned)]
             s.gesture([(20, key + "_down"), (100, key + "_up")], target=initial["target"])
 
             def reached(v, wanted=wanted):
@@ -193,8 +195,6 @@ def sphere(s, data, action):
                 return v.get("current") == wanted
 
             trace.append(wait_until(lambda: s.call("sphere"), reached))
-            owned = pick["owned"]
-            wanted = owned[(owned.index(wanted) + 1) % len(owned)]
 
 
 def exercise(s, case, data, args):
