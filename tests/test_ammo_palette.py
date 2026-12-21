@@ -33,8 +33,15 @@ def test_ammo_palette_wraps_across_weapons_and_tools(lua):
         local first,last=row(11),row(12)
         function box:GetChildrenCount() return 2 end
         function box:GetChildAt(i) return ({first,last})[i+1] end
-        local strip, texts
-        texts={}
+        local strip, texts, lines=nil,{},{}
+        local function separator(name,left,width)
+            return {GetFName=function() return {ToString=function() return name end} end,
+                Slot={GetOffsets=function() return {Left=left,Right=width,Top=6} end},
+                Brush=name, ColorAndOpacity={R=0.6,G=0.9,B=1,A=1}}
+        end
+        local native={separator("Image_Bar_3",-76,1.5),separator("Image",0,192)}
+        last.WidgetTree={RootWidget={GetChildrenCount=function() return 2 end,
+            GetChildAt=function(_,i) return native[i+1] end}}
         function first:GetDesiredSize() return {X=400,Y=50} end
         function last:GetDesiredSize() return {X=400,Y=50} end
         function box:AddChild(child)
@@ -46,16 +53,18 @@ def test_ammo_palette_wraps_across_weapons_and_tools(lua):
             function w:SetHeightOverride(h) self.height=h end
             function w:SetWidthOverride() end
             function w:AddChild() end
+            function w:SetBrush(brush) lines[brush]=self end
+            function w:SetColorAndOpacity(color) self.color=color end
             return w
         end
-        widgets.border=function() return row(21) end
+        widgets.border=function() error("Unexpected custom background") end
         widgets.add=function() return true end
         widgets.text=function(_,value)
             local w=row(22)
             w.value=value
             function w:SetFont() end
             function w:SetText(v) self.value=v end
-            function w:SetJustification() end
+            function w:SetJustification(j) self.justification=j end
             function w:SetRenderTransformAngle(v) self.angle=v end
             texts[#texts+1]=w
             return w
@@ -79,7 +88,8 @@ def test_ammo_palette_wraps_across_weapons_and_tools(lua):
         step()
         assert(not page.rows)
         assert(strip and strip.height==32.5 and texts[2].value==utf8.char(187))
-        assert(texts[1].value=="Outils" and texts[2].angle==90)
+        assert(lines.Image and lines.Image_Bar_3.color==native[1].ColorAndOpacity)
+        assert(texts[1].justification==1 and texts[1].value=="Outils" and texts[2].angle==90)
         step("NextWeapon")
         assert(first.hidden and page.rows[1].focused and page:choice(state)=="grapple")
         assert(texts[1].value=="Armes" and texts[2].angle==-90)

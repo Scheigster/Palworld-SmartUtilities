@@ -141,28 +141,42 @@ local function add_transition(self, row)
     row:ForceLayoutPrepass()
     local size = row:GetDesiredSize()
     local height = size.Y * 0.65
-    -- The weapon list reserves the left side for the animated name.
-    local left, divider = size.X - 192, size.X - 76
-    if height <= 0 or left < 0 then return end
+    local root = row.WidgetTree.RootWidget
+    local vertical, horizontal
+    for i=0,root:GetChildrenCount()-1 do
+        local child = root:GetChildAt(i)
+        local name = child:GetFName():ToString()
+        if name == "Image_Bar_3" then vertical = child end
+        if name == "Image" then horizontal = child end
+    end
+    if not vertical or not horizontal or height <= 0 then return end
+    -- Both native separators are anchored to the right of the weapon row.
+    local bar = vertical.Slot:GetOffsets()
+    local width = horizontal.Slot:GetOffsets().Right
+    local left, divider = size.X - width, size.X + bar.Left
     local strip = assert(widgets.construct(tree, "/Script/UMG.SizeBox"))
     strip:SetWidthOverride(size.X)
     strip:SetHeightOverride(height)
     strip:SetVisibility(3)
     local canvas = assert(widgets.construct(tree, "/Script/UMG.CanvasPanel"))
     strip:AddChild(canvas)
-    local function bar(x, y, width, h, color)
-        assert(widgets.add(canvas, widgets.border(tree, color, true), x, y, width, h))
+    local function separator(source, x, y, w, h)
+        local line = assert(widgets.construct(tree, "/Script/UMG.Image"))
+        line:SetBrush(source.Brush)
+        line:SetColorAndOpacity(source.ColorAndOpacity)
+        assert(widgets.add(canvas, line, x, y, w, h))
     end
-    bar(left, 1, 192, height-2, {R=0.005,G=0.024,B=0.04,A=0.88})
-    bar(left, 1, 6, height-2, {R=0.01,G=0.33,B=0.43,A=0.85})
-    bar(divider, 4, 1, height-8, {R=0.55,G=0.85,B=1,A=0.55})
-    local white = {R=1,G=1,B=1,A=1}
-    local label = assert(widgets.text(tree, "", 12, white, true))
+    local inset = bar.Top * height / size.Y
+    separator(vertical, divider, inset, bar.Right, height-2*inset)
+    separator(horizontal, left, height-1, width, 1)
+    local tint = vertical.ColorAndOpacity
+    local label = assert(widgets.text(tree, "", 12, tint, true))
     label:SetFont(row.Text_WeaponName.Font)
-    local chevrons = assert(widgets.text(tree, "\u{bb}", 20, white, true))
+    label:SetJustification(1)
+    local chevrons = assert(widgets.text(tree, "\u{bb}", 20, tint, true))
     chevrons:SetJustification(1)
-    assert(widgets.add(canvas, label, left+16, (height-23)/2, divider-left-18, height))
-    assert(widgets.add(canvas, chevrons, size.X-38-height/2, 0, height, height))
+    assert(widgets.add(canvas, label, left, (height-23)/2, divider-left, height))
+    assert(widgets.add(canvas, chevrons, (divider+size.X-height)/2, 0, height, height))
     self.strip, self.label, self.chevrons = strip, label, chevrons
     set_destination(self, false)
     self.panel.VerticalBox_List:AddChild(strip)
