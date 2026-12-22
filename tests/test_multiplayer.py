@@ -351,3 +351,115 @@ def test_paired_server_enforces_and_restores_order_on_peer_loss(lua, tmp_path):
         heartbeat()
         assert(order==1)
     """)
+
+
+def test_remote_auto_mount_waits_for_the_replicated_actor_to_settle(lua, tmp_path):
+    from test_mount_recall import setup_recall
+
+    setup_recall(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local get=a.get_context
+        function a.get_context()
+            local ctx=get()
+            ctx.remote,ctx.connection=true,"test"
+            return ctx
+        end
+        active=-1
+        local calls=0
+        function a.try_ride(ctx,index,id)
+            assert(index==5 and id=="8-1-2-3")
+            calls=calls+1
+        end
+        bindings[72]()
+        assert(active==5)
+        for i=1,6 do advance() assert(calls==0) end
+        advance()
+        assert(calls==1)
+    """)
+
+
+def test_remote_tool_edits_require_live_server_approval_even_for_withdrawals(lua, tmp_path):
+    from test_pickaxe import ready
+
+    ready(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local tools=require("SmartUtilities.tools")
+        local cfg=require("config")
+        backpack()
+        selector.spawnedWeaponsArray={}
+        local ctx=a.get_context()
+        local server=setmetatable({role="server",remote=false},{__index=ctx})
+        local request,answer,pending
+        ctx.remote,ctx.connection=true,"session"
+        ctx.pair={request=function(_,step) request=step return 1 end,
+            result=function() return answer end}
+        local function later(_,fn) pending=fn end
+        local function run(source,target)
+            local s=a.tool_snapshot(ctx,true)
+            local choice={home=7,container=s.id,address=s.address,bag=s.bag_id,
+                bag_address=s.bag_address,expected=s.items[7].id,source=source,
+                target=target,id=source and s.items[source].id}
+            tools.run("tool_edit",ctx,root,a,print,print,later,choice)
+        end
+        local before=swaps
+        run(4)
+        assert(request and request.home==7 and request.other==4 and swaps==before)
+        assert(a.authorize_transfer(server,cfg,request))
+        cfg.utility_tools=false
+        assert(not a.authorize_transfer(server,cfg,request))
+        cfg.utility_tools=true
+        answer=false
+        pending(ctx)
+        assert(swaps==before)
+        answer=nil
+        run(4)
+        loadout:Get(4).item=item("Pickaxe_Steal",31)
+        assert(not a.authorize_transfer(server,cfg,request))
+        answer=true
+        pending(ctx)
+        assert(swaps==before)
+        loadout:Get(4).item=pick
+        run(4)
+        pending(ctx)
+        assert(swaps==before+1 and loadout:Get(7).item==pick)
+        cfg.utility_tools=false
+        answer=nil
+        run(nil,-1)
+        assert(request.outgoing and not request.incoming and request.other==-1)
+        assert(a.authorize_transfer(server,cfg,request))
+        bag:Get(0).item=item("Other",65)
+        assert(not a.authorize_transfer(server,cfg,request))
+        bag:Get(0).item=nil
+        answer=true
+        pending(ctx)
+        pending(ctx)
+        assert(swaps==before+2 and bag:Get(0).item==pick)
+    """)
+
+
+def test_retirement_recognizes_only_the_exact_tool_already_back_in_bag(lua, tmp_path):
+    from test_pickaxe import ready
+
+    ready(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local tools=require("SmartUtilities.tools")
+        local store=require("SmartUtilities.tool_store")
+        local ctx=a.get_context()
+        backpack()
+        selector.spawnedWeaponsArray={}
+        choose(7,4)
+        ctx.remote=true
+        local before=swaps
+        loadout:Get(7).item=nil
+        bag:Get(1).item=item("Pickaxe_Steal",55)
+        local pending,issue=tools.disable(root,ctx,a)
+        assert(pending and issue=="remove_failed" and store.load(root,ctx).slots["7"])
+        bag:Get(1).item=pick
+        pending,issue=tools.disable(root,ctx,a)
+        assert(pending and not issue and swaps==before and not store.load(root,ctx).slots["7"])
+        assert(a.resize_tools(a.tool_snapshot(a.get_context()),6))
+        assert(not tools.disable(root,ctx,a))
+    """)

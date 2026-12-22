@@ -2,7 +2,7 @@ local journal = require("SLib.journal")
 local pair = {}
 pair.__index = pair
 
-local version, ttl = 3, 4
+local version, ttl = 4, 4
 
 -- A proposal only asks the server to inspect its own slots. The game still
 -- authenticates and performs every move through its native RPC.

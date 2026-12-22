@@ -2411,7 +2411,7 @@ function adapter.authorize_transfer(ctx, cfg, q)
         or safe(function() return ctx.pc:HasAuthority() end) ~= true
         or adapter.in_transition(ctx) or adapter.is_in_arena() then return false end
     if q.home ~= nil then
-        return cfg.utility_tools and tool_slots.can_restore(adapter.tool_snapshot(ctx, true), q)
+        return tool_slots.can_edit(adapter.tool_snapshot(ctx, true), q, cfg.utility_tools)
     end
     if not within(q.party, 9) or q.party < 5 or (q.incoming and not cfg.utility_pals) then return false end
     local state, motion = adapter.snapshot(ctx, false), adapter.movement(ctx)

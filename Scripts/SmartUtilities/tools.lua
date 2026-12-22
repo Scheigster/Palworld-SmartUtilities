@@ -190,6 +190,27 @@ local function reconcile(rec, s, path, choice)
     return true, returned
 end
 
+local function returned_tools(rec, state)
+    if not state.bag_size or rec.legacy or rec.swap or rec.last_swap or rec.edit then return end
+    local returned = {}
+    for _, role in ipairs(slots.list) do
+        local expected = rec.slots[tostring(role.home)]
+        local stored = state.items[role.home]
+        if (stored and stored.id) ~= expected then
+            if (stored and stored.id) or not expected or state.held == expected or state.selected == expected then return end
+            local source
+            for i = 1, state.bag_size do
+                local item = state.items[-i]
+                if item.id == expected and slots.accepts(role.key, item.name) then source = -i break end
+            end
+            if not source then return end
+            returned[#returned + 1] = { home = role.home, other = source, loadout = state.id,
+                bag = state.bag_id, incoming = expected }
+        end
+    end
+    return returned
+end
+
 -- A server restart can return a stored tool to the bag. Re-equip only the
 -- exact journalled instance after both peers confirm an empty destination.
 function tools.restore_remote(root, ctx, adapter, log, later)
@@ -198,21 +219,8 @@ function tools.restore_remote(root, ctx, adapter, log, later)
     if not rec or rec.legacy or rec.swap or rec.last_swap or rec.edit or not next(rec.slots) then return end
     local state = adapter.tool_snapshot(ctx, true)
     if not state or not state.direct or state.id ~= rec.container or not state.bag_size then return end
-    local request
-    for _, role in ipairs(slots.list) do
-        local expected = rec.slots[tostring(role.home)]
-        local actual = state.items[role.home].id
-        if actual ~= expected then
-            if actual or not expected then return end
-            local source
-            for i = 1, state.bag_size do
-                if state.items[-i].id == expected then source = -i break end
-            end
-            if not source then return end
-            request = request or { home = role.home, other = source, loadout = state.id,
-                bag = state.bag_id, incoming = expected }
-        end
-    end
+    local returned = returned_tools(rec, state)
+    local request = returned and returned[1]
     if not request or not slots.can_restore(state, request) then return end
     local address, bag = state.address, state.bag_address
     local function same(s)
@@ -251,9 +259,18 @@ function tools.disable(root, ctx, adapter)
         return true, issue
     end
     if not rec then return false end
-    local s = adapter.tool_snapshot(ctx, rec.edit ~= nil)
+    local s = adapter.tool_snapshot(ctx, rec.edit ~= nil or (ctx.remote and next(rec.slots) ~= nil))
     if not s or s.id ~= rec.container or not s.address or s.unlocked < 1 or s.unlocked > 6 then
         return true, "remove_failed"
+    end
+    -- A native save may already contain the withdrawal. During retirement
+    -- keep the item in the bag and reconcile only its verified identity.
+    if ctx.remote and (s.size == 6 or s.size == 10) and not matches(rec, s) then
+        local returned = returned_tools(rec, s)
+        if returned and #returned > 0 then
+            for _, item in ipairs(returned) do assign(rec, item.home, nil) end
+            if not matches(rec, s) or not store.save(path, rec) then return true, "remove_failed" end
+        end
     end
     if s.size == 10 then
         if not reconcile(rec, s, path) then return true, "remove_failed" end
@@ -483,7 +500,19 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
             if not source then return notify("tool_full", 1) end
         end
         if s.held and (choice.id == s.held or choice.expected == s.held) then return notify("tool_no_selection") end
-        return edit(s, ctx, home, source, choice.id, function() notify("updated") end)
+        local function assign(state, owner)
+            return edit(state, owner, home, source, choice.id, function() notify("updated") end)
+        end
+        if not ctx.remote then return assign(s, ctx) end
+        local request = { home = home, other = source, loadout = s.id, bag = s.bag_id,
+            incoming = choice.id, outgoing = choice.expected }
+        return adapter.preflight(ctx, request, delayed, function(owner, allowed)
+            if not allowed then return notify("tool_failed") end
+            local fresh = adapter.tool_snapshot(owner, true)
+            if not slots.can_edit(fresh, request, true) or fresh.address ~= address or fresh.bag_address ~= bag
+                or fresh.index ~= s.index or fresh.unlocked ~= unlocked then return notify("tool_recovery") end
+            return assign(fresh, owner)
+        end)
     end
 
     local role = slots.by_key[action:sub(6)]

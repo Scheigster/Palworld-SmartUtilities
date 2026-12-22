@@ -296,7 +296,8 @@ local function watch_mount(ticket, attempts, step)
         if operation ~= ticket then return end
         set_operation(nil)
         local fresh = adapter.get_context()
-        if not ticket.scope:matches(fresh, ticket.pawn) or adapter.in_transition(fresh)
+        if not ticket.scope:matches(fresh, ticket.pawn) or ticket.connection ~= fresh.connection
+            or adapter.in_transition(fresh)
             or shortcuts.blocked(fresh, adapter.menu_open) or palbox.active() or inventory.active()
             or adapter.menu_stashed(fresh) or not adapter.layout_matches(fresh, base)
             or (cfg.block_in_arena and adapter.is_in_arena()) then return end
@@ -328,6 +329,10 @@ local function summon_mount(ctx, index, id, ticket)
         if cfg.auto_mount then delayed(350, function(fresh) adapter.try_ride(fresh, index, id) end) end
         return
     end
+    ticket.connection = ctx.connection
+    -- A replicated reserve actor can exist before Ride accepts its marker.
+    -- Keep checking the original identity through the normal 350 ms summon delay.
+    local settle = ctx.remote and 6 or 0
     watch_mount(ticket, 30, function(fresh)
         local now = adapter.movement(fresh)
         if now.riding ~= false then return end
@@ -335,7 +340,9 @@ local function summon_mount(ctx, index, id, ticket)
         if now.spawned ~= index then return end
         local deployed = adapter.deployed_mount(fresh, base)
         if not deployed then return "wait" end
-        if deployed.stable_id == id and cfg.auto_mount then return adapter.try_ride(fresh, index, id) end
+        if deployed.stable_id ~= id or not cfg.auto_mount then return end
+        if settle > 0 then settle = settle - 1 return "wait" end
+        return adapter.try_ride(fresh, index, id)
     end)
 end
 
@@ -361,7 +368,7 @@ local function recall_mount(ctx, movement, switch)
         local ticket = movement.riding and adapter.dismount_for_recall(ctx, index)
             or (not movement.riding and { scope = sessions.capture(ctx, "holder_id") })
         if not ticket or not ticket.scope then return notify("failed") end
-        ticket.switch = switch
+        ticket.switch, ticket.connection = switch, ctx.connection
         watch_mount(ticket, 60, function(fresh)
             local now = adapter.movement(fresh)
             if now.riding == true then return "wait" end

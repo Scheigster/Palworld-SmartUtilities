@@ -55,7 +55,8 @@ acknowledgments and do not authenticate an untrusted process.
 The client and server exchange presence every 750 ms. A four-second expiry,
 a different protocol, progression mode, retirement flag, player or container
 identity prevents pairing. A new controller requires a new acknowledgment.
-The server checks proposed Pal moves against its own occupants and rules.
+The server checks proposed Pal moves, manual tool assignments and tool
+recovery against its own occupants and rules. Both peers need protocol 4.
 A positive response permits one native client swap. There is no transaction
 lock between that check and the game processing the RPC. The client waits
 for both endpoints and never compensates a timeout with a second swap.
@@ -72,30 +73,50 @@ and investigate with the same compatible versions.
 
 ## Evidence and remaining work
 
-The Windows lab used a real authenticated client and a separate dedicated
-server. UEBridge exercised the native endpoints and adapter functions.
-The following results do not certify the full UI or input path.
+The Windows lab used an authenticated Steam client and a separate dedicated
+server on loopback. A temporary Lua harness called the mod's assignment and
+shortcut handlers. UEBridge observed both processes and drove adapter checks.
+These checks do not exercise physical input.
 
-- Both processes observed nine party and ten loadout slots. Three distinct
-  mounts moved into the utility slots, were summoned, ridden, dismounted and
-  recalled individually, and survived a complete restart with identical IDs.
-  All three returned to their original party slots.
-- A storage round trip exposed a stale empty cell on the client. A native
-  page sync revealed the correct occupant. The subsequent server preflight
-  and reconnect checks have Lua coverage.
-- The pickaxe moved from the bag to the extended loadout, could be held and
-  returned to the bag. After a restart it was in the bag. The six inventories
-  contained the same 46 item records as the baseline. Protocol 3 restores
-  only the exact journalled tool after both sides confirm the bag slot and
-  empty loadout position. This recovery path has Lua coverage only.
-- The paired server now owns peaceful orders and restores the previous order
-  on recall or peer expiry. The client keeps withdrawals available while
-  waiting for the server to retire empty slots. Both need a live repeat.
-- Sphere cycling changed the selected type and preserved stock. Milestone
-  and free mode gave different eligibility results.
-- Still unverified in game: five occupied combat slots plus a glider, worker
-  swaps, full mount switching, combat and passive filters on the server,
-  arena transitions, the other tool roles, capture prompts, controller and
-  keyboard gestures, settings, interrupted operations and complete removal.
-  The native combat module targets the local game. Do not rely on it for
-  dedicated-server enforcement. Solo live regression and co-op are pending.
+- Both processes observed nine party and ten equipment slots. Ground, water
+  and flying mounts moved from the first three party slots to their utility
+  positions. A Palbox round trip initially exposed a stale empty cell on the
+  client. The repeat passed with a native page refresh and server preflight.
+- A mount's replicated actor could appear before it accepted a ride request.
+  After waiting for it to settle, ground → water → air and air → ground →
+  water both passed with recall. The server observed peaceful order while
+  riding and restored the previous order after recall in both runs.
+- The grapple, pickaxe, axe and rod could be equipped, selected and stowed.
+  The three mount IDs and four equipped tools survived a full restart.
+  Moving the journalled pickaxe back to its bag slot before another restart
+  exercised automatic recovery. Both processes observed it in its tool slot.
+  Grapple aim and return to the original rifle passed. With empty hands,
+  the server selector could still point to the rod after the client switched.
+- Sphere cycling changed the selected type in both directions and preserved
+  stock. Milestone and free mode gave different eligibility results.
+- Retirement preserved the ten-slot loadout while the rod was still stored.
+  Removing the rod reduced the loadout to six. After restarting without
+  Smart Utilities or SLib installed, both processes observed five party and
+  six equipment slots, including the original three mount IDs. All 46 item
+  records across six inventories matched the baseline by type, ID and count.
+- Protocol 4 repeated all four assignments with server preflight, followed
+  by a client-only reconnect. The server renewed the session and both sides
+  observed the recovered pickaxe. A subsequent restart in retirement mode
+  loaded an earlier save with that pickaxe in the bag. The client now
+  reconciles that exact ID without moving it again. The ground mount went
+  back to storage. The other three tools were withdrawn and the saved
+  loadout returned to six slots with the same 46 item records.
+- Outstanding checks include five occupied combat slots plus a glider, worker
+  swaps, arena transitions, grapple firing, fishing, capture prompts, physical
+  controls, settings, interrupted operations and co-op. The Party status
+  Setup hook was unavailable at startup and registered later in solo. The
+  native combat module targets the local game. Dedicated attack, work and
+  passive filters still need server support.
+
+For a solo regression check, the first two minimal deployments stalled on
+the loading screen with and without Smart Utilities. The isolated run with
+the extended Palbox, PalSchema packs and DarnMenu loaded the authorized
+solo copy and reloaded through the title screen. All nine Pal IDs and ten
+loadout positions matched. The driver reported zero inventory changes across
+106 occupied slots. With no Pal journal in the isolated deployment, the
+existing utility Pals triggered the expected recovery warning.
