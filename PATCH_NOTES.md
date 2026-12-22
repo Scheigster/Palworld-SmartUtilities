@@ -1,5 +1,15 @@
 # Patch notes
 
+## 2.2.0
+
+### Added
+
+- Translations for all 17 Palworld languages.
+
+### Fixed
+
+- Mod data is now stored in `Mods/shared` and migrated automatically from `Mods/SmartUtilities` (or rebuilt from your save if missing), so replacing or deleting the mod folder during an update no longer wipes it.
+
 ## 2.1.0
 
 ### Fixed

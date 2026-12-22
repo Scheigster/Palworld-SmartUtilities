@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.2.0
+
+### ✨ Features
+
+- feat(i18n): support all 17 Palworld locales by [@Scheigster](https://github.com/Scheigster) in [#14](https://github.com/Scheigster/Palworld-SmartUtilities/pull/14)
+- feat(i18n): read shared labels from Palworld text tables by [@Scheigster](https://github.com/Scheigster) in [#19](https://github.com/Scheigster/Palworld-SmartUtilities/pull/19)
+
+### 🐛 Bug fixes
+
+- fix(storage): move runtime journals to Mods/shared with migration by [@Scheigster](https://github.com/Scheigster) in [31ea321](https://github.com/Scheigster/Palworld-SmartUtilities/commit/31ea321a4bba9e3438bdb964c9f975c991b69972)
+- fix(storage): create the shared directory before journal migration by [@Scheigster](https://github.com/Scheigster) in [9afb040](https://github.com/Scheigster/Palworld-SmartUtilities/commit/9afb0402383ef372cc7460087bb479e116391cbe)
+- fix(storage): rebuild missing journals from verified save slots by [@Scheigster](https://github.com/Scheigster) in [#18](https://github.com/Scheigster/Palworld-SmartUtilities/pull/18)
+- fix(i18n): align all 17 translations with Palworld labels by [@Scheigster](https://github.com/Scheigster) in [#20](https://github.com/Scheigster/Palworld-SmartUtilities/pull/20)
+- fix(storage): recover missing Pal assignments in each world by [@Scheigster](https://github.com/Scheigster) in [#21](https://github.com/Scheigster/Palworld-SmartUtilities/pull/21)
+
+### ♻️ Refactoring
+
+- refactor(storage): reuse the Pal journal path within each session by [@Scheigster](https://github.com/Scheigster) in [8162f08](https://github.com/Scheigster/Palworld-SmartUtilities/commit/8162f08dc6e700cacf39d8e45b42ef802738a22b)
+
+### 📚 Documentation
+
+- docs(changelog): rewrite 1.0.0 and 2.0.0 in the technical format by [@Scheigster](https://github.com/Scheigster) in [9e1d4f9](https://github.com/Scheigster/Palworld-SmartUtilities/commit/9e1d4f97d537fa6517386a0ab6eb08df78e0f494)
+
+### 🎨 Assets
+
+- assets(workshop): add a square SmartUtilities thumbnail by [@Scheigster](https://github.com/Scheigster) in [87f154c](https://github.com/Scheigster/Palworld-SmartUtilities/commit/87f154ca263218d42eb4c2d8b133f23ed9e3eb62)
+
+**Full Changelog** [v2.1.0...v2.2.0](https://github.com/Scheigster/Palworld-SmartUtilities/compare/v2.1.0...v2.2.0)
+
 ## 2.1.0
 
 ### ✨ Features
