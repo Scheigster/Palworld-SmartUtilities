@@ -8,37 +8,7 @@ from pathlib import Path
 from lupa.lua54 import LuaRuntime
 
 CATALOGS = Path(__file__).resolve().parents[1] / "Scripts/SmartUtilities/locales"
-TERMS = {
-    "grapple": "ITEM_NAME_GrapplingGun_1",
-    "palette_tools": "COMMON_WORKSPACE_RecipeCategory_4",
-    "palette_weapons": "ITEM_FILTER_WEAPON",
-    "change_weapon": "SETTING_KEY_ChangeWeaponNext",
-    "multicutter": "ITEM_NAME_LaserMiningTool",
-    "aim_axe": "ITEM_NAME_Wood",
-    "glider": "COMMON_EQUIPMENT_CATEGORY_GLIDER",
-    "close": "INPUT_ACTION_Close",
-    "search": "COMMON_SEARCH",
-    "box_stats": "COMMON_STATUS",
-    "box_passives": "COMMON_CHARACTERISTIC",
-    "box_sort": "COMMON_SORT",
-    "box_speed": "COMMON_GLIDER_SPEED",
-    "box_stamina": "COMMON_STATUS_SP",
-    "menu_language": "OPTION_LANGUAGE",
-    "menu_attack_order": "SETTING_KEY_DirectAttackOrder",
-    "menu_commands": "SETTING_KEY_PartnerPalInstructions",
-    "menu_on": "SETTING_GRA_NVIDIA_REFLEX_ON",
-    "menu_off": "SETTING_GRA_NVIDIA_REFLEX_OFF",
-    "sphere_pal": "ITEM_NAME_PalSphere",
-    "sphere_mega": "ITEM_NAME_PalSphere_Mega",
-    "sphere_giga": "ITEM_NAME_PalSphere_Giga",
-    "sphere_tera": "ITEM_NAME_PalSphere_Tera",
-    "sphere_master": "ITEM_NAME_PalSphere_Master",
-    "sphere_legend": "ITEM_NAME_PalSphere_Legend",
-    "sphere_ultimate": "ITEM_NAME_PalSphere_Ultimate",
-    "sphere_exotic": "ITEM_NAME_PalSphere_Exotic",
-    "sphere_ancient_1": "ITEM_NAME_PalSphere_Ancient_1",
-    "sphere_ancient_2": "ITEM_NAME_PalSphere_Ancient_2",
-}
+GAME_TEXT = CATALOGS.parent / "game_text.lua"
 
 
 def read_text(table, row):
@@ -57,22 +27,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pak", type=Path)
     parser.add_argument("--repak", default="repak")
+    parser.add_argument("--show-variants", action="store_true", help="List local fallbacks that differ from the game")
     args = parser.parse_args()
     lua = LuaRuntime()
+    native = lua.execute(GAME_TEXT.read_text(encoding="utf-8"))
     files = subprocess.check_output([args.repak, "list", args.pak])
     game = {m.decode() for m in re.findall(rb"Pal/Content/Localization/Game/([^/]+)/Game\.locres", files)}
     shipped = {path.stem for path in CATALOGS.glob("*.lua")}
     if game != shipped:
         raise SystemExit(f"Locale mismatch, missing {game - shipped}, extra {shipped - game}")
-    checked = placeholders = 0
+    checked = placeholders = variants = 0
     errors = 0
     for path in sorted(CATALOGS.glob("*.lua")):
         lang = path.stem
         catalog = lua.execute(path.read_text(encoding="utf-8"))
         root = "Pal/Content" if lang == "ja" else f"Pal/Content/L10N/{lang}"
         tables = {}
-        # English and French retain their compact labels from the original HUD.
-        terms = {} if lang in ("fr", "en") else TERMS.copy()
+        terms = dict(native.terms.items())
         terms.update({f"actions.{key}": f"SETTING_KEY_{key}" for key in catalog.actions})
         for key, row in terms.items():
             name = "DT_ItemNameText_Common" if row.startswith("ITEM_NAME_") else "DT_UI_Common_Text_Common"
@@ -81,18 +52,28 @@ def main():
                 tables[name] = subprocess.check_output([args.repak, "get", args.pak, asset])
             expected = read_text(tables[name], row)
             actual = catalog.actions[key.removeprefix("actions.")] if key.startswith("actions.") else catalog[key]
-            if expected == "-" and row.startswith("SETTING_KEY_RidingSkill"):
+            if not native.usable(expected):
                 placeholders += 1
-                if actual and actual.strip() not in ("", "-"):
+                if native.usable(actual):
                     continue
                 print(f"{lang} {key} needs a custom label")
                 errors += 1
                 continue
+            if key == "level":
+                expected += " %d"
             if actual != expected:
+                # Compact HUD labels, status phrases and inflected options vary by language.
+                variant = lang in ("en", "fr") or key in ("level", "menu_other", "box_name", "ko")
+                if variant and not key.startswith("actions.") and native.usable(actual):
+                    variants += 1
+                    if args.show_variants:
+                        print(f"{lang} {key} ({row}) game {expected!r}, fallback {actual!r}")
+                    continue
                 print(f"{lang} {key} ({row}) expected {expected!r}, found {actual!r}")
                 errors += 1
             checked += 1
-    print(f"{len(game)} locales, {checked} official labels, {placeholders} placeholders, {errors} differences.")
+    print(f"{len(game)} locales, {checked} labels checked, {variants} local variants, "
+          f"{placeholders} placeholders, {errors} differences.")
     return int(bool(errors))
 
 

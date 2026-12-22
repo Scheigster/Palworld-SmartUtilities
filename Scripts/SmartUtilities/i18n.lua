@@ -1,4 +1,5 @@
 local locale = require("SmartUtilities.locale")
+local game_text = require("SmartUtilities.game_text")
 local catalog = require("SLib.i18n").catalog
 local english = locale.load("en")
 local translators = {}
@@ -6,6 +7,11 @@ local i18n = {}
 
 function i18n.t(culture, key, ...)
     local lang = locale.resolve(culture)
+    local native = game_text.get(lang, key)
+    if native then
+        if key == "level" then return string.format("%s %d", native, ...) end
+        return native
+    end
     if not translators[lang] then
         local strings, rows = locale.load(lang), {}
         for id, fallback in pairs(english) do

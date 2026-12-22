@@ -1,4 +1,5 @@
 local locale = require("SmartUtilities.locale")
+local game_text = require("SmartUtilities.game_text")
 local native_dialog = require("SmartUtilities.native_dialog")
 local dialog = {}
 local nexus, steam = "Nexus Mods", "Steam Workshop"
@@ -109,7 +110,7 @@ function dialog.show(root, reason, installed, required)
         local culture = StaticFindObject("/Script/Engine.Default__KismetInternationalizationLibrary")
         local strings = locale.load(valid(culture) and culture:GetCurrentCulture():ToString() or "en")
         local text = strings.dependency
-        local left, right = dialog.choices(root, strings.close)
+        local left, right = dialog.choices(root, game_text.close_label() or strings.close)
         local action = reason == "missing" and text.install or reason == "outdated" and text.update or text.repair
         local body = text.body:format(text[reason]:format(installed), action, required)
         if right == steam then body = body .. "\n" .. text.back end

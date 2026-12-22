@@ -1,4 +1,5 @@
 local locale = require("SmartUtilities.locale")
+local game_text = require("SmartUtilities.game_text")
 local settings = require("SmartUtilities.settings")
 local t = require("SmartUtilities.i18n").t
 
@@ -114,7 +115,9 @@ local function schema(lang, warnings)
             opt.help = tr("menu_assigned") .. peer.label
         else
             local names = {}
-            for i, action in ipairs(conflict.actions) do names[i] = native_names[action] or actions[action] or action end
+            for i, action in ipairs(conflict.actions) do
+                names[i] = native_names[action] or game_text.get(lang, "actions." .. action) or actions[action] or action
+            end
             if path == "key_sphere" and #names == 1 and conflict.actions[1] == "SphereChange" then
                 opt.note = nil
                 opt.help = tr("menu_same_key")
