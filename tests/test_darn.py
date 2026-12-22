@@ -66,7 +66,6 @@ def test_invalid_technical_settings_never_resize_or_start_native_hooks(lua, tmp_
 def test_broken_bindings_or_optional_menu_cannot_abort_startup(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
     writers = tmp_path / "DarnMenu/Scripts"
-    (tmp_path / "SmartUtilities").mkdir()
     writers.mkdir(parents=True)
     (writers / "writers.lua").write_text('return {readState=function() error("unavailable") end, write=function() end}')
     lua.globals().main = (scripts / "main.lua").as_posix()
@@ -84,7 +83,7 @@ def test_broken_bindings_or_optional_menu_cannot_abort_startup(lua, tmp_path):
             bind(k,...)
         end
         local root=main:match("^(.*)/Scripts/")
-        local cfg=open(root.."/SmartUtilities",config,print)
+        local cfg=open(root,config,print)
         assert(cfg.progression=="free")
         dofile(main)
         assert(timers[900] and not bindings["69:2+4"])
@@ -417,7 +416,7 @@ def test_unbound_and_remapped_tool_keys_do_not_reserve_the_orders_wheel(lua, tmp
 
 
 def test_repeated_controller_restarts_keep_native_conflicts_out_of_toasts(lua, tmp_path):
-    scripts = setup_host(lua, tmp_path / "SmartUtilities")
+    scripts = setup_host(lua, tmp_path)
     writers = tmp_path / "DarnMenu/Scripts/writers.lua"
     writers.parent.mkdir(parents=True)
     writers.write_text("""
