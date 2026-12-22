@@ -23,6 +23,8 @@ local tracker = require("SmartUtilities.resource_tracker").new()
 local prompt = require("SmartUtilities.resource_prompt")
 local deployed_hud = require("SmartUtilities.deployed_hud")
 local smart_spheres = require("SmartUtilities.smart_spheres")
+local logging = require("SmartUtilities.log")
+local log, trace = logging.write, logging.debug
 
 local function state_path()
     local path, err = storage.migrate(root, "state_store.json")
@@ -32,8 +34,6 @@ local function state_path()
     end
     return path
 end
-local logging = require("SmartUtilities.log")
-local log, trace = logging.write, logging.debug
 
 local loaded, config = pcall(require, "config")
 if not loaded or type(config) ~= "table" then
@@ -502,7 +502,8 @@ end
 local function initialize(ctx)
     refresh_bindings()
     local path = state_path()
-    local record = path and store.load(path, ctx.world, ctx.player)
+    local record, missing
+    if path then record, missing = store.load_with_status(path, ctx.world, ctx.player) end
     local size, combat = adapter.party_size(ctx), adapter.combat_size(ctx)
     if size == 0 or not ctx.token or not ctx.pawn_id or not combat or combat <= 0 then return end
     if not ctx.controller_id or not ctx.holder_id then return end
@@ -532,12 +533,26 @@ local function initialize(ctx)
         session = nil
         return
     end
-    local state = adapter.snapshot(ctx, next(session.saved) ~= nil)
+    local rebuild = missing and size == base + #slots.list and combat == base
+    local state = adapter.snapshot(ctx, rebuild or next(session.saved) ~= nil)
     if not state then session = nil return end
     unlocks(state)
-    session.recovery = manager.recovery_needed(cfg, state, session.saved, log)
+    local candidate
+    if rebuild and state.size == size and not manager.ambiguous_party(state) then
+        candidate = manager.assignments(cfg, state.party)
+    end
+    session.recovery = manager.recovery_needed(cfg, state, candidate or session.saved, log)
     if session.recovery then return notify("recovery") end
     if not record then return notify("mirror") end
+    if candidate and next(candidate) then
+        if not store.save(path, ctx.world, ctx.player, base, candidate) then
+            session.recovery = true
+            return notify("mirror")
+        end
+        session.saved = candidate
+        log("Rebuilt missing Pal journal from verified utility slots")
+        return
+    end
     if state.arena and cfg.block_in_arena then return end
     local plan, issue = manager.restore(cfg, state, session.saved)
     if issue then

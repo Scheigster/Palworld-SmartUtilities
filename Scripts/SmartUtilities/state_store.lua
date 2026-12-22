@@ -20,13 +20,18 @@ end
 
 local function read(path)
     local ok, data = pcall(journal.load, path, validate)
-    if ok then return data or {} end
+    if ok then return data or {}, data == nil end
+end
+
+function store.load_with_status(path, world, player)
+    if not world or not player then return nil end
+    local data, missing = read(path)
+    if data then return (data[world] or {})[player] or { slots = {} }, missing end
 end
 
 function store.load(path, world, player)
-    if not world or not player then return nil end
-    local data = read(path)
-    if data then return (data[world] or {})[player] or { slots = {} } end
+    local record = store.load_with_status(path, world, player)
+    return record
 end
 
 function store.save(path, world, player, base, slots)
