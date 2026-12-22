@@ -302,6 +302,19 @@ This writes separate runtime ZIPs and `SHA256SUMS.txt` to `dist`. Omit `-Include
 pwsh -NoProfile -File ./tools/Build-Release.ps1 -Version 1.0.0 -IncludeSLib
 ```
 
+### Lua diagnostics
+
+Run `python tools/check_lua.py` from this checkout with Python 3.12+ on Windows or Linux x64.
+The first run downloads LuaLS 3.19.4 and the [UE4SS declarations](https://github.com/UE4SS-RE/RE-UE4SS/blob/b35c8f212044dd8159ccc5c6e43f878280230a69/assets/Mods/shared/Types.lua)
+into `.tmp` and verifies both SHA-256 hashes. No game installation is required.
+Open this repository as a workspace folder in a LuaLS editor after setup. The editor uses
+the sibling `../Palworld-SLib/Scripts` library. The command also honors `SLIB_ROOT` for alternate checkouts.
+
+CI blocks LuaLS errors, including undefined globals, lowercase global declarations and missing required arguments.
+Run `python tools/check_lua.py --warnings` to inspect additional diagnostics. This stricter command exits
+with a nonzero status on warnings. Reflected Palworld members and runtime validity checks are only partially
+visible to LuaLS. The declarations in `types/` supplement UE4SS for development only.
+
 ### Targeted tests
 
 For a release candidate, follow the [pre-release test plan](docs/PRE_RELEASE.md) to check the packaged mod offline and in game and write a private verdict.
