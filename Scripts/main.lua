@@ -504,8 +504,8 @@ end
 local function initialize(ctx)
     refresh_bindings()
     local path = state_path()
-    local record, missing
-    if path then record, missing = store.load_with_status(path, ctx.world, ctx.player) end
+    local record, can_rebuild
+    if path then record, can_rebuild = store.load_with_status(path, ctx.world, ctx.player) end
     local size, combat = adapter.party_size(ctx), adapter.combat_size(ctx)
     if size == 0 or not ctx.token or not ctx.pawn_id or not combat or combat <= 0 then return end
     if not ctx.controller_id or not ctx.holder_id then return end
@@ -535,7 +535,7 @@ local function initialize(ctx)
         session = nil
         return
     end
-    local rebuild = missing and size == base + #slots.list and combat == base
+    local rebuild = can_rebuild and size == base + #slots.list and combat == base
     local state = adapter.snapshot(ctx, rebuild or next(session.saved) ~= nil)
     if not state then session = nil return end
     unlocks(state)
