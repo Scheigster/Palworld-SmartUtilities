@@ -45,7 +45,7 @@ end
 
 settings.enums = {
     mode_sphere = { "native", "custom" },
-    language = { "auto", "fr", "en" }, progression = { "milestones", "free" },
+    language = require("SmartUtilities.locale").choices, progression = { "milestones", "free" },
     master_key = { "LEFT_ALT", "LEFT_CONTROL", "LEFT_SHIFT", "custom" },
 }
 settings.bounds = {

@@ -159,6 +159,10 @@ def test_release_with_separate_slib_loads_from_clean_extraction(lua, tmp_path):
     lua.execute("""
         local config = require("config")
         local settings = require("SmartUtilities.settings")
+        local locale = require("SmartUtilities.locale")
+        for _, lang in ipairs(settings.enums.language) do
+            if lang ~= "auto" then assert(locale.load(lang).menu_language) end
+        end
         local cfg = assert(settings.resolve(settings.import(config)))
         assert(cfg.progression == "milestones" and cfg.master == "LeftAlt")
         assert(not config.debug and not config.debug_unlock_all)

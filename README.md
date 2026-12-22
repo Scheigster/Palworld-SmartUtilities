@@ -168,9 +168,11 @@ For an in-game settings page, install [DarnMenu](https://www.nexusmods.com/palwo
 
 Open **Esc → Darn Mod Options → Smart Utilities**, choose your modules under **Essentials** and select **Apply**. Settings affect every world.
 
+**Language** defaults to **Auto** and follows Palworld. To override it, select a language by its native name and apply. Reopen Darn Mod Options to see the updated page. Pal names and native game controls still use Palworld's language.
+
 | Change | When it takes effect |
 | --- | --- |
-| Smart Spheres, its key and target rate, tool prompts or grapple timing | On Apply |
+| Language, Smart Spheres, its key and target rate, tool prompts or grapple timing | On Apply |
 | Utility Pals, Utility Tools, progression, master key, direct shortcuts or bonus exclusion | After restarting Palworld |
 
 Before turning off a slot module, [empty its slots in every world](#saves-and-uninstallation). Turning it back on and restarting gives you empty slots with your settings intact.
@@ -205,7 +207,8 @@ DarnMenu imports gameplay settings once into `Mods/shared/SmartUtilities_user.lu
 <details>
 <summary>Configure modules, language, keys and mount profiles by hand</summary>
 
-- Set `config.utility_pals`, `config.utility_tools` or `config.smart_spheres` to `false` to disable a module. For language, use `auto`, `fr` or `en`.
+- Set `config.utility_pals`, `config.utility_tools` or `config.smart_spheres` to `false` to disable a module.
+- Set `config.language` to `"auto"` or one of the [supported locales](Scripts/SmartUtilities/locales). Use `"zh-Hans"` for Simplified Chinese, `"zh-Hant"` for Traditional Chinese, `"es"` for Spanish (Spain) or `"es-MX"` for Latin American Spanish. The other codes are `de`, `en`, `fr`, `id`, `it`, `ja`, `ko`, `pl`, `pt-BR`, `ru`, `th`, `tr` and `vi`. Unsupported game languages fall back to English.
 - Use UE4SS key names. Set a shortcut to `false` to disable it. For a separate sphere key, set `config.mode_sphere = "custom"` and `config.key_sphere = "R"` if R is free.
 - With `allow_hybrid_mounts` enabled, a flying mount that can walk may also use Ground. Set it to `false` to restrict Pals to their primary role.
 - Extend the [mount profiles](https://paldb.cc/en/Mounts) with the internal CharacterID, for example `config.species.MyPal = { primary = "flying_mount", walk = true, saddle = "SkillUnlock_MyPal" }`. Profiles can't create saddles or abilities.

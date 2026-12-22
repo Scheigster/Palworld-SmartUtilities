@@ -1,7 +1,7 @@
 local options = require("SmartUtilities.settings").defaults
 
 return {
-    language = options.language, -- auto, fr, en
+    language = options.language,
     progression = options.progression, -- milestones, free
     debug_unlock_all = false,
     base_party_size = 5,

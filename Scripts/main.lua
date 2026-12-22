@@ -46,7 +46,7 @@ if math.type(base) ~= "integer" or base < 1 or base > 255 - #slots.list then
 end
 local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
 logging.verbose = cfg.debug
-local lang = cfg.language == "fr" and "fr" or "en"
+local lang = require("SmartUtilities.locale").resolve(cfg.language)
 local session, operation, pending
 local epoch = 0
 local input_pc, master_press, master_unavailable

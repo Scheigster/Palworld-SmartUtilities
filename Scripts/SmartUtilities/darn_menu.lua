@@ -1,5 +1,6 @@
 local settings = require("SmartUtilities.settings")
 local schema = require("SmartUtilities.menu_schema")
+local locale = require("SmartUtilities.locale")
 local menu = {}
 
 local function technical_settings(cfg, config)
@@ -41,8 +42,36 @@ end
 function menu.open(root, config, log, culture)
     local ok, err = pcall(migrate_profile, root)
     if not ok then log("Shortcut migration failed: %s", tostring(err)) end
-    return require("SLib.darn_menu").open("SmartUtilities", root, config, log, culture,
-        settings, schema, technical_settings)
+    -- SLib 1.12 reduces locales to fr/en. Keep the original culture for both
+    -- the schema signature and the HUD, sampling it only when SLib requests it.
+    local automatic = "en"
+    local function read_culture()
+        automatic = locale.resolve(culture())
+        return automatic
+    end
+    local function language(cfg)
+        return cfg.language == "auto" and automatic or cfg.language
+    end
+    local localized = {
+        live = schema.live,
+        conflicts = function(_, selected, native)
+            local lang = language(selected)
+            local warnings, signature = schema.conflicts(lang, selected, native)
+            return { lang = lang, warnings = warnings }, signature
+        end,
+        build = function(_, page) return schema.build(page.lang, page.warnings) end,
+    }
+    local cfg, poll, issue, refresh = require("SLib.darn_menu").open("SmartUtilities", root, config, log,
+        culture and read_culture, settings, localized, technical_settings)
+    local function poll_config()
+        local changed, err = poll()
+        return changed, err, changed and language(cfg)
+    end
+    local function refresh_menu(bindings)
+        refresh(bindings)
+        return language(cfg)
+    end
+    return cfg, poll_config, issue, refresh_menu
 end
 
 return menu

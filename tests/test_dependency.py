@@ -52,10 +52,16 @@ def test_manual_install_with_managed_slib_offers_both_sources(lua, tmp_path):
     assert dialog.choices(str(root), "Close") == ("Nexus Mods", "Steam Workshop")
 
 
-@pytest.mark.parametrize("action", ["download", "cancel", "changed_menu", "mixed"])
-def test_warning_waits_for_title_and_only_opens_link_after_own_click(lua, action):
+@pytest.mark.parametrize(("action", "culture", "close"), [
+    ("download", "fr", "Fermer"), ("cancel", "zh-TW", "關閉"),
+    ("changed_menu", "zh-Hans", "关闭"), ("mixed", "fr", "Fermer"),
+])
+def test_warning_waits_for_title_and_only_opens_link_after_own_click(lua, action, culture, close):
     lua.globals().action = action
+    lua.globals().culture = culture
+    lua.globals().close = close
     lua.execute("""
+        package.preload["SLib.i18n"] = function() error("SLib absent") end
         local pending, hooks, opened = {}, {}
         function ExecuteInGameThreadWithDelay(_, fn) table.insert(pending, fn) end
         local function tick() table.remove(pending, 1)() end
@@ -83,7 +89,7 @@ def test_warning_waits_for_title_and_only_opens_link_after_own_click(lua, action
         function StaticConstructObject() return param end
         local lib = object({
             GetHUDService=function() return object() end,
-            GetCurrentCulture=function() return {ToString=function() return "fr" end} end,
+            GetCurrentCulture=function() return {ToString=function() return culture end} end,
             DialogWithParameter=function() widgets.WBP_PalDialog_C={dialog} end,
             LaunchURL=function(_, url) opened=url end,
         })
@@ -102,7 +108,7 @@ def test_warning_waits_for_title_and_only_opens_link_after_own_click(lua, action
         if action=="mixed" then
             assert(labels.right=="Steam Workshop" and labels.text:find("Retour"))
         else
-            assert(labels.right=="Fermer")
+            assert(labels.right==close)
         end
         hooks.Left({get=function() return object() end})
         assert(not opened)

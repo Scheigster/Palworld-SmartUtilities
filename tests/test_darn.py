@@ -206,6 +206,14 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
             end
             return indexed
         end
+        for _,language in ipairs({"zh-Hans","zh-Hant","es-MX","es","fr"}) do
+            assert(writers.apply(path,{language=language}))
+            local changed,err,lang=poll()
+            assert(changed and not err and lang==language)
+            local option=controls().language
+            assert(schemas.coerce(option,lang)==lang)
+            assert(option.label==require("SmartUtilities.i18n").t(lang,"menu_language"))
+        end
         refresh({LeftAlt={DirectAttackOrder=true}, Four={PartnerPalInstructions=true}})
         local fields=controls()
         assert(fields.master_key.note=="Conflit" and fields.master_key.help:find("attaque"))

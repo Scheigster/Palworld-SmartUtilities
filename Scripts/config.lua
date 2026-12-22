@@ -2,7 +2,7 @@
 -- Technical settings (party size, species, HUD duration, debug) stay here.
 local config = require("SmartUtilities.defaults")
 
--- config.language = "auto"       -- auto, fr, en
+-- config.language = "auto"       -- auto or a Palworld locale, e.g. zh-Hans, zh-Hant, es-MX
 -- config.progression = "milestones" -- milestones, free
 -- config.debug_unlock_all = false
 -- config.base_party_size = 5
