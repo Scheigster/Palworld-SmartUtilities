@@ -13,7 +13,7 @@ local live = { mode_sphere = true, key_sphere = true, sphere_input = true,
 local conflicts = require("SLib.shortcuts").conflicts
 
 local function schema(lang, warnings)
-    local function tr(key) return t(lang, key) end
+    local function tr(key, ...) return t(lang, key, ...) end
     local page = { schemaVersion = 1, tab = "Smart Utilities", target = "SmartUtilities_user",
         defaults = settings.defaults, live = false, sections = {},
         note = tr("menu_note") }
@@ -53,7 +53,8 @@ local function schema(lang, warnings)
     local gestures = tr("menu_gestures_help")
     add("master_key", tr("menu_master"), "enum",
         { tr("menu_left_alt"), tr("menu_left_ctrl"), tr("menu_left_shift"), tr("menu_other") }, gestures)
-    local custom = add("custom_master", tr("menu_custom_master"), "keycapture", nil, tr("menu_custom_master_help"))
+    local custom = add("custom_master", tr("menu_custom_master", tr("menu_other")), "keycapture", nil,
+        tr("menu_custom_master_help"))
     custom.dependsOn, custom.dependsValue = "master_key", "custom"
     add("mode_sphere", tr("menu_select_sphere"), "enum",
         { tr("menu_game_key"), tr("menu_custom") },
@@ -70,7 +71,8 @@ local function schema(lang, warnings)
     add("require_saddle", tr("menu_saddle"), "bool", nil, tr("menu_saddle_help"))
     add("block_in_arena", tr("menu_arena"), "bool", nil, tr("menu_arena_help"))
     add("block_utility_mount_attacks", tr("menu_attacks"), "bool", nil, tr("menu_attacks_help"))
-    add("force_utility_peaceful_order", tr("menu_peaceful"), "bool", nil, tr("menu_peaceful_help"))
+    local peaceful = tr("peaceful_order")
+    add("force_utility_peaceful_order", tr("menu_peaceful", peaceful), "bool", nil, tr("menu_peaceful_help", peaceful))
     add("block_utility_work", tr("menu_work"), "bool", nil, tr("menu_work_help"))
     add("exclude_utility_bonuses", tr("menu_bonuses"), "bool", nil, tr("menu_bonuses_help"))
     section(tr("menu_tools"), "utility_tools")

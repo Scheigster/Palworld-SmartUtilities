@@ -50,9 +50,9 @@ def main():
             if name not in tables:
                 asset = f"{root}/Pal/DataTable/Text/{name}.uexp"
                 tables[name] = subprocess.check_output([args.repak, "get", args.pak, asset])
-            expected = read_text(tables[name], row)
+            expected = native.label(row, read_text(tables[name], row))
             actual = catalog.actions[key.removeprefix("actions.")] if key.startswith("actions.") else catalog[key]
-            if not native.usable(expected):
+            if not expected:
                 placeholders += 1
                 if native.usable(actual):
                     continue
