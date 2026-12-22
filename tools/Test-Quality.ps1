@@ -1,0 +1,79 @@
+#requires -Version 7.4.6
+[CmdletBinding()]
+param([switch]$Strict)
+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+
+function Install-QualityArchive($Url, $Hash, $Directory, $Entry) {
+    $target = Join-Path $Directory $Entry
+    if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
+        $archive = "$Directory.zip"
+        Invoke-WebRequest -Uri $Url -OutFile $archive
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $Hash) {
+            throw "SHA-256 mismatch for $Url"
+        }
+        Expand-Archive -LiteralPath $archive -DestinationPath $Directory -Force
+    }
+    return $target
+}
+
+Push-Location (Split-Path $PSScriptRoot)
+try {
+    if ((-not $IsWindows -and -not $IsLinux) -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
+        throw 'Quality checks support Windows and Linux x64.'
+    }
+    $cache = New-Item -ItemType Directory -Force -Path .tmp/quality
+    $platform = if ($IsWindows) { 'windows' } else { 'linux' }
+    $hash = if ($IsWindows) {
+        '137708771affeb81cafae6f16fdc34c8c180a9948f7fb1782379bc46edc43c50'
+    } else {
+        '0614b17b21f02f8ac6f39723c5a2f1920c3421ecefa4e5a79e0e7a871d821849'
+    }
+    $exe = if ($IsWindows) { 'stylua.exe' } else { 'stylua' }
+    $stylua = Install-QualityArchive -Directory "$cache/stylua-2.7.0-$platform" -Entry $exe -Hash $hash `
+        -Url "https://github.com/JohnnyMorganz/StyLua/releases/download/v2.7.0/stylua-$platform-x86_64.zip"
+    if ($IsLinux) {
+        chmod +x $stylua
+        if ($LASTEXITCODE) { throw 'Cannot make StyLua executable.' }
+    }
+    $manifest = Install-QualityArchive -Directory "$cache/PSScriptAnalyzer-1.25.0" -Entry PSScriptAnalyzer.psd1 `
+        -Hash '14e634c828eb98efb9f40b2918ba90f139ed5eccdf663a2a747736d996995d60' `
+        -Url 'https://github.com/PowerShell/PSScriptAnalyzer/releases/download/1.25.0/PSScriptAnalyzer.1.25.0.nupkg'
+    Import-Module $manifest -Force
+    if ((python -m ruff --version) -ne 'ruff 0.17.4') {
+        throw 'Install Ruff with python -m pip install ruff==0.17.4'
+    }
+
+    $files = git -c core.quotePath=false ls-files --cached --others --exclude-standard -- '*.lua' '*.py' '*.ps1' '*.psm1'
+    if ($LASTEXITCODE -or -not $files) { throw 'Cannot enumerate source files.' }
+    $files = $files | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+    $lua = $files -like '*.lua'
+    $python = $files -like '*.py'
+    $powershell = $files -match '\.ps(m)?1$'
+    Write-Output "Checking $($lua.Count) Lua, $($python.Count) Python and $($powershell.Count) PowerShell files."
+    & $stylua --check --output-format Summary @lua
+    if ($LASTEXITCODE -notin 0, 1) { throw 'StyLua failed.' }
+    $issues = $LASTEXITCODE -eq 1
+    python -m ruff check --output-format concise @python
+    if ($LASTEXITCODE -notin 0, 1) { throw 'Ruff failed.' }
+    if ($LASTEXITCODE -eq 1) {
+        $issues = $true
+        python -m ruff check --select E9,F @python
+        if ($LASTEXITCODE) { throw 'Blocking Python diagnostics.' }
+    }
+    python -m ruff format --check --output-format concise @python
+    if ($LASTEXITCODE -notin 0, 1) { throw 'Ruff format failed.' }
+    $issues = $issues -or $LASTEXITCODE -eq 1
+
+    $results = @($powershell | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ })
+    $results | Format-Table ScriptName, Line, Severity, RuleName, Message -Wrap
+    if ($results.Severity -match 'Error') { throw 'Blocking PowerShell diagnostics.' }
+    if ($issues -or $results.Count) {
+        if ($Strict) { throw 'Resolve the reported diagnostics and formatting differences.' }
+        Write-Warning 'Advisory findings remain. Use -Strict to fail on all findings.'
+    }
+    exit 0
+} finally {
+    Pop-Location
+}

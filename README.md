@@ -315,6 +315,24 @@ Run `python tools/check_lua.py --warnings` to inspect additional diagnostics. Th
 with a nonzero status on warnings. Reflected Palworld members and runtime validity checks are only partially
 visible to LuaLS. The declarations in `types/` supplement UE4SS for development only.
 
+### Formatting and script checks
+
+Use Python 3.12+, PowerShell 7.4.6+ and Git on Windows or Linux x64.
+
+```pwsh
+python -m pip install ruff==0.17.4
+pwsh -NoProfile -File tools/Test-Quality.ps1
+pwsh -NoProfile -File tools/Test-Quality.ps1 -Strict
+```
+
+The first run verifies and caches StyLua 2.7.0 and PSScriptAnalyzer 1.25.0 under `.tmp/quality`.
+Both modes inspect tracked and non-ignored new source files without rewriting them.
+CI fails on Lua parse failures, Ruff E9/F diagnostics, PowerShell errors and tool failures.
+Strict mode also fails on formatting differences, other Ruff findings and PowerShell warnings.
+To format individual files, run `.tmp/quality/stylua-2.7.0-windows/stylua.exe path/to/file.lua`
+(on Linux use `.tmp/quality/stylua-2.7.0-linux/stylua`) or `python -m ruff format path/to/file.py`.
+Review the diff and run the affected tests before committing.
+
 ### Targeted tests
 
 For a release candidate, follow the [pre-release test plan](docs/PRE_RELEASE.md) to check the packaged mod offline and in game and write a private verdict.
