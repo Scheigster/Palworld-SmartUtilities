@@ -58,8 +58,8 @@ return {
     tool_no_stored = "没有已收纳的工具",
     tool_failed = "无法确认操作结果。请查看 UE4SS.log。",
     tool_report = "诊断",
-    unbound = "请在 Darn Mod Options → Smart Utilities → 诊断或 %s 中绑定按键。",
-    tool_layout = "不支持当前武器栏布局。请使用{tool_report}检查。",
+    unbound = "请在 Darn Mod Options → Smart Utilities → 诊断，或在 %s 中绑定按键。",
+    tool_layout = "不支持当前武器栏布局。请使用 {tool_report} 检查。",
     tool_selected = "手持 · %s（第 %d 格）",
     tool_reverted = "工具不可用。已恢复之前的选择。",
     tool_stowed = "已收起工具。",
@@ -73,7 +73,7 @@ return {
     tool_rod = "无法确认钓鱼状态。请切换武器。",
     tool_no_previous = "找不到上一件武器。请用滚轮选择其他武器。",
     tool_full = "请在背包或武器栏腾出 %d 格。",
-    tool_recovery = "物品发生变化。继续前请使用{tool_report}检查栏位。",
+    tool_recovery = "物品发生变化。继续前请使用 {tool_report} 检查栏位。",
     tool_bag_return = "已在背包第 %d 格找到工具。现在可以修改栏位。",
     tool_missing = "如果能认出原来的工具，请放回武器栏第 %d 格，再按对应的快捷键。",
     tool_legacy = "检测到旧版栏位。请检查存档备份。",
@@ -215,7 +215,7 @@ return {
         install = "请安装",
         update = "请更新至",
         repair = "请重新安装",
-        body = "Smart Utilities 已停用\n%s %s SLib %s 或更新的 1.x 版本。\n请重启游戏后再加载世界。",
+        body = "Smart Utilities 已停用\n%s%s SLib %s 或更新的 1.x 版本。\n请重启游戏后再加载世界。",
     },
 
     actions = {
