@@ -10,7 +10,9 @@ import subprocess
 import sys
 from urllib.request import urlopen
 
-from slib_tools import ROOT, SLIB
+import os
+
+ROOT = Path(os.environ.get("QUALITY_ROOT", Path(__file__).resolve().parents[1]))
 
 CACHE = ROOT / ".tmp"
 VERSION = "3.19.4"
@@ -51,13 +53,15 @@ def install():
 
 
 def run(root: Path, level: str, report: Path | None = None):
-    scripts = SLIB / "Scripts"
-    if not (scripts / "SLib/item_transfer.lua").is_file():
-        raise SystemExit(f"Missing SLib sources at {scripts}. Set SLIB_ROOT to the checkout.")
     binary = install()
     config = json.loads((root / ".luarc.json").read_text())
     libraries = config["workspace.library"]
-    libraries[libraries.index("../Palworld-SLib/Scripts")] = scripts.as_posix()
+    dependency = "../Palworld-SLib/Scripts"
+    if dependency in libraries:
+        scripts = Path(os.environ.get("SLIB_ROOT", ROOT.parent / "Palworld-SLib")) / "Scripts"
+        if not (scripts / "SLib/version.lua").is_file():
+            raise SystemExit(f"Missing SLib sources at {scripts}. Set SLIB_ROOT to the checkout.")
+        libraries[libraries.index(dependency)] = scripts.resolve().as_posix()
     libraries[libraries.index(".tmp/ue4ss")] = (CACHE / "ue4ss").as_posix()
     path = root / ".tmp/check.json"
     path.parent.mkdir(exist_ok=True)
@@ -73,8 +77,9 @@ def main():
     parser.add_argument(
         "--warnings", action="store_true", help="Include non-blocking diagnostics and fail on warnings."
     )
+    parser.add_argument("project", nargs="?", default=".")
     args = parser.parse_args()
-    return run(ROOT, "Warning" if args.warnings else "Error")
+    return run(Path(args.project).resolve(), "Warning" if args.warnings else "Error")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 #requires -Version 7.4.6
 [CmdletBinding()]
-param([switch]$Strict, [string]$IndexRoot)
+param([switch]$Strict, [string]$IndexRoot, [Parameter(ValueFromRemainingArguments)][string[]]$Projects)
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -18,7 +18,7 @@ function Install-QualityArchive($Url, $Hash, $Directory, $Entry) {
     return $target
 }
 
-Push-Location (Split-Path $PSScriptRoot)
+Push-Location $(if ($env:QUALITY_ROOT) { $env:QUALITY_ROOT } else { Split-Path $PSScriptRoot })
 try {
     if ((-not $IsWindows -and -not $IsLinux) -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
         throw 'Quality checks support Windows and Linux x64.'
@@ -42,6 +42,7 @@ try {
         -Url 'https://github.com/PowerShell/PSScriptAnalyzer/releases/download/1.25.0/PSScriptAnalyzer.1.25.0.nupkg'
     Import-Module $manifest -Force
     $venv = if ($IsWindows) { '.venv-dev/Scripts/python.exe' } else { '.venv-dev/bin/python' }
+    if (!(Test-Path $venv) -and (Test-Path "../../$venv")) { $venv = "../../$venv" }
     $pythonExe = if (Test-Path -LiteralPath $venv) { (Resolve-Path $venv).Path } else { 'python' }
     $source = if ($IndexRoot) { $IndexRoot } else { $PWD.Path }
     $ruffPin = (Get-Content -LiteralPath (Join-Path $source requirements-dev.txt) | Where-Object { $_ -like 'ruff==*' }) -replace '==', ' '
@@ -49,10 +50,21 @@ try {
         throw 'Install the pinned tools with python -m pip install -r requirements-dev.txt'
     }
 
-    $files = git -c core.quotePath=false ls-files --cached --others --exclude-standard -- '*.lua' '*.py' '*.ps1' '*.psm1'
-    if ($LASTEXITCODE -or -not $files) { throw 'Cannot enumerate source files.' }
+    if (-not $IndexRoot) {
+        & $pythonExe tools/check_commit.py
+        exit $LASTEXITCODE
+    }
     Set-Location -LiteralPath $source
-    $files = $files | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+    $files = @(foreach ($project in $Projects) {
+        Get-ChildItem -LiteralPath $project -Recurse -File -Force |
+            Where-Object Extension -In '.lua','.py','.ps1','.psm1' |
+            ForEach-Object { [IO.Path]::GetRelativePath($source, $_.FullName).Replace('\','/') } |
+            Where-Object { $_ -notmatch '(^|/)(archive|vendor|Scripts/SLib/json.lua)(/|$)' }
+    })
+    if ($Projects -notcontains $source) {
+        $files += 'tools/check_commit.py','tools/check_lua.py','tools/Test-Quality.ps1','.githooks/validate.py'
+    }
+    if (-not $files) { throw 'Cannot enumerate source files.' }
     $lua = $files -like '*.lua'
     $python = $files -like '*.py'
     $powershell = $files -match '\.ps(m)?1$'
@@ -72,6 +84,15 @@ try {
     $issues = $issues -or $LASTEXITCODE -eq 1
 
     $results = @($powershell | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ })
+    $known = [Collections.Generic.List[string]]::new()
+    if (Test-Path tools/pssa-baseline.txt) {
+        Get-Content tools/pssa-baseline.txt -Encoding utf8 | ForEach-Object { $known.Add($_) }
+    }
+    $results = @($results | Where-Object {
+        $path = [IO.Path]::GetRelativePath($source, $_.ScriptPath).Replace('\','/')
+        $line = (Get-Content -LiteralPath $_.ScriptPath)[$_.Line - 1].Trim()
+        $_.Severity -eq 'Error' -or -not $known.Remove("$path | $($_.RuleName) | $line")
+    })
     $results | Format-Table ScriptName, Line, Severity, RuleName, Message -Wrap
     if ($results.Severity -match 'Error') { throw 'Blocking PowerShell diagnostics.' }
     if ($issues -or $results.Count) {

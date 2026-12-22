@@ -1,2 +1,4 @@
 #!/bin/sh
-exec python tools/check_commit.py
+set -eu
+checker=$(git show :tools/check_commit.py)
+exec python -c "$checker"

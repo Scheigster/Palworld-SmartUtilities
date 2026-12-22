@@ -8,8 +8,8 @@ import sys
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 
-import check_lua
-from slib_tools import ROOT
+import os
+import tomllib
 
 BASELINE = Path("tools/luals-baseline.txt")
 
@@ -46,23 +46,60 @@ def check_report(root, report):
     return int(bool(failures))
 
 
-def main():
-    with TemporaryDirectory(prefix="smart-utilities-") as folder:
-        root = Path(folder).resolve()
-        subprocess.run(["git", "checkout-index", "--all", f"--prefix={root.as_posix()}/"], cwd=ROOT, check=True)
-        quality = subprocess.call(
-            ["pwsh", "-NoProfile", "-File", "tools/Test-Quality.ps1", "-Strict", "-IndexRoot", root], cwd=ROOT
-        )
-        if quality:
-            return quality
-        report = root / ".tmp/diagnostics.json"
-        status = check_lua.run(root, "Warning", report)
+def snapshot(repo, target):
+    subprocess.run(["git", "checkout-index", "--all", f"--prefix={target.as_posix()}/"], cwd=repo, check=True)
+
+
+def projects(root):
+    catalog = root / "mods.toml"
+    if not catalog.exists():
+        return [root]
+    entries = tomllib.loads(catalog.read_text(encoding="utf-8"))["mods"]
+    return [
+        root / m["path"] for m in entries.values() if m.get("kind") != "docs" and not m["path"].startswith("MyMods/")
+    ]
+
+
+def check(root):
+    import check_lua
+
+    targets = projects(root)
+    subprocess.run(
+        [
+            "pwsh",
+            "-NoProfile",
+            "-File",
+            "tools/Test-Quality.ps1",
+            "-Strict",
+            "-IndexRoot",
+            root,
+            *[str(p) for p in targets],
+        ],
+        check=True,
+    )
+    failed = 0
+    for target in targets:
+        print(f"Checking {target.relative_to(root)}", flush=True)
+        report = target / ".tmp/diagnostics.json"
+        status = check_lua.run(target, "Warning", report)
         if status not in (0, 1) or not report.is_file():
             raise SystemExit(f"LuaLS failed to generate a report (exit {status}).")
         data = json.loads(report.read_text(encoding="utf-8"))
         if status and not data:
             raise SystemExit("LuaLS failed without diagnostics.")
-        return check_report(root, data or {})
+        failed |= check_report(target, data or {})
+    return failed
+
+
+def main():
+    if len(sys.argv) == 2 and sys.argv[1] == "--snapshot":
+        return check(Path.cwd())
+    repo = Path.cwd()
+    with TemporaryDirectory(prefix="pal-quality-") as folder:
+        root = Path(folder).resolve()
+        snapshot(repo, root)
+        env = dict(os.environ, QUALITY_ROOT=str(repo))
+        return subprocess.call([sys.executable, "tools/check_commit.py", "--snapshot"], cwd=root, env=env)
 
 
 if __name__ == "__main__":

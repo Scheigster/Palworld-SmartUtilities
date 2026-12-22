@@ -351,9 +351,7 @@ pwsh -NoProfile -File tools/Test-Quality.ps1 -Strict
 Activate the environment in each new shell before running Python commands. On Linux with PowerShell use `./.venv-dev/bin/Activate.ps1`. The quality script automatically prefers this local environment. CI installs the same requirements into its Python runner.
 
 The first run verifies and caches StyLua 2.7.0 and PSScriptAnalyzer 1.25.0 under `.tmp/quality`.
-Both modes inspect tracked and non-ignored new source files without rewriting them.
-Standard mode fails on Lua parse failures, Ruff E9/F diagnostics, PowerShell errors and tool failures.
-The hook and CI use strict mode, which also fails on formatting differences, other Ruff findings and PowerShell warnings.
+Both commands check the Git index in strict mode. Unstaged edits are excluded.
 To format individual files, run `.tmp/quality/stylua-2.7.0-windows/stylua.exe path/to/file.lua`
 (on Linux use `.tmp/quality/stylua-2.7.0-linux/stylua`) or `python -m ruff format path/to/file.py`.
 Review the diff and run the affected tests before committing.
