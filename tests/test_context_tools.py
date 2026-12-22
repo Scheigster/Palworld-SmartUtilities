@@ -893,15 +893,15 @@ def test_multicutter_prompt_and_draw_use_the_same_physical_slot(lua, tmp_path, h
         if kind=="stump" then trunk.StaticMesh.GetFName=function() return "BrokenTree01" end end
         require("SLib.hud_toast").show=function(message) toast=message end
         frames() report()
-        assert(overlay and overlay.visibility==3 and labels["Sortir le multicutter"],toast)
-        assert(labels["Sortir le multicutter"].width>=171, "French label clipped at size 14")
-        assert(toast:find("Sortir le multicutter") and toast:find("Outils · .*Multicutter"),toast)
+        assert(overlay and overlay.visibility==3 and labels["Sortir le découpeur"],toast)
+        assert(labels["Sortir le découpeur"].width>=171, "French label clipped at size 14")
+        assert(toast:find("Sortir le découpeur") and toast:find("Outils · .*Découpeur multi%-plasma"),toast)
         press("LeftAlt") settle() frames()
         assert(loadout:Get(index).item==cutter and overlay.visibility==1)
         target=target==rock and tree or rock
         frames() press("LeftAlt") settle() frames() report()
         assert(loadout:Get(index).item==cutter and overlay.visibility==1)
-        assert(toast:find("Multicutter déjà en main"),toast)
+        assert(toast:find("Découpeur multi-plasma déjà en main",1,true),toast)
     """, home, resource, other)
 
 

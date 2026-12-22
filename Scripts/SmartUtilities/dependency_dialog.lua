@@ -110,10 +110,12 @@ function dialog.show(root, reason, installed, required)
         local culture = StaticFindObject("/Script/Engine.Default__KismetInternationalizationLibrary")
         local strings = locale.load(valid(culture) and culture:GetCurrentCulture():ToString() or "en")
         local text = strings.dependency
-        local left, right = dialog.choices(root, game_text.close_label() or strings.close)
+        local left, right = dialog.choices(root, game_text.dialog_label("close") or strings.close)
         local action = reason == "missing" and text.install or reason == "outdated" and text.update or text.repair
         local body = text.body:format(text[reason]:format(installed), action, required)
-        if right == steam then body = body .. "\n" .. text.back end
+        if right == steam then
+            body = body .. "\n" .. text.back:format(game_text.dialog_label("back") or strings.back)
+        end
         local param = native_dialog(pc, body)
         if not param then return end
         local widget = visible("WBP_PalDialog_C")

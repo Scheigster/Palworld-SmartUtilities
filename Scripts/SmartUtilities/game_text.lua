@@ -9,6 +9,8 @@ game_text.terms = {
     aim_axe = "ITEM_NAME_Wood",
     glider = "COMMON_EQUIPMENT_CATEGORY_GLIDER",
     close = "INPUT_ACTION_Close",
+    back = "COMMON_BACK",
+    peaceful_order = "PAL_INSTRUCTION_ESCAPE",
     search = "COMMON_SEARCH",
     box_stats = "COMMON_STATUS",
     box_passives = "COMMON_CHARACTERISTIC",
@@ -52,10 +54,17 @@ function game_text.usable(value)
     return not value:lower():match("^%a%a[%a%-]*[_ ]text$")
 end
 
+function game_text.label(id, value)
+    if id == game_text.terms.peaceful_order and value then
+        -- The command wheel puts the category and the order on separate lines.
+        value = value:match("([^\r\n]+)[\r\n]*$")
+    end
+    if game_text.usable(value) then return value end
+end
+
 local function read(dt, id)
     local row = dt:FindRow(id)
-    local value = row and row.TextData:ToString()
-    if game_text.usable(value) then return value end
+    return game_text.label(id, row and row.TextData:ToString())
 end
 
 local function lookup(dt, id)
@@ -67,8 +76,8 @@ end
 local language, labels = nil, {}
 game_text.revision = 0
 
-function game_text.close_label()
-    return lookup(load_table("DT_UI_Common_Text_Common"), game_text.terms.close)
+function game_text.dialog_label(key)
+    return lookup(load_table("DT_UI_Common_Text_Common"), game_text.terms[key])
 end
 
 -- Called on the GameThread. Keep only strings after the refresh.

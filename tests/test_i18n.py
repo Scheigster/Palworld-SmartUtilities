@@ -41,6 +41,12 @@ def test_complete_player_text_and_formats(lua, language):
             assert i18n.t(language, key, *args) == lua.eval("string.format")(text, *args), key
     assert "Ctrl+D" in i18n.message(language, lua.table(tool_report="Ctrl+D"), "tool_recovery")
     assert "Scripts/config.lua" in i18n.message(language, lua.table(), "tool_layout")
+    page = require_mod(lua, "SmartUtilities.menu_schema").build(language)
+    fields = {opt.path: opt for section in page.sections.values() for opt in section.options.values()}
+    assert translated.menu_other in fields["custom_master"].label
+    order = fields["force_utility_peaceful_order"]
+    assert translated.peaceful_order in order.label and translated.peaceful_order in order.help
+    assert translated.back in lua.eval("string.format")(translated.dependency.back, translated.back)
 
 
 def test_game_terms_and_locale_switching(lua):
@@ -108,6 +114,7 @@ def test_native_shortcuts_and_manual_language_follow_table_availability(lua, men
             return { IsValid = function() return true end, FindRow = function(_, id)
                 if id == "COMMON_SEARCH" then error("unreadable") end
                 local text = ({ SETTING_KEY_Jump = "New jump", OPTION_LANGUAGE = "New language",
+                    SETTING_HEAD_OTHER = "Other keys", PAL_INSTRUCTION_ESCAPE = "[Command]\\r\\nCease fire",
                     SETTING_KEY_RidingSkill1 = "-", PAL_BOX_SORTTYPE_NICKNAME_ASC = "en_Text" })[id]
                 return text and {TextData={ToString=function() return text end}}
             end }
@@ -126,6 +133,10 @@ def test_native_shortcuts_and_manual_language_follow_table_availability(lua, men
     lua.globals().ready = True
     refresh()
     assert fields()["language"].label == "New language"
+    assert "Other keys" in fields()["custom_master"].label
+    order = fields()["force_utility_peaceful_order"]
+    assert "Cease fire" in order.label and "Cease fire" in order.help
+    assert "[Command]" not in order.label
     assert "New jump" in fields()["key_ground_mount"].help
     assert "Pal skill 1" in fields()["key_ground_mount"].help
     t = require_mod(lua, "SmartUtilities.i18n").t
@@ -135,6 +146,7 @@ def test_native_shortcuts_and_manual_language_follow_table_availability(lua, men
     refresh()
     assert fields()["language"].label == "Language"
     assert "New jump" not in fields()["key_ground_mount"].help
+    assert "Cease fire" not in fields()["force_utility_peaceful_order"].label
 
 
 def test_menu_republishes_for_live_overrides_and_automatic_changes(lua, menu_profile):

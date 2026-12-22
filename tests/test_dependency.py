@@ -94,9 +94,10 @@ def test_warning_waits_for_title_and_only_opens_link_after_own_click(lua, action
             LaunchURL=function(_, url) opened=url end,
         })
         function StaticFindObject(path)
-            if action == "native" and path:find("DT_UI_Common_Text_Common") then
+            if (action == "native" or action == "mixed") and path:find("DT_UI_Common_Text_Common") then
                 return object({FindRow=function(_, id)
                     if id == "INPUT_ACTION_Close" then return {TextData={ToString=function() return "Dismiss" end}} end
+                    if id == "COMMON_BACK" then return {TextData={ToString=function() return "Revenir" end}} end
                 end})
             end
             return lib
@@ -113,7 +114,7 @@ def test_warning_waits_for_title_and_only_opens_link_after_own_click(lua, action
         tick()
         assert(labels.text:find("1.11",1,true) and labels.left=="Nexus Mods")
         if action=="mixed" then
-            assert(labels.right=="Steam Workshop" and labels.text:find("Retour"))
+            assert(labels.right=="Steam Workshop" and labels.text:find("Utilise Revenir"))
         else
             assert(labels.right==close)
         end
