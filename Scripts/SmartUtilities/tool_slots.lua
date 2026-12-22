@@ -98,6 +98,32 @@ function slots.blocked(s, action, allow_rod_aim)
     if current == "rod" and s.fishing == nil then return "tool_rod" end
 end
 
+function slots.can_edit(state, request, enabled)
+    local home, other = request.home, request.other
+    if not state or state.size ~= 10 or state.id ~= request.loadout or not state.bag_id
+        or state.bag_id ~= request.bag or not state.bag_size or state.riding ~= false
+        or math.type(home) ~= "integer" or math.type(other) ~= "integer"
+        or other < -state.bag_size or other >= state.unlocked or other >= 6
+        or home == state.index or other == state.index or slots.blocked(state, "tool_edit") then return false end
+    local role = slots.list[home - 5]
+    local stored, ordinary = state.items[home], state.items[other]
+    if not role or not stored or not ordinary or stored.id ~= request.outgoing
+        or ordinary.id ~= request.incoming or stored.stack or ordinary.stack then return false end
+    local function active(id)
+        return id and (id == state.held or id == state.selected)
+    end
+    if active(stored.id) or active(ordinary.id) then return false end
+    if ordinary.id then
+        return enabled == true and not stored.occupied and slots.accepts(role.key, ordinary.name)
+    end
+    return stored.id ~= nil and slots.is_free(state, other)
+end
+
+function slots.can_restore(state, request)
+    return request.incoming ~= nil and request.outgoing == nil and math.type(request.other) == "integer"
+        and request.other < 0 and slots.can_edit(state, request, true)
+end
+
 function slots.find_home(state, id)
     if not id then return end
     for _, role in ipairs(slots.list) do
