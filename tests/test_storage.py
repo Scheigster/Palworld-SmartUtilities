@@ -40,6 +40,8 @@ def test_missing_pal_journal_recognizes_unlocked_party_in_place(lua, tmp_path):
     ('party:Get(5).pal=pal(9,"PinkCat")', "Unrecognized slots"),
     ("party:Get(1).pal=wolf", "Unrecognized slots"),
     ("box:Get(1).pal=wolf", "Unrecognized slots"),
+    ("""box:Get(1).pal=wolf
+        box:Get(1).GetHandle=function() error("unreadable Pal") end""", "Unrecognized slots"),
     ("""local extra=party:Get(8)
         party.SlotArray[9]=nil
         function extra:Setup() end
@@ -80,12 +82,12 @@ def test_pal_rebuild_requires_successful_save(lua, tmp_path):
 
 def test_failed_migration_never_adopts_party(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
-    (tmp_path / "shared").rmdir()
     legacy = scripts.parent / "state_store.json"
     legacy.write_text("{}")
-    logs = load_party(lua, scripts)
+    logs = load_party(lua, scripts, 'os.rename=function() return nil,"access denied" end')
     assert "State journal unavailable" in logs and "Unrecognized slots" in logs
     assert legacy.read_text() == "{}"
+    assert not (tmp_path / "shared/SmartUtilities_state_store.json").exists()
 
 
 def test_empty_utility_slots_need_no_pal_journal(lua, tmp_path):

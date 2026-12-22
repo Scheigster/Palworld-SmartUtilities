@@ -1102,11 +1102,13 @@ function adapter.snapshot(ctx, with_box, picker_key)
         end
     end
     if with_box then
+        state.box_complete = true
         local travel = picker_key and travel_reader(picker_key)
         state.read_travel = travel
         for i = 0, state.capacity - 1 do
             local slot, pal = inspect(ctx.palbox_container, i)
             -- Unreadable Palbox entries are never valid destinations.
+            if not slot then state.box_complete = false end
             if not slot or pal then state.occupied[i] = true end
             if pal then
                 enrich(pal)

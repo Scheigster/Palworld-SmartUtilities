@@ -540,7 +540,7 @@ local function initialize(ctx)
     if not state then session = nil return end
     unlocks(state)
     local candidate
-    if rebuild and state.size == size and not manager.ambiguous_party(state) then
+    if rebuild and state.size == size and state.box_complete and not manager.ambiguous_party(state) then
         candidate = manager.assignments(cfg, state.party)
     end
     session.recovery = manager.recovery_needed(cfg, state, candidate or session.saved, log)
