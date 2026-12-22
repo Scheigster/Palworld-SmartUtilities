@@ -91,7 +91,7 @@ return {
     saddle = "サドルなし",
     expedition = "遠征中のパル",
     gear = "サドルあり",
-    ko = "パルが戦闘不能",
+    ko = "瀕死",
     level = "Lv. %d",
     arena = "闘技場では使用できません",
     incompatible = "この用途には対応していません",
@@ -215,7 +215,7 @@ return {
         install = "インストール",
         update = "アップデート",
         repair = "再インストール",
-        body = "Smart Utilities は無効です\n%s %sが必要です。対応バージョン：SLib %s 以降の 1.x。\nワールドを読み込む前にゲームを再起動してください。",
+        body = "Smart Utilities は無効です\n%s%sが必要です。対応バージョン：SLib %s 以降の 1.x。\nワールドを読み込む前にゲームを再起動してください。",
     },
 
     actions = {
