@@ -39,23 +39,21 @@ end
 local ok_profile, profile = pcall(require("SLib.journal").read, root .. "/multiplayer.json")
 if not ok_profile then return log("Cannot read multiplayer profile") end
 if not profile and adapter.dedicated() then return log("Dedicated server requires a multiplayer profile") end
-if profile then
-    config.progression = profile.progression or "milestones"
-    if profile.retire == true then config.utility_pals, config.utility_tools = false, false end
-    if base ~= 5 or not require("SLib.context").network_context then
-        return log("Multiplayer requires five combat slots and network-aware SLib")
-    end
-    local paired, problem = pcall(adapter.pair, profile, config, log)
-    if not paired then return log("Invalid multiplayer profile: %s", tostring(problem)) end
-    if profile.role == "server" then return log("Dedicated player pairing enabled") end
+if profile and (base ~= 5 or not require("SLib.context").network_context) then
+    return log("Multiplayer requires five combat slots and network-aware SLib")
 end
 local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
 local function apply_profile()
     if not profile then return end
-    cfg.progression = config.progression
+    cfg.progression = profile.progression or "milestones"
     if profile.retire then cfg.utility_pals, cfg.utility_tools = false, false end
 end
-apply_profile()
+if profile then
+    apply_profile()
+    local paired, problem = pcall(adapter.pair, profile, cfg, log)
+    if not paired then return log("Invalid multiplayer profile: %s", tostring(problem)) end
+    if profile.role == "server" then return log("Dedicated player pairing enabled") end
+end
 logging.verbose = cfg.debug
 local lang = cfg.language == "fr" and "fr" or "en"
 local session, operation, pending
@@ -703,10 +701,11 @@ tick = function()
     if cfg.utility_tools and (session.inactive ~= false or session.retry_tools) then
         session.retry_tools = operation ~= nil or adapter.menu_open(ctx)
             or not tools.resume(root, ctx, adapter, notify)
-        if ctx.remote and not session.retry_tools and not session.restored_tools then
-            session.restored_tools = true
-            tools.restore_remote(root, ctx, adapter, log, delayed)
-        end
+    end
+    if ctx.remote and cfg.utility_tools and not session.retry_tools and not session.restored_tools
+        and not operation and not adapter.menu_open(ctx) and not palbox.active() and not inventory.active() then
+        session.recovery_tools = session.recovery_tools or {}
+        session.restored_tools = tools.restore_remote(root, ctx, adapter, log, delayed, session.recovery_tools)
     end
     session.inactive = false
     if (not cfg.utility_pals and session.pals) or (not cfg.utility_tools and session.tools_pending ~= false) then

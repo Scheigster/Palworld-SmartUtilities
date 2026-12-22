@@ -134,12 +134,26 @@ local function bag_return(rec, s)
     return nil, "tool_missing"
 end
 
+-- The server may retire the empty extension before the last move replicates.
+-- Only the original destination can then prove that a withdrawal completed.
+local function retired_withdrawal(rec, s)
+    local edit = rec.edit
+    if not s.remote or s.size ~= 6 or s.id ~= rec.container or not edit or edit.after
+        or not edit.before or rec.swap or rec.last_swap or rec.legacy then return false end
+    if edit.other < 0 and edit.bag ~= s.bag_id then return false end
+    local item = s.items[edit.other]
+    return item and item.id == edit.before and slots.accepts(slots.list[edit.home - 5].key, item.name)
+end
+
 -- An edit may have reached the server immediately before a quit. Accept only
 -- one of its two complete endpoint pairs, including the original bag identity.
 local function reconcile(rec, s, path, choice)
     local edit, dirty = rec.edit, rec.edit ~= nil
     local returned, issue
-    if edit then
+    if retired_withdrawal(rec, s) then
+        assign(rec, edit.home, nil)
+        rec.edit = nil
+    elseif edit then
         local a, b = s.items[edit.home], s.items[edit.other]
         if not a or not b or b.occupied or (edit.other < 0 and edit.bag ~= s.bag_id) then return false end
         if a.id == edit.after and b.id == edit.before then
@@ -213,24 +227,29 @@ end
 
 -- A server restart can return a stored tool to the bag. Re-equip only the
 -- exact journalled instance after both peers confirm an empty destination.
-function tools.restore_remote(root, ctx, adapter, log, later)
-    if not ctx.remote or not ctx.pair then return end
+function tools.restore_remote(root, ctx, adapter, log, later, recovery)
+    if not ctx.remote or not ctx.pair then return true end
+    recovery = recovery or {}
+    if recovery.stopped then return true end
     local rec = store.load(root, ctx)
-    if not rec or rec.legacy or rec.swap or rec.last_swap or rec.edit or not next(rec.slots) then return end
+    if not rec or rec.legacy or rec.swap or rec.last_swap or rec.edit or not next(rec.slots) then return true end
     local state = adapter.tool_snapshot(ctx, true)
-    if not state or not state.direct or state.id ~= rec.container or not state.bag_size then return end
+    if not state or not state.direct or state.id ~= rec.container then return false end
+    if matches(rec, state) then return true end
     local returned = returned_tools(rec, state)
     local request = returned and returned[1]
-    if not request or not slots.can_restore(state, request) then return end
+    if not request or not slots.can_restore(state, request) then return false end
     local address, bag = state.address, state.bag_address
     local function same(s)
         return s and s.id == request.loadout and s.address == address and s.bag_id == request.bag
             and s.bag_address == bag and s.direct
     end
     adapter.preflight(ctx, request, later, function(owner, allowed, scope)
-        if not allowed then return end
+        if not allowed then recovery.stopped = true return end
         local fresh = adapter.tool_snapshot(owner, true)
         if not same(fresh) or not slots.can_restore(fresh, request) then return end
+        -- A lost callback or timeout cannot prove the server rejected the move.
+        recovery.stopped = true
         local ok, issue = adapter.move_tool(owner, fresh, request.other, request.home, trace)
         if not ok then return log("Tool restoration failed: %s", tostring(issue)) end
         moves.observe(later, { 50, 100, 150, 300, 500, 1000 }, function(current)
@@ -239,11 +258,12 @@ function tools.restore_remote(root, ctx, adapter, log, later)
             if same(after) then return after end
         end, function(after)
             return after.items[request.home].id == request.incoming and after.items[request.other].empty
-        end, function(_, current, _, confirmed)
-            if confirmed then tools.restore_remote(root, current, adapter, log, later)
+        end, function(_, _, _, confirmed)
+            if confirmed then recovery.stopped = false
             else log("Unconfirmed tool restoration at slot %d", request.home) end
         end)
     end)
+    return false
 end
 
 function tools.disable(root, ctx, adapter)
@@ -262,6 +282,9 @@ function tools.disable(root, ctx, adapter)
     local s = adapter.tool_snapshot(ctx, rec.edit ~= nil or (ctx.remote and next(rec.slots) ~= nil))
     if not s or s.id ~= rec.container or not s.address or s.unlocked < 1 or s.unlocked > 6 then
         return true, "remove_failed"
+    end
+    if s.size == 6 and ctx.remote and rec.edit then
+        if not retired_withdrawal(rec, s) or not reconcile(rec, s, path) then return true, "remove_failed" end
     end
     -- A native save may already contain the withdrawal. During retirement
     -- keep the item in the bag and reconcile only its verified identity.
@@ -431,7 +454,8 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         return moves.observe(delayed, ctx.remote and { 50, 100, 150, 300, 500, 1000 } or schedule or delays, function(owner)
             local after, issue = adapter.tool_snapshot(owner, with_bag)
             if not after or after.pawn ~= s.pawn or after.controller ~= s.controller or after.token ~= s.token
-                or after.address ~= address or after.id ~= rec.container or after.size ~= size
+                or after.address ~= address or after.id ~= rec.container
+                or (after.size ~= size and not (editing and retired_withdrawal(rec, after)))
                 or after.unlocked ~= unlocked or after.bag_address ~= bag or after.bag_id ~= s.bag_id then
                 fail(issue or "Inventory changed")
                 return
@@ -466,6 +490,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         local ok, issue = adapter.move_tool(owner, state, source, target, trace, editing and choice.lifted)
         if not ok then return fail(issue) end
         return confirm(function(after)
+            if editing and after.size == 6 then return retired_withdrawal(rec, after) end
             return after.items[source].id == b and after.items[target].id == a and (automatic or unchanged(after))
         end, done, function(after)
             fail(string.format("Unconfirmed transfer: action=%s from=%d to=%d before=%s/%s after=%s/%s index=%d selected=%s held=%s",

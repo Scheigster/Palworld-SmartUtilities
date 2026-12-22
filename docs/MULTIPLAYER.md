@@ -52,6 +52,11 @@ acknowledgments and do not authenticate an untrusted process.
 }
 ```
 
+Each process resolves its own saved gameplay settings before pairing, even
+without DarnMenu installed. Keep the module and eligibility settings aligned.
+The pairing profile sets progression (defaulting to milestones) and retirement
+disables both slot extensions regardless of the saved settings.
+
 The client and server exchange presence every 750 ms. A four-second expiry,
 a different protocol, progression mode, retirement flag, player or container
 identity prevents pairing. A new controller requires a new acknowledgment.
@@ -60,8 +65,10 @@ recovery against its own occupants and rules. Both peers need protocol 4.
 A positive response permits one native client swap. There is no transaction
 lock between that check and the game processing the RPC. The client waits
 for both endpoints and never compensates a timeout with a second swap.
-After a timeout, inspect both sides before acting again. Keep the mod installed
-on both sides while extended slots are occupied, including after a disconnect.
+On reconnect, recovery waits for the bag and the journalled item to replicate
+before requesting a move. After a timeout, inspect both sides before acting
+again. Keep the mod installed on both sides while extended slots are occupied,
+including after a disconnect.
 
 For removal, return all utility Pals and tools to ordinary slots while both
 mods are active. Dismount, recall, select a normal weapon and finish fishing
@@ -106,9 +113,16 @@ These checks do not exercise physical input.
   reconciles that exact ID without moving it again. The ground mount went
   back to storage. The other three tools were withdrawn and the saved
   loadout returned to six slots with the same 46 item records.
+- With Utility Pals disabled in the saved settings and Tools enabled, both
+  peers observed five party and ten equipment slots. On reconnect the test
+  harness simulated an unavailable bag and then a missing pickaxe for one
+  read each. The same pickaxe returned to its equipment slot and persisted
+  on disk. A 1.6-second delay before checking its final withdrawal let the
+  server shrink first. The client confirmed the exact bag item at capacity
+  six and cleared the journal. All 46 saved inventory entries matched.
 - Outstanding checks include five occupied combat slots plus a glider, worker
   swaps, arena transitions, grapple firing, fishing, capture prompts, physical
-  controls, settings, interrupted operations and co-op. The Party status
+  controls, live menu edits, interrupted operations and co-op. The Party status
   Setup hook was unavailable at startup and registered later in solo. The
   native combat module targets the local game. Dedicated attack, work and
   passive filters still need server support.

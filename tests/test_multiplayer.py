@@ -1,3 +1,6 @@
+import json
+
+import pytest
 from test_session import setup_host
 
 
@@ -462,4 +465,107 @@ def test_retirement_recognizes_only_the_exact_tool_already_back_in_bag(lua, tmp_
         assert(pending and not issue and swaps==before and not store.load(root,ctx).slots["7"])
         assert(a.resize_tools(a.tool_snapshot(a.get_context()),6))
         assert(not tools.disable(root,ctx,a))
+    """)
+
+
+@pytest.mark.parametrize("role,retire", [("server", False), ("client", False), ("server", True), ("client", True)])
+def test_pairing_uses_saved_gameplay_settings_and_multiplayer_overrides(lua, tmp_path, role, retire):
+    root = tmp_path / "SmartUtilities"
+    scripts = setup_host(lua, root)
+    shared = root.parent / "shared"
+    shared.mkdir()
+    (shared / "SmartUtilities_user.lua").write_text(
+        'return {utility_pals=false,utility_tools=true,require_saddle=true,progression="milestones"}'
+    )
+    (root / "multiplayer.json").write_text(json.dumps({
+        "role": role, "progression": "free", "retire": retire,
+    }))
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        function a.pair(profile,cfg)
+            paired={pals=cfg.utility_pals,tools=cfg.utility_tools,saddle=cfg.require_saddle,
+                mode=cfg.progression}
+        end
+    """)
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    assert lua.eval('paired.saddle and paired.mode=="free" and not paired.pals')
+    assert lua.eval("paired.tools") is (not retire)
+
+
+def test_last_withdrawal_survives_server_shrink_before_confirmation(lua, tmp_path):
+    from test_pickaxe import ready
+
+    ready(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local tools=require("SmartUtilities.tools")
+        local store=require("SmartUtilities.tool_store")
+        backpack()
+        selector.spawnedWeaponsArray={}
+        choose(7,4)
+        local ctx=a.get_context()
+        ctx.remote,ctx.connection=true,"session"
+        ctx.pair={request=function() return 1 end,result=function() return true end}
+        local s=a.tool_snapshot(ctx,true)
+        local choice={home=7,container=s.id,address=s.address,bag=s.bag_id,
+            bag_address=s.bag_address,expected=s.items[7].id,target=-1}
+        local confirm,notice
+        local before=swaps
+        tools.run("tool_edit",ctx,root,a,function(key) notice=key end,print,
+            function(_,fn) confirm=fn end,choice)
+        assert(bag:Get(0).item==pick and store.load(root,ctx).edit)
+        assert(a.resize_tools(a.tool_snapshot(a.get_context()),6))
+        local rec,path=store.load(root,ctx)
+        confirm(ctx)
+        assert(notice=="updated" and not store.load(root,ctx).edit)
+        assert(not tools.disable(root,ctx,a))
+        -- A disconnect may skip the entire confirmation callback.
+        assert(store.save(path,rec))
+        ctx.connection="reconnect"
+        bag:Get(0).item=item("Pickaxe_Steal",55)
+        assert(tools.disable(root,ctx,a) and store.load(root,ctx).edit)
+        bag:Get(0).item=pick
+        local id=bag.GetId
+        function bag:GetId() return {ID={A=444,B=1,C=2,D=3}} end
+        assert(tools.disable(root,ctx,a) and store.load(root,ctx).edit)
+        bag.GetId=id
+        assert(not tools.disable(root,ctx,a) and not store.load(root,ctx))
+        assert(swaps==before+1)
+    """)
+
+
+def test_reconnect_retries_missing_bag_then_item_without_replaying_move(lua, tmp_path):
+    from test_pickaxe import ready
+
+    ready(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local get=a.get_context
+        backpack()
+        selector.spawnedWeaponsArray={}
+        choose(7,4)
+        loadout:Get(7).item=nil
+        local saved_bag=bag
+        bag=nil
+        local requests=0
+        local pair={request=function() requests=requests+1 return requests end,result=function() return true end}
+        function a.get_context()
+            local ctx=get()
+            ctx.remote,ctx.connection,ctx.pair=true,"new",pair
+            return ctx
+        end
+        before_load_map()
+        timers[900]()
+        bag=saved_bag
+        timers[900]()
+        assert(requests==0)
+        local moves=0
+        function a.move_tool() moves=moves+1 return true end
+        bag:Get(1).item=pick
+        timers[900]()
+        assert(requests==1 and moves==1)
+        for _,ms in ipairs({50,100,150,300,500,1000}) do timers[ms]() end
+        timers[900]()
+        timers[900]()
+        assert(requests==1 and moves==1)
     """)
