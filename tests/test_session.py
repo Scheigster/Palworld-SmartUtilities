@@ -23,7 +23,7 @@ def setup_host(lua, tmp_path):
     scripts = mod_root / "Scripts"
     # Only the entry point derives journal paths from its location. conftest supplies the module path.
     scripts.mkdir(parents=True)
-    shared.mkdir(parents=True)
+    shared.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(SCRIPTS_DIR / "main.lua", scripts / "main.lua")
     sources = lua.table_from({name: lua.table_from(pair) for name, pair in host_sources().items()})
     lua.execute("""
