@@ -36,7 +36,24 @@ if base == nil then base = 5 end
 if math.type(base) ~= "integer" or base < 1 or base > 255 - #slots.list then
     return log("Smart Utilities disabled. Invalid base_party_size: %s", tostring(base))
 end
+local ok_profile, profile = pcall(require("SLib.journal").read, root .. "/multiplayer.json")
+if not ok_profile then return log("Cannot read multiplayer profile") end
+if not profile and adapter.dedicated() then return log("Dedicated server requires a multiplayer profile") end
+if profile and (base ~= 5 or not require("SLib.context").network_context) then
+    return log("Multiplayer requires five combat slots and network-aware SLib")
+end
 local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
+local function apply_profile()
+    if not profile then return end
+    cfg.progression = profile.progression or "milestones"
+    if profile.retire then cfg.utility_pals, cfg.utility_tools = false, false end
+end
+if profile then
+    apply_profile()
+    local paired, problem = pcall(adapter.pair, profile, cfg, log)
+    if not paired then return log("Invalid multiplayer profile: %s", tostring(problem)) end
+    if profile.role == "server" then return log("Dedicated player pairing enabled") end
+end
 logging.verbose = cfg.debug
 local lang = cfg.language == "fr" and "fr" or "en"
 local session, operation, pending
@@ -54,7 +71,7 @@ local function noop() end
 local sync_orders, leave_orders = noop, noop
 local update_combat, combat_error, sync_mount_hud
 if cfg.utility_pals then
-    sync_orders, leave_orders = adapter.utility_orders(cfg, log)
+    if not profile then sync_orders, leave_orders = adapter.utility_orders(cfg, log) end
     local attacks_ready
     update_combat, combat_error, attacks_ready = require("SmartUtilities.combat").open(root, cfg)
     if combat_error then log("Native combat filters unavailable: %s", combat_error)
@@ -244,13 +261,15 @@ local function mutate(ctx, action, key, chosen, previous, origin)
             return notify("failed")
         end
         sync_orders(fresh)
-        if not adapter.apply(fresh, { step }, base) then return notify("failed") end
-        local after = adapter.snapshot(fresh, false)
-        if not after then return notify("failed") end
-        if mirror(fresh, after.party) and cfg.utility_pals then
-            session.recovery = manager.recovery_needed(cfg, after, session.saved, log)
-            notify("updated")
-        end
+        adapter.transfer(fresh, step, base, function(ms, fn) delayed(ms, fn, origin) end, function(owner, confirmed)
+            if not confirmed then return notify("failed") end
+            local after = adapter.snapshot(owner, false)
+            if not after or manager.ambiguous_party(after) then return notify("failed") end
+            if mirror(owner, after.party) and cfg.utility_pals then
+                session.recovery = manager.recovery_needed(cfg, after, session.saved, log)
+                notify("updated")
+            end
+        end)
     end
     if step.outgoing or other or motion.spawned >= base then
         recall(ctx, false, motion.spawned, recall_combat)
@@ -275,7 +294,8 @@ local function watch_mount(ticket, attempts, step)
         if operation ~= ticket then return end
         set_operation(nil)
         local fresh = adapter.get_context()
-        if not ticket.scope:matches(fresh, ticket.pawn) or adapter.in_transition(fresh)
+        if not ticket.scope:matches(fresh, ticket.pawn) or ticket.connection ~= fresh.connection
+            or adapter.in_transition(fresh)
             or shortcuts.blocked(fresh, adapter.menu_open) or palbox.active() or inventory.active()
             or adapter.menu_stashed(fresh) or not adapter.layout_matches(fresh, base)
             or (cfg.block_in_arena and adapter.is_in_arena()) then return end
@@ -302,10 +322,15 @@ local function summon_mount(ctx, index, id, ticket)
     local summoned = adapter.summon(ctx, index, base)
     sync_orders(ctx, summoned)
     if not summoned then return notify("summon_failed") end
+    if ctx.remote and not ticket then ticket = { scope = sessions.capture(ctx, "holder_id") } end
     if not ticket then
         if cfg.auto_mount then delayed(350, function(fresh) adapter.try_ride(fresh, index, id) end) end
         return
     end
+    ticket.connection = ctx.connection
+    -- A replicated reserve actor can exist before Ride accepts its marker.
+    -- Keep checking the original identity through the normal 350 ms summon delay.
+    local settle = ctx.remote and 6 or 0
     watch_mount(ticket, 30, function(fresh)
         local now = adapter.movement(fresh)
         if now.riding ~= false then return end
@@ -313,7 +338,9 @@ local function summon_mount(ctx, index, id, ticket)
         if now.spawned ~= index then return end
         local deployed = adapter.deployed_mount(fresh, base)
         if not deployed then return "wait" end
-        if deployed.stable_id == id and cfg.auto_mount then return adapter.try_ride(fresh, index, id) end
+        if deployed.stable_id ~= id or not cfg.auto_mount then return end
+        if settle > 0 then settle = settle - 1 return "wait" end
+        return adapter.try_ride(fresh, index, id)
     end)
 end
 
@@ -334,6 +361,23 @@ local function recall_mount(ctx, movement, switch)
     local function fallback(fresh)
         if switch then return notify("failed") end
         recall(fresh, true)
+    end
+    if ctx.remote and slots.mount_at(index, base) then
+        local ticket = movement.riding and adapter.dismount_for_recall(ctx, index)
+            or (not movement.riding and { scope = sessions.capture(ctx, "holder_id") })
+        if not ticket or not ticket.scope then return notify("failed") end
+        ticket.switch, ticket.connection = switch, ctx.connection
+        watch_mount(ticket, 60, function(fresh)
+            local now = adapter.movement(fresh)
+            if now.riding == true then return "wait" end
+            if now.riding ~= false or now.spawned ~= index then return end
+            recall(fresh, false, index)
+            if switch then
+                ticket.returned = true
+                wait_for_return(ticket, index)
+            end
+        end)
+        return
     end
     if not play_mount_recall or not slots.mount_at(index, base) then return fallback(ctx) end
     local function play(fresh)
@@ -496,7 +540,7 @@ local function initialize(ctx)
     local size, combat = adapter.party_size(ctx), adapter.combat_size(ctx)
     if size == 0 or not ctx.token or not ctx.pawn_id or not combat or combat <= 0 then return end
     if not ctx.controller_id or not ctx.holder_id then return end
-    session = sessions.capture(ctx, "holder_id")
+    session = sessions.capture(ctx, "holder_id", ctx.remote and "connection" or "token")
     if not session then return end
     if config_issue then notify("settings_error", config_issue) end
     session.saved = record and record.slots or {}
@@ -529,6 +573,7 @@ local function initialize(ctx)
     if session.recovery then return notify("recovery") end
     if not record then return notify("mirror") end
     if state.arena and cfg.block_in_arena then return end
+    if ctx.remote then return end
     local plan, issue = manager.restore(cfg, state, session.saved)
     if issue then
         log("Recovery: restore failed (%s)", issue)
@@ -569,7 +614,7 @@ local function retire_slots(ctx)
     if operation or adapter.menu_open(ctx) or adapter.inventory_input(ctx)
         or inventory.active() or palbox.active() or inventory_api.busy(ctx) then return end
     local problem
-    if not cfg.utility_pals and session.pals then
+    if not ctx.remote and not cfg.utility_pals and session.pals then
         local state = adapter.snapshot(ctx, false)
         if not state or state.size ~= base + #slots.list then problem = "remove_failed"
         elseif not next(manager.assignments(cfg, state.party)) then
@@ -633,6 +678,11 @@ tick = function()
     end
     if not session or session.conflict then return end
     session.box_id = ctx.box_id
+    if ctx.remote and not cfg.utility_pals and session.pals and adapter.party_size(ctx) == base then
+        session.pals = false
+        local state = adapter.snapshot(ctx, false)
+        if state and state.size == base then mirror(ctx, state.party) end
+    end
     if session.pals and not adapter.layout_matches(ctx, base) then
         leave_orders()
         cancel()
@@ -651,6 +701,11 @@ tick = function()
     if cfg.utility_tools and (session.inactive ~= false or session.retry_tools) then
         session.retry_tools = operation ~= nil or adapter.menu_open(ctx)
             or not tools.resume(root, ctx, adapter, notify)
+    end
+    if ctx.remote and cfg.utility_tools and not session.retry_tools and not session.restored_tools
+        and not operation and not adapter.menu_open(ctx) and not palbox.active() and not inventory.active() then
+        session.recovery_tools = session.recovery_tools or {}
+        session.restored_tools = tools.restore_remote(root, ctx, adapter, log, delayed, session.recovery_tools)
     end
     session.inactive = false
     if (not cfg.utility_pals and session.pals) or (not cfg.utility_tools and session.tools_pending ~= false) then
@@ -735,6 +790,7 @@ local function start_polling(immediate)
         guarded(function()
             if not operation and not master_press and not grapple then
                 local changed, issue, locale = poll_config()
+                apply_profile()
                 if issue then notify("settings_error", issue) end
                 if changed then
                     palbox.invalidate()
@@ -1114,7 +1170,7 @@ local function bind(action, spec)
 end
 
 local debug_log = cfg.debug and log or nil
-if cfg.utility_pals and not adapter.install_startup_otomo_size_hook(cfg, debug_log) then
+if not profile and cfg.utility_pals and not adapter.install_startup_otomo_size_hook(cfg, debug_log) then
     log("Party size unavailable at startup. Do not load a save with extended slots.")
 end
 local menu_ok = adapter.install_party_menu_guard(cfg, debug_log, log, later, function(status, ctx)
