@@ -5,7 +5,9 @@ Each [catalog](../Scripts/SmartUtilities/locales) uses the Palworld culture code
 ## Source of each label
 
 - Pal names, nicknames, passive skill widgets and native item details come from the game at runtime. A language override only changes Smart Utilities text.
-- The [glossary check](../tools/check_game_terms.py) maps the ten spheres, grappling gun, plasma multicutter, wood, equipment categories, picker labels and shared settings to Palworld rows. The `actions` table uses `SETTING_KEY_<action>` for shortcut conflicts. The original English and French catalogs retain their short HUD and menu labels.
+- [Game text](../Scripts/SmartUtilities/game_text.lua) maps shared labels to rows in `DT_UI_Common_Text_Common` and `DT_ItemNameText_Common`. Shortcut conflicts use `SETTING_KEY_<action>`. When the mod and game languages match, Smart Utilities uses the current game text for those labels. The title-screen warning reads its Close button directly, even without SLib.
+- The binding refresh reads the loaded DataTables on the GameThread and keeps only plain strings. The catalogs supply the fallback before refresh, when a table or row is unavailable, when the row contains a placeholder, or when the player selects another language. Keep every catalog complete.
+- Choose rows by meaning. For example, the Ground mount role and the Ground damage type share a word in English but describe different things.
 - Translate whole prompts, warnings, diagnostic messages, slot roles and DarnMenu descriptions in context. Use the game's names for the Palbox, inventory, saddles, party, capture rate and tools. Keep `%s`, `%d`, `%%`, line breaks and `{tool_report}` in order. A dash in a game text row for a riding skill needs a descriptive local label.
 
 ## Check a game update
@@ -17,6 +19,6 @@ python -X utf8 tools/check_game_terms.py "D:\SteamLibrary\steamapps\common\Palwo
 python -m pytest -q tests/test_i18n.py tests/test_darn.py tests/test_dependency.py tests/test_pack.py
 ```
 
-The check compares available locales and exact labels without modifying the game or catalogs. Japanese uses the base text tables. The other locales use the matching `L10N` directory. Review each reported difference in context before updating a catalog. Keep extracted game files out of the repository.
+The [glossary check](../tools/check_game_terms.py) uses the runtime mappings and placeholder rules. Pass `--show-variants` to see differences allowed for compact or inflected local fallbacks. Japanese uses the base text tables. The other locales use the matching `L10N` directory. Review each reported difference in context before updating a catalog. Keep extracted game files out of the repository.
 
 When adding a language, update [locale.lua](../Scripts/SmartUtilities/locale.lua), the [deployment allowlist](../Deploy-Mod.ps1), the coverage list in [test_i18n.py](../tests/test_i18n.py) and the [configuration guide](../README.md#progression-and-configuration).

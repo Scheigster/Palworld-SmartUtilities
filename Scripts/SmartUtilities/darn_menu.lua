@@ -1,6 +1,7 @@
 local settings = require("SmartUtilities.settings")
 local schema = require("SmartUtilities.menu_schema")
 local locale = require("SmartUtilities.locale")
+local game_text = require("SmartUtilities.game_text")
 local menu = {}
 
 local function technical_settings(cfg, config)
@@ -42,11 +43,11 @@ end
 function menu.open(root, config, log, culture)
     local ok, err = pcall(migrate_profile, root)
     if not ok then log("Shortcut migration failed: %s", tostring(err)) end
-    -- SLib 1.12 reduces locales to fr/en. Keep the original culture for both
-    -- the schema signature and the HUD, sampling it only when SLib requests it.
+    -- SLib 1.12 reduces locales to fr/en. Keep the full culture for the schema and HUD.
     local automatic = "en"
     local function read_culture()
         automatic = locale.resolve(culture())
+        game_text.refresh(automatic, locale.load(automatic).actions)
         return automatic
     end
     local function language(cfg)
@@ -57,7 +58,7 @@ function menu.open(root, config, log, culture)
         conflicts = function(_, selected, native)
             local lang = language(selected)
             local warnings, signature = schema.conflicts(lang, selected, native)
-            return { lang = lang, warnings = warnings }, signature
+            return { lang = lang, warnings = warnings }, signature .. "\n" .. game_text.revision
         end,
         build = function(_, page) return schema.build(page.lang, page.warnings) end,
     }
@@ -68,6 +69,7 @@ function menu.open(root, config, log, culture)
         return changed, err, changed and language(cfg)
     end
     local function refresh_menu(bindings)
+        if culture and cfg.language ~= "auto" then read_culture() end
         refresh(bindings)
         return language(cfg)
     end
