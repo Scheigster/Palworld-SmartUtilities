@@ -23,10 +23,32 @@ local function read(path)
     if ok then return data or {}, data == nil end
 end
 
+local function can_add_owner(path, data)
+    if not next(data) then return false end
+    for _, players in pairs(data) do
+        if not next(players) then return false end
+    end
+
+    -- Saving rotates the primary over the backup. Never discard an owner found only there.
+    local ok, backup = pcall(journal.read, path .. ".bak")
+    if not ok then return false end
+    if not backup then return true end
+    if not validate(backup) then return false end
+    for world, players in pairs(backup) do
+        for player in pairs(players) do
+            if not data[world] or not data[world][player] then return false end
+        end
+    end
+    return true
+end
+
 function store.load_with_status(path, world, player)
     if not world or not player then return nil end
     local data, missing = read(path)
-    if data then return (data[world] or {})[player] or { slots = {} }, missing end
+    if not data then return nil end
+    local record = data[world] and data[world][player]
+    if record then return record, false end
+    return { slots = {} }, missing or can_add_owner(path, data)
 end
 
 function store.load(path, world, player)

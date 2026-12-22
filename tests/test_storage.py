@@ -7,6 +7,9 @@ from test_pickaxe import inventory, start
 from test_session import setup_host
 
 
+OTHER_WORLD = {"b" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "18-1-2-3"}}}}
+
+
 def load_party(lua, scripts, setup=""):
     lua.execute("""
         party:Get(5).pal,box:Get(0).pal=wolf,nil
@@ -35,6 +38,89 @@ def test_missing_pal_journal_recognizes_unlocked_party_in_place(lua, tmp_path):
     assert [p.name for p in scripts.parent.iterdir()] == ["Scripts"]
 
 
+def test_missing_pal_journal_rebuilds_each_world_once(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    path = tmp_path / "shared/SmartUtilities_state_store.json"
+    backup = path.with_suffix(".json.bak")
+    assert "Rebuilt missing Pal journal" in load_party(lua, scripts)
+    first = path.read_bytes()
+
+    def switch(world, occupant):
+        return lua.execute("""
+            local world, occupant = ...
+            FindFirstOf("PalGameInstance").GetSelectedWorldSaveDirectoryName=function() return world end
+            party:Get(5).pal=occupant
+            logs={}
+            timers[900]()
+            assert(party:Get(5).pal==occupant and box:Get(0):IsEmpty())
+            return table.concat(logs)
+        """, world, occupant)
+
+    second = lua.eval('pal(18,"Garm")')
+    logs = switch("b" * 32, second)
+    assert "Rebuilt missing Pal journal" in logs and "Unrecognized slots" not in logs
+    expected = json.loads(first) | OTHER_WORLD
+    assert json.loads(path.read_bytes()) == expected
+    assert backup.read_bytes() == first
+
+    for world, occupant in [("a" * 32, lua.globals().wolf), ("b" * 32, second)]:
+        logs = switch(world, occupant)
+        assert "Rebuilt missing" not in logs and "Unrecognized slots" not in logs
+    assert json.loads(path.read_bytes()) == expected
+    assert backup.read_bytes() == first
+
+
+@pytest.mark.parametrize("backup_only", [True, False])
+def test_pal_rebuild_keeps_other_players_in_the_same_world(lua, tmp_path, backup_only):
+    scripts = setup_host(lua, tmp_path)
+    path = tmp_path / "shared/SmartUtilities_state_store.json"
+    backup = path.with_suffix(".json.bak")
+    previous = {"a" * 32: {"0-0-0-2": {"base": 5, "slots": {"glider": "25-1-2-3"}}}}
+    if backup_only:
+        backup.write_text(json.dumps(previous))
+    else:
+        path.write_text(json.dumps(previous))
+        backup.write_text(json.dumps({"a" * 32: {"0-0-0-2": {"base": 5, "slots": {}}}}))
+
+    assert "Rebuilt missing Pal journal" in load_party(lua, scripts)
+    assert json.loads(backup.read_bytes()) == previous
+    expected = previous["a" * 32] | {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3"}}}
+    assert json.loads(path.read_bytes()) == {"a" * 32: expected}
+
+
+@pytest.mark.parametrize("primary,contents", [
+    ("{", json.dumps(OTHER_WORLD)),
+    (json.dumps(OTHER_WORLD), "{"),
+    (json.dumps(OTHER_WORLD), '{"world":{"player":{}}}'),
+    (json.dumps(OTHER_WORLD), json.dumps({"a" * 32: {"0-0-0-1": {"base": 5, "slots": {}}}})),
+    (json.dumps(OTHER_WORLD), json.dumps({"c" * 32: {"0-0-0-1": {"base": 5, "slots": {"glider": "31-1-2-3"}}}})),
+])
+def test_pal_rebuild_preserves_damaged_or_conflicting_journals(lua, tmp_path, primary, contents):
+    scripts = setup_host(lua, tmp_path)
+    path = tmp_path / "shared/SmartUtilities_state_store.json"
+    backup = path.with_suffix(".json.bak")
+    path.write_text(primary)
+    backup.write_text(contents)
+    logs = load_party(lua, scripts)
+    assert "Unrecognized slots" in logs and "Rebuilt missing" not in logs
+    assert path.read_text() == primary and backup.read_text() == contents
+    lua.execute("assert(party:Get(5).pal==wolf and box:Get(0):IsEmpty())")
+
+
+@pytest.fixture(params=[False, True], ids=["no-journal", "other-world"])
+def pal_journal(tmp_path, request):
+    path = tmp_path / "shared/SmartUtilities_state_store.json"
+    path.parent.mkdir(exist_ok=True)
+    if request.param:
+        path.write_text(json.dumps(OTHER_WORLD))
+    yield path
+    if request.param:
+        assert path.read_text() == json.dumps(OTHER_WORLD)
+    else:
+        assert not path.exists()
+    assert not path.with_suffix(".json.bak").exists()
+
+
 @pytest.mark.parametrize("setup,warning", [
     ('require("config").debug_unlock_all=false', "Unrecognized slots"),
     ('party:Get(5).pal=pal(9,"PinkCat")', "Unrecognized slots"),
@@ -48,19 +134,21 @@ def test_missing_pal_journal_recognizes_unlocked_party_in_place(lua, tmp_path):
         function StaticConstructObject() return extra end""", "Unrecognized slots"),
     ('require("config").base_party_size=6', "Party size conflict"),
 ])
-def test_missing_pal_journal_refuses_unverified_party(lua, tmp_path, setup, warning):
+def test_missing_pal_journal_refuses_unverified_party(lua, tmp_path, pal_journal, setup, warning):
     scripts = setup_host(lua, tmp_path)
     logs = load_party(lua, scripts, setup)
     assert warning in logs
-    assert not (tmp_path / "shared/SmartUtilities_state_store.json").exists()
     lua.execute("assert(party:Get(5).pal and box:Get(0):IsEmpty())")
 
 
 @pytest.mark.parametrize("suffix,contents", [
     ("", "{"), ("", '{"world":{"player":{}}}'), ("", "{}"),
+    ("", '{"world":{}}'),
+    ("", json.dumps(OTHER_WORLD | {"a" * 32: {"0-0-0-1": {"base": 5, "slots": {}}}})),
+    ("", json.dumps(OTHER_WORLD | {"a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "99-1-2-3"}}}})),
     (".bak", "{"), (".bak", '{"world":{"player":{}}}'),
 ])
-def test_existing_pal_journal_never_adopts_unknown_assignments(lua, tmp_path, suffix, contents):
+def test_invalid_or_explicit_pal_journal_never_adopts_unknown_assignments(lua, tmp_path, suffix, contents):
     scripts = setup_host(lua, tmp_path)
     path = tmp_path / "shared/SmartUtilities_state_store.json"
     evidence = path.with_name(path.name + suffix)
@@ -72,12 +160,12 @@ def test_existing_pal_journal_never_adopts_unknown_assignments(lua, tmp_path, su
         assert not path.exists()
 
 
-def test_pal_rebuild_requires_successful_save(lua, tmp_path):
+def test_pal_rebuild_requires_successful_save(lua, tmp_path, pal_journal):
     scripts = setup_host(lua, tmp_path)
-    (tmp_path / "shared/SmartUtilities_state_store.json.tmp").mkdir()
+    pal_journal.with_suffix(".json.tmp").mkdir()
     logs = load_party(lua, scripts)
     assert "JSON mirror unavailable" in logs and "Rebuilt missing" not in logs
-    assert not (tmp_path / "shared/SmartUtilities_state_store.json").exists()
+    lua.execute("assert(party:Get(5).pal==wolf and box:Get(0):IsEmpty())")
 
 
 def test_failed_migration_never_adopts_party(lua, tmp_path):
@@ -90,11 +178,11 @@ def test_failed_migration_never_adopts_party(lua, tmp_path):
     assert not (tmp_path / "shared/SmartUtilities_state_store.json").exists()
 
 
-def test_empty_utility_slots_need_no_pal_journal(lua, tmp_path):
+def test_empty_utility_slots_need_no_pal_journal(lua, tmp_path, pal_journal):
     scripts = setup_host(lua, tmp_path)
     logs = load_party(lua, scripts, "party:Get(5).pal=nil")
     assert "Unrecognized slots" not in logs and "JSON mirror unavailable" not in logs
-    assert not (tmp_path / "shared/SmartUtilities_state_store.json").exists()
+    assert "Rebuilt missing" not in logs
 
 
 def test_new_journals_live_in_shared_and_leave_mod_dir_clean(lua, tmp_path):
