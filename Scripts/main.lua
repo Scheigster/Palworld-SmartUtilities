@@ -44,6 +44,8 @@ if base == nil then base = 5 end
 if math.type(base) ~= "integer" or base < 1 or base > 255 - #slots.list then
     return log("Smart Utilities disabled. Invalid base_party_size: %s", tostring(base))
 end
+local journal_ready, journal_error = storage.prepare(root)
+if not journal_ready then log("Shared journal directory unavailable: %s", journal_error) end
 local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
 logging.verbose = cfg.debug
 local lang = require("SmartUtilities.locale").resolve(cfg.language)

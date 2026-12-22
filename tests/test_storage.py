@@ -160,23 +160,38 @@ def test_storage_migrates_backup_only_and_preserves_corrupt_legacy(lua, tmp_path
     assert (shared / "SmartUtilities_tools-abc.json").read_text() == "{corrupt"
 
 
-def test_storage_refuses_to_drop_legacy_file_when_shared_dir_is_missing(lua, tmp_path):
+def test_storage_preserves_legacy_file_when_shared_dir_is_blocked(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua)
     mod_dir = tmp_path / "SmartUtilities"
-    mod_dir.mkdir()
-    storage = require_mod(lua, "SmartUtilities.storage")
-    old = mod_dir / "tools-abc.json"
-    old.write_text('{"keep":true}')
+    (tmp_path / "shared").rmdir()
+    (tmp_path / "shared").write_text("occupied")
+    old = mod_dir / "state_store.json"
+    old.write_text("{}")
 
-    new_path, err = storage.migrate(mod_dir.as_posix(), "tools-abc.json")
-    assert new_path is None and err
-    assert old.read_text() == '{"keep":true}'
+    lua.execute("""
+        local print_line = print
+        local reported, crashed = false, false
+        function print(line, ...)
+            reported = reported or line:find("State journal unavailable", 1, true)
+            crashed = crashed or line:find("Action failed", 1, true)
+            print_line(line, ...)
+        end
+        reload()
+        print = print_line
+        assert(reported and not crashed)
+    """)
+    assert old.read_text() == "{}"
+    assert (tmp_path / "shared").read_text() == "occupied"
 
 
 def test_end_to_end_migration_for_state_and_tool_journals(lua, tmp_path):
+    tmp_path = tmp_path / "Mods % &"
     start(lua, tmp_path)
     inventory(lua)
     mod_dir = tmp_path / "SmartUtilities"
     shared = tmp_path / "shared"
+    shared.rmdir()
     state_legacy = mod_dir / "state_store.json"
     state_legacy.write_text(json.dumps({
         "a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3"}}}
