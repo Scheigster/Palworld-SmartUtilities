@@ -809,6 +809,29 @@ def test_fallback_durability_uses_the_instance_even_at_zero(lua, tmp_path):
     """)
 
 
+def test_inventory_withdraws_tool_after_silent_journal_rebuild(lua, tmp_path):
+    from test_direct_tools import enable_direct_selection
+
+    screen(lua, tmp_path)
+    enable_direct_selection(lua)
+    lua.execute("""
+        hidden=true timers[150]()
+        pc.bShowMouseCursor=false
+        backpack()
+        loadout:Get(7).item,loadout:Get(4).item=pick,nil
+    """)
+    next((tmp_path / "shared").glob("SmartUtilities_tools-*.json")).unlink()
+    lua.execute("""
+        reload()
+        buttons={} hidden=false pc.bShowMouseCursor=true
+        timers[900]()
+        buttons.Pickaxe.IsHovered=function() return true end
+        keys.RightMouseButton=true sample() sample()
+        timers[40]()
+        assert(swaps==1 and bag:Get(0).item==pick and loadout:Get(7):IsEmpty())
+    """)
+
+
 def test_four_native_rows_resize_assign_detach_and_retire_clicks(lua, tmp_path):
     screen(lua, tmp_path)
     lua.execute("""

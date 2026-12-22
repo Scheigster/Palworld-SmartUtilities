@@ -256,6 +256,8 @@ Smart Spheres can read an equipped Sphere Pouch, but this combination is outside
 2. Update the scripts and DLL together. Runtime journals now live in `Mods\shared` as `SmartUtilities_state_store.json*` and `SmartUtilities_tools-*.json*` (kept across mod-folder replacements). Existing `state_store.json*` and `tools-*.json*` files beside `Scripts` are migrated automatically when `Mods\shared` has no matching file yet. Keep legacy `pickaxe-*.json*` beside `Scripts` until retired. Compare your `config.lua` with the new defaults.
 3. Restart Palworld. Avoid UE4SS hot-reload. Repeat the [startup checks](#installation), then load a copy of the world and verify the slot occupants after reloading.
 
+If you deleted the mod folder before upgrading from 2.1.0 or earlier, Smart Utilities can rebuild missing journals from your save. It checks the ten-slot loadout for compatible tools and the expanded party for compatible Pals in unlocked slots. Recovery runs silently and appears in `UE4SS.log`. Unreadable journals and backups still require [manual checks](#saves-and-uninstallation).
+
 <details>
 <summary>Migrate from Smart Utility (singular) or PalSchema</summary>
 

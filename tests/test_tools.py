@@ -1,7 +1,111 @@
 import json
 
 import pytest
+from test_direct_tools import enable_direct_selection
 from test_pickaxe import inventory, ready, start
+
+
+def missing_journal(lua, tmp_path):
+    ready(lua, tmp_path)
+    enable_direct_selection(lua)
+    path = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
+    path.unlink()
+    lua.execute("""
+        loadout:Get(7).item,loadout:Get(4).item=pick,nil
+        loadout:Get(9).item=item("FishingRod_02_1",123)
+        logs={}
+        print=function(s) logs[#logs+1]=s end
+        require("SLib.hud_toast").show=function(s) toast=s end
+    """)
+    return path
+
+
+def test_reload_rebuilds_missing_direct_journal_without_moving_tools(lua, tmp_path):
+    path = missing_journal(lua, tmp_path)
+    lua.execute("""
+        reload()
+        assert(not toast and swaps==0 and selections==0)
+    """)
+    assert json.loads(path.read_text()) == {
+        "version": 1, "container": "40-1-2-3",
+        "slots": {"7": "10-1-2-3/22-1-2-3", "9": "10-1-2-3/123-1-2-3"},
+    }
+    assert "Rebuilt missing tool journal" in lua.eval("table.concat(logs)")
+    assert [p.name for p in (tmp_path / "SmartUtilities").iterdir()] == ["Scripts"]
+    lua.execute('toggle("Two") assert(index==7 and swaps==0)')
+
+
+def test_tool_action_can_recover_before_resume(lua, tmp_path):
+    path = missing_journal(lua, tmp_path)
+    lua.execute('toggle("Two") assert(index==7 and swaps==0)')
+    assert json.loads(path.read_text())["slots"]["7"] == "10-1-2-3/22-1-2-3"
+
+
+@pytest.mark.parametrize("occupied", [True, False])
+def test_disable_missing_journal_only_shrinks_after_withdrawal(lua, tmp_path, occupied):
+    path = missing_journal(lua, tmp_path)
+    lua.execute("loadout:Get(9).item=nil")
+    if occupied:
+        lua.execute("""
+            local pending,issue=disable_tools()
+            assert(pending and not issue and loadout:Num()==10 and loadout:Get(7).item==pick)
+            assert(swaps==0 and selections==0)
+        """)
+        assert path.is_file()
+        lua.execute("backpack() choose(7) assert(bag:Get(0).item==pick)")
+    else:
+        lua.execute("loadout:Get(7).item=nil")
+    lua.execute("assert(not disable_tools() and loadout:Num()==6)")
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("change", [
+    "selector.spawnedWeaponsArray=nil",
+    "loadout:Get(9).item=item('Other',123)",
+    "loadout:Get(9).item=item('Axe_Steal',123)",
+    "loadout:Get(9).item=item('FishingRod_02_1',22)",
+    "unlocked=0", "unlocked=7",
+])
+def test_invalid_loadout_never_rebuilds_or_shrinks(lua, tmp_path, change):
+    path = missing_journal(lua, tmp_path)
+    lua.execute(change)
+    lua.execute("""
+        reload()
+        disable_tools()
+        assert(loadout:Num()==10 and swaps==0 and selections==0)
+    """)
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("suffix,contents", [
+    ("", "{"), ("", "{}"), ("", "x" * (1024 * 1024 + 1)), (".bak", "{"), (".bak", "{}"),
+    ("pickaxe", '{"container":"40-1-2-3","pick":"old"}'), ("pickaxe.swap", "{}"),
+    (".tmp", None),
+], ids=["corrupt", "schema", "oversized", "bad-backup", "backup-schema", "legacy", "swap", "write-failure"])
+def test_existing_evidence_or_failed_save_blocks_tool_rebuild(lua, tmp_path, suffix, contents):
+    path = missing_journal(lua, tmp_path)
+    if suffix.startswith("pickaxe"):
+        evidence = tmp_path / "SmartUtilities" / path.name.replace("SmartUtilities_tools-", "pickaxe-")
+        if suffix.endswith(".swap"):
+            evidence = evidence.with_suffix(".json.swap")
+    else:
+        evidence = path.with_name(path.name + suffix)
+    if contents is None:
+        evidence.mkdir()
+    else:
+        evidence.write_text(contents)
+    lua.execute("""
+        reload()
+        toggle("Two")
+        local pending,issue=disable_tools()
+        assert(pending and issue=="remove_failed")
+        assert(loadout:Num()==10 and swaps==0 and selections==0)
+        assert(not table.concat(logs):find("Rebuilt missing tool journal"))
+    """)
+    if evidence != path:
+        assert not path.exists()
+    if contents is not None:
+        assert evidence.read_text() == contents
 
 
 @pytest.mark.parametrize("backup", [False, True])

@@ -1,7 +1,100 @@
 import json
 
+import pytest
+
 from conftest import require_mod
 from test_pickaxe import inventory, start
+from test_session import setup_host
+
+
+def load_party(lua, scripts, setup=""):
+    lua.execute("""
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        logs={}
+        print=function(s) if utf8.len(s) then logs[#logs+1]=s end end
+        require("SLib.hud_toast").show=function(s) toast=s end
+    """)
+    lua.execute(setup)
+    lua.execute("dofile(...) timers[900]()", (scripts / "main.lua").as_posix())
+    return lua.eval("table.concat(logs)")
+
+
+def test_missing_pal_journal_recognizes_unlocked_party_in_place(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    logs = load_party(lua, scripts, """
+        require("config").require_saddle=true
+        party:Get(7).pal=pal(12,"JetDragon")
+    """)
+    assert "Unrecognized slots" not in logs and "JSON mirror unavailable" not in logs
+    assert "Rebuilt missing Pal journal" in logs
+    lua.execute("assert(not toast and party:Get(5).pal==wolf and box:Get(0):IsEmpty())")
+    path = tmp_path / "shared/SmartUtilities_state_store.json"
+    assert json.loads(path.read_text()) == {"a" * 32: {"0-0-0-1": {
+        "base": 5, "slots": {"ground_mount": "8-1-2-3", "flying_mount": "12-1-2-3"}
+    }}}
+    assert [p.name for p in scripts.parent.iterdir()] == ["Scripts"]
+
+
+@pytest.mark.parametrize("setup,warning", [
+    ('require("config").debug_unlock_all=false', "Unrecognized slots"),
+    ('party:Get(5).pal=pal(9,"PinkCat")', "Unrecognized slots"),
+    ("party:Get(1).pal=wolf", "Unrecognized slots"),
+    ("box:Get(1).pal=wolf", "Unrecognized slots"),
+    ("""box:Get(1).pal=wolf
+        box:Get(1).GetHandle=function() error("unreadable Pal") end""", "Unrecognized slots"),
+    ("""local extra=party:Get(8)
+        party.SlotArray[9]=nil
+        function extra:Setup() end
+        function StaticConstructObject() return extra end""", "Unrecognized slots"),
+    ('require("config").base_party_size=6', "Party size conflict"),
+])
+def test_missing_pal_journal_refuses_unverified_party(lua, tmp_path, setup, warning):
+    scripts = setup_host(lua, tmp_path)
+    logs = load_party(lua, scripts, setup)
+    assert warning in logs
+    assert not (tmp_path / "shared/SmartUtilities_state_store.json").exists()
+    lua.execute("assert(party:Get(5).pal and box:Get(0):IsEmpty())")
+
+
+@pytest.mark.parametrize("suffix,contents", [
+    ("", "{"), ("", '{"world":{"player":{}}}'), ("", "{}"),
+    (".bak", "{"), (".bak", '{"world":{"player":{}}}'),
+])
+def test_existing_pal_journal_never_adopts_unknown_assignments(lua, tmp_path, suffix, contents):
+    scripts = setup_host(lua, tmp_path)
+    path = tmp_path / "shared/SmartUtilities_state_store.json"
+    evidence = path.with_name(path.name + suffix)
+    evidence.write_text(contents)
+    logs = load_party(lua, scripts)
+    assert "Unrecognized slots" in logs
+    assert evidence.read_text() == contents
+    if suffix:
+        assert not path.exists()
+
+
+def test_pal_rebuild_requires_successful_save(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    (tmp_path / "shared/SmartUtilities_state_store.json.tmp").mkdir()
+    logs = load_party(lua, scripts)
+    assert "JSON mirror unavailable" in logs and "Rebuilt missing" not in logs
+    assert not (tmp_path / "shared/SmartUtilities_state_store.json").exists()
+
+
+def test_failed_migration_never_adopts_party(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    legacy = scripts.parent / "state_store.json"
+    legacy.write_text("{}")
+    logs = load_party(lua, scripts, 'os.rename=function() return nil,"access denied" end')
+    assert "State journal unavailable" in logs and "Unrecognized slots" in logs
+    assert legacy.read_text() == "{}"
+    assert not (tmp_path / "shared/SmartUtilities_state_store.json").exists()
+
+
+def test_empty_utility_slots_need_no_pal_journal(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    logs = load_party(lua, scripts, "party:Get(5).pal=nil")
+    assert "Unrecognized slots" not in logs and "JSON mirror unavailable" not in logs
+    assert not (tmp_path / "shared/SmartUtilities_state_store.json").exists()
 
 
 def test_new_journals_live_in_shared_and_leave_mod_dir_clean(lua, tmp_path):

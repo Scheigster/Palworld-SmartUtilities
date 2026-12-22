@@ -29,6 +29,35 @@ local function empty_record(rec)
     return not rec.legacy and not next(rec.slots) and not rec.edit and not rec.swap
 end
 
+local function valid_layout(s)
+    return math.type(s.address) == "integer" and s.address > 0 and type(s.id) == "string" and s.id ~= ""
+        and math.type(s.unlocked) == "integer" and s.unlocked >= 1 and s.unlocked <= 6
+end
+
+local function rebuild_missing(path, s)
+    if s.size ~= 10 or s.direct ~= true or not valid_layout(s) then return end
+    local rebuilt, seen = {}, {}
+    for _, role in ipairs(slots.list) do
+        local item = s.items[role.home]
+        if not item then return end
+        if item.id ~= nil then
+            if type(item.id) ~= "string" or item.id == "" or seen[item.id]
+                or type(item.name) ~= "string" or not slots.accepts(role.key, item.name) then return end
+            seen[item.id] = true
+            rebuilt[tostring(role.home)] = item.id
+        elseif item.name ~= "-" then
+            return
+        end
+    end
+    local record = { version = 1, container = s.id, slots = rebuilt }
+    if not store.save(path, record) then
+        logging.write("Cannot save rebuilt tool journal")
+        return
+    end
+    logging.write("Rebuilt missing tool journal from verified 10-slot loadout")
+    return record
+end
+
 function tools.resume(root, ctx, adapter, notify)
     local rec, path, err = store.load(root, ctx)
     if err then
@@ -40,7 +69,8 @@ function tools.resume(root, ctx, adapter, notify)
     local loan = rec and (rec.swap or rec.last_swap)
     local s = adapter.tool_snapshot(ctx)
     if not s then return false end
-    if not s.address or s.unlocked < 1 or s.unlocked > 6 or (rec and rec.container ~= s.id)
+    if not rec and s.size == 10 then rec = rebuild_missing(path, s) end
+    if not valid_layout(s) or (rec and rec.container ~= s.id)
         or (s.size == 6 and rec and not empty_record(rec))
         or (s.size ~= 6 and (s.size ~= 10 or not rec)) then
         notify("tool_layout")
@@ -183,11 +213,11 @@ end
 function tools.disable(root, ctx, adapter)
     local rec, path, err = store.load(root, ctx)
     if err or (rec and rec.legacy) then return true, "remove_failed" end
-    if not rec then return false end
-    local s = adapter.tool_snapshot(ctx, rec.edit ~= nil)
-    if not s or s.id ~= rec.container or not s.address or s.unlocked < 1 or s.unlocked > 6 then
-        return true, "remove_failed"
-    end
+    local s = adapter.tool_snapshot(ctx, rec and rec.edit ~= nil)
+    if not s then return true, "remove_failed" end
+    if not rec and s.size == 6 then return false end
+    if not rec then rec = rebuild_missing(path, s) end
+    if not rec or s.id ~= rec.container or not valid_layout(s) then return true, "remove_failed" end
     if s.size == 10 then
         if not reconcile(rec, s, path) then return true, "remove_failed" end
         if slots.activity_blocked(s, "tool_edit") then return true end
@@ -311,7 +341,8 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         local stored = #names > 0 and table.concat(names, " · ") or t(lang, "tool_no_stored")
         return notify("tool_status", summary, s.size, s.unlocked, s.index + 1, stored)
     end
-    if not s.address or s.unlocked < 1 or s.unlocked > 6 or s.size < 6 or s.size > 10
+    if not rec then rec = rebuild_missing(path, s) end
+    if not valid_layout(s) or s.size < 6 or s.size > 10
         or not rec or rec.container ~= s.id or (s.size ~= 10 and not rec.legacy) then
         return notify("tool_layout")
     end
