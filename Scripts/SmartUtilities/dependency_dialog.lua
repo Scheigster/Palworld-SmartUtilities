@@ -1,3 +1,4 @@
+local locale = require("SmartUtilities.locale")
 local native_dialog = require("SmartUtilities.native_dialog")
 local dialog = {}
 local nexus, steam = "Nexus Mods", "Steam Workshop"
@@ -22,25 +23,6 @@ function dialog.choices(root, close)
     end
     return nexus, steam
 end
-
-local messages = {
-    en = {
-        missing = "SLib is missing.", outdated = "SLib %s is outdated.",
-        incompatible = "SLib %s is incompatible.", invalid = "Cannot read the SLib version.",
-        incomplete = "SLib %s is incomplete.", close = "Close",
-        back = "Use Back to close this window.",
-        install = "Install", update = "Update to", repair = "Reinstall",
-        body = "Smart Utilities disabled\n%s %s SLib %s or later (1.x).\nRestart the game before loading a world.",
-    },
-    fr = {
-        missing = "SLib est absente.", outdated = "SLib %s est obsolète.",
-        incompatible = "SLib %s est incompatible.", invalid = "Version de SLib illisible.",
-        incomplete = "SLib %s est incomplète.", close = "Fermer",
-        back = "Utilisez Retour pour fermer cette fenêtre.",
-        install = "Installez", update = "Passez à", repair = "Réinstallez",
-        body = "Smart Utilities désactivé\n%s %s SLib %s ou ultérieure (1.x).\nRedémarrez le jeu avant de charger un monde.",
-    },
-}
 
 local function valid(obj)
     return obj and obj:IsValid()
@@ -125,9 +107,9 @@ function dialog.show(root, reason, installed, required)
             return
         end
         local culture = StaticFindObject("/Script/Engine.Default__KismetInternationalizationLibrary")
-        local fr = valid(culture) and culture:GetCurrentCulture():ToString():sub(1, 2) == "fr"
-        local text = fr and messages.fr or messages.en
-        local left, right = dialog.choices(root, text.close)
+        local strings = locale.load(valid(culture) and culture:GetCurrentCulture():ToString() or "en")
+        local text = strings.dependency
+        local left, right = dialog.choices(root, strings.close)
         local action = reason == "missing" and text.install or reason == "outdated" and text.update or text.repair
         local body = text.body:format(text[reason]:format(installed), action, required)
         if right == steam then body = body .. "\n" .. text.back end

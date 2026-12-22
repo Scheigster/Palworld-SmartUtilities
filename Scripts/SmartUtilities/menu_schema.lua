@@ -1,3 +1,4 @@
+local locale = require("SmartUtilities.locale")
 local settings = require("SmartUtilities.settings")
 local t = require("SmartUtilities.i18n").t
 
@@ -11,11 +12,10 @@ local live = { mode_sphere = true, key_sphere = true, sphere_input = true,
 local conflicts = require("SLib.shortcuts").conflicts
 
 local function schema(lang, warnings)
-    local function tr(fr, en) return lang == "fr" and fr or en end
+    local function tr(key) return t(lang, key) end
     local page = { schemaVersion = 1, tab = "Smart Utilities", target = "SmartUtilities_user",
         defaults = settings.defaults, live = false, sections = {},
-        note = tr("Les changements de sphère s’appliquent en jeu. Redémarre pour activer ou désactiver les Pals et les outils.",
-            "Sphere settings apply in game. Restart to turn Utility Pals or Utility Tools on or off.") }
+        note = tr("menu_note") }
     local options, controls, module = nil, {}, nil
     local function section(title, owner)
         module = owner
@@ -40,117 +40,84 @@ local function schema(lang, warnings)
         table.insert(options, opt)
         return opt
     end
-    section(tr("Réglages essentiels", "Essentials"))
-    add("utility_pals", tr("Pals utilitaires", "Utility Pals"), "bool", nil,
-        tr("Ajoute trois montures et un planeur. Retire tes Pals avant de désactiver ce module.",
-            "Add three mounts and a glider. Remove your Pals before disabling this module."))
-    add("utility_tools", tr("Outils dédiés", "Utility Tools"), "bool", nil,
-        tr("Ajoute quatre cases d’outils. Retire tes outils avant de désactiver ce module.",
-            "Add four tool slots. Remove your tools before disabling this module."))
-    add("smart_spheres", tr("Sphères intelligentes", "Smart Spheres"), "bool", nil,
-        tr("Suggère une sphère quand tu vises un Pal sauvage.", "Suggest a sphere when aiming at a wild Pal."))
-    add("language", tr("Langue", "Language"), "enum", { "Auto", "Français", "English" })
-    local gestures = tr("Appui bref pour l’outil ou la monture, double pour voler. Maintiens pour le grappin et utilise la molette pour choisir un outil.",
-        "Tap for a tool or mount, double tap to fly. Hold for the grapple or scroll while holding to choose a tool.")
-    add("master_key", tr("Touche principale", "Master key"), "enum",
-        { tr("Alt gauche", "Left Alt"), tr("Ctrl gauche", "Left Ctrl"), tr("Maj gauche", "Left Shift"), tr("Autre", "Other") }, gestures)
-    local custom = add("custom_master", tr("Touche pour « Autre »", "Key for Other"), "keycapture", nil,
-        tr("Clique ici puis appuie sur une lettre, un chiffre ou une touche de fonction.",
-            "Click here, then press a letter, number or function key."))
+    section(tr("menu_essentials"))
+    add("utility_pals", tr("menu_pals"), "bool", nil, tr("menu_pals_help"))
+    add("utility_tools", tr("menu_tools"), "bool", nil, tr("menu_tools_help"))
+    add("smart_spheres", tr("menu_spheres"), "bool", nil, tr("menu_spheres_help"))
+    local languages = { tr("menu_auto") }
+    for i = 2, #settings.enums.language do
+        languages[i] = locale.names[settings.enums.language[i]]
+    end
+    add("language", tr("menu_language"), "enum", languages)
+    local gestures = tr("menu_gestures_help")
+    add("master_key", tr("menu_master"), "enum",
+        { tr("menu_left_alt"), tr("menu_left_ctrl"), tr("menu_left_shift"), tr("menu_other") }, gestures)
+    local custom = add("custom_master", tr("menu_custom_master"), "keycapture", nil, tr("menu_custom_master_help"))
     custom.dependsOn, custom.dependsValue = "master_key", "custom"
-    add("mode_sphere", tr("Choisir la sphère suggérée", "Select suggested sphere"), "enum",
-        { tr("Touche du jeu", "Game key"), tr("Personnalisée", "Custom") },
-        tr("Un premier appui choisit la suggestion. Une touche distincte laisse défiler normalement.",
-            "Game key selects the suggestion first. Custom leaves normal cycling alone.")).dependsOn = "smart_spheres"
-    add("key_sphere", tr("Touche personnalisée", "Custom sphere key"), "keycapture", nil,
-        tr("En mode personnalisé, appuie sur une touche seule. Le tiret conserve la touche du jeu.",
-            "In Custom mode, press one key. A dash keeps the game key.")).dependsOn = "smart_spheres"
-    section(tr("Gestes de la touche principale", "Master key gestures"))
-    add("gestures", tr("Appui bref, double et maintien", "Tap, double tap and hold"), "bool", nil, gestures)
-    add("double_tap_ms", tr("Double appui (ms)", "Double tap (ms)"), "number", nil,
-        tr("Délai maximal entre les deux appuis.", "Maximum time between taps.")).dependsOn = "gestures"
-    section(tr("Pals utilitaires", "Utility Pals"), "utility_pals")
-    add("progression", "Progression", "enum", { tr("Tours", "Towers"), tr("Libre", "Free") },
-        tr("Renvoyer les Pals avant de reverrouiller leurs cases.", "Return Pals before locking their slots."))
-    add("auto_mount", tr("Monter automatiquement", "Auto-mount"), "bool", nil,
-        tr("Monte sur le Pal dès son invocation.", "Ride the Pal as soon as it is summoned."))
-    add("allow_hybrid_mounts", tr("Rôles secondaires", "Secondary mount roles"), "bool", nil,
-        tr("Un Pal volant qui sait marcher peut aussi occuper la case Terre.",
-            "A flying Pal that can walk can also use the Ground slot."))
-    add("require_saddle", tr("Selle obligatoire", "Require saddle"), "bool", nil,
-        tr("Exige la selle de la variante exacte du Pal.", "Require the saddle for the exact Pal variant."))
-    add("block_in_arena", tr("Bloquer en Arène", "Block in Arena"), "bool", nil,
-        tr("Rappelle les Pals utilitaires et bloque les raccourcis en Arène.",
-            "Recall utility Pals and disable shortcuts in the Arena."))
-    add("block_utility_mount_attacks", tr("Bloquer les attaques en selle", "Block mounted attacks"), "bool", nil,
-        tr("Désactive les trois attaques des montures utilitaires et masque leurs raccourcis à l’écran.",
-            "Disable all three attacks on utility mounts and hide their HUD prompts."))
-    add("force_utility_peaceful_order", tr("Imposer l’ordre pacifique", "Force peaceful orders"), "bool", nil,
-        tr("Garde le Pal utilitaire pacifique jusqu’au rappel, puis rétablit l’ordre de l’équipe.",
-            "Keep the utility Pal peaceful until recalled, then restore the party order."))
-    add("block_utility_work", tr("Bloquer le travail des utilitaires", "Block utility Pal work"), "bool", nil,
-        tr("Empêche les Pals utilitaires de travailler dans les bases et en exploration.",
-            "Prevent utility Pals from working at bases and while exploring."))
-    add("exclude_utility_bonuses", tr("Exclure les bonus utilitaires", "Exclude utility bonuses"), "bool", nil,
-        tr("Empêche les Pals utilitaires de renforcer le joueur et son équipe. Redémarrage requis.",
-            "Prevent utility Pals from buffing the player and party. Restart required."))
-    section(tr("Outils dédiés", "Utility Tools"), "utility_tools")
-    add("context_tools", tr("Outils contextuels", "Context tools"), "bool", nil,
-        tr("Près d’une ressource, un appui bref privilégie la hache, la pioche ou la canne.",
-            "Near a resource, tapping prioritizes the axe, pickaxe or fishing rod."))
-    add("grapple_enabled", tr("Viser au maintien", "Hold to aim grapple"))
-    add("grapple_hold_ms", tr("Maintien (ms)", "Hold time (ms)"), "number", nil,
-        tr("Durée d’appui avant de viser au grappin.", "Hold this long to aim the grapple."))
-    section(tr("Sphères intelligentes", "Smart Spheres"), "smart_spheres")
-    add("sphere_target_rate", tr("Taux cible (%)", "Target capture rate (%)"), "number", nil,
-        tr("Choisit la sphère disponible la moins chère qui atteint ce taux, sinon la plus puissante.",
-            "Pick the cheapest available sphere that reaches this rate, or the strongest if none does."))
+    add("mode_sphere", tr("menu_select_sphere"), "enum",
+        { tr("menu_game_key"), tr("menu_custom") },
+        tr("menu_select_sphere_help")).dependsOn = "smart_spheres"
+    add("key_sphere", tr("menu_sphere_key"), "keycapture", nil, tr("menu_sphere_key_help")).dependsOn = "smart_spheres"
+    section(tr("menu_gestures"))
+    add("gestures", tr("menu_gesture_types"), "bool", nil, gestures)
+    add("double_tap_ms", tr("menu_double_tap"), "number", nil, tr("menu_double_tap_help")).dependsOn = "gestures"
+    section(tr("menu_pals"), "utility_pals")
+    add("progression", tr("menu_progression"), "enum", { tr("menu_towers"), tr("menu_free") },
+        tr("menu_progression_help"))
+    add("auto_mount", tr("menu_auto_mount"), "bool", nil, tr("menu_auto_mount_help"))
+    add("allow_hybrid_mounts", tr("menu_secondary"), "bool", nil, tr("menu_secondary_help"))
+    add("require_saddle", tr("menu_saddle"), "bool", nil, tr("menu_saddle_help"))
+    add("block_in_arena", tr("menu_arena"), "bool", nil, tr("menu_arena_help"))
+    add("block_utility_mount_attacks", tr("menu_attacks"), "bool", nil, tr("menu_attacks_help"))
+    add("force_utility_peaceful_order", tr("menu_peaceful"), "bool", nil, tr("menu_peaceful_help"))
+    add("block_utility_work", tr("menu_work"), "bool", nil, tr("menu_work_help"))
+    add("exclude_utility_bonuses", tr("menu_bonuses"), "bool", nil, tr("menu_bonuses_help"))
+    section(tr("menu_tools"), "utility_tools")
+    add("context_tools", tr("menu_context"), "bool", nil, tr("menu_context_help"))
+    add("grapple_enabled", tr("menu_grapple"))
+    add("grapple_hold_ms", tr("menu_hold"), "number", nil, tr("menu_hold_help"))
+    section(tr("menu_spheres"), "smart_spheres")
+    add("sphere_target_rate", tr("menu_rate"), "number", nil, tr("menu_rate_help"))
     local titles = {
-        smart = tr("Smart Mount séparé", "Separate Smart Mount"),
-        tool_report = tr("Diagnostic", "Diagnostic"),
+        smart = tr("menu_smart"),
+        tool_report = tr("tool_report"),
     }
     local help = {
-        smart = tr("Appelle la monture adaptée sans sélectionner d’outil.",
-            "Call the appropriate mount without selecting a tool."),
-        tool_report = tr("Affiche la ressource visée, sa distance et l’état des cases d’outils.",
-            "Show the targeted resource, its distance and the status of tool slots."),
+        smart = tr("menu_smart_help"),
+        tool_report = tr("menu_diagnostic_help"),
     }
     for i, a in ipairs(settings.actions) do
-        if i == 1 then section(tr("Raccourcis des outils", "Tool shortcuts"), "utility_tools")
-        elseif i == 5 then section(tr("Raccourcis des montures", "Mount shortcuts"), "utility_pals")
-        elseif a.id == "tool_report" then section("Diagnostic", "utility_tools") end
-        local name = titles[a.id] or t(lang, a.role or a.id)
-        local custom_label = a.linked and tr("Personnalisé", "Custom") or tr("Activé", "On")
-        local modes = { { "custom", custom_label }, { "off", tr("Désactivé", "Off") } }
+        if i == 1 then section(tr("menu_tool_shortcuts"), "utility_tools")
+        elseif i == 5 then section(tr("menu_mount_shortcuts"), "utility_pals")
+        elseif a.id == "tool_report" then section(tr("tool_report"), "utility_tools") end
+        local name = titles[a.id] or tr(a.role or a.id)
+        local custom_label = a.linked and tr("menu_custom_mode") or tr("menu_on")
+        local modes = { { "custom", custom_label }, { "off", tr("menu_off") } }
         if a.linked then
-            table.insert(modes, 1, { "master", tr("Principale + touche", "Master + key") })
+            table.insert(modes, 1, { "master", tr("menu_master_mode") })
         end
-        add("mode_" .. a.id, name, "enum", modes, help[a.id] or
-            tr("En mode personnalisé, la touche principale n’est pas ajoutée automatiquement.",
-                "Custom shortcuts do not automatically include the master key."))
-        add("key_" .. a.id, tr("Touche · ", "Key · ") .. name, "keychord", nil,
-            a.linked and tr("Ctrl, Alt et Maj s’ajoutent uniquement en mode personnalisé.",
-                "Ctrl, Alt and Shift apply only in Custom mode.") or
-            tr("Choisis une touche seule ou ajoute Ctrl, Alt ou Maj.",
-                "Choose a single key or add Ctrl, Alt or Shift."))
+        add("mode_" .. a.id, name, "enum", modes, help[a.id] or tr("menu_shortcut_help"))
+        add("key_" .. a.id, tr("menu_key") .. name, "keychord", nil,
+            a.linked and tr("menu_linked_help") or tr("menu_chord_help"))
     end
+    local actions = locale.load(lang).actions
     local native_names = {
-        DirectAttackOrder = tr("Ordre d’attaque directe", "Direct attack order"),
-        PartnerPalInstructions = tr("Ordre au Pal", "Pal commands"),
+        ChangeWeaponNext = tr("change_weapon"),
+        DirectAttackOrder = tr("menu_attack_order"),
+        PartnerPalInstructions = tr("menu_commands"),
     }
     for path, conflict in pairs(warnings or {}) do
         local opt = controls[path]
-        opt.note = tr("Conflit", "Conflict")
+        opt.note = tr("menu_conflict")
         if conflict.peer then
             local peer = controls[conflict.peer:gsub("^key_", "mode_")]
-            opt.help = tr("Raccourci déjà attribué à ", "Shortcut already assigned to ") .. peer.label
+            opt.help = tr("menu_assigned") .. peer.label
         else
             local names = {}
-            for i, action in ipairs(conflict.actions) do names[i] = native_names[action] or action end
-            if path == "key_sphere" and #names == 1 and names[1] == "SphereChange" then
+            for i, action in ipairs(conflict.actions) do names[i] = native_names[action] or actions[action] or action end
+            if path == "key_sphere" and #names == 1 and conflict.actions[1] == "SphereChange" then
                 opt.note = nil
-                opt.help = tr("Même touche que le jeu. Le premier appui choisit la suggestion.",
-                    "Same as the game key. The first press selects the suggestion.")
+                opt.help = tr("menu_same_key")
             elseif path == "master_key" then
                 opt.help = opt.help .. " · " .. table.concat(names, ", ")
             else
