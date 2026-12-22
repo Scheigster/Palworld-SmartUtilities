@@ -302,6 +302,27 @@ This writes separate runtime ZIPs and `SHA256SUMS.txt` to `dist`. Omit `-Include
 pwsh -NoProfile -File ./tools/Build-Release.ps1 -Version 1.0.0 -IncludeSLib
 ```
 
+### Pre-commit checks
+
+After installing the development tools below, enable the repository hooks once per clone.
+The same hooks directory contains the commit message validator.
+
+```pwsh
+git config --local core.hooksPath .githooks
+git hook run pre-commit
+```
+
+Git runs this check on each commit. To run it directly, use `python tools/check_commit.py`.
+The checker copies the index into a temporary directory, including partially staged files.
+It runs strict formatting, Ruff and PowerShell checks followed by LuaLS. It never formats or stages files.
+CI runs the same command on the checked-out revision and also runs the test suite.
+
+[The LuaLS baseline](tools/luals-baseline.txt) records warnings reviewed at commit `0f0bca2`.
+Each line allows one warning with the same path, rule, position within the trimmed line and source text.
+Moving a line within a file is fine. Editing it can trigger a fresh review. Errors always block.
+Remove obsolete entries when fixing warnings. Unused entries are reported without failing the check.
+Keep new exceptions subject to review. Run `python tools/check_lua.py --warnings` to see the full inventory.
+
 ### Lua diagnostics
 
 Run `python tools/check_lua.py` from this checkout with Python 3.12+ on Windows or Linux x64.
@@ -331,8 +352,8 @@ Activate the environment in each new shell before running Python commands. On Li
 
 The first run verifies and caches StyLua 2.7.0 and PSScriptAnalyzer 1.25.0 under `.tmp/quality`.
 Both modes inspect tracked and non-ignored new source files without rewriting them.
-CI fails on Lua parse failures, Ruff E9/F diagnostics, PowerShell errors and tool failures.
-Strict mode also fails on formatting differences, other Ruff findings and PowerShell warnings.
+Standard mode fails on Lua parse failures, Ruff E9/F diagnostics, PowerShell errors and tool failures.
+The hook and CI use strict mode, which also fails on formatting differences, other Ruff findings and PowerShell warnings.
 To format individual files, run `.tmp/quality/stylua-2.7.0-windows/stylua.exe path/to/file.lua`
 (on Linux use `.tmp/quality/stylua-2.7.0-linux/stylua`) or `python -m ruff format path/to/file.py`.
 Review the diff and run the affected tests before committing.

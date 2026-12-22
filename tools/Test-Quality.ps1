@@ -1,6 +1,6 @@
 #requires -Version 7.4.6
 [CmdletBinding()]
-param([switch]$Strict)
+param([switch]$Strict, [string]$IndexRoot)
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -43,13 +43,15 @@ try {
     Import-Module $manifest -Force
     $venv = if ($IsWindows) { '.venv-dev/Scripts/python.exe' } else { '.venv-dev/bin/python' }
     $pythonExe = if (Test-Path -LiteralPath $venv) { (Resolve-Path $venv).Path } else { 'python' }
-    $ruffPin = (Get-Content requirements-dev.txt | Where-Object { $_ -like 'ruff==*' }) -replace '==', ' '
+    $source = if ($IndexRoot) { $IndexRoot } else { $PWD.Path }
+    $ruffPin = (Get-Content -LiteralPath (Join-Path $source requirements-dev.txt) | Where-Object { $_ -like 'ruff==*' }) -replace '==', ' '
     if ((& $pythonExe -m ruff --version) -ne $ruffPin) {
         throw 'Install the pinned tools with python -m pip install -r requirements-dev.txt'
     }
 
     $files = git -c core.quotePath=false ls-files --cached --others --exclude-standard -- '*.lua' '*.py' '*.ps1' '*.psm1'
     if ($LASTEXITCODE -or -not $files) { throw 'Cannot enumerate source files.' }
+    Set-Location -LiteralPath $source
     $files = $files | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
     $lua = $files -like '*.lua'
     $python = $files -like '*.py'

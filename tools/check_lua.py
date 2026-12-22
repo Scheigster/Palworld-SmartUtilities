@@ -50,23 +50,31 @@ def install():
     return binary
 
 
+def run(root: Path, level: str, report: Path | None = None):
+    scripts = SLIB / "Scripts"
+    if not (scripts / "SLib/item_transfer.lua").is_file():
+        raise SystemExit(f"Missing SLib sources at {scripts}. Set SLIB_ROOT to the checkout.")
+    binary = install()
+    config = json.loads((root / ".luarc.json").read_text())
+    libraries = config["workspace.library"]
+    libraries[libraries.index("../Palworld-SLib/Scripts")] = scripts.as_posix()
+    libraries[libraries.index(".tmp/ue4ss")] = (CACHE / "ue4ss").as_posix()
+    path = root / ".tmp/check.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(config), encoding="utf-8")
+    command = [binary, f"--check={root}", f"--configpath={path}", f"--checklevel={level}"]
+    if report:
+        command.extend(["--quiet", "--check_format=json", f"--check_out_path={report}"])
+    return subprocess.call(command, cwd=root)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--warnings", action="store_true", help="Include non-blocking diagnostics and fail on warnings."
     )
     args = parser.parse_args()
-    scripts = SLIB / "Scripts"
-    if not (scripts / "SLib/item_transfer.lua").is_file():
-        raise SystemExit(f"Missing SLib sources at {scripts}. Set SLIB_ROOT to the checkout.")
-    binary = install()
-    config = json.loads((ROOT / ".luarc.json").read_text())
-    libraries = config["workspace.library"]
-    libraries[libraries.index("../Palworld-SLib/Scripts")] = scripts.as_posix()
-    path = CACHE / "check.json"
-    path.write_text(json.dumps(config), encoding="utf-8")
-    level = "Warning" if args.warnings else "Error"
-    return subprocess.call([binary, f"--check={ROOT}", f"--configpath={path}", f"--checklevel={level}"], cwd=ROOT)
+    return run(ROOT, "Warning" if args.warnings else "Error")
 
 
 if __name__ == "__main__":

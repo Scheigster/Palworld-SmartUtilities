@@ -1,0 +1,207 @@
+Scripts/SmartUtilities/dependency_dialog.lua | need-check-nil | 50 | if not title or title:GetAddress() ~= title_id or owner:GetAddress() ~= player_id then
+Scripts/SmartUtilities/deployed_hud.lua | need-check-nil | 0 | panel:RemoveFromParent()
+Scripts/SmartUtilities/deployed_hud.lua | need-check-nil | 0 | panel:SetVisibility(3)
+Scripts/SmartUtilities/deployed_hud.lua | need-check-nil | 0 | slot.Image_PalDying:SetVisibility(3)
+Scripts/SmartUtilities/deployed_hud.lua | need-check-nil | 0 | slot[field]:SetVisibility(1)
+Scripts/SmartUtilities/deployed_hud.lua | need-check-nil | 7 | return tree.RootWidget
+Scripts/SmartUtilities/gamepad.lua | need-check-nil | 10 | shooter = owner.ShooterComponent,
+Scripts/SmartUtilities/gamepad.lua | need-check-nil | 39 | if not ue.valid(owner) or not ue.valid(owner.ShooterComponent) then
+Scripts/SmartUtilities/gamepad.lua | need-check-nil | 49 | if not page or page.address ~= scroll.address or state.riding ~= false then
+Scripts/SmartUtilities/inventory_ui.lua | duplicate-set-field | 9 | function inventory.close()
+Scripts/SmartUtilities/inventory_ui.lua | duplicate-set-field | 9 | function inventory.poll(ctx, root, lang, keys, submit, busy, refresh, page, withdraw_only)
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 0 | btn:SetRenderOpacity(0.001)
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 0 | btn:SetToolTipText(FText(hint))
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 0 | image:SetBrushFromTexture(texture, false)
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 0 | image:SetVisibility(3)
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 0 | inner:SetToolTipText(FText(hint))
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 0 | label:SetClipping(1)
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 0 | label:SetColorAndOpacity(ref.Text_ItemWeight.ColorAndOpacity)
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 0 | label:SetFont(font)
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 0 | label:SetFont(ref.Text_ItemWeight.Font)
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 0 | label:SetJustification(align or 1)
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 0 | submit()
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 0 | tint:SetColorAndOpacity({ R = shade.R * gain, G = shade.G * gain, B = shade.B * gain, A = 0.3 })
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 13 | local font = label.Font
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 15 | local button = data.RelativeWidget
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 15 | local button = ui.page.CurrentSlot
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 3 | if source.Slot.HorizontalAlignment == 2 then
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 37 | if removable(ui, button) and address(data.TargetItemSlot) == address(adapter.inventory_slot(button)) then
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 7 | return btn.WBP_PalInvisibleButton
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 7 | return repair:GetChildAt(i)
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 7 | return repair:GetChildrenCount()
+Scripts/SmartUtilities/inventory_ui.lua | need-check-nil | 7 | return source.Brush.ImageSize.X * 92 / 76
+Scripts/SmartUtilities/mount_hud.lua | need-check-nil | 12 | local row = current["WBP_PalSkillEntry_" .. i]
+Scripts/SmartUtilities/palbox_input.lua | need-check-nil | 0 | button:SetClipping(1)
+Scripts/SmartUtilities/palbox_input.lua | need-check-nil | 0 | button:SetEnableDragDrop(false)
+Scripts/SmartUtilities/palbox_input.lua | need-check-nil | 0 | button:SetRenderOpacity(0.001)
+Scripts/SmartUtilities/palbox_input.lua | need-check-nil | 0 | button:SetVisibility(0)
+Scripts/SmartUtilities/palbox_input.lua | need-check-nil | 15 | return address(icon.TargetSlot)
+Scripts/SmartUtilities/palbox_input.lua | need-check-nil | 7 | return visual.WBP_PalCommonCharacterSlot
+Scripts/SmartUtilities/palbox_navigation.lua | need-check-nil | 0 | first:SetUserFocus(ui.pc)
+Scripts/SmartUtilities/palbox_navigation.lua | need-check-nil | 7 | return first:IsVisible()
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 0 | part:SetVisibility(1)
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 0 | slot:SetOffsets(offsets)
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 0 | slot:SetPosition(v)
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 0 | warning:SetFont(font)
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 0 | warning:SetFont(ui.font_source.Font)
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 13 | local font = warning.Font
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 16 | local offsets = slot:GetOffsets()
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 30 | return row.Slot.Padding.Top + row.Slot.Padding.Bottom
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return base.Text_BoxName
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return base.WBP_BoxPalScrollList.MyBlock.WrapBox_92:GetChildAt(0).FocusedFrame
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return last:GetOuter()
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return list.WBP_BoxPalListBase
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return node:GetParent()
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return row.Slot.Padding.Top + row.Slot.Padding.Bottom
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return row:GetDesiredSize().Y
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return slot:GetPosition()
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return tree.RootWidget
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return tree.RootWidget
+Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return tree:GetOuter()
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 0 | key:SetJustification(1)
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 0 | row.KeyGuide:SetVisibility(collapsed)
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 0 | row:AnmEvent_Open()
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 0 | row:AnmEvent_Reset_ForOpen()
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 0 | row:SetInteractable(true)
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 0 | row:SetIsValidInteract(true)
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 0 | row:SetVisibility(collapsed)
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 0 | row:SetVisibilityLongPushParts(2)
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 0 | slot:SetAutoSize(true)
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 25 | local key = widgets.text(row.WidgetTree, "", 12, srgb(57, 65, 66), true)
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 28 | local base = widgets.border(row.WidgetTree, srgb(217, 247, 255), true)
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 29 | local key_base = widgets.add(row.CanvasPanel_btn, base, 7, 9, 34, 22, 4)
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 31 | if not valid(row) or not valid(row.CanvasPanel_btn) or not valid(row.BP_PalTextBlock_C_101) then
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 48 | if not valid(key_base) or not valid(widgets.add(row.CanvasPanel_btn, key, 5, 9, 38, 22, 5)) then
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 65 | if not valid(row) or not valid(row.CanvasPanel_btn) or not valid(row.BP_PalTextBlock_C_101) then
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 8 | label = row.BP_PalTextBlock_C_101,
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 8 | panel = row.CanvasPanel_btn,
+Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 9 | if valid(row.KeyGuide) then
+Scripts/SmartUtilities/resource_scanner.lua | need-check-nil | 18 | local name = text(mesh:GetFName())
+Scripts/SmartUtilities/smart_spheres.lua | need-check-nil | 45 | choice.manual = sphere_tracker:is_suppressed(target.id, now)
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return indiv.SaveParameter
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return indiv:GetHP()
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return indiv:GetLevel()
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return indiv:GetMaxHP()
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return indiv:GetMaxHP_withBuff()
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return indiv:IsDead()
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return param_comp:GetIndividualParameter()
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return param_comp:IsBaseCampPal()
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return param_comp:IsDead()
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return param_comp:IsOtomo()
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return prism:GetOwner()
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return record.CaptureLevel
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return record:GetCaptureLevel()
+Scripts/SmartUtilities/sphere_adapter.lua | need-check-nil | 7 | return world_settings.OptionWorldSettings.PalCaptureRate
+Scripts/SmartUtilities/sphere_prompt.lua | need-check-nil | 0 | slot:SetAnchors({ Minimum = { X = 0, Y = 0.5 }, Maximum = { X = 0, Y = 0.5 } })
+Scripts/SmartUtilities/sphere_prompt.lua | need-check-nil | 0 | slot:SetPosition({ X = 4, Y = -3 })
+Scripts/SmartUtilities/tools.lua | need-check-nil | 14 | local saved = rec.swap or rec.last_swap
+Scripts/SmartUtilities/tools.lua | need-check-nil | 15 | if not loan or rec.edit then
+Scripts/SmartUtilities/tools.lua | need-check-nil | 22 | return notify(result, pending.index + 1)
+Scripts/SmartUtilities/tools.lua | need-check-nil | 26 | local saved = rec.swap or rec.last_swap
+Scripts/SmartUtilities/tools.lua | need-check-nil | 3 | or rec.container ~= s.id
+Scripts/SmartUtilities/tools.lua | need-check-nil | 37 | if s.direct and s.index >= 6 and not rec.swap and not rec.edit and slots.pair(s, loan) ~= "out" then
+Scripts/SmartUtilities/tools.lua | need-check-nil | 54 | if s.direct and s.index >= 6 and not rec.swap and not rec.edit and slots.pair(s, loan) ~= "out" then
+Scripts/SmartUtilities/tools.lua | need-check-nil | 55 | return label .. caption .. " · " .. t(lang, "draw_" .. resolved.kind)
+Scripts/SmartUtilities/tools.lua | need-check-nil | 60 | log("Tools manual return: home=%d index=%d bag=%d tool=%s", pending.home, pending.index, result, pending.tool)
+Scripts/SmartUtilities/tools.lua | need-check-nil | 7 | role = resolved.role
+Scripts/SmartUtilities/tools.lua | need-check-nil | 74 | log("Tools manual return: home=%d index=%d bag=%d tool=%s", pending.home, pending.index, result, pending.tool)
+Scripts/SmartUtilities/tools.lua | need-check-nil | 97 | log("Tools manual return: home=%d index=%d bag=%d tool=%s", pending.home, pending.index, result, pending.tool)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | items:ForEach(function(_, value)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | list:SetLockEdit(false)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | model:ResetLiftItem()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | net:RequestSwapWorkerSlot_ToServer(base, from, to, point)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | rider:DettachRiderNoAnimation()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | rider:GetOff(true, false)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | widget:Setup(combat)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 11 | local id = slot:GetSlotId()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 14 | local found = slot:TryGetDynamicItemData(out)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 14 | return index, slot:GetItemId()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 15 | local skills = buffs:GetPassiveSkillsByGranterInstanceID(id)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 16 | local shooter = owner.ShooterComponent
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 17 | local movement = owner.CharacterMovement
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 19 | local slot, info = model.SourceItemSlotId, model.SourceLiftItemInfo
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 20 | local key = to_text(flag.Key)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 25 | if not is_valid(slot) or slot:IsEmpty() ~= false or slot:GetStackCount() ~= 1 then
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 27 | assert(is_valid(model) and model:IsLift() == false, "Cannot clear lifted item")
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 29 | assert(is_valid(widget) and #widget.displayHandles == #combat, "Unexpected display handle count")
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 29 | if not is_valid(obstacle) or obstacle:GetAddress() ~= actor:GetAddress() then
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 3 | if flag.Value == true and not seen[key] then
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 3 | if rider:GetAddress() ~= ctx.pawn_id then
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 30 | image:SetBrushFromSoftTexture(data.IconTexture, false)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 30 | tostring(is_valid(native) and native:GetAddress() or "none")
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 31 | local selected = selected_slot(ctx.holder)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 31 | return movement:IsFalling() or movement:IsFlying()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 32 | local index = tool_index(state, slot:GetSlotId())
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 40 | local name = is_valid(mesh) and to_text(mesh:GetFName()) or ""
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 41 | if not same_recall_owner(ctx, ticket) or ctx.pawn_id ~= ticket.pawn then
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 43 | local slot, info = model.SourceItemSlotId, model.SourceLiftItemInfo
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 52 | if not is_valid(slot) or slot:IsEmpty() ~= false or slot:GetStackCount() ~= 1 then
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return actions:IsActiveActionType(kind, true)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return actions:PlayActionByType(actor, kind)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return actor.CharacterMovement
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return arena_sub:GetLocalPlayerSequencer()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return camp.WorkerDirector
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return camp:GetId()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return camp:GetOwnerMapObjectInstanceId()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return camp:GetWorkerDirector()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return check:GetInsideBaseCampModel()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return cls:GetFullName()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return comp:GetStaticMesh()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return container.ItemSlotArray
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return container:GetItemSlotArray()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return ctx.holder:GetOtomoIndividualHandle(selected)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return cur:GetFullName()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return data.Durability
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return data.Rarity
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return data.Weight
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return data:GetWorldScaledWeight(ctx.pc)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return dynamic.Durability
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return dynamic.MaxDurability
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return dynamic:GetDurability()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return dynamic:GetMaxDurability()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return enum:GetValueByName(FName("EPalPlayerInventoryType::Essential"))
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return health:IsDead()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return lib:GetRecordData_BoolCount(flags)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return manager:GetStaticItemData(FName(name))
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return manager:GetStaticItemData(item.StaticId)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return marker.RidePositionType
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return model:IsLift()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return movement.NavAgentProps.bCanFly
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return movement.NavAgentProps.bCanSwim
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return movement.NavAgentProps.bCanWalk
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return movement:IsFalling() or movement:IsFlying()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return movement:IsGrappling()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return movement:IsSwimming()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return obj.GliderMaxSpeed
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return param:GetDefense_withBuff()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return param:GetFavoriteIndex()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return param:GetShotAttack_withBuff()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return player:GetActionComponent()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return player:GetCharacterParameterComponent():GetIndividualParameter()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return record.TowerBossDefeatFlag
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return rider:GetOff(false, false)
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return rod:GetTargetFishShadow()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return seq.CurrentSequence
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return seq:GetCurrentSequence()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return service:IsAnyOverlayUIActive()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return slot.DynamicItemData
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return slot:GetItemId()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return slot:GetItemId().StaticId
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return slot:GetStackCount()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return target:GetSlotIndex()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return teleport:IsTeleporting()
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return widget.displayHandles
+Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 8 | restore(ctx.holder)
+Scripts/SmartUtilities/ue4ss_adapter.lua | redundant-parameter | 38 | RegisterHook(fn_path, function() end, function()
+Scripts/SmartUtilities/ue4ss_adapter.lua | redundant-parameter | 56 | NotifyOnNewObject("/Script/Pal.PalUserWidget", function(obj)
+Scripts/SmartUtilities/ue4ss_adapter.lua | redundant-parameter | 57 | NotifyOnNewObject("/Script/Pal.PalGameSetting", function(obj)
+Scripts/main.lua | need-check-nil | 19 | if blocked(ctx) or ctx.box_id ~= session.box_id then
+Scripts/main.lua | need-check-nil | 19 | if blocked(ctx) or ctx.box_id ~= session.box_id then
+Scripts/main.lua | need-check-nil | 25 | session.pawn, input_pc = ctx.pawn_id, ctx.pc
+Scripts/main.lua | need-check-nil | 28 | local source = manager.find(state.party, movement.spawned)
+Scripts/main.lua | need-check-nil | 33 | if not shortcut_block(fresh) and fresh.box_id == ctx.box_id then
+Scripts/main.lua | need-check-nil | 38 | session.pawn, input_pc = ctx.pawn_id, ctx.pc
+Scripts/main.lua | need-check-nil | 44 | if ready and resource.same(anchor, hit) and hit.actionable ~= false then
+Scripts/main.lua | need-check-nil | 44 | local state = not shortcut_block(fresh) and fresh.box_id == ctx.box_id and adapter.tool_snapshot(fresh)
+Scripts/main.lua | need-check-nil | 50 | pad.restored_aim = adapter.start_grapple_aim(ctx, press.restore, true)
+Scripts/main.lua | need-check-nil | 63 | if size == base and combat == base and next(session.saved) and record.base == base then
