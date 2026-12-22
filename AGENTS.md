@@ -24,7 +24,7 @@ Update both English and French when changing player-facing text.
 - A failed read is unknown. Abort the operation. Only shrink after verifying every extra slot is empty. Keep withdrawals available when a module is disabled.
 - Check capacity before recalling a Pal. In `ue4ss_adapter.lua`, verify both endpoints by InstanceId before and after each native swap, even if the call throws. Base workers need `RequestSwapWorkerSlot_ToServer` because a generic swap leaves their actors behind.
 - Select equipped tools in place through `direct_tools.lua`. For inventory edits, preserve the journal and transfer checks in `tools.lua` and `SLib.item_transfer`. Keep legacy recovery paths intact.
-- Persist IDs and plain data through `SLib.journal` in `state_store.lua` and `tool_store.lua`. Keep journals beside `Scripts`, outside the junction. Preserve unreadable files and backups.
+- Persist IDs and plain data through `SLib.journal` in `state_store.lua` and `tool_store.lua`. Store journals in `Mods/shared/` with the `SmartUtilities_` prefix via `storage.lua` (migrating legacy files beside `Scripts` automatically) so the mod folder holds no runtime data. Preserve unreadable files and backups.
 
 ## Settings and UI
 

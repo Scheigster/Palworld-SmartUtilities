@@ -18,9 +18,12 @@ def host_sources():
 
 
 def setup_host(lua, tmp_path):
-    scripts = tmp_path / "Scripts"
+    mod_root = tmp_path / "SmartUtilities"
+    shared = tmp_path / "shared"
+    scripts = mod_root / "Scripts"
     # Only the entry point derives journal paths from its location. conftest supplies the module path.
     scripts.mkdir(parents=True)
+    shared.mkdir(parents=True)
     shutil.copyfile(SCRIPTS_DIR / "main.lua", scripts / "main.lua")
     sources = lua.table_from({name: lua.table_from(pair) for name, pair in host_sources().items()})
     lua.execute("""
@@ -30,7 +33,7 @@ def setup_host(lua, tmp_path):
             if file then return assert(load(file[1], file[2])), file[2]:sub(2) end
         end)
     """, sources)
-    lua.globals().test_root = tmp_path.as_posix()
+    lua.globals().test_root = mod_root.as_posix()
     lua.execute("""
         local address = 0
         function obj(t)
@@ -218,7 +221,7 @@ def test_host_rides_then_restores_from_active_mirror(lua, tmp_path, debug_unlock
         active,riding=-1,false
         box:Get(0).pal=wolf
     """)
-    (tmp_path / "state_store.json").write_text(json.dumps({
+    (tmp_path / "shared/SmartUtilities_state_store.json").write_text(json.dumps({
         "a"*32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3"}}}
     }))
     enable_mount_actions(lua)
@@ -1079,7 +1082,7 @@ def test_palbox_hybrid_swap_validates_both_roles_and_updates_both_slots(lua, tmp
         assert(party:Get(0).pal==combat and box:Get(1).pal==alpaca and box:Get(0).pal==wolf)
         close_box()
     """)
-    saved = next(iter(json.loads((tmp_path / "state_store.json").read_text()).values()))
+    saved = next(iter(json.loads((tmp_path / "shared/SmartUtilities_state_store.json").read_text()).values()))
     assert next(iter(saved.values()))["slots"] == {"ground_mount": "17-1-2-3", "flying_mount": "15-1-2-3"}
 
 

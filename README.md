@@ -217,7 +217,7 @@ DarnMenu imports gameplay settings once into `Mods/shared/SmartUtilities_user.lu
 
 **Keep Smart Utilities installed until the extra slots are gone from every affected world and character.** If you only want to turn off one module, follow steps 1 to 4 for that module.
 
-1. Back up your saves and the matching JSON files in `Mods/SmartUtilities`. Make room in your Palbox and bag.
+1. Back up your saves and the matching `SmartUtilities_*.json*` files in `Mods/shared`. Make room in your Palbox and bag.
 2. In each world, right-click each utility Pal in the Palbox and each stored tool in the inventory. Check where they went, close both menus, save and exit the world.
 3. Disable **Utility Pals** and **Utility Tools** in Essentials, select **Apply** and restart Palworld. Without a profile, use the [configuration file](#progression-and-configuration). Reload each world. You can still withdraw anything you missed. Close the menus so the mod can remove the empty slots.
 4. Reopen the Palbox and inventory. Check that the slots are gone, the Pals are in storage and the tools are in the bag or native weapon slots. **Stop if anything is missing or extra slots remain.** Otherwise, save and exit each world.
@@ -226,7 +226,7 @@ DarnMenu imports gameplay settings once into `Mods/shared/SmartUtilities_user.lu
 <details>
 <summary>Recover assignments or investigate a failed transfer</summary>
 
-Palworld saves the Pals. `SmartUtilities/state_store.json` records their IDs by world and player. Utility Pals can restore assignments to empty, unlocked slots after loading. Disabling the module and emptying its slots clears the assignments.
+Palworld saves the Pals. `Mods/shared/SmartUtilities_state_store.json` records their IDs by world and player. Utility Pals can restore assignments to empty, unlocked slots after loading. Disabling the module and emptying its slots clears the assignments.
 
 The party menu keeps all nine slots if any utility slot is occupied or unreadable. It checks the local party before displaying the two groups separately. Make changes in the Palbox.
 
@@ -249,8 +249,8 @@ Smart Spheres can read an equipped Sphere Pouch, but this combination is outside
 
 ## Updating
 
-1. Close Palworld completely. Back up `%LOCALAPPDATA%\Pal\Saved\SaveGames`, `Mods\SmartUtilities` and `Mods\shared\SmartUtilities_*.lua*`. If you use a junction, copy the configuration from its target too.
-2. Update the scripts and DLL together. Keep `state_store.json*`, `tools-*.json*` and `pickaxe-*.json*` beside `Scripts`. Compare your `config.lua` with the new defaults.
+1. Close Palworld completely. Back up `%LOCALAPPDATA%\Pal\Saved\SaveGames`, `Mods\shared\SmartUtilities_*` and `Mods\SmartUtilities` (for any legacy files or `config.lua`). If you use a junction, copy the configuration from its target too.
+2. Update the scripts and DLL together. Runtime journals now live in `Mods\shared` as `SmartUtilities_state_store.json*` and `SmartUtilities_tools-*.json*` (kept across mod-folder replacements). Existing `state_store.json*` and `tools-*.json*` files beside `Scripts` are migrated automatically when `Mods\shared` has no matching file yet. Keep legacy `pickaxe-*.json*` beside `Scripts` until retired. Compare your `config.lua` with the new defaults.
 3. Restart Palworld. Avoid UE4SS hot-reload. Repeat the [startup checks](#installation), then load a copy of the world and verify the slot occupants after reloading.
 
 <details>

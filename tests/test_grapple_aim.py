@@ -79,7 +79,7 @@ def test_hold_borrows_then_restores_the_exact_items_on_release(lua, tmp_path, fu
         assert(ends==1 and not timers[300])
         restored()
     """)
-    assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+    assert "swap" not in json.loads(next((tmp_path / "shared").glob("SmartUtilities_tools-*.json")).read_text())
 
 
 @pytest.mark.parametrize("full", [False, True])
@@ -108,7 +108,7 @@ def test_release_waits_for_the_grapple_to_leave_the_hand(lua, tmp_path, full):
         assert(selections==2 and swaps+exchanges==moves+1)
         assert(not table.concat(logs):find("Unconfirmed selection",1,true))
     """)
-    assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+    assert "swap" not in json.loads(next((tmp_path / "shared").glob("SmartUtilities_tools-*.json")).read_text())
 
 
 @pytest.mark.parametrize("scroll", [False, True])
@@ -134,7 +134,7 @@ def test_stalled_release_leaves_the_loan_for_safe_auto_stow(lua, tmp_path, scrol
         assert(index==original and selections==2 and exchanges==1)
         assert(loadout:Get(4).item==grapple)
     """)
-    journal = next(tmp_path.glob("tools-*.json"))
+    journal = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
     assert json.loads(journal.read_text())["swap"]["index"] == 4
     lua.execute("""
         function shooter:GetHasWeapon() return weapon end

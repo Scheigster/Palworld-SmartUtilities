@@ -175,7 +175,7 @@ def inventory(lua, unlocked=6):
 
 
 def ready(lua, tmp_path, unlocked=5):
-    lua.globals().root = tmp_path.as_posix()
+    lua.globals().root = (tmp_path / "SmartUtilities").as_posix()
     start(lua, tmp_path)
     inventory(lua, unlocked)
     lua.execute("""

@@ -67,7 +67,7 @@ def test_disabled_tools_wait_for_manual_removal_and_resize_unlock(lua, tmp_path)
         assert(not tools.disable(root,ctx,a))
         assert(loadout:Num()==6 and loadout:Get(4).item==pick and party:Num()==9)
     """)
-    assert not list(tmp_path.glob("tools-*.json"))
+    assert not list((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
 
 
 def test_disabled_palbox_only_allows_returns_and_disappears_after_closing(lua, tmp_path):
@@ -98,7 +98,7 @@ def test_unconfirmed_party_is_never_reduced(lua, tmp_path, failure):
     inventory(lua)
     lua.globals().main = (scripts / "main.lua").as_posix()
     if failure == "journal":
-        (tmp_path / "state_store.json").write_text("invalid")
+        (tmp_path / "shared/SmartUtilities_state_store.json").write_text("invalid")
     elif failure == "slot":
         lua.execute("party:Get(8).IsValid=function() return false end")
     elif failure == "occupant":
@@ -118,7 +118,7 @@ def test_native_party_does_not_restore_stale_assignments_after_disable(lua, tmp_
 
     scripts = setup_host(lua, tmp_path)
     lua.globals().main = (scripts / "main.lua").as_posix()
-    path = tmp_path / "state_store.json"
+    path = tmp_path / "shared/SmartUtilities_state_store.json"
     path.write_text(json.dumps({"a"*32: {"0-0-0-1": {
         "base": 5, "slots": {"ground_mount": "8-1-2-3"}
     }}}))

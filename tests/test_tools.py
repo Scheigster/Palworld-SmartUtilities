@@ -8,7 +8,7 @@ from test_pickaxe import inventory, ready, start
 def test_new_layout_is_ready_on_first_inventory_read_even_without_selection(lua, tmp_path, backup):
     start(lua, tmp_path)
     inventory(lua, unlocked=5)
-    path = tmp_path / f"tools-{'a' * 32}-0-0-0-1.json"
+    path = tmp_path / f"shared/SmartUtilities_tools-{'a' * 32}-0-0-0-1.json"
     if backup:
         path.with_suffix(".json.bak").write_text(json.dumps({"version": 1, "container": "40-1-2-3", "slots": {}}))
     lua.execute("""
@@ -30,7 +30,7 @@ def test_new_layout_is_ready_on_first_inventory_read_even_without_selection(lua,
 def test_auto_creation_preserves_nonempty_or_foreign_journal(lua, tmp_path, record):
     start(lua, tmp_path)
     inventory(lua)
-    path = tmp_path / f"tools-{'a' * 32}-0-0-0-1.json"
+    path = tmp_path / f"shared/SmartUtilities_tools-{'a' * 32}-0-0-0-1.json"
     original = json.dumps({"version": 1, **record})
     path.write_text(original)
     lua.execute("""
@@ -159,7 +159,7 @@ def test_bag_replacement_and_manual_removal_reserve_space(lua, tmp_path):
         disable_tools() settle()
         assert(loadout:Num()==6 and bag:Get(0).item==pick and bag:Get(3).item==b and bag:Get(1).item==a)
     """)
-    assert not list(tmp_path.glob("tools-*"))
+    assert not list((tmp_path / "shared").glob("SmartUtilities_tools-*"))
 
 
 def test_custom_chord_short_press_and_no_smart_mount(lua, tmp_path):
@@ -202,7 +202,7 @@ def test_switching_weapon_stows_tool_and_restores_the_original_slot(lua, tmp_pat
         assert(loadout:Get(7).item==pick and loadout:Get(4).item==displaced)
         assert(exchanges==(full and 2 or 0) and swaps==(full and 1 or 3))
     """)
-    assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+    assert "swap" not in json.loads(next((tmp_path / "shared").glob("SmartUtilities_tools-*.json")).read_text())
 
 
 @pytest.mark.parametrize("scroll_before_poll", [False, True])
@@ -231,7 +231,7 @@ def test_scrolling_while_mounted_stows_axe_and_restores_displaced_weapon(lua, tm
         assert(riding and index==0 and selections==1)
         assert(loadout:Get(4).item==displaced and loadout:Get(8).item==axe)
     """)
-    assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+    assert "swap" not in json.loads(next((tmp_path / "shared").glob("SmartUtilities_tools-*.json")).read_text())
 
 
 def test_mount_restart_waits_for_selector_and_confirmed_rider_hand(lua, tmp_path):
@@ -302,7 +302,7 @@ def test_auto_stow_waits_for_a_safe_hand_and_allows_scrolling_during_readback(lu
         for i=1,20 do sample() end
         assert(index==0 and selections==1 and swaps==3)
     """)
-    assert "swap" not in json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+    assert "swap" not in json.loads(next((tmp_path / "shared").glob("SmartUtilities_tools-*.json")).read_text())
 
 
 def test_auto_stow_does_not_repeat_an_unconfirmed_swap(lua, tmp_path):
@@ -318,7 +318,7 @@ def test_auto_stow_does_not_repeat_an_unconfirmed_swap(lua, tmp_path):
         assert(requests==1 and index==2 and selections==1)
         assert(loadout:Get(4).item==pick)
     """)
-    assert json.loads(next(tmp_path.glob("tools-*.json")).read_text())["swap"]["index"] == 4
+    assert json.loads(next((tmp_path / "shared").glob("SmartUtilities_tools-*.json")).read_text())["swap"]["index"] == 4
 
 
 def test_auto_stow_catches_an_immediate_switch_after_selection(lua, tmp_path):
@@ -413,7 +413,7 @@ def test_changed_pair_blocks_selection_return_and_removal(lua, tmp_path, change)
         disable_tools() settle()
         assert(exchanges==1 and index==4 and swaps==1 and loadout:Num()>6)
     """)
-    assert json.loads(next(tmp_path.glob("tools-*.json")).read_text())["swap"]["home"] == 7
+    assert json.loads(next((tmp_path / "shared").glob("SmartUtilities_tools-*.json")).read_text())["swap"]["home"] == 7
 
 
 @pytest.mark.parametrize("change", [
@@ -446,7 +446,7 @@ def test_interrupted_borrow_never_overrides_selection(lua, tmp_path, change):
 def test_legacy_marker_cannot_be_removed_automatically(lua, tmp_path):
     start(lua, tmp_path)
     inventory(lua, unlocked=5)
-    marker = tmp_path / ("pickaxe-" + "a" * 32 + "-0-0-0-1.json")
+    marker = tmp_path / "SmartUtilities" / ("pickaxe-" + "a" * 32 + "-0-0-0-1.json")
     data = {"container": "40-1-2-3", "origin": 4, "pick": "10-1-2-3/22-1-2-3"}
     marker.write_text(json.dumps(data))
     swap = marker.with_suffix(".json.swap")
@@ -497,7 +497,7 @@ def test_repeat_digit_taps_while_holding_alt_never_mount(lua, tmp_path):
 
 def test_corrupt_mirror_is_preserved(lua, tmp_path):
     ready(lua, tmp_path)
-    path = next(tmp_path.glob("tools-*.json"))
+    path = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
     path.write_text("invalid")
     lua.execute("disable_tools() timers[900]() assert(loadout:Num()==10 and swaps==0)")
     assert path.read_text() == "invalid"
@@ -512,13 +512,13 @@ def test_corrupt_mirror_is_preserved(lua, tmp_path):
 ])
 def test_inconsistent_tool_record_blocks_removal_and_is_preserved(lua, tmp_path, damage):
     ready(lua, tmp_path)
-    path = next(tmp_path.glob("tools-*.json"))
+    path = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
     data = json.dumps({**json.loads(path.read_text()), **damage})
     path.write_text(data)
     lua.execute("disable_tools() settle() assert(loadout:Num()==10 and swaps==0)")
     assert path.read_text() == data
     store = lua.eval('require("SmartUtilities.tool_store")')
-    record, journal, err = store.load(tmp_path.as_posix(), lua.table(world="a" * 32, player="0-0-0-1"))
+    record, journal, err = store.load((tmp_path / "SmartUtilities").as_posix(), lua.table(world="a" * 32, player="0-0-0-1"))
     assert not record and not journal and err
 
 
@@ -720,7 +720,7 @@ def interrupted_rod_return(lua, tmp_path):
         loadout:Get(3).item=replacement
         moves,selects=swaps,selections
     """)
-    journal = next(tmp_path.glob("tools-*.json"))
+    journal = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
     assert json.loads(journal.read_text())["swap"]["home"] == 9
     return journal
 
@@ -814,7 +814,7 @@ def test_reused_slot_cannot_hide_missing_displaced_item(lua, tmp_path):
         settle()
         loadout:Get(4).item=item("Other",711)
     """)
-    journal = next(tmp_path.glob("tools-*.json"))
+    journal = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
     before = journal.read_bytes()
     assert json.loads(before)["swap"]["displaced"]
     lua.execute("choose(7,nil) assert(swaps==1 and exchanges==2 and loadout:Get(7).item==pick)")
@@ -837,7 +837,7 @@ def borrow_into_empty_third_slot(lua, tmp_path):
         assert(index==2 and loadout:Get(2).item==pick and loadout:Get(7):IsEmpty())
         moves,selects=swaps,selections
     """)
-    return next(tmp_path.glob("tools-*.json"))
+    return next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
 
 
 @pytest.mark.parametrize("operation", ["remove_grapple", "reassign_pickaxe"])
@@ -935,7 +935,7 @@ def test_manual_return_cannot_abandon_displaced_item(lua, tmp_path):
         assert(loadout:Num()==10 and bag:Get(0).item==pick and loadout:Get(7).item==displaced)
         assert(swaps==1 and exchanges==1)
     """)
-    assert json.loads(next(tmp_path.glob("tools-*.json")).read_text())["swap"]["displaced"]
+    assert json.loads(next((tmp_path / "shared").glob("SmartUtilities_tools-*.json")).read_text())["swap"]["displaced"]
 
 
 def test_full_grid_other_assignment_preserves_both_endpoints_and_previous_tool(lua, tmp_path):
@@ -1219,7 +1219,7 @@ def test_multicutter_shortcuts_preserve_physical_home_across_reloads(lua, tmp_pa
         choose(home,-2)
         assert(loadout:Get(home).item==cutter and bag:Get(1):IsEmpty())
     """, home, key, other)
-    record = json.loads(next(tmp_path.glob("tools-*.json")).read_text())
+    record = json.loads(next((tmp_path / "shared").glob("SmartUtilities_tools-*.json")).read_text())
     assert record["version"] == 1 and set(record["slots"]) == {str(home)} and "swap" not in record
 
 
@@ -1241,4 +1241,4 @@ def test_two_multicutters_survive_replacement_reload_and_manual_removal(lua, tmp
         assert(loadout:Num()==6 and bag:Get(0).item==pick and bag:Get(1).item==axe)
         assert(bag:Get(2).item==a and bag:Get(3).item==b)
     """)
-    assert not list(tmp_path.glob("tools-*"))
+    assert not list((tmp_path / "shared").glob("SmartUtilities_tools-*"))

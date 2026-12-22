@@ -94,8 +94,8 @@ def baseline(s, data, world):
 
 
 def journals(s):
-    root = s.mods / "SmartUtilities"
-    patterns = ("state_store.json*", "tools-" + s.world["guid"] + "-0-0-0-1.json*")
+    root = s.mods / "shared"
+    patterns = ("SmartUtilities_state_store.json*", "SmartUtilities_tools-" + s.world["guid"] + "-0-0-0-1.json*")
     return {path.name: digest(path) for pattern in patterns for path in root.glob(pattern)}
 
 

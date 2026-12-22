@@ -455,7 +455,7 @@ def test_drag_recovers_the_recorded_pickaxe_from_an_inactive_weapon_slot(lua, tm
 @pytest.mark.parametrize("gamepad", [False, True])
 def test_quick_equip_refuses_a_substitute_even_on_retry(lua, tmp_path, gamepad):
     stored_axe(lua, tmp_path)
-    journal = next(tmp_path.glob("tools-*.json"))
+    journal = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
     before = journal.read_bytes()
     lua.execute("""
         selector.spawnedWeaponsArray={}

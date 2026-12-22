@@ -1,4 +1,5 @@
 local journal = require("SLib.journal")
+local storage = require("SmartUtilities.storage")
 local store = {}
 
 local function identity(id)
@@ -42,7 +43,8 @@ end
 local function load(root, ctx)
     assert(ctx.world and ctx.player, "Missing owner")
     local suffix = ctx.world .. "-" .. ctx.player .. ".json"
-    local path = root .. "/tools-" .. suffix
+    local path, err = storage.migrate(root, "tools-" .. suffix)
+    assert(path, err)
     local legacy = root .. "/pickaxe-" .. suffix
     local mark, swap = journal.read(legacy), journal.read(legacy .. ".swap")
     local record = journal.load(path, validate)

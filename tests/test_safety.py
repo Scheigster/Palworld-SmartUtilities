@@ -245,7 +245,7 @@ def test_failed_native_swap_reports_the_engine_error_without_retrying(host):
 
 
 def test_unreadable_tool_journal_is_reported_once_on_session_start(host, tmp_path):
-    path = tmp_path / f"tools-{'a' * 32}-0-0-0-1.json"
+    path = tmp_path / f"shared/SmartUtilities_tools-{'a' * 32}-0-0-0-1.json"
     path.write_text("invalid")
     host.execute("""
         local errors=0
@@ -261,7 +261,7 @@ def test_unreadable_tool_journal_is_reported_once_on_session_start(host, tmp_pat
 def test_restore_duplicate_instance_blocks_entire_plan_and_warns(host, tmp_path):
     import json
 
-    path = tmp_path / "state_store.json"
+    path = tmp_path / "shared/SmartUtilities_state_store.json"
     path.write_text(json.dumps({"a"*32: {"0-0-0-1": {"base": 5,
         "slots": {"ground_mount": "8-1-2-3", "flying_mount": "12-1-2-3"}}}}))
     host.execute("""

@@ -8,6 +8,7 @@ local slots = require("SmartUtilities.slot_definitions")
 local manager = require("SmartUtilities.slot_manager")
 local policy = require("SmartUtilities.unlock_policy")
 local store = require("SmartUtilities.state_store")
+local storage = require("SmartUtilities.storage")
 local adapter = require("SmartUtilities.ue4ss_adapter")
 local hud = require("SLib.hud_toast")
 local menu = require("SmartUtilities.darn_menu")
@@ -23,7 +24,14 @@ local prompt = require("SmartUtilities.resource_prompt")
 local deployed_hud = require("SmartUtilities.deployed_hud")
 local smart_spheres = require("SmartUtilities.smart_spheres")
 
-local path = root .. "/state_store.json"
+local function state_path()
+    local path, err = storage.migrate(root, "state_store.json")
+    if not path then
+        log("State journal unavailable: %s", tostring(err))
+        return nil
+    end
+    return path
+end
 local logging = require("SmartUtilities.log")
 local log, trace = logging.write, logging.debug
 
@@ -193,8 +201,9 @@ local function delayed(ms, fn, origin, refresh)
 end
 
 local function mirror(ctx, party)
+    local path = state_path()
     local saved = manager.assignments(cfg, party)
-    if not store.save(path, ctx.world, ctx.player, base, saved) then
+    if not path or not store.save(path, ctx.world, ctx.player, base, saved) then
         notify("mirror")
         return false
     end
@@ -492,7 +501,8 @@ end
 
 local function initialize(ctx)
     refresh_bindings()
-    local record = store.load(path, ctx.world, ctx.player)
+    local path = state_path()
+    local record = path and store.load(path, ctx.world, ctx.player)
     local size, combat = adapter.party_size(ctx), adapter.combat_size(ctx)
     if size == 0 or not ctx.token or not ctx.pawn_id or not combat or combat <= 0 then return end
     if not ctx.controller_id or not ctx.holder_id then return end

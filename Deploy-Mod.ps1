@@ -20,7 +20,7 @@ $modules = @(
     'palbox_input', 'palbox_navigation', 'palbox_picker', 'palbox_style', 'palbox_ui', 'resource_prompt', 'resource_scanner',
     'resource_selector', 'resource_target', 'resource_tracker', 'settings', 'slot_definitions',
     'slot_manager', 'smart_spheres', 'sphere_adapter', 'sphere_prompt',
-    'sphere_selector', 'state_store',
+    'sphere_selector', 'state_store', 'storage',
     'tool_slots', 'tool_store', 'tools', 'travel_stats', 'ue4ss_adapter',
     'unlock_policy', 'view_model'
 )
