@@ -11,8 +11,10 @@ local function index(value, low, high)
 end
 
 local function validate(record)
-    assert(record.version == 1 and identity(record.container) and type(record.slots) == "table"
-        and record.legacy == nil, "Invalid tool journal")
+    assert(
+        record.version == 1 and identity(record.container) and type(record.slots) == "table" and record.legacy == nil,
+        "Invalid tool journal"
+    )
     local seen = {}
     for key, id in pairs(record.slots) do
         assert(type(key) == "string" and key:match("^[6-9]$") and identity(id) and not seen[id], "Invalid tool slot")
@@ -21,21 +23,37 @@ local function validate(record)
     for _, key in ipairs({ "swap", "last_swap" }) do
         local loan = record[key]
         if loan ~= nil then
-            assert(type(loan) == "table" and index(loan.home, 6, 9) and index(loan.index, 0, 5)
-                and identity(loan.tool) and loan.tool == record.slots[tostring(loan.home)]
-                and identity(loan.previous) and (loan.displaced == nil or identity(loan.displaced)), "Invalid tool loan")
+            assert(
+                type(loan) == "table"
+                    and index(loan.home, 6, 9)
+                    and index(loan.index, 0, 5)
+                    and identity(loan.tool)
+                    and loan.tool == record.slots[tostring(loan.home)]
+                    and identity(loan.previous)
+                    and (loan.displaced == nil or identity(loan.displaced)),
+                "Invalid tool loan"
+            )
         end
     end
     local previous = record.return_to
     if previous ~= nil then
-        assert(type(previous) == "table" and index(previous.index, 0, 5)
-            and (previous.id == nil or identity(previous.id)), "Invalid tool return slot")
+        assert(
+            type(previous) == "table" and index(previous.index, 0, 5) and (previous.id == nil or identity(previous.id)),
+            "Invalid tool return slot"
+        )
     end
     local edit = record.edit
     if edit ~= nil then
-        assert(type(edit) == "table" and index(edit.home, 6, 9) and index(edit.other, -1024, 5)
-            and (edit.other >= 0 or identity(edit.bag)) and edit.before == record.slots[tostring(edit.home)]
-            and edit.before ~= edit.after and (edit.after == nil or identity(edit.after)), "Invalid tool edit")
+        assert(
+            type(edit) == "table"
+                and index(edit.home, 6, 9)
+                and index(edit.other, -1024, 5)
+                and (edit.other >= 0 or identity(edit.bag))
+                and edit.before == record.slots[tostring(edit.home)]
+                and edit.before ~= edit.after
+                and (edit.after == nil or identity(edit.after)),
+            "Invalid tool edit"
+        )
     end
     return true
 end
@@ -53,8 +71,13 @@ local function load(root, ctx)
         local old = { legacy = true, container = mark.container, slots = {}, pick = mark.pick }
         if swap then
             assert(swap.container == mark.container and swap.pick == mark.pick and type(swap.displaced) == "string")
-            old.swap = { home = 6, index = swap.origin, tool = mark.pick,
-                previous = swap.previous, displaced = swap.displaced }
+            old.swap = {
+                home = 6,
+                index = swap.origin,
+                tool = mark.pick,
+                previous = swap.previous,
+                displaced = swap.displaced,
+            }
         end
         return old, legacy
     end
@@ -63,7 +86,9 @@ end
 
 function store.load(root, ctx)
     local ok, record, path = pcall(load, root, ctx)
-    if not ok then return nil, nil, record end
+    if not ok then
+        return nil, nil, record
+    end
     return record, path
 end
 
@@ -73,7 +98,9 @@ end
 
 function store.clear(path)
     local ok, _, code = os.remove(path .. ".bak")
-    if not ok and code ~= 2 then return false end
+    if not ok and code ~= 2 then
+        return false
+    end
     return os.remove(path)
 end
 

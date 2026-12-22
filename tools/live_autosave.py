@@ -25,13 +25,13 @@ def verify_party(*parties):
 def party_ids(level, player):
     field = player.index(b"OtomoCharacterContainerId\0")
     guid_at = player.index(GUID, field, field + 180) + len(GUID)
-    container = player[guid_at:guid_at + 16]
+    container = player[guid_at : guid_at + 16]
     section = level.index(b"CharacterContainerSaveData\0")
     owner = level.index(container, section)
     slots = level.index(SLOT_ARRAY, owner, owner + 2048)
     length = struct.unpack_from("<Q", level, slots + 24)[0]
     end = slots + 52 + length
-    blob = level[slots + 52:end]
+    blob = level[slots + 52 : end]
     if not level.startswith(SLOT_NUM, end) or struct.unpack_from("<i", level, end + 37)[0] != 9:
         raise ValueError("Expected nine slots in the saved party")
     if struct.unpack_from("<i", blob)[0] != 9:
@@ -39,7 +39,7 @@ def party_ids(level, player):
     records = {}
     for match in re.finditer(rb"RawData\x00", blob):
         pos = match.start()
-        has_index = b"SlotIndex\0" in blob[max(0, pos - 53):pos]
+        has_index = b"SlotIndex\0" in blob[max(0, pos - 53) : pos]
         index = struct.unpack_from("<i", blob, pos - 8)[0] if has_index else 0
         if index in records:
             raise ValueError("Duplicate saved slot index")
@@ -83,7 +83,7 @@ def run(args, *, call=None, include_meta=False, emit=print):
         reference = saved = current = None
         while time.monotonic() < deadline:
             result = call(f"return UEB.smart_utility_test({'true' if saved else 'false'})")
-            for event in result["events"][len(states):]:
+            for event in result["events"][len(states) :]:
                 states.append(event)
                 state = event["state"]
                 emit(state, flush=True)

@@ -61,8 +61,7 @@ def healthy(s, data, default=True):
     )
     if default:
         require(
-            "Native combat filters ready" in text
-            and "Utility Pals=true Utility Tools=true Smart Spheres=true" in text,
+            "Native combat filters ready" in text and "Utility Pals=true Utility Tools=true Smart Spheres=true" in text,
             "Unexpected startup",
         )
     else:

@@ -2,10 +2,24 @@ from types import SimpleNamespace
 
 import live_autosave as party_save
 from palworld_live import archives, bridge as bridge, probe
-from palworld_live.archives import (UID, capture, changes as changes, check_isolation,
-                                    check_session as check_session, compare as compare, decode,
-                                    inventory, location as location, observations, open_archive,
-                                    read, same, seal, verify_observation as verify_observation, write)
+from palworld_live.archives import (
+    UID,
+    capture,
+    changes as changes,
+    check_isolation,
+    check_session as check_session,
+    compare as compare,
+    decode,
+    inventory,
+    location as location,
+    observations,
+    open_archive,
+    read,
+    same,
+    seal,
+    verify_observation as verify_observation,
+    write,
+)
 
 SCENARIOS = ("party-autosave", "party-reload", "world-isolation")
 ISOLATION = ("world-isolation",)
@@ -37,9 +51,13 @@ def replay(folder, oodle):
     def stage(name, world=source):
         path = folder / name
         origin = {"exit": "source", "other-exit": "other"}.get(name, name)
-        return inventory(path, world, oodle,
-                         pending_exit=scenario in SCENARIOS and name in ("source", "other"),
-                         observations=observations(folder / origin) if scenario != "snapshot" else ())
+        return inventory(
+            path,
+            world,
+            oodle,
+            pending_exit=scenario in SCENARIOS and name in ("source", "other"),
+            observations=observations(folder / origin) if scenario != "snapshot" else (),
+        )
 
     initial = stage("source")
     if scenario in SCENARIOS:
@@ -56,16 +74,23 @@ class Scenario(archives.Scenario):
     def bag(self, state, stage, *, fresh=False):
         folder, records = self.capture_bag(state, stage, probe.observe, fresh)
         world = self.config.worlds[state["alias"]]
-        return inventory(folder, world, self.config.oodle, observations=records,
-                         pending_exit=self.scenario in SCENARIOS and stage != "return")
+        return inventory(
+            folder,
+            world,
+            self.config.oodle,
+            observations=records,
+            pending_exit=self.scenario in SCENARIOS and stage != "return",
+        )
 
     def party(self, state):
         alias = state["alias"]
-        args = SimpleNamespace(copy=self.config.files(alias)[0].parent, uid=UID, oodle=self.config.oodle,
-                               artifacts=self.folder, timeout=95)
+        args = SimpleNamespace(
+            copy=self.config.files(alias)[0].parent, uid=UID, oodle=self.config.oodle, artifacts=self.folder, timeout=95
+        )
         self.driver.phase = "party-autosave"
-        party_save.run(args, call=self.driver.call, include_meta=True,
-                       emit=lambda event, **_: self.driver.record(event))
+        party_save.run(
+            args, call=self.driver.call, include_meta=True, emit=lambda event, **_: self.driver.record(event)
+        )
         self.confirm(state)
         if self.scenario == "party-reload":
             self.leave(state, "exit")

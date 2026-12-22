@@ -310,17 +310,20 @@ def test_switch_waits_for_the_requested_actor_and_ride_marker(lua, tmp_path):
     """)
 
 
-@pytest.mark.parametrize("change", [
-    "before_load_map()",
-    'party:Get(5).pal=pal(90,"Garm")',
-    'party:Get(7).pal=pal(90,"JetDragon")',
-    "party=container(9) party:Get(5).pal=wolf party:Get(7).pal=pal(12,'JetDragon')",
-    "pc.BP_OtomoPalHolderComponent=obj(setmetatable({}, {__index=holder}))",
-    "pc.Pawn=obj({GetComponentByClass=player.GetComponentByClass})",
-    "pc.bShowMouseCursor=true",
-    "active=2",
-    "active=nil",
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "before_load_map()",
+        'party:Get(5).pal=pal(90,"Garm")',
+        'party:Get(7).pal=pal(90,"JetDragon")',
+        "party=container(9) party:Get(5).pal=wolf party:Get(7).pal=pal(12,'JetDragon')",
+        "pc.BP_OtomoPalHolderComponent=obj(setmetatable({}, {__index=holder}))",
+        "pc.Pawn=obj({GetComponentByClass=player.GetComponentByClass})",
+        "pc.bShowMouseCursor=true",
+        "active=2",
+        "active=nil",
+    ],
+)
 def test_switch_cancels_if_the_return_no_longer_matches(lua, tmp_path, change):
     start_dismount(lua, tmp_path, switch=True)
     lua.execute("""
@@ -382,7 +385,8 @@ def test_unrelated_restart_cancels_even_if_the_rider_returns_before_polling(lua,
 def test_direct_chords_switch_deployed_mounts(lua, tmp_path, source, target, auto_mount, mounted):
     lua.execute('require("config").auto_mount=...', auto_mount)
     setup_recall(lua, tmp_path, direct=True)
-    lua.execute("""
+    lua.execute(
+        """
         local source,target,auto_mount,mounted=...
         local names={[5]="One",[6]="Two",[7]="Three"}
         party:Get(6).pal=mount_pal(11,"Serpent")
@@ -408,7 +412,12 @@ def test_direct_chords_switch_deployed_mounts(lua, tmp_path, source, target, aut
         advance()
         advance()
         assert(active==target and riding==auto_mount and selected==2 and not timers[50])
-    """, source, target, auto_mount, mounted)
+    """,
+        source,
+        target,
+        auto_mount,
+        mounted,
+    )
 
 
 def test_same_chord_recalls_and_invalid_destination_does_not_dismount(lua, tmp_path):
@@ -527,17 +536,20 @@ def test_refused_dismount_cannot_force_the_controlled_mount_inactive(lua, tmp_pa
     """)
 
 
-@pytest.mark.parametrize("change", [
-    "before_load_map()",
-    'party:Get(5).pal=pal(9,"Garm")',
-    "active=0",
-    "pc.IsRiding=nil player:GetComponentByClass().IsRiding=nil",
-    "mount.IsValid=function() return false end",
-    "pc.Pawn=obj({GetComponentByClass=player.GetComponentByClass})",
-    "party=container(9) party:Get(5).pal=wolf",
-    "pc.BP_OtomoPalHolderComponent=obj(setmetatable({}, {__index=holder}))",
-    "pc.bShowMouseCursor=true",
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "before_load_map()",
+        'party:Get(5).pal=pal(9,"Garm")',
+        "active=0",
+        "pc.IsRiding=nil player:GetComponentByClass().IsRiding=nil",
+        "mount.IsValid=function() return false end",
+        "pc.Pawn=obj({GetComponentByClass=player.GetComponentByClass})",
+        "party=container(9) party:Get(5).pal=wolf",
+        "pc.BP_OtomoPalHolderComponent=obj(setmetatable({}, {__index=holder}))",
+        "pc.bShowMouseCursor=true",
+    ],
+)
 def test_dismount_never_finishes_a_stale_recall(lua, tmp_path, change):
     start_dismount(lua, tmp_path)
     lua.execute("riding,pc.Pawn=false,player")

@@ -67,9 +67,7 @@ def test_only_configured_testings_may_reach_copy_check():
     from prerelease.live import target
 
     calls = []
-    config = SimpleNamespace(
-        worlds={"testings": {"name": "Testings", "guid": "A" * 32}}, check_copy=calls.append
-    )
+    config = SimpleNamespace(worlds={"testings": {"name": "Testings", "guid": "A" * 32}}, check_copy=calls.append)
     target(config, "A" * 32)
     with pytest.raises(ValueError):
         target(config, "B" * 32)
@@ -94,9 +92,7 @@ def test_perf_baseline_is_specific_to_build_revision_route_and_collectors():
     from prerelease.perf import cache_key
 
     args = ["build", "ref", "route", 30, "collector"]
-    assert (
-        len({cache_key(*args), *(cache_key(*args[:i], "different", *args[i + 1 :]) for i in range(5))}) == 6
-    )
+    assert len({cache_key(*args), *(cache_key(*args[:i], "different", *args[i + 1 :]) for i in range(5))}) == 6
 
 
 def test_duplicate_occupants_are_rejected_even_across_containers():

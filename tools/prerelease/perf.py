@@ -60,9 +60,7 @@ def inventory(s, script):
 
 
 def run(s, data, args):
-    require(
-        args.route and args.reference and 60 <= args.seconds <= 1800, "Specify reference, route and duration"
-    )
+    require(args.route and args.reference and 60 <= args.seconds <= 1800, "Specify reference, route and duration")
     require(args.action in ("baseline", "inspect"), "Unknown performance action")
     source = PALWORLD_MODS / "tools/perf"
     sys.path.insert(0, str(source))
@@ -158,9 +156,7 @@ def run(s, data, args):
     frames = analyze.read_frames(raw, game.pid, events)
     with log.open("rb") as stream:
         stream.seek(offset)
-        errors = [
-            line for line in stream.read().decode(errors="replace").splitlines() if "error" in line.lower()
-        ]
+        errors = [line for line in stream.read().decode(errors="replace").splitlines() if "error" in line.lower()]
     summary = {
         "key": key,
         "reference": revision,

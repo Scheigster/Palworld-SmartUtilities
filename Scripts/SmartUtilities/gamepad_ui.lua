@@ -16,7 +16,7 @@ local hooks = {}
 -- CommonUI consumes up/down before the player controller sees the button.
 -- Only queue the direction here. The next game-thread sample owns the widgets.
 function page:listen()
-    for action, delta in pairs({NextWeapon=1, PrevWeapon=-1}) do
+    for action, delta in pairs({ NextWeapon = 1, PrevWeapon = -1 }) do
         if not hooks[action] then
             local path = asset .. "WBP_Ingame_WeaponChange.WBP_Ingame_WeaponChange_C:OnInputAction_" .. action
             RegisterHook(path, function(param)
@@ -32,18 +32,22 @@ function page:listen()
 end
 
 function ui.page(state)
-    if not state or not state.direct or state.size ~= 10 then return end
-    local self = setmetatable({address=state.address, pawn=state.pawn, items={}, index=1}, page)
+    if not state or not state.direct or state.size ~= 10 then
+        return
+    end
+    local self = setmetatable({ address = state.address, pawn = state.pawn, items = {}, index = 1 }, page)
     for _, role in ipairs(slots.list) do
         local item = state.items[role.home]
         if item and item.id and slots.accepts(role.key, item.name) then
-            self.items[#self.items+1] = {role=role, id=item.id}
+            self.items[#self.items + 1] = { role = role, id = item.id }
             if state.index == role.home then
                 self.index, self.start_tools = #self.items, true
             end
         end
     end
-    if #self.items > 0 then return self end
+    if #self.items > 0 then
+        return self
+    end
 end
 
 local function shifted_index(self, delta)
@@ -56,22 +60,39 @@ end
 
 function page:choice(state, delta)
     if self.cursor then
-        if not state or not state.direct or state.address ~= self.address or state.pawn ~= self.pawn
-            or state.index ~= self.origin then return end
+        if
+            not state
+            or not state.direct
+            or state.address ~= self.address
+            or state.pawn ~= self.pawn
+            or state.index ~= self.origin
+        then
+            return
+        end
         local pos = position(self)
         local weapon = self.weapons_list[pos]
         if weapon then
             local item = state.items[weapon.slot]
-            if weapon.slot ~= self.origin and item and item.id == weapon.id then return nil, false, weapon.slot end
+            if weapon.slot ~= self.origin and item and item.id == weapon.id then
+                return nil, false, weapon.slot
+            end
             return
         end
         delta = pos - #self.weapons_list - self.index
     end
     local item = self.items[shifted_index(self, delta or self.delta or 0)]
     local home = item.role.home
-    if state and state.direct and state.address == self.address and state.pawn == self.pawn
-        and state.items[home] and state.items[home].id == item.id then
-        if state.index == home then return nil, true end
+    if
+        state
+        and state.direct
+        and state.address == self.address
+        and state.pawn == self.pawn
+        and state.items[home]
+        and state.items[home].id == item.id
+    then
+        if state.index == home then
+            return nil, true
+        end
         return item.role.key
     end
 end
@@ -86,14 +107,20 @@ function page:move(delta)
 end
 
 local function detach(widget)
-    if ue.valid(widget) then pcall(function() widget:RemoveFromParent() end) end
+    if ue.valid(widget) then
+        pcall(function()
+            widget:RemoveFromParent()
+        end)
+    end
 end
 
 local function fit_label(row)
     local text = row.Text_WeaponName
     local width = text:GetParent().WidthOverride
     row:ForceLayoutPrepass()
-    if width <= 0 or text:GetDesiredSize().X <= width then return end
+    if width <= 0 or text:GetDesiredSize().X <= width then
+        return
+    end
     -- Rod names include a Pal in parentheses that overflows the native name box.
     local short, count = text:GetText():ToString():gsub(" %(.+%)$", "")
     if count > 0 then
@@ -112,9 +139,13 @@ local function arrow(row, direction)
     local key = row.WBP_PlayerInputKeyGuideIcon_4
     local size = key:GetParent()
     local path = key.Image_32.Brush.ResourceObject:GetFullName():gsub("^Texture2D ", "")
-    if not path:find("DirectionalUD") then return end
+    if not path:find("DirectionalUD") then
+        return
+    end
     local texture = StaticFindObject((path:gsub("DirectionalUD", "Directional" .. direction)))
-    if not ue.valid(texture) then return end
+    if not ue.valid(texture) then
+        return
+    end
     local image = widgets.construct(row.WidgetTree, "/Script/UMG.Image")
     local wrap = widgets.construct(row.WidgetTree, "/Script/UMG.SizeBox")
     wrap:SetWidthOverride(size.WidthOverride)
@@ -131,7 +162,9 @@ end
 
 -- One non-selectable row sits between the native weapons and appended tools.
 local function set_destination(self, tools_open)
-    if not self.strip then return end
+    if not self.strip then
+        return
+    end
     self.label:SetText(FText(t(self.lang, tools_open and "palette_weapons" or "palette_tools")))
     self.chevrons:SetRenderTransformAngle(tools_open and -90 or 90)
 end
@@ -143,13 +176,19 @@ local function add_transition(self, row)
     local height = size.Y * 0.65
     local root = row.WidgetTree.RootWidget
     local vertical, horizontal
-    for i=0,root:GetChildrenCount()-1 do
+    for i = 0, root:GetChildrenCount() - 1 do
         local child = root:GetChildAt(i)
         local name = child:GetFName():ToString()
-        if name == "Image_Bar_3" then vertical = child end
-        if name == "Image" then horizontal = child end
+        if name == "Image_Bar_3" then
+            vertical = child
+        end
+        if name == "Image" then
+            horizontal = child
+        end
     end
-    if not vertical or not horizontal or height <= 0 then return end
+    if not vertical or not horizontal or height <= 0 then
+        return
+    end
     -- Both native separators are anchored to the right of the weapon row.
     local bar = vertical.Slot:GetOffsets()
     local width = horizontal.Slot:GetOffsets().Right
@@ -167,34 +206,46 @@ local function add_transition(self, row)
         assert(widgets.add(canvas, line, x, y, w, h))
     end
     local inset = bar.Top * height / size.Y
-    separator(vertical, divider, inset, bar.Right, height-2*inset)
-    separator(horizontal, left, height-1, width, 1)
+    separator(vertical, divider, inset, bar.Right, height - 2 * inset)
+    separator(horizontal, left, height - 1, width, 1)
     local tint = vertical.ColorAndOpacity
     local label = assert(widgets.text(tree, "", 12, tint, true))
     label:SetFont(row.Text_WeaponName.Font)
     label:SetJustification(1)
     local chevrons = assert(widgets.text(tree, "\u{bb}", 20, tint, true))
     chevrons:SetJustification(1)
-    assert(widgets.add(canvas, label, left, (height-23)/2, divider-left, height))
-    assert(widgets.add(canvas, chevrons, (divider+size.X-height)/2, 0, height, height))
+    assert(widgets.add(canvas, label, left, (height - 23) / 2, divider - left, height))
+    assert(widgets.add(canvas, chevrons, (divider + size.X - height) / 2, 0, height, height))
     self.strip, self.label, self.chevrons = strip, label, chevrons
     set_destination(self, false)
     self.panel.VerticalBox_List:AddChild(strip)
 end
 
 function page:weapons()
-    if active == self and not self.cursor then active = nil end
-    if not self.rows then return end
-    for _, row in ipairs(self.rows) do detach(row) end
+    if active == self and not self.cursor then
+        active = nil
+    end
+    if not self.rows then
+        return
+    end
+    for _, row in ipairs(self.rows) do
+        detach(row)
+    end
     for _, saved in ipairs(self.hidden) do
-        if ue.valid(saved.row) then pcall(function() saved.row:SetVisibility(saved.visibility) end) end
+        if ue.valid(saved.row) then
+            pcall(function()
+                saved.row:SetVisibility(saved.visibility)
+            end)
+        end
     end
     self.rows, self.hidden = nil, nil
     set_destination(self, false)
 end
 
 function page:close()
-    if active == self then active = nil end
+    if active == self then
+        active = nil
+    end
     detach(self.strip)
     self.strip = nil
     self:weapons()
@@ -206,7 +257,10 @@ local function wheel_icon(row)
     local path = "/Game/Pal/Texture/UI/KeyGuide/mouse/T_MenuKeyGuide_MouseWheelAxis"
     local texture = StaticFindObject(path .. ".T_MenuKeyGuide_MouseWheelAxis")
     local key = row.WBP_PlayerInputKeyGuideIcon_4
-    if not ue.valid(texture) then key:SetVisibility(1) return end
+    if not ue.valid(texture) then
+        key:SetVisibility(1)
+        return
+    end
     key.Image_32:SetBrushFromTexture(texture, false)
     key.Image_32:SetVisibility(3)
     key:SetVisibility(3)
@@ -216,9 +270,9 @@ function page:tools(pc, state, keyboard)
     local panel = self.panel
     local box = panel.VerticalBox_List
     self.rows, self.hidden = {}, {}
-    for i=0,(self.weapons_list and #self.weapons_list or box:GetChildrenCount())-1 do
+    for i = 0, (self.weapons_list and #self.weapons_list or box:GetChildrenCount()) - 1 do
         local row = box:GetChildAt(i)
-        self.hidden[#self.hidden+1] = {row=row, visibility=row:GetVisibility()}
+        self.hidden[#self.hidden + 1] = { row = row, visibility = row:GetVisibility() }
         row:SetVisibility(1)
     end
     set_destination(self, true)
@@ -228,10 +282,16 @@ function page:tools(pc, state, keyboard)
         box:AddChild(row)
         row:SetWeaponSlot(state.container:Get(item.role.home))
         fit_label(row)
-        if keyboard then wheel_icon(row) elseif not self.cursor then arrow(row, "L") end
+        if keyboard then
+            wheel_icon(row)
+        elseif not self.cursor then
+            arrow(row, "L")
+        end
     end
     self.rows[self.index]:AnmEvent_Focus()
-    if not keyboard and not self.cursor then self:listen() end
+    if not keyboard and not self.cursor then
+        self:listen()
+    end
 end
 
 local function edge(self, pc, key)
@@ -247,9 +307,13 @@ end
 
 function page:tool_state(ctx, adapter)
     local state = adapter.tool_snapshot(ctx)
-    if not state or state.address ~= self.address or state.pawn ~= self.pawn then return false end
+    if not state or state.address ~= self.address or state.pawn ~= self.pawn then
+        return false
+    end
     for _, item in ipairs(self.items) do
-        if state.items[item.role.home].id ~= item.id then return false end
+        if state.items[item.role.home].id ~= item.id then
+            return false
+        end
     end
     return state
 end
@@ -266,13 +330,22 @@ function page:start_vertical(state)
         local item = state.items[slot]
         if item.id then
             local row = box:GetChildAt(#weapons)
-            if not ue.valid(row) then return false end
-            weapons[#weapons+1] = {slot=slot, id=item.id, row=row}
-            if slot == state.index then cursor = #weapons end
+            if not ue.valid(row) then
+                return false
+            end
+            weapons[#weapons + 1] = { slot = slot, id = item.id, row = row }
+            if slot == state.index then
+                cursor = #weapons
+            end
         end
     end
-    if not cursor or #weapons ~= box:GetChildrenCount()
-        or ue.address(weapons[cursor].row) ~= ue.address(self.panel.CachedSelectedWeaponListWidget) then return false end
+    if
+        not cursor
+        or #weapons ~= box:GetChildrenCount()
+        or ue.address(weapons[cursor].row) ~= ue.address(self.panel.CachedSelectedWeaponListWidget)
+    then
+        return false
+    end
     self.weapons_list, self.cursor, self.origin = weapons, cursor, state.index
     self:listen()
     local ok, err = pcall(add_transition, self, weapons[cursor].row)
@@ -285,7 +358,9 @@ function page:start_vertical(state)
 end
 
 function page:vertical(ctx, adapter)
-    if self.delta == 0 then return true end
+    if self.delta == 0 then
+        return true
+    end
     local pos = position(self)
     local previous, weapon = self.weapons_list[self.cursor], self.weapons_list[pos]
     self.delta, self.cursor = 0, pos
@@ -293,8 +368,12 @@ function page:vertical(ctx, adapter)
     local function attached(entry)
         return ue.valid(entry.row) and ue.address(entry.row:GetParent()) == ue.address(box)
     end
-    if (previous and not attached(previous)) or (weapon and not attached(weapon)) then return false end
-    if previous then previous.row:AnmEvent_Unfocus() end
+    if (previous and not attached(previous)) or (weapon and not attached(weapon)) then
+        return false
+    end
+    if previous then
+        previous.row:AnmEvent_Unfocus()
+    end
     if weapon then
         self:weapons()
         weapon.row:AnmEvent_Focus()
@@ -302,7 +381,9 @@ function page:vertical(ctx, adapter)
         self:move(pos - #self.weapons_list - self.index)
     else
         local state = self:tool_state(ctx, adapter)
-        if not state then return false end
+        if not state then
+            return false
+        end
         self.index = pos - #self.weapons_list
         self:tools(ctx.pc, state)
     end
@@ -312,7 +393,9 @@ end
 function page:sample(ctx, adapter)
     local pc = ctx.pc
     local panel = self.panel
-    if ctx.pawn_id ~= self.pawn or not self:bound(pc) then return false end
+    if ctx.pawn_id ~= self.pawn or not self:bound(pc) then
+        return false
+    end
     -- Tool navigation does not change the native weapon, so its two-second timer would expire.
     local now = os.clock()
     if not self.refresh or now >= self.refresh then
@@ -330,12 +413,20 @@ function page:sample(ctx, adapter)
         self.ammo = hud.find(pc, "WBP_BulletChange_C", ammo_visible)
         if self.ammo then
             local state = adapter.tool_snapshot(ctx)
-            if not state or state.address ~= self.address or state.pawn ~= self.pawn
-                or not self:start_vertical(state) then return false end
+            if
+                not state
+                or state.address ~= self.address
+                or state.pawn ~= self.pawn
+                or not self:start_vertical(state)
+            then
+                return false
+            end
         end
     end
     if self.cursor then
-        if not hud.owned(self.ammo, pc) or not ammo_visible(self.ammo) then return false end
+        if not hud.owned(self.ammo, pc) or not ammo_visible(self.ammo) then
+            return false
+        end
         return self:vertical(ctx, adapter)
     end
     local right, left = edge(self, pc, "Right"), edge(self, pc, "Left")
@@ -344,8 +435,14 @@ function page:sample(ctx, adapter)
             self:weapons()
             local state = adapter.tool_snapshot(ctx)
             for _, item in ipairs(self.items) do
-                if state and state.address == self.address and state.index == item.role.home
-                    and state.selected == item.id then return true, item.role.key end
+                if
+                    state
+                    and state.address == self.address
+                    and state.index == item.role.home
+                    and state.selected == item.id
+                then
+                    return true, item.role.key
+                end
             end
         elseif self.delta ~= 0 then
             self:move(self.delta)
@@ -354,7 +451,9 @@ function page:sample(ctx, adapter)
     elseif right or self.start_tools then
         self.start_tools = false
         local state = self:tool_state(ctx, adapter)
-        if not state then return false end
+        if not state then
+            return false
+        end
         self:tools(pc, state)
     else
         local row = panel.CachedSelectedWeaponListWidget
@@ -391,11 +490,21 @@ end
 
 local function show(pc, lang, previous)
     local gauge = hud.find(pc, "WBP_Ingame_PlayerGauge_Separated_C", nil, hint and hint.gauge)
-    if not gauge then return ui.hide() end
-    if hint and hint.previous == previous and hint.lang == lang and ue.address(hint.gauge) == ue.address(gauge)
-        and ue.valid(hint.change) and (previous or ue.valid(hint.grapple)) then return end
+    if not gauge then
+        return ui.hide()
+    end
+    if
+        hint
+        and hint.previous == previous
+        and hint.lang == lang
+        and ue.address(hint.gauge) == ue.address(gauge)
+        and ue.valid(hint.change)
+        and (previous or ue.valid(hint.grapple))
+    then
+        return
+    end
     ui.hide()
-    hint = {gauge=gauge, lang=lang, previous=previous}
+    hint = { gauge = gauge, lang = lang, previous = previous }
     hint.change = guide_row(pc, gauge, t(lang, previous and "previous_weapon" or "change_weapon"))
     if not previous then
         hint.grapple = guide_row(pc, gauge, t(lang, "grapple") .. " (" .. t(lang, "stick_hold") .. ")")
@@ -407,7 +516,10 @@ function ui.hint(pc, lang, previous)
     local ok, err = pcall(show, pc, lang, previous)
     if not ok then
         ui.hide()
-        if not warned then log("Gamepad guide unavailable: %s", tostring(err)) warned = true end
+        if not warned then
+            log("Gamepad guide unavailable: %s", tostring(err))
+            warned = true
+        end
     end
 end
 

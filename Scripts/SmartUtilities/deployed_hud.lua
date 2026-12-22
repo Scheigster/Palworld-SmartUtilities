@@ -12,49 +12,87 @@ local hud = {}
 local current, skip = nil, 0
 
 function hud.target(ctx, base)
-    if not ctx or adapter.cursor_menu_open(ctx) or adapter.menu_stashed(ctx) or adapter.in_transition(ctx)
-        or safe(function() return ctx.pc.MyHUD:IsAnyOverlayUIActive() end)
-        or not adapter.layout_matches(ctx, base) then return end
+    if
+        not ctx
+        or adapter.cursor_menu_open(ctx)
+        or adapter.menu_stashed(ctx)
+        or adapter.in_transition(ctx)
+        or safe(function()
+            return ctx.pc.MyHUD:IsAnyOverlayUIActive()
+        end)
+        or not adapter.layout_matches(ctx, base)
+    then
+        return
+    end
     local motion = adapter.movement(ctx)
-    if motion.riding == nil or motion.spawned == nil then return end
+    if motion.riding == nil or motion.spawned == nil then
+        return
+    end
     local key = manager.smart(motion, false, base)
     if key == "recall" then
         local pal = adapter.deployed_mount(ctx, base)
-        if pal then return { primary = pal, deployed = true } end
+        if pal then
+            return { primary = pal, deployed = true }
+        end
         return
     end
     local primary = adapter.mount_candidate(ctx, key, base)
     local double = adapter.mount_candidate(ctx, manager.smart(motion, true, base), base)
-    if primary or double then return { primary = primary, double = double } end
+    if primary or double then
+        return { primary = primary, double = double }
+    end
 end
 
 function hud.reset()
-    if current then current.claim:release() end
-    if current and valid(current.panel) then pcall(function() current.panel:RemoveFromParent() end) end
+    if current then
+        current.claim:release()
+    end
+    if current and valid(current.panel) then
+        pcall(function()
+            current.panel:RemoveFromParent()
+        end)
+    end
     current, skip = nil, 0
 end
 
 local size = 32
 local function portrait(ui, pal, center, double)
-    if not pal then return end
+    if not pal then
+        return
+    end
     local x, y = ui.portrait_x, center - size / 2
     local slot = controls.portrait(ui, pal, x, y, size)
-    if not valid(slot) then return end
+    if not valid(slot) then
+        return
+    end
     -- SetupByCharacterID already applied rarity marks before returning the slot.
     for _, field in ipairs({ "Image_Strong", "Image_Rare", "Image_Mutant" }) do
-        pcall(function() slot[field]:SetVisibility(1) end)
+        pcall(function()
+            slot[field]:SetVisibility(1)
+        end)
     end
     if pal.dead then
-        pcall(function() slot.Image_PalDying:SetVisibility(3) end)
+        pcall(function()
+            slot.Image_PalDying:SetVisibility(3)
+        end)
     elseif ui.deployed then
         status.ring(ui, ui.gauge, x, y, size)
     end
     if ui.caption then
         controls.keycap(ui, x - 8 - ui.key_width, center)
-        if double then controls.keycap(ui, 0, center)
+        if double then
+            controls.keycap(ui, 0, center)
         elseif ui.gesture then
-            controls.label(ui, ui.gesture, x - 8 - ui.key_width / 2, center + 17, 0, 0, 10,
-                {R=1,G=1,B=1,A=1})
+            controls.label(
+                ui,
+                ui.gesture,
+                x - 8 - ui.key_width / 2,
+                center + 17,
+                0,
+                0,
+                10,
+                { R = 1, G = 1, B = 1, A = 1 }
+            )
         end
     end
     return status.bar(ui, ui.gauge.ProgressBar_HPGauge, x + 1, y + size + 4, size - 2, 2.5)
@@ -65,13 +103,31 @@ local function identity(pal)
 end
 
 local function build(ctx, target, gauge, caption, gesture, texture)
-    local tree = safe(function() return gauge.WidgetTree end)
-    local parent = valid(tree) and safe(function() return tree.RootWidget end)
-    if not valid(parent) then return end
+    local tree = safe(function()
+        return gauge.WidgetTree
+    end)
+    local parent = valid(tree) and safe(function()
+        return tree.RootWidget
+    end)
+    if not valid(parent) then
+        return
+    end
     local panel = widgets.construct(tree, "/Script/UMG.CanvasPanel")
-    if not valid(panel) then return end
-    local ui = { pc = ctx.pc, tree = tree, panel = panel, gauge = gauge, token = ctx.token, owner = ctx.controller_id,
-        caption = caption, deployed = target.deployed, primary = identity(target.primary), double = identity(target.double) }
+    if not valid(panel) then
+        return
+    end
+    local ui = {
+        pc = ctx.pc,
+        tree = tree,
+        panel = panel,
+        gauge = gauge,
+        token = ctx.token,
+        owner = ctx.controller_id,
+        caption = caption,
+        deployed = target.deployed,
+        primary = identity(target.primary),
+        double = identity(target.double),
+    }
     panel:SetVisibility(3)
     ui.gesture, ui.texture = gesture, texture or controls.key_texture(caption)
     ui.key_width = valid(ui.texture) and 25 or math.max(25, #(caption or "") * 7 + 7)
@@ -80,14 +136,22 @@ local function build(ctx, target, gauge, caption, gesture, texture)
     ui.hp = portrait(ui, target.primary, paired and 16 or 40, false)
     ui.air_hp = portrait(ui, target.double, paired and 64 or 40, true)
     -- The right cycle key ends at x=288 in the native gauge's local canvas.
-    if not valid(add(parent, panel, 300, 20, ui.portrait_x + size, 87, 3)) then return end
+    if not valid(add(parent, panel, 300, 20, ui.portrait_x + size, 87, 3)) then
+        return
+    end
     ui.claim = anchors.claim(gauge, "party")
     if not ui.claim then
-        pcall(function() panel:RemoveFromParent() end)
+        pcall(function()
+            panel:RemoveFromParent()
+        end)
         return
     end
     -- Activation can leave the mount portrait on top of the selected combat Pal's name.
-    if target.deployed then pcall(function() gauge["Update Otomo List"]() end) end
+    if target.deployed then
+        pcall(function()
+            gauge["Update Otomo List"]()
+        end)
+    end
     return ui
 end
 
@@ -97,11 +161,25 @@ function hud.sample(ctx, cfg, controller, lang)
     end
     local index = adapter.spawned_slot(ctx.holder)
     local swimming = adapter.swimming(ctx)
-    if current and (current.token ~= ctx.token or current.owner ~= ctx.controller_id
-        or not valid(current.panel) or not anchors.owned(current.gauge, ctx.pc)
-        or not status.visible_gauge(current.gauge)) then hud.reset() end
-    if skip > 0 and (not current or (current.controller == controller
-        and current.index == index and current.swimming == swimming)) then
+    if
+        current
+        and (
+            current.token ~= ctx.token
+            or current.owner ~= ctx.controller_id
+            or not valid(current.panel)
+            or not anchors.owned(current.gauge, ctx.pc)
+            or not status.visible_gauge(current.gauge)
+        )
+    then
+        hud.reset()
+    end
+    if
+        skip > 0
+        and (
+            not current
+            or (current.controller == controller and current.index == index and current.swimming == swimming)
+        )
+    then
         skip = skip - 1
         return
     end
@@ -113,23 +191,42 @@ function hud.sample(ctx, cfg, controller, lang)
         gesture = t(lang, input.dash_hold() and "stick_tap" or "stick_hold")
         texture = input.stick_texture(ctx.pc)
     end
-    if current and (not target or current.primary ~= identity(target.primary) or current.double ~= identity(target.double)
-        or current.deployed ~= target.deployed or current.caption ~= caption or current.gesture ~= gesture
-        or (controller and ue.address(current.texture) ~= ue.address(texture))) then
+    if
+        current
+        and (
+            not target
+            or current.primary ~= identity(target.primary)
+            or current.double ~= identity(target.double)
+            or current.deployed ~= target.deployed
+            or current.caption ~= caption
+            or current.gesture ~= gesture
+            or (controller and ue.address(current.texture) ~= ue.address(texture))
+        )
+    then
         hud.reset()
     end
     skip = 9
-    if not target then return end
+    if not target then
+        return
+    end
     if not current then
         local gauge = status.gauge(ctx.pc)
-        if not gauge then return end
+        if not gauge then
+            return
+        end
         current = build(ctx, target, gauge, caption, gesture, texture)
     end
-    if not current then return end
+    if not current then
+        return
+    end
     current.controller = controller
     current.index, current.swimming = index, swimming
-    if target.primary then status.update(current.hp, adapter.vitals(target.primary).hp) end
-    if target.double then status.update(current.air_hp, adapter.vitals(target.double).hp) end
+    if target.primary then
+        status.update(current.hp, adapter.vitals(target.primary).hp)
+    end
+    if target.double then
+        status.update(current.air_hp, adapter.vitals(target.double).hp)
+    end
 end
 
 return hud

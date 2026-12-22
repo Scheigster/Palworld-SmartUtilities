@@ -1,4 +1,5 @@
 """Run the pinned LuaLS check without installing tools in the game."""
+
 import argparse
 import hashlib
 import json
@@ -39,17 +40,21 @@ def install():
     folder = CACHE / f"luals-{VERSION}-{sys.platform}"
     binary = folder / "bin" / ("lua-language-server.exe" if sys.platform == "win32" else "lua-language-server")
     if not binary.exists():
-        fetch(f"https://github.com/LuaLS/lua-language-server/releases/download/{VERSION}/{name}",
-              CACHE / name, digest)
+        fetch(f"https://github.com/LuaLS/lua-language-server/releases/download/{VERSION}/{name}", CACHE / name, digest)
         shutil.unpack_archive(CACHE / name, folder)
-    fetch(f"https://raw.githubusercontent.com/UE4SS-RE/RE-UE4SS/{UE4SS}/assets/Mods/shared/Types.lua",
-          CACHE / "ue4ss/Types.lua", "bec156fddec466211edf16d840e0777e5b01c86f3fcbe9b84bab7534a433a350")
+    fetch(
+        f"https://raw.githubusercontent.com/UE4SS-RE/RE-UE4SS/{UE4SS}/assets/Mods/shared/Types.lua",
+        CACHE / "ue4ss/Types.lua",
+        "bec156fddec466211edf16d840e0777e5b01c86f3fcbe9b84bab7534a433a350",
+    )
     return binary
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--warnings", action="store_true", help="Include non-blocking diagnostics and fail on warnings.")
+    parser.add_argument(
+        "--warnings", action="store_true", help="Include non-blocking diagnostics and fail on warnings."
+    )
     args = parser.parse_args()
     scripts = SLIB / "Scripts"
     if not (scripts / "SLib/item_transfer.lua").is_file():

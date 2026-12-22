@@ -52,10 +52,16 @@ def test_shot_requires_same_sample_and_releases_button(monkeypatch, fault):
                 shots = ["first"]
             if fault == "not_debited" and samples == 1:
                 qty = counts
-        return dict(pouch=qty, smart=counts if released and fault == "mismatch" else qty,
-                    selected="PalSphere_Giga" if released else replay.EXOTIC,
-                    aim=aiming and fault != "aim", held="BP_PalSphere_Exotic_C_1",
-                    key=False, middle=aiming, shots=shots)
+        return dict(
+            pouch=qty,
+            smart=counts if released and fault == "mismatch" else qty,
+            selected="PalSphere_Giga" if released else replay.EXOTIC,
+            aim=aiming and fault != "aim",
+            held="BP_PalSphere_Exotic_C_1",
+            key=False,
+            middle=aiming,
+            shots=shots,
+        )
 
     if fault:
         with pytest.raises(AssertionError):

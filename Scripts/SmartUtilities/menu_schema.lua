@@ -3,20 +3,42 @@ local game_text = require("SmartUtilities.game_text")
 local settings = require("SmartUtilities.settings")
 local t = require("SmartUtilities.i18n").t
 
-local live = { mode_sphere = true, key_sphere = true, sphere_input = true,
-    auto_mount = true, context_tools = true, smart_spheres = true,
-    sphere_target_rate = true, block_in_arena = true, double_tap_ms = true,
-    block_utility_mount_attacks = true, force_utility_peaceful_order = true, block_utility_work = true,
-    grapple_enabled = true, grapple_hold_ms = true, require_saddle = true, allow_hybrid_mounts = true,
-    gestures = true, language = true }
+local live = {
+    mode_sphere = true,
+    key_sphere = true,
+    sphere_input = true,
+    auto_mount = true,
+    context_tools = true,
+    smart_spheres = true,
+    sphere_target_rate = true,
+    block_in_arena = true,
+    double_tap_ms = true,
+    block_utility_mount_attacks = true,
+    force_utility_peaceful_order = true,
+    block_utility_work = true,
+    grapple_enabled = true,
+    grapple_hold_ms = true,
+    require_saddle = true,
+    allow_hybrid_mounts = true,
+    gestures = true,
+    language = true,
+}
 
 local conflicts = require("SLib.shortcuts").conflicts
 
 local function schema(lang, warnings)
-    local function tr(key, ...) return t(lang, key, ...) end
-    local page = { schemaVersion = 1, tab = "Smart Utilities", target = "SmartUtilities_user",
-        defaults = settings.defaults, live = false, sections = {},
-        note = tr("menu_note") }
+    local function tr(key, ...)
+        return t(lang, key, ...)
+    end
+    local page = {
+        schemaVersion = 1,
+        tab = "Smart Utilities",
+        target = "SmartUtilities_user",
+        defaults = settings.defaults,
+        live = false,
+        sections = {},
+        note = tr("menu_note"),
+    }
     local options, controls, module = nil, {}, nil
     local function section(title, owner)
         module = owner
@@ -33,8 +55,8 @@ local function schema(lang, warnings)
             end
         end
         if settings.bounds[path] then
-            opt.min, opt.max, opt.step, opt.integer = settings.bounds[path][1], settings.bounds[path][2],
-                settings.bounds[path][3] or 25, true
+            opt.min, opt.max, opt.step, opt.integer =
+                settings.bounds[path][1], settings.bounds[path][2], settings.bounds[path][3] or 25, true
         end
         opt.dependsOn = module
         controls[path] = opt
@@ -51,21 +73,41 @@ local function schema(lang, warnings)
     end
     add("language", tr("menu_language"), "enum", languages)
     local gestures = tr("menu_gestures_help")
-    add("master_key", tr("menu_master"), "enum",
-        { tr("menu_left_alt"), tr("menu_left_ctrl"), tr("menu_left_shift"), tr("menu_other") }, gestures)
-    local custom = add("custom_master", tr("menu_custom_master", tr("menu_other")), "keycapture", nil,
-        tr("menu_custom_master_help"))
+    add(
+        "master_key",
+        tr("menu_master"),
+        "enum",
+        { tr("menu_left_alt"), tr("menu_left_ctrl"), tr("menu_left_shift"), tr("menu_other") },
+        gestures
+    )
+    local custom = add(
+        "custom_master",
+        tr("menu_custom_master", tr("menu_other")),
+        "keycapture",
+        nil,
+        tr("menu_custom_master_help")
+    )
     custom.dependsOn, custom.dependsValue = "master_key", "custom"
-    add("mode_sphere", tr("menu_select_sphere"), "enum",
+    add(
+        "mode_sphere",
+        tr("menu_select_sphere"),
+        "enum",
         { tr("menu_game_key"), tr("menu_custom") },
-        tr("menu_select_sphere_help")).dependsOn = "smart_spheres"
+        tr("menu_select_sphere_help")
+    ).dependsOn =
+        "smart_spheres"
     add("key_sphere", tr("menu_sphere_key"), "keycapture", nil, tr("menu_sphere_key_help")).dependsOn = "smart_spheres"
     section(tr("menu_gestures"))
     add("gestures", tr("menu_gesture_types"), "bool", nil, gestures)
     add("double_tap_ms", tr("menu_double_tap"), "number", nil, tr("menu_double_tap_help")).dependsOn = "gestures"
     section(tr("menu_pals"), "utility_pals")
-    add("progression", tr("menu_progression"), "enum", { tr("menu_towers"), tr("menu_free") },
-        tr("menu_progression_help"))
+    add(
+        "progression",
+        tr("menu_progression"),
+        "enum",
+        { tr("menu_towers"), tr("menu_free") },
+        tr("menu_progression_help")
+    )
     add("auto_mount", tr("menu_auto_mount"), "bool", nil, tr("menu_auto_mount_help"))
     add("allow_hybrid_mounts", tr("menu_secondary"), "bool", nil, tr("menu_secondary_help"))
     add("require_saddle", tr("menu_saddle"), "bool", nil, tr("menu_saddle_help"))
@@ -90,9 +132,13 @@ local function schema(lang, warnings)
         tool_report = tr("menu_diagnostic_help"),
     }
     for i, a in ipairs(settings.actions) do
-        if i == 1 then section(tr("menu_tool_shortcuts"), "utility_tools")
-        elseif i == 5 then section(tr("menu_mount_shortcuts"), "utility_pals")
-        elseif a.id == "tool_report" then section(tr("tool_report"), "utility_tools") end
+        if i == 1 then
+            section(tr("menu_tool_shortcuts"), "utility_tools")
+        elseif i == 5 then
+            section(tr("menu_mount_shortcuts"), "utility_pals")
+        elseif a.id == "tool_report" then
+            section(tr("tool_report"), "utility_tools")
+        end
         local name = titles[a.id] or tr(a.role or a.id)
         local custom_label = a.linked and tr("menu_custom_mode") or tr("menu_on")
         local modes = { { "custom", custom_label }, { "off", tr("menu_off") } }
@@ -100,8 +146,13 @@ local function schema(lang, warnings)
             table.insert(modes, 1, { "master", tr("menu_master_mode") })
         end
         add("mode_" .. a.id, name, "enum", modes, help[a.id] or tr("menu_shortcut_help"))
-        add("key_" .. a.id, tr("menu_key") .. name, "keychord", nil,
-            a.linked and tr("menu_linked_help") or tr("menu_chord_help"))
+        add(
+            "key_" .. a.id,
+            tr("menu_key") .. name,
+            "keychord",
+            nil,
+            a.linked and tr("menu_linked_help") or tr("menu_chord_help")
+        )
     end
     local actions = locale.load(lang).actions
     local native_names = {
@@ -118,7 +169,10 @@ local function schema(lang, warnings)
         else
             local names = {}
             for i, action in ipairs(conflict.actions) do
-                names[i] = native_names[action] or game_text.get(lang, "actions." .. action) or actions[action] or action
+                names[i] = native_names[action]
+                    or game_text.get(lang, "actions." .. action)
+                    or actions[action]
+                    or action
             end
             if path == "key_sphere" and #names == 1 and conflict.actions[1] == "SphereChange" then
                 opt.note = nil

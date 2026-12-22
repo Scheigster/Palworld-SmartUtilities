@@ -158,8 +158,11 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
 
     import pytest
 
-    source = Path(os.environ.get("DARN_MENU_SCRIPTS",
-        "D:/SteamLibrary/steamapps/common/Palworld/Mods/NativeMods/UE4SS/Mods/DarnMenu/Scripts"))
+    source = Path(
+        os.environ.get(
+            "DARN_MENU_SCRIPTS", "D:/SteamLibrary/steamapps/common/Palworld/Mods/NativeMods/UE4SS/Mods/DarnMenu/Scripts"
+        )
+    )
     if not (source / "writers.lua").exists():
         pytest.skip("Optional integration check requires DarnMenu")
     mods = tmp_path / "Mods"

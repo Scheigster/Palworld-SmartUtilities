@@ -40,16 +40,22 @@ game_text.terms = {
 
 local function find_table(name)
     local dt = StaticFindObject("/Game/Pal/DataTable/Text/" .. name .. "." .. name)
-    if dt and dt:IsValid() then return dt end
+    if dt and dt:IsValid() then
+        return dt
+    end
 end
 
 local function load_table(name)
     local ok, dt = pcall(find_table, name)
-    if ok then return dt end
+    if ok then
+        return dt
+    end
 end
 
 function game_text.usable(value)
-    if not value or not value:match("%S") or value:match("^%s*%-%s*$") then return false end
+    if not value or not value:match("%S") or value:match("^%s*%-%s*$") then
+        return false
+    end
     -- Several localized Palbox sort rows contain placeholders such as fr_Text.
     return not value:lower():match("^%a%a[%a%-]*[_ ]text$")
 end
@@ -59,7 +65,9 @@ function game_text.label(id, value)
         -- The command wheel puts the category and the order on separate lines.
         value = value:match("([^\r\n]+)[\r\n]*$")
     end
-    if game_text.usable(value) then return value end
+    if game_text.usable(value) then
+        return value
+    end
 end
 
 local function read(dt, id)
@@ -68,9 +76,13 @@ local function read(dt, id)
 end
 
 local function lookup(dt, id)
-    if not dt then return end
+    if not dt then
+        return
+    end
     local ok, value = pcall(read, dt, id)
-    if ok then return value end
+    if ok then
+        return value
+    end
 end
 
 local language, labels = nil, {}
@@ -82,29 +94,39 @@ end
 
 -- Called on the GameThread. Keep only strings after the refresh.
 function game_text.refresh(lang, actions)
-    if type(StaticFindObject) ~= "function" then return end
+    if type(StaticFindObject) ~= "function" then
+        return
+    end
     local ui = load_table("DT_UI_Common_Text_Common")
     local items = load_table("DT_ItemNameText_Common")
     local next_labels = {}
     local changed = language ~= lang
     local function add(key, dt, id)
         next_labels[key] = lookup(dt, id)
-        if next_labels[key] ~= labels[key] then changed = true end
+        if next_labels[key] ~= labels[key] then
+            changed = true
+        end
     end
     for key, id in pairs(game_text.terms) do
         local dt = ui
-        if id:match("^ITEM_NAME_") then dt = items end
+        if id:match("^ITEM_NAME_") then
+            dt = items
+        end
         add(key, dt, id)
     end
     for action in pairs(actions) do
         add("actions." .. action, ui, "SETTING_KEY_" .. action)
     end
-    if changed then game_text.revision = game_text.revision + 1 end
+    if changed then
+        game_text.revision = game_text.revision + 1
+    end
     language, labels = lang, next_labels
 end
 
 function game_text.get(lang, key)
-    if lang == language then return labels[key] end
+    if lang == language then
+        return labels[key]
+    end
 end
 
 return game_text

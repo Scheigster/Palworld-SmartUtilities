@@ -27,7 +27,8 @@ def test_reload_rebuilds_missing_direct_journal_without_moving_tools(lua, tmp_pa
         assert(not toast and swaps==0 and selections==0)
     """)
     assert json.loads(path.read_text()) == {
-        "version": 1, "container": "40-1-2-3",
+        "version": 1,
+        "container": "40-1-2-3",
         "slots": {"7": "10-1-2-3/22-1-2-3", "9": "10-1-2-3/123-1-2-3"},
     }
     assert "Rebuilt missing tool journal" in lua.eval("table.concat(logs)")
@@ -59,13 +60,17 @@ def test_disable_missing_journal_only_shrinks_after_withdrawal(lua, tmp_path, oc
     assert not path.exists()
 
 
-@pytest.mark.parametrize("change", [
-    "selector.spawnedWeaponsArray=nil",
-    "loadout:Get(9).item=item('Other',123)",
-    "loadout:Get(9).item=item('Axe_Steal',123)",
-    "loadout:Get(9).item=item('FishingRod_02_1',22)",
-    "unlocked=0", "unlocked=7",
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "selector.spawnedWeaponsArray=nil",
+        "loadout:Get(9).item=item('Other',123)",
+        "loadout:Get(9).item=item('Axe_Steal',123)",
+        "loadout:Get(9).item=item('FishingRod_02_1',22)",
+        "unlocked=0",
+        "unlocked=7",
+    ],
+)
 def test_invalid_loadout_never_rebuilds_or_shrinks(lua, tmp_path, change):
     path = missing_journal(lua, tmp_path)
     lua.execute(change)
@@ -77,11 +82,20 @@ def test_invalid_loadout_never_rebuilds_or_shrinks(lua, tmp_path, change):
     assert not path.exists()
 
 
-@pytest.mark.parametrize("suffix,contents", [
-    ("", "{"), ("", "{}"), ("", "x" * (1024 * 1024 + 1)), (".bak", "{"), (".bak", "{}"),
-    ("pickaxe", '{"container":"40-1-2-3","pick":"old"}'), ("pickaxe.swap", "{}"),
-    (".tmp", None),
-], ids=["corrupt", "schema", "oversized", "bad-backup", "backup-schema", "legacy", "swap", "write-failure"])
+@pytest.mark.parametrize(
+    "suffix,contents",
+    [
+        ("", "{"),
+        ("", "{}"),
+        ("", "x" * (1024 * 1024 + 1)),
+        (".bak", "{"),
+        (".bak", "{}"),
+        ("pickaxe", '{"container":"40-1-2-3","pick":"old"}'),
+        ("pickaxe.swap", "{}"),
+        (".tmp", None),
+    ],
+    ids=["corrupt", "schema", "oversized", "bad-backup", "backup-schema", "legacy", "swap", "write-failure"],
+)
 def test_existing_evidence_or_failed_save_blocks_tool_rebuild(lua, tmp_path, suffix, contents):
     path = missing_journal(lua, tmp_path)
     if suffix.startswith("pickaxe"):
@@ -126,11 +140,14 @@ def test_new_layout_is_ready_on_first_inventory_read_even_without_selection(lua,
     assert json.loads(path.read_text())["container"] == "40-1-2-3"
 
 
-@pytest.mark.parametrize("record", [
-    {"container": "41-1-2-3", "slots": {}},
-    {"container": "40-1-2-3", "slots": {"7": "10-1-2-3/22-1-2-3"}},
-    {"container": "40-1-2-3", "slots": {}, "edit": {"home": 7, "other": 4, "after": "pick"}},
-])
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"container": "41-1-2-3", "slots": {}},
+        {"container": "40-1-2-3", "slots": {"7": "10-1-2-3/22-1-2-3"}},
+        {"container": "40-1-2-3", "slots": {}, "edit": {"home": 7, "other": 4, "after": "pick"}},
+    ],
+)
 def test_auto_creation_preserves_nonempty_or_foreign_journal(lua, tmp_path, record):
     start(lua, tmp_path)
     inventory(lua)
@@ -494,15 +511,18 @@ def test_full_grid_only_inactive_slot_and_reload(lua, tmp_path):
     """)
 
 
-@pytest.mark.parametrize("change", [
-    "loadout:Get(7).item=item('Other',667)",
-    "loadout:Get(4).item=item('Pickaxe_Steal',668)",
-    "loadout:Get(7).item=nil",
-    "loadout:Get(7).IsEmpty=function() error('unreadable') end",
-    "loadout.ItemSlotArray[10]=nil",
-    "unlocked=4",
-    "loadout:Get(2).item=pick",
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "loadout:Get(7).item=item('Other',667)",
+        "loadout:Get(4).item=item('Pickaxe_Steal',668)",
+        "loadout:Get(7).item=nil",
+        "loadout:Get(7).IsEmpty=function() error('unreadable') end",
+        "loadout.ItemSlotArray[10]=nil",
+        "unlocked=4",
+        "loadout:Get(2).item=pick",
+    ],
+)
 def test_changed_pair_blocks_selection_return_and_removal(lua, tmp_path, change):
     ready(lua, tmp_path)
     lua.execute("""
@@ -520,18 +540,28 @@ def test_changed_pair_blocks_selection_return_and_removal(lua, tmp_path, change)
     assert json.loads(next((tmp_path / "shared").glob("SmartUtilities_tools-*.json")).read_text())["swap"]["home"] == 7
 
 
-@pytest.mark.parametrize("change", [
-    "riding=true", "grappling=true", "fishing=true", "aiming=true",
-    "pc.isOpenConstructionMenu=true", "pc.bShowMouseCursor=true", "pc.Pawn.IsDead=function() return true end",
-    "selector.GetNowSelectedItemSlot=function() return nil end",
-    "pc.Pawn.ShooterComponent.GetHasWeapon=function() return nil end",
-    "signature={'RequestID','Froms','To'}",
-    "os.rename=function() return nil end",
-    "loadout:Get(4).IsEmpty=function() return nil end",
-    "loadout:Get(7).item=item('Pickaxe_Steal',123)",
-    ("local find=FindAllOf; function FindAllOf(n) if n=='EditableTextBox' then "
-     "return {obj({HasKeyboardFocus=function() return true end})} end return find(n) end"),
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "riding=true",
+        "grappling=true",
+        "fishing=true",
+        "aiming=true",
+        "pc.isOpenConstructionMenu=true",
+        "pc.bShowMouseCursor=true",
+        "pc.Pawn.IsDead=function() return true end",
+        "selector.GetNowSelectedItemSlot=function() return nil end",
+        "pc.Pawn.ShooterComponent.GetHasWeapon=function() return nil end",
+        "signature={'RequestID','Froms','To'}",
+        "os.rename=function() return nil end",
+        "loadout:Get(4).IsEmpty=function() return nil end",
+        "loadout:Get(7).item=item('Pickaxe_Steal',123)",
+        (
+            "local find=FindAllOf; function FindAllOf(n) if n=='EditableTextBox' then "
+            "return {obj({HasKeyboardFocus=function() return true end})} end return find(n) end"
+        ),
+    ],
+)
 def test_unsafe_start_never_moves(lua, tmp_path, change):
     ready(lua, tmp_path)
     lua.execute("choose(7,4)")
@@ -544,7 +574,7 @@ def test_interrupted_borrow_never_overrides_selection(lua, tmp_path, change):
     ready(lua, tmp_path)
     lua.execute('choose(7,4) press("Two","LeftAlt")')
     lua.execute(change)
-    lua.execute('settle() assert(swaps==2 and selections==0 and loadout:Get(4).item==pick)')
+    lua.execute("settle() assert(swaps==2 and selections==0 and loadout:Get(4).item==pick)")
 
 
 def test_legacy_marker_cannot_be_removed_automatically(lua, tmp_path):
@@ -607,13 +637,16 @@ def test_corrupt_mirror_is_preserved(lua, tmp_path):
     assert path.read_text() == "invalid"
 
 
-@pytest.mark.parametrize("damage", [
-    {"last_swap": {"home": 10}},
-    {"legacy": True},
-    {"edit": {"home": 7, "other": 8}},
-    {"slots": {"9": ""}},
-    {"swap": False},
-])
+@pytest.mark.parametrize(
+    "damage",
+    [
+        {"last_swap": {"home": 10}},
+        {"legacy": True},
+        {"edit": {"home": 7, "other": 8}},
+        {"slots": {"9": ""}},
+        {"swap": False},
+    ],
+)
 def test_inconsistent_tool_record_blocks_removal_and_is_preserved(lua, tmp_path, damage):
     ready(lua, tmp_path)
     path = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
@@ -622,18 +655,22 @@ def test_inconsistent_tool_record_blocks_removal_and_is_preserved(lua, tmp_path,
     lua.execute("disable_tools() settle() assert(loadout:Num()==10 and swaps==0)")
     assert path.read_text() == data
     store = lua.eval('require("SmartUtilities.tool_store")')
-    record, journal, err = store.load((tmp_path / "SmartUtilities").as_posix(), lua.table(world="a" * 32, player="0-0-0-1"))
+    record, journal, err = store.load(
+        (tmp_path / "SmartUtilities").as_posix(), lua.table(world="a" * 32, player="0-0-0-1")
+    )
     assert not record and not journal and err
 
 
-@pytest.mark.parametrize("change", [
-    "swap_signature={'RequestID','SlotA','PermissionA','SlotB','PermissionB'}",
-    """local lookup=StaticFindObject
+@pytest.mark.parametrize(
+    "change",
+    [
+        "swap_signature={'RequestID','SlotA','PermissionA','SlotB','PermissionB'}",
+        """local lookup=StaticFindObject
        function StaticFindObject(path)
            if path:find("RequestSwap_ToServer") then loadout:Get(4).item=item("Other",667) end
            return lookup(path)
        end""",
-    """local lookup=StaticFindObject
+        """local lookup=StaticFindObject
        function StaticFindObject(path)
            if path=="/Script/Pal.Default__PalUtility" then
                return obj({GetItemContainerManager=function()
@@ -642,7 +679,8 @@ def test_inconsistent_tool_record_blocks_removal_and_is_preserved(lua, tmp_path,
            end
            return lookup(path)
        end""",
-])
+    ],
+)
 def test_native_signature_and_endpoint_checks_precede_swap(lua, tmp_path, change):
     ready(lua, tmp_path)
     lua.execute('choose(7,4) loadout:Get(4).item=item("Other",666)')
@@ -728,10 +766,16 @@ def test_diagnostic_toast_requires_debug_and_preserves_native_bindings(lua, tmp_
     """)
 
 
-@pytest.mark.parametrize(("home", "name"), [
-    (6, "GrapplingGun4_Blueprint"), (7, "Pickaxe_Test"), (8, "Pickaxe_Steal"),
-    (8, "Axe_Recipe"), (9, "FishingRod_02_1_Schematic"),
-])
+@pytest.mark.parametrize(
+    ("home", "name"),
+    [
+        (6, "GrapplingGun4_Blueprint"),
+        (7, "Pickaxe_Test"),
+        (8, "Pickaxe_Steal"),
+        (8, "Axe_Recipe"),
+        (9, "FishingRod_02_1_Schematic"),
+    ],
+)
 def test_role_rejects_wrong_family_or_nonplayable_item(lua, tmp_path, home, name):
     ready(lua, tmp_path)
     lua.globals().bad_name, lua.globals().home = name, home
@@ -867,15 +911,18 @@ def test_reused_slot_after_reload_report_then_borrow(lua, tmp_path):
     assert record["swap"]["home"] == 6
 
 
-@pytest.mark.parametrize("change", [
-    "loadout:Get(9).item=item('FishingRod_02_1',705)",
-    "rod.StaticId='Axe_Steal'",
-    "loadout:Get(8).item=item('Axe_Steal',706)",
-    "loadout:Get(8).item.StaticId='Pickaxe_Steal'",
-    "unlocked=3",
-    "os.rename=function() return nil end",
-    "pc.Pawn.ShooterComponent.GetHasWeapon=function() return obj({GetItemId=function() return rod end}) end",
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "loadout:Get(9).item=item('FishingRod_02_1',705)",
+        "rod.StaticId='Axe_Steal'",
+        "loadout:Get(8).item=item('Axe_Steal',706)",
+        "loadout:Get(8).item.StaticId='Pickaxe_Steal'",
+        "unlocked=3",
+        "os.rename=function() return nil end",
+        "pc.Pawn.ShooterComponent.GetHasWeapon=function() return obj({GetItemId=function() return rod end}) end",
+    ],
+)
 def test_unverified_reused_slot_keeps_pending_return(lua, tmp_path, change):
     journal = interrupted_rod_return(lua, tmp_path)
     before = journal.read_bytes()
@@ -888,11 +935,14 @@ def test_unverified_reused_slot_keeps_pending_return(lua, tmp_path, change):
     assert journal.read_bytes() == before
 
 
-@pytest.mark.parametrize("change", [
-    "bag:Get(0).item=rod",
-    "loadout:Get(3).IsEmpty=function() error('unreadable') end",
-    "bag=nil",
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "bag:Get(0).item=rod",
+        "loadout:Get(3).IsEmpty=function() error('unreadable') end",
+        "bag=nil",
+    ],
+)
 def test_reused_slot_shortcut_requires_verified_inventory(lua, tmp_path, change):
     journal = interrupted_rod_return(lua, tmp_path)
     before = journal.read_bytes()
@@ -1001,15 +1051,18 @@ def test_manual_bag_return_report_is_read_only_then_shortcut_recovers(lua, tmp_p
     assert record["swap"]["home"] == 6 and set(record["slots"]) == {"6"}
 
 
-@pytest.mark.parametrize("change", [
-    "bag:Get(1).item=item('Pickaxe_Steal',991)",
-    "bag:Get(1).item.StaticId='Axe_Steal'",
-    "loadout:Get(2).item=item('Other',992)",
-    "loadout:Get(7).item=item('Pickaxe_Steal',993)",
-    "loadout:Get(6).item=item('GrapplingGun4',994)",
-    "unlocked=2",
-    "os.rename=function() return nil end",
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "bag:Get(1).item=item('Pickaxe_Steal',991)",
+        "bag:Get(1).item.StaticId='Axe_Steal'",
+        "loadout:Get(2).item=item('Other',992)",
+        "loadout:Get(7).item=item('Pickaxe_Steal',993)",
+        "loadout:Get(6).item=item('GrapplingGun4',994)",
+        "unlocked=2",
+        "os.rename=function() return nil end",
+    ],
+)
 def test_unverified_manual_return_keeps_entire_journal(lua, tmp_path, change):
     journal = borrow_into_empty_third_slot(lua, tmp_path)
     before = journal.read_bytes()
@@ -1300,7 +1353,8 @@ def test_multicutter_is_a_single_tool_with_two_compatible_homes(lua):
 @pytest.mark.parametrize("home,key,other", [(7, "Two", "Three"), (8, "Three", "Two")])
 def test_multicutter_shortcuts_preserve_physical_home_across_reloads(lua, tmp_path, home, key, other):
     ready(lua, tmp_path)
-    lua.execute("""
+    lua.execute(
+        """
         local home,key,other=...
         backpack()
         cutter=item("LaserMiningTool",711)
@@ -1322,7 +1376,11 @@ def test_multicutter_shortcuts_preserve_physical_home_across_reloads(lua, tmp_pa
         reload()
         choose(home,-2)
         assert(loadout:Get(home).item==cutter and bag:Get(1):IsEmpty())
-    """, home, key, other)
+    """,
+        home,
+        key,
+        other,
+    )
     record = json.loads(next((tmp_path / "shared").glob("SmartUtilities_tools-*.json")).read_text())
     assert record["version"] == 1 and set(record["slots"]) == {str(home)} and "swap" not in record
 

@@ -14,9 +14,7 @@ def new_runtime():
     runtime = LuaRuntime(unpack_returned_tuples=True)
     scripts_posix = SCRIPTS_DIR.as_posix()
     runtime.execute(f'package.path = "{SLIB.as_posix()}/Scripts/?.lua;{LIVE_TOOLS.as_posix()}/?.lua;" .. package.path')
-    runtime.execute(
-        f'package.path = "{scripts_posix}/?.lua;{scripts_posix}/?/init.lua;" .. package.path'
-    )
+    runtime.execute(f'package.path = "{scripts_posix}/?.lua;{scripts_posix}/?/init.lua;" .. package.path')
     return runtime
 
 

@@ -17,57 +17,103 @@ local interaction = hud.interactions()
 -- Only the visual Blueprint is passive. The outer IndicatorUI would bind another action.
 local function native_row(pc, layout, parent, attached)
     local row = widgets.blueprint(pc, INTERACT)
-    if not valid(row) or not valid(row.CanvasPanel_btn) or not valid(row.BP_PalTextBlock_C_101) then return end
+    if not valid(row) or not valid(row.CanvasPanel_btn) or not valid(row.BP_PalTextBlock_C_101) then
+        return
+    end
     local key = widgets.text(row.WidgetTree, "", 12, srgb(57, 65, 66), true)
     local base = widgets.border(row.WidgetTree, srgb(217, 247, 255), true)
-    if not valid(key) or not valid(base) then return end
-    if valid(row.KeyGuide) then row.KeyGuide:SetVisibility(collapsed) end
-    pcall(function() key:SetJustification(1) end)
+    if not valid(key) or not valid(base) then
+        return
+    end
+    if valid(row.KeyGuide) then
+        row.KeyGuide:SetVisibility(collapsed)
+    end
+    pcall(function()
+        key:SetJustification(1)
+    end)
     local key_base = widgets.add(row.CanvasPanel_btn, base, 7, 9, 34, 22, 4)
-    if not valid(key_base) or not valid(widgets.add(row.CanvasPanel_btn, key, 5, 9, 38, 22, 5)) then return end
+    if not valid(key_base) or not valid(widgets.add(row.CanvasPanel_btn, key, 5, 9, 38, 22, 5)) then
+        return
+    end
     row:SetVisibility(collapsed)
     local slot
     if attached then
         slot = parent:AddChildToVerticalBox(row)
     else
         slot = widgets.add(parent, row, 0, 0, width, 48, 1)
-        if valid(slot) then slot:SetAutoSize(true) end
+        if valid(slot) then
+            slot:SetAutoSize(true)
+        end
     end
-    if not valid(slot) then return end
+    if not valid(slot) then
+        return
+    end
     -- Designer defaults contain an opaque long-press flash and a blocked key.
-    pcall(function() row:AnmEvent_Reset_ForOpen() end)
-    pcall(function() row:SetVisibilityLongPushParts(2) end)
-    pcall(function() row:SetInteractable(true) end)
-    pcall(function() row:SetIsValidInteract(true) end)
-    pcall(function() row:AnmEvent_Open() end)
-    return { root = row, slot = slot, key = key, plate = base, key_base = key_base, panel = row.CanvasPanel_btn, label = row.BP_PalTextBlock_C_101,
-        layout = layout, native = true, attached = attached }
+    pcall(function()
+        row:AnmEvent_Reset_ForOpen()
+    end)
+    pcall(function()
+        row:SetVisibilityLongPushParts(2)
+    end)
+    pcall(function()
+        row:SetInteractable(true)
+    end)
+    pcall(function()
+        row:SetIsValidInteract(true)
+    end)
+    pcall(function()
+        row:AnmEvent_Open()
+    end)
+    return {
+        root = row,
+        slot = slot,
+        key = key,
+        plate = base,
+        key_base = key_base,
+        panel = row.CanvasPanel_btn,
+        label = row.BP_PalTextBlock_C_101,
+        layout = layout,
+        native = true,
+        attached = attached,
+    }
 end
 
 local function build(pc, caption, parent, attached)
     local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
     if valid(parent) then
         local row = native_row(pc, layout, parent, attached)
-        if row then return row end
+        if row then
+            return row
+        end
     end
     local lib = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
     local class = StaticFindObject("/Script/UMG.UserWidget")
-    if not valid(lib) or not valid(class) or not valid(layout) then return end
+    if not valid(lib) or not valid(class) or not valid(layout) then
+        return
+    end
     local root = lib:Create(pc, class, pc)
-    if not valid(root) or not valid(root.WidgetTree) then return end
+    if not valid(root) or not valid(root.WidgetTree) then
+        return
+    end
     local tree = root.WidgetTree
     local canvas = widgets.construct(tree, "/Script/UMG.CanvasPanel")
     local row = widgets.construct(tree, "/Script/UMG.CanvasPanel")
-    if not canvas or not row then return end
+    if not canvas or not row then
+        return
+    end
     tree.RootWidget = canvas
     local slot = widgets.add(canvas, row, 0, 0, width, height)
-    if not valid(slot) then return end
+    if not valid(slot) then
+        return
+    end
     local function rect(color, x, y, w, h, z)
         widgets.add(row, widgets.border(tree, color, true), x, y, w, h, z)
     end
     local blur = widgets.construct(tree, "/Script/UMG.BackgroundBlur")
     if blur then
-        pcall(function() blur:SetBlurStrength(6) end)
+        pcall(function()
+            blur:SetBlurStrength(6)
+        end)
         widgets.add(row, blur, 0, 0, width, height, 0)
     end
     rect(srgb(24, 34, 48, 0.58), 0, 0, width, height, 1)
@@ -83,27 +129,46 @@ local function build(pc, caption, parent, attached)
     widgets.add(row, plate, 10, 9, 36, 22, 2)
     local key = widgets.text(tree, caption, 12, srgb(57, 65, 66), true)
     local label = widgets.text(tree, "", 14, srgb(248, 251, 255), true)
-    if not key or not label then return end
-    pcall(function() key:SetJustification(1) end)
-    pcall(function() label:SetShadowOffset({ X = 1, Y = 1 }) end)
-    if not valid(widgets.add(row, key, 10, 10, 36, 22, 3))
-        or not valid(widgets.add(row, label, 70, 8, width - 72, 28, 3)) then return end
+    if not key or not label then
+        return
+    end
+    pcall(function()
+        key:SetJustification(1)
+    end)
+    pcall(function()
+        label:SetShadowOffset({ X = 1, Y = 1 })
+    end)
+    if
+        not valid(widgets.add(row, key, 10, 10, 36, 22, 3))
+        or not valid(widgets.add(row, label, 70, 8, width - 72, 28, 3))
+    then
+        return
+    end
     root:SetVisibility(collapsed)
     root:AddToViewport(15)
     return { root = root, slot = slot, label = label, key = key, layout = layout, panel = row, plate = plate }
 end
 
 function prompt.hide()
-    if ui and ui.claim then ui.claim:release() ui.claim = nil end
+    if ui and ui.claim then
+        ui.claim:release()
+        ui.claim = nil
+    end
     if ui and ui.visible and valid(ui.root) then
-        pcall(function() ui.root:SetVisibility(collapsed) end)
+        pcall(function()
+            ui.root:SetVisibility(collapsed)
+        end)
         ui.visible = false
     end
 end
 
 function prompt.reset()
     prompt.hide()
-    if ui and valid(ui.root) then pcall(function() ui.root:RemoveFromParent() end) end
+    if ui and valid(ui.root) then
+        pcall(function()
+            ui.root:RemoveFromParent()
+        end)
+    end
     ui, retry, warned = nil, nil, nil
     interaction = hud.interactions()
 end
@@ -114,12 +179,16 @@ function prompt.show(pc, target, lang, log, caption, controller)
         return
     end
     local ok, shown = pcall(function()
-        if not valid(pc) then return end
+        if not valid(pc) then
+            return
+        end
         local parent, attached, other = interaction:anchor(pc, target)
         local id = ue.address(parent)
         if ui and (ui.parent ~= id or ui.player ~= ue.address(pc) or not valid(ui.slot) or not valid(ui.root)) then
             prompt.hide()
-            if valid(ui.root) then ui.root:RemoveFromParent() end
+            if valid(ui.root) then
+                ui.root:RemoveFromParent()
+            end
             ui = nil
         end
         if not ui or not valid(ui.root) then
@@ -135,17 +204,32 @@ function prompt.show(pc, target, lang, log, caption, controller)
         end
         if not ui.attached and not ui.claim then
             ui.claim = hud.claim(valid(parent) and parent or pc, "reticle")
-            if not ui.claim then return end
+            if not ui.claim then
+                return
+            end
         end
         local far = target.distance and target.role ~= "rod" and target.distance > resource.reach_cm
         local label = t(lang, far and "aim_closer" or "draw_" .. (target.draw_kind or target.role))
         local gamepad = controller and not far
         local key = far and "…" or gamepad and "Y" or caption
         if ui.caption ~= label or ui.binding ~= key or ui.gamepad ~= gamepad then
-            ui.icon = input.keycap(pc, ui.panel, ui.key, ui.plate, ui.icon,
-                gamepad and "ChangeWeaponNext_GamePad", ui.native and 9 or 13, 5, 30)
+            ui.icon = input.keycap(
+                pc,
+                ui.panel,
+                ui.key,
+                ui.plate,
+                ui.icon,
+                gamepad and "ChangeWeaponNext_GamePad",
+                ui.native and 9 or 13,
+                5,
+                30
+            )
             ui.gamepad = gamepad
-            if ui.native then ui.root:SetInteractText(FText(label)) else ui.label:SetText(FText(label)) end
+            if ui.native then
+                ui.root:SetInteractText(FText(label))
+            else
+                ui.label:SetText(FText(label))
+            end
             ui.key:SetText(FText(key))
             ui.caption, ui.binding = label, key
             if ui.native then
@@ -164,36 +248,52 @@ function prompt.show(pc, target, lang, log, caption, controller)
             end
         end
         if ui.attached then
-            if not ui.visible then ui.root:SetVisibility(passive) end
+            if not ui.visible then
+                ui.root:SetVisibility(passive)
+            end
             ui.visible = true
             return true
         end
         -- ProjectWorldLocationToWidgetPosition already removed DPI from the point.
         local w, h = ue.viewport(ui.layout, pc)
-        if not w then return end
+        if not w then
+            return
+        end
         -- Keep the first impact stable until it leaves the view while the same target is still hit.
-        if ui.target ~= target or target.role == "rod" then ui.target, ui.point = target, target.point end
+        if ui.target ~= target or target.role == "rod" then
+            ui.target, ui.point = target, target.point
+        end
         local pos = ue.project(ui.layout, pc, ui.point, w, h)
         if not pos and ui.point ~= target.point then
             ui.point = target.point
             pos = ue.project(ui.layout, pc, ui.point, w, h)
         end
-        if not pos then return end
+        if not pos then
+            return
+        end
         local x = pos.X + 44
         local size = ui.width and ui.width > 0 and ui.width or width
         local line = ui.native and 48 or height
-        if x + size > w then x = pos.X - size - 44 end
+        if x + size > w then
+            x = pos.X - size - 44
+        end
         x = math.max(0, x)
         local y = math.max(0, math.min(h - line, pos.Y - line / 2))
         y = hud.avoid_interaction(other, x, y, size, line, h)
-        if y < 0 or y + line > h then return end
+        if y < 0 or y + line > h then
+            return
+        end
         ui.slot:SetPosition({ X = x, Y = y })
-        if not ui.visible then ui.root:SetVisibility(passive) end
+        if not ui.visible then
+            ui.root:SetVisibility(passive)
+        end
         ui.visible = true
         return true
     end)
     if not ok then
-        if not warned then log("Tool prompt unavailable: %s", tostring(shown)) end
+        if not warned then
+            log("Tool prompt unavailable: %s", tostring(shown))
+        end
         prompt.reset()
         retry, warned = 60, true
     elseif not shown then

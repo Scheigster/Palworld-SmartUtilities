@@ -772,10 +772,16 @@ def test_remapped_smart_mount_keeps_manual_tools_only(lua, tmp_path):
     """)
 
 
-@pytest.mark.parametrize("mesh", [
-    "Oak_White_Desktop_Field_3_001", "SM_Plant_Tree_Pine_Mature_01", "Spruce_Norway_Desktop_1_Forest",
-    "S_Dead_Tree_qlEtl_lod3", "Spruce_Norway_Desktop_3_Forest_001",
-])
+@pytest.mark.parametrize(
+    "mesh",
+    [
+        "Oak_White_Desktop_Field_3_001",
+        "SM_Plant_Tree_Pine_Mature_01",
+        "Spruce_Norway_Desktop_1_Forest",
+        "S_Dead_Tree_qlEtl_lod3",
+        "Spruce_Norway_Desktop_3_Forest_001",
+    ],
+)
 def test_foliage_base_component_equips_axe_and_distinguishes_trunks(lua, tmp_path, mesh):
     setup_aim(lua, tmp_path)
     lua.globals().mesh_name = mesh
@@ -829,17 +835,20 @@ def test_meteor_bone_and_crystal_nodes_show_prompt_and_equip_pickaxe(lua, tmp_pa
     """)
 
 
-@pytest.mark.parametrize("mesh", [
-    "BrokenTree01",
-    "SM_pal_b02_Mushroom_LargeA_Gradation",
-    "SM_pal_b02_Mushroom_Clusters_001_A_Gradation_Blue",
-    "SM_pal_b08_BigMashroom_01",
-    "SM_pln_Mushroom_11",
-    "Ginkgo_Biloba_Desktop_1_Field_001_Cherry",
-    "pal_b07_Ginkgo_Biloba_Desktop_1_Field_003_Red",
-    "Cypress_Italian_Hero_4_Field_002_snow",
-    "SM_pal_b00_bamboo_medium",
-])
+@pytest.mark.parametrize(
+    "mesh",
+    [
+        "BrokenTree01",
+        "SM_pal_b02_Mushroom_LargeA_Gradation",
+        "SM_pal_b02_Mushroom_Clusters_001_A_Gradation_Blue",
+        "SM_pal_b08_BigMashroom_01",
+        "SM_pln_Mushroom_11",
+        "Ginkgo_Biloba_Desktop_1_Field_001_Cherry",
+        "pal_b07_Ginkgo_Biloba_Desktop_1_Field_003_Red",
+        "Cypress_Italian_Hero_4_Field_002_snow",
+        "SM_pal_b00_bamboo_medium",
+    ],
+)
 def test_giant_mushrooms_and_additional_tree_families_equip_axe(lua, tmp_path, mesh):
     setup_prompt(lua, tmp_path)
     lua.globals().mesh_name = mesh
@@ -853,12 +862,15 @@ def test_giant_mushrooms_and_additional_tree_families_equip_axe(lua, tmp_path, m
     """)
 
 
-@pytest.mark.parametrize("mesh", [
-    "SM_pal_b05_grass_AncientMushroomGrass_A_01",
-    "SM_pal_b08_grass_AncientMushroomGrass_A_01",
-    "SM_pal_b07_grass_Lodenfel_Ash_Tree_Yellow",
-    "SM_pal_b07_SeaOfTrees_Ground_root_cluster",
-])
+@pytest.mark.parametrize(
+    "mesh",
+    [
+        "SM_pal_b05_grass_AncientMushroomGrass_A_01",
+        "SM_pal_b08_grass_AncientMushroomGrass_A_01",
+        "SM_pal_b07_grass_Lodenfel_Ash_Tree_Yellow",
+        "SM_pal_b07_SeaOfTrees_Ground_root_cluster",
+    ],
+)
 def test_grass_and_ground_root_foliage_do_not_trigger_axe(lua, tmp_path, mesh):
     setup_aim(lua, tmp_path)
     lua.globals().mesh_name = mesh
@@ -878,7 +890,8 @@ def test_multicutter_prompt_and_draw_use_the_same_physical_slot(lua, tmp_path, h
     lua.execute('require("config").debug = true')
     lua.execute('require("config").language="fr"')
     setup_prompt(lua, tmp_path)
-    lua.execute("""
+    lua.execute(
+        """
         local home,kind,other=...
         backpack()
         local cutter=item("LaserMiningTool",811)
@@ -902,7 +915,11 @@ def test_multicutter_prompt_and_draw_use_the_same_physical_slot(lua, tmp_path, h
         frames() press("LeftAlt") settle() frames() report()
         assert(loadout:Get(index).item==cutter and overlay.visibility==1)
         assert(toast:find("Découpeur multi-plasma déjà en main",1,true),toast)
-    """, home, resource, other)
+    """,
+        home,
+        resource,
+        other,
+    )
 
 
 def test_native_multicutter_suppresses_both_prompts_and_draws(lua, tmp_path):

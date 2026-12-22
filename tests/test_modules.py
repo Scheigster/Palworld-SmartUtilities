@@ -119,9 +119,7 @@ def test_native_party_does_not_restore_stale_assignments_after_disable(lua, tmp_
     scripts = setup_host(lua, tmp_path)
     lua.globals().main = (scripts / "main.lua").as_posix()
     path = tmp_path / "shared/SmartUtilities_state_store.json"
-    path.write_text(json.dumps({"a"*32: {"0-0-0-1": {
-        "base": 5, "slots": {"ground_mount": "8-1-2-3"}
-    }}}))
+    path.write_text(json.dumps({"a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3"}}}}))
     lua.execute("""
         party=container(5)
         party:Get(0).pal=combat
@@ -130,4 +128,4 @@ def test_native_party_does_not_restore_stale_assignments_after_disable(lua, tmp_
         timers[900]()
         assert(party:Num()==5 and box:Get(0).pal==wolf)
     """)
-    assert not json.loads(path.read_text())["a"*32]["0-0-0-1"]["slots"]
+    assert not json.loads(path.read_text())["a" * 32]["0-0-0-1"]["slots"]

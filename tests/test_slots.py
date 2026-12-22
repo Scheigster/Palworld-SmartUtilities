@@ -30,7 +30,7 @@ def test_hybrid_and_variant_gear_respect_exact_character_id(lua):
     assert not classify.accepts(pal, "ground_mount", cfg)
     assert classify.accepts(pal, "flying_mount", cfg)
     for prefix in ("GYM_", "RAID_", "PREDATOR_"):
-        assert classify.accepts(lua.table(species_id=prefix+"Eagle"), "glider", cfg)
+        assert classify.accepts(lua.table(species_id=prefix + "Eagle"), "glider", cfg)
     assert not classify.accepts(lua.table(species_id="PinkCat"), "ground_mount", cfg)
     assert classify.accepts(lua.table(species_id="Unknown", ride_marker=True, fly=True), "flying_mount", cfg)
 
@@ -98,6 +98,7 @@ def test_smart_mount_priority_and_double_tap(lua):
 
 def test_mirror_is_scoped_and_corruption_is_preserved(lua, tmp_path):
     import json
+
     store = require_mod(lua, "SmartUtilities.state_store")
     path = tmp_path / "state_store.json"
     assert store.save(str(path), "w1", "player", 5, lua.table(glider="ga"))
@@ -115,8 +116,7 @@ def test_invalid_mirror_records_never_overwrite_another_world(lua, tmp_path):
 
     store = require_mod(lua, "SmartUtilities.state_store")
     path = tmp_path / "state_store.json"
-    for fields in ({"base": "5"}, {"slots": {"glider": ""}},
-                   {"slots": {"glider": "x", "ground_mount": "x"}}):
+    for fields in ({"base": "5"}, {"slots": {"glider": ""}}, {"slots": {"glider": "x", "ground_mount": "x"}}):
         data = json.dumps({"world": {"player": {"base": 5, "slots": {}, **fields}}})
         path.write_text(data)
         assert store.load(str(path), "world", "player") is None
@@ -127,10 +127,16 @@ def test_invalid_mirror_records_never_overwrite_another_world(lua, tmp_path):
 def test_ui_displays_tower_progress_and_filters_by_localized_name(lua):
     cfg = require_mod(lua, "config")
     ui = require_mod(lua, "SmartUtilities.view_model")
-    state = lua.table(owned=lua.table(), party=lua.table(), box=lua.table_from([
-        lua.table(species_id="Eagle", species_name="Galeclaw", display_name="Cloud", stable_id="a"),
-        lua.table(species_id="Garm", display_name="Cloud", stable_id="b"),
-    ]))
+    state = lua.table(
+        owned=lua.table(),
+        party=lua.table(),
+        box=lua.table_from(
+            [
+                lua.table(species_id="Eagle", species_name="Galeclaw", display_name="Cloud", stable_id="a"),
+                lua.table(species_id="Garm", display_name="Cloud", stable_id="b"),
+            ]
+        ),
+    )
     assert "? / 2" in ui.rows(cfg, state, "en")[4].detail
     state.towers = 1
     assert "1 / 2" in ui.rows(cfg, state, "fr")[4].detail

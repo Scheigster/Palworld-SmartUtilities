@@ -95,9 +95,7 @@ def load(folder):
         if m["IsDir"]
     }
     guid = data["TestingsGuid"]
-    return {"guid": guid, "save": hashes("SaveFiles"), "mods": mods, "markers": recorded}, folder / (
-        "save-" + guid
-    )
+    return {"guid": guid, "save": hashes("SaveFiles"), "mods": mods, "markers": recorded}, folder / ("save-" + guid)
 
 
 def verify(folder, guid, config=None):

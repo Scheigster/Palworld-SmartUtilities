@@ -10,16 +10,26 @@ return require("SLib.pal_picker").new({
     get_context = adapter.get_context,
     box_preview = adapter.box_preview,
     party_preview = adapter.party_preview,
-    origin = function(cell, pick) return cell.row.role.key == pick.role.key end,
-    icon = function(panel, pick, ...) return style.role_icon(panel, pick.role.key, ...) end,
+    origin = function(cell, pick)
+        return cell.row.role.key == pick.role.key
+    end,
+    icon = function(panel, pick, ...)
+        return style.role_icon(panel, pick.role.key, ...)
+    end,
     action = function(ui, pick, row)
-        if row.pal.expedition then return t(ui.lang, "expedition") end
-        return nil, function() ui.submit("assign", pick, row.pal) end
+        if row.pal.expedition then
+            return t(ui.lang, "expedition")
+        end
+        return nil, function()
+            ui.submit("assign", pick, row.pal)
+        end
     end,
     columns = function(pick)
         local key = pick.role.key
         local speed = key == "water_mount" and "box_swim" or key == "glider" and "box_glide" or "box_speed"
-        return { { key = "speed", label = speed },
-            { key = "reserve", label = key == "glider" and "box_rank" or "box_stamina" } }
+        return {
+            { key = "speed", label = speed },
+            { key = "reserve", label = key == "glider" and "box_rank" or "box_stamina" },
+        }
     end,
 })

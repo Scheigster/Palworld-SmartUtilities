@@ -22,33 +22,47 @@ function hud.install(cfg, log)
         if request and ue.address(request.row) == ue.address(row) and ue.valid(row) then
             return request:refresh()
         end
-        if request then request:release() end
+        if request then
+            request:release()
+        end
         saved[i] = anchors.hide(row)
         return saved[i] ~= nil
     end
     local function sync(ctx, guide)
         if not ctx or not cfg.block_utility_mount_attacks or not adapter.on_utility_mount(ctx, cfg.base_party_size) then
-            if current or reported then restore() end
+            if current or reported then
+                restore()
+            end
             return
         end
         if guide then
-            if not owned(guide, ctx.pc) then return end
-            if current and ue.address(current) ~= ue.address(guide) then restore() end
+            if not owned(guide, ctx.pc) then
+                return
+            end
+            if current and ue.address(current) ~= ue.address(guide) then
+                restore()
+            end
         elseif current and not owned(current, ctx.pc) then
             restore()
         end
         current = guide or current or find_guide(ctx.pc)
         if not current then
-            if not reported then log("Mount HUD: waiting for the local skill guide") end
+            if not reported then
+                log("Mount HUD: waiting for the local skill guide")
+            end
             reported = "waiting"
             return
         end
         local hidden = 0
         for i = 1, 3 do
             local ok, invisible = pcall(hide_row, i)
-            if ok and invisible then hidden = hidden + 1 end
+            if ok and invisible then
+                hidden = hidden + 1
+            end
         end
-        if reported ~= hidden and (cfg.debug or hidden < 3) then log("Mount HUD: %d/3 attack rows hidden", hidden) end
+        if reported ~= hidden and (cfg.debug or hidden < 3) then
+            log("Mount HUD: %d/3 attack rows hidden", hidden)
+        end
         reported = hidden
     end
     local mounted, dismounted
@@ -60,12 +74,16 @@ function hud.install(cfg, log)
         end
         if not dismounted then
             dismounted = pcall(RegisterHook, guide_class .. ":OnGetoff", function(self)
-                if current and ue.address(current) == ue.address(ue.unwrap(self)) then restore() end
+                if current and ue.address(current) == ue.address(ue.unwrap(self)) then
+                    restore()
+                end
             end)
         end
         return mounted and dismounted
     end
-    if not register() then pcall(NotifyOnNewObject, guide_class, register) end
+    if not register() then
+        pcall(NotifyOnNewObject, guide_class, register)
+    end
     return sync
 end
 

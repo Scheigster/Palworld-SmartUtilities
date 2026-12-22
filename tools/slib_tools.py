@@ -1,4 +1,5 @@
 """Locate the SLib and Palworld-Mods checkouts for offline tools, never deployed mods."""
+
 import os
 from pathlib import Path
 import sys

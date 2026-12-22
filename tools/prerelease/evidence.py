@@ -39,9 +39,7 @@ class Report:
         if self.report.resolve() != self.report:
             raise ValueError("Linked report")
         if not self.report.exists():
-            self.report.write_text(
-                "# Smart Utilities pre-release\n\n**Verdict** — INCOMPLETE\n", encoding="utf-8"
-            )
+            self.report.write_text("# Smart Utilities pre-release\n\n**Verdict** — INCOMPLETE\n", encoding="utf-8")
         with self.lock, self.report.open("a", encoding="utf-8") as file:
             file.write("\n| Check | Result | Seconds | Evidence |\n|---|---|---:|---|\n")
 

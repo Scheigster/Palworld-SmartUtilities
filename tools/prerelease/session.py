@@ -46,9 +46,7 @@ class Session:
         self.identity = self.key = ""
 
     def navigate(self, command, targets=(), **options):
-        state = driver.navigate(
-            self.config, self.driver.step, command, targets, self.driver.restart, **options
-        )
+        state = driver.navigate(self.config, self.driver.step, command, targets, self.driver.restart, **options)
         if command in ("load", "reload", "restart"):
             self.identity = ""
             self.key = state["session"]
@@ -92,8 +90,7 @@ class Session:
         ]
         path = lua((Path(__file__).parent / "probe.lua").resolve().as_posix())
         result = self.driver.call(
-            f"assert(os.time() < {int(time.time()) + 6}); "
-            f"return assert(loadfile({path}))({','.join(map(lua, args))})"
+            f"assert(os.time() < {int(time.time()) + 6}); return assert(loadfile({path}))({','.join(map(lua, args))})"
         )
         if result["key"] != self.key:
             raise ValueError("Unexpected player")

@@ -6,11 +6,17 @@ end
 return function(pc, body)
     local utility = StaticFindObject("/Script/Pal.Default__PalUtility")
     local class = StaticFindObject("/Script/Pal.PalDialogParameterDialog")
-    if not valid(utility) or not valid(class) then return end
+    if not valid(utility) or not valid(class) then
+        return
+    end
     local hud = utility:GetHUDService(pc)
-    if not valid(hud) then return end
+    if not valid(hud) then
+        return
+    end
     local param = StaticConstructObject(class, hud, 0, 0, 0, nil, false, false, nil)
-    if not valid(param) then return end
+    if not valid(param) then
+        return
+    end
     -- Native Yes/No dialog, negative by default, centered message.
     param:SetParameters(FText(body), 1, true, 1)
     utility:DialogWithParameter(pc, param)

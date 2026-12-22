@@ -24,17 +24,21 @@ def load_party(lua, scripts, setup=""):
 
 def test_missing_pal_journal_recognizes_unlocked_party_in_place(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
-    logs = load_party(lua, scripts, """
+    logs = load_party(
+        lua,
+        scripts,
+        """
         require("config").require_saddle=true
         party:Get(7).pal=pal(12,"JetDragon")
-    """)
+    """,
+    )
     assert "Unrecognized slots" not in logs and "JSON mirror unavailable" not in logs
     assert "Rebuilt missing Pal journal" in logs
     lua.execute("assert(not toast and party:Get(5).pal==wolf and box:Get(0):IsEmpty())")
     path = tmp_path / "shared/SmartUtilities_state_store.json"
-    assert json.loads(path.read_text()) == {"a" * 32: {"0-0-0-1": {
-        "base": 5, "slots": {"ground_mount": "8-1-2-3", "flying_mount": "12-1-2-3"}
-    }}}
+    assert json.loads(path.read_text()) == {
+        "a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3", "flying_mount": "12-1-2-3"}}}
+    }
     assert [p.name for p in scripts.parent.iterdir()] == ["Scripts"]
 
 
@@ -46,7 +50,8 @@ def test_missing_pal_journal_rebuilds_each_world_once(lua, tmp_path):
     first = path.read_bytes()
 
     def switch(world, occupant):
-        return lua.execute("""
+        return lua.execute(
+            """
             local world, occupant = ...
             FindFirstOf("PalGameInstance").GetSelectedWorldSaveDirectoryName=function() return world end
             party:Get(5).pal=occupant
@@ -54,7 +59,10 @@ def test_missing_pal_journal_rebuilds_each_world_once(lua, tmp_path):
             timers[900]()
             assert(party:Get(5).pal==occupant and box:Get(0):IsEmpty())
             return table.concat(logs)
-        """, world, occupant)
+        """,
+            world,
+            occupant,
+        )
 
     second = lua.eval('pal(18,"Garm")')
     logs = switch("b" * 32, second)
@@ -88,13 +96,16 @@ def test_pal_rebuild_keeps_other_players_in_the_same_world(lua, tmp_path, backup
     assert json.loads(path.read_bytes()) == {"a" * 32: expected}
 
 
-@pytest.mark.parametrize("primary,contents", [
-    ("{", json.dumps(OTHER_WORLD)),
-    (json.dumps(OTHER_WORLD), "{"),
-    (json.dumps(OTHER_WORLD), '{"world":{"player":{}}}'),
-    (json.dumps(OTHER_WORLD), json.dumps({"a" * 32: {"0-0-0-1": {"base": 5, "slots": {}}}})),
-    (json.dumps(OTHER_WORLD), json.dumps({"c" * 32: {"0-0-0-1": {"base": 5, "slots": {"glider": "31-1-2-3"}}}})),
-])
+@pytest.mark.parametrize(
+    "primary,contents",
+    [
+        ("{", json.dumps(OTHER_WORLD)),
+        (json.dumps(OTHER_WORLD), "{"),
+        (json.dumps(OTHER_WORLD), '{"world":{"player":{}}}'),
+        (json.dumps(OTHER_WORLD), json.dumps({"a" * 32: {"0-0-0-1": {"base": 5, "slots": {}}}})),
+        (json.dumps(OTHER_WORLD), json.dumps({"c" * 32: {"0-0-0-1": {"base": 5, "slots": {"glider": "31-1-2-3"}}}})),
+    ],
+)
 def test_pal_rebuild_preserves_damaged_or_conflicting_journals(lua, tmp_path, primary, contents):
     scripts = setup_host(lua, tmp_path)
     path = tmp_path / "shared/SmartUtilities_state_store.json"
@@ -121,19 +132,28 @@ def pal_journal(tmp_path, request):
     assert not path.with_suffix(".json.bak").exists()
 
 
-@pytest.mark.parametrize("setup,warning", [
-    ('require("config").debug_unlock_all=false', "Unrecognized slots"),
-    ('party:Get(5).pal=pal(9,"PinkCat")', "Unrecognized slots"),
-    ("party:Get(1).pal=wolf", "Unrecognized slots"),
-    ("box:Get(1).pal=wolf", "Unrecognized slots"),
-    ("""box:Get(1).pal=wolf
-        box:Get(1).GetHandle=function() error("unreadable Pal") end""", "Unrecognized slots"),
-    ("""local extra=party:Get(8)
+@pytest.mark.parametrize(
+    "setup,warning",
+    [
+        ('require("config").debug_unlock_all=false', "Unrecognized slots"),
+        ('party:Get(5).pal=pal(9,"PinkCat")', "Unrecognized slots"),
+        ("party:Get(1).pal=wolf", "Unrecognized slots"),
+        ("box:Get(1).pal=wolf", "Unrecognized slots"),
+        (
+            """box:Get(1).pal=wolf
+        box:Get(1).GetHandle=function() error("unreadable Pal") end""",
+            "Unrecognized slots",
+        ),
+        (
+            """local extra=party:Get(8)
         party.SlotArray[9]=nil
         function extra:Setup() end
-        function StaticConstructObject() return extra end""", "Unrecognized slots"),
-    ('require("config").base_party_size=6', "Party size conflict"),
-])
+        function StaticConstructObject() return extra end""",
+            "Unrecognized slots",
+        ),
+        ('require("config").base_party_size=6', "Party size conflict"),
+    ],
+)
 def test_missing_pal_journal_refuses_unverified_party(lua, tmp_path, pal_journal, setup, warning):
     scripts = setup_host(lua, tmp_path)
     logs = load_party(lua, scripts, setup)
@@ -141,13 +161,19 @@ def test_missing_pal_journal_refuses_unverified_party(lua, tmp_path, pal_journal
     lua.execute("assert(party:Get(5).pal and box:Get(0):IsEmpty())")
 
 
-@pytest.mark.parametrize("suffix,contents", [
-    ("", "{"), ("", '{"world":{"player":{}}}'), ("", "{}"),
-    ("", '{"world":{}}'),
-    ("", json.dumps(OTHER_WORLD | {"a" * 32: {"0-0-0-1": {"base": 5, "slots": {}}}})),
-    ("", json.dumps(OTHER_WORLD | {"a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "99-1-2-3"}}}})),
-    (".bak", "{"), (".bak", '{"world":{"player":{}}}'),
-])
+@pytest.mark.parametrize(
+    "suffix,contents",
+    [
+        ("", "{"),
+        ("", '{"world":{"player":{}}}'),
+        ("", "{}"),
+        ("", '{"world":{}}'),
+        ("", json.dumps(OTHER_WORLD | {"a" * 32: {"0-0-0-1": {"base": 5, "slots": {}}}})),
+        ("", json.dumps(OTHER_WORLD | {"a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "99-1-2-3"}}}})),
+        (".bak", "{"),
+        (".bak", '{"world":{"player":{}}}'),
+    ],
+)
 def test_invalid_or_explicit_pal_journal_never_adopts_unknown_assignments(lua, tmp_path, suffix, contents):
     scripts = setup_host(lua, tmp_path)
     path = tmp_path / "shared/SmartUtilities_state_store.json"
@@ -171,10 +197,9 @@ def test_pal_rebuild_requires_successful_save(lua, tmp_path, pal_journal):
 def test_restoring_party_reuses_migrated_journal_path(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
     legacy = scripts.parent / "state_store.json"
-    legacy.write_text(json.dumps({
-        "a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3"}}}
-    }))
-    lua.execute("""
+    legacy.write_text(json.dumps({"a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3"}}}}))
+    lua.execute(
+        """
         local storage = require("SmartUtilities.storage")
         local migrate = storage.migrate
         migrations = 0
@@ -185,7 +210,9 @@ def test_restoring_party_reuses_migrated_journal_path(lua, tmp_path):
         dofile(...)
         timers[900]()
         assert(party:Get(5).pal == wolf)
-    """, (scripts / "main.lua").as_posix())
+    """,
+        (scripts / "main.lua").as_posix(),
+    )
     assert lua.globals().migrations == 1
     assert (tmp_path / "shared/SmartUtilities_state_store.json.bak").is_file()
 
@@ -217,9 +244,7 @@ def test_new_journals_live_in_shared_and_leave_mod_dir_clean(lua, tmp_path):
     """)
     mod_dir = tmp_path / "SmartUtilities"
     shared = tmp_path / "shared"
-    assert sorted(p.relative_to(mod_dir).as_posix() for p in mod_dir.rglob("*") if p.is_file()) == [
-        "Scripts/main.lua"
-    ]
+    assert sorted(p.relative_to(mod_dir).as_posix() for p in mod_dir.rglob("*") if p.is_file()) == ["Scripts/main.lua"]
     assert (shared / f"SmartUtilities_tools-{'a' * 32}-0-0-0-1.json").is_file()
 
 
@@ -305,9 +330,7 @@ def test_end_to_end_migration_for_state_and_tool_journals(lua, tmp_path):
     shared = tmp_path / "shared"
     shared.rmdir()
     state_legacy = mod_dir / "state_store.json"
-    state_legacy.write_text(json.dumps({
-        "a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3"}}}
-    }))
+    state_legacy.write_text(json.dumps({"a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3"}}}}))
     tool_name = f"tools-{'a' * 32}-0-0-0-1.json"
     tool_legacy = mod_dir / tool_name
     tool_legacy.write_text(json.dumps({"version": 1, "container": "40-1-2-3", "slots": {}}))

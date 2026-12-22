@@ -186,13 +186,16 @@ def test_network_fallback_requires_the_local_controller(host, owner):
     assert host.eval('require("SmartUtilities.ue4ss_adapter").get_context() ~= nil') == (owner == "pc")
 
 
-@pytest.mark.parametrize("change", [
-    "pc.HasAuthority=function() return false end",
-    "pc.IsLocalPlayerController=function() return false end",
-    "pc.PlayerState.GetPlayerUId=function() return {A=0,B=0,C=0,D=0} end",
-    "FindFirstOf('PalGameInstance').GetSelectedWorldSaveDirectoryName=function() return '' end",
-    "FindFirstOf('PalGameInstance').GetSelectedWorldSaveDirectoryName=function() return string.rep('a',33) end",
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "pc.HasAuthority=function() return false end",
+        "pc.IsLocalPlayerController=function() return false end",
+        "pc.PlayerState.GetPlayerUId=function() return {A=0,B=0,C=0,D=0} end",
+        "FindFirstOf('PalGameInstance').GetSelectedWorldSaveDirectoryName=function() return '' end",
+        "FindFirstOf('PalGameInstance').GetSelectedWorldSaveDirectoryName=function() return string.rep('a',33) end",
+    ],
+)
 def test_unidentified_player_cannot_start_a_session(host, change):
     host.execute(change)
     host.execute("""
@@ -262,8 +265,11 @@ def test_restore_duplicate_instance_blocks_entire_plan_and_warns(host, tmp_path)
     import json
 
     path = tmp_path / "shared/SmartUtilities_state_store.json"
-    path.write_text(json.dumps({"a"*32: {"0-0-0-1": {"base": 5,
-        "slots": {"ground_mount": "8-1-2-3", "flying_mount": "12-1-2-3"}}}}))
+    path.write_text(
+        json.dumps(
+            {"a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3", "flying_mount": "12-1-2-3"}}}}
+        )
+    )
     host.execute("""
         local flyer=party:Get(7).pal
         box=container(3)

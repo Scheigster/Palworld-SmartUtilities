@@ -256,6 +256,7 @@ def test_progression_reads_essential_items_and_distinct_tower_flags(lua):
         assert(state.owned.SkillUnlock_Garm and state.towers == 2)
     """)
 
+
 def test_summon_restores_combat_selection_even_when_activation_fails(lua):
     lua.execute("""
         local adapter = require("SmartUtilities.ue4ss_adapter")
@@ -271,7 +272,9 @@ def test_summon_restores_combat_selection_even_when_activation_fails(lua):
 @pytest.mark.parametrize("old_config", [False, True])
 def test_startup_preserves_party_size_and_retires_num8_with_old_configs(lua, old_config):
     if old_config:
-        lua.execute("package.loaded.config = {base_party_size=5, poc_extra_slots=2, pickaxe_poc=true, shrink_hotkey='NUM_ZERO'}")
+        lua.execute(
+            "package.loaded.config = {base_party_size=5, poc_extra_slots=2, pickaxe_poc=true, shrink_hotkey='NUM_ZERO'}"
+        )
     lua.execute("""
         setting = {IsValid=function() return true end, OtomoSlotNum=5}
         function FindAllOf(name) if name=="PalGameSetting" then return {setting} end return {} end
@@ -295,7 +298,6 @@ def test_startup_preserves_party_size_and_retires_num8_with_old_configs(lua, old
     assert set(lua.globals().bindings.keys()) == expected
     assert lua.globals().read_alt is not None
     lua.globals().tick()
-
 
 
 def test_missing_setting_and_notification_api_do_not_report_startup_success(lua):

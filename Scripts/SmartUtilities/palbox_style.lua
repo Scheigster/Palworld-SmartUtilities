@@ -12,9 +12,13 @@ local ROLE_ICONS = {
 
 local function role_icon(ui, key, cx, cy, tint)
     local icon = ROLE_ICONS[key]
-    if not icon then return false end
+    if not icon then
+        return false
+    end
     local image = image_for(ui, SKILL_ICON .. icon.id, tint)
-    if not image then return false end
+    if not image then
+        return false
+    end
     local x, y = cx + icon.dx - icon.size / 2, cy + icon.dy - icon.size / 2
     return valid(add(ui.panel, image, x, y, icon.size, icon.size, 3))
 end

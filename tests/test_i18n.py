@@ -6,13 +6,28 @@ from conftest import require_mod
 LOCALES = "de en es es-MX fr id it ja ko pl pt-BR ru th tr vi zh-Hans zh-Hant".split()
 
 
-@pytest.mark.parametrize(("culture", "expected"), [
-    ("zh-Hans", "zh-Hans"), ("zh_CN", "zh-Hans"), ("zh", "zh-Hans"),
-    ("zh-Hant", "zh-Hant"), ("zh-TW", "zh-Hant"), ("zh_HK", "zh-Hant"),
-    ("zh-MO", "zh-Hant"), ("zh-Hans-HK", "zh-Hans"), ("zh-Hant-CN", "zh-Hant"),
-    ("fr-FR", "fr"), ("de-DE", "de"), ("xx", "en"), ("es_MX", "es-MX"),
-    ("es-ES", "es"), ("es-419", "es-MX"), ("pt", "pt-BR"), ("pt_BR", "pt-BR"),
-])
+@pytest.mark.parametrize(
+    ("culture", "expected"),
+    [
+        ("zh-Hans", "zh-Hans"),
+        ("zh_CN", "zh-Hans"),
+        ("zh", "zh-Hans"),
+        ("zh-Hant", "zh-Hant"),
+        ("zh-TW", "zh-Hant"),
+        ("zh_HK", "zh-Hant"),
+        ("zh-MO", "zh-Hant"),
+        ("zh-Hans-HK", "zh-Hans"),
+        ("zh-Hant-CN", "zh-Hant"),
+        ("fr-FR", "fr"),
+        ("de-DE", "de"),
+        ("xx", "en"),
+        ("es_MX", "es-MX"),
+        ("es-ES", "es"),
+        ("es-419", "es-MX"),
+        ("pt", "pt-BR"),
+        ("pt_BR", "pt-BR"),
+    ],
+)
 def test_auto_language_without_darn_menu(lua, tmp_path, culture, expected):
     menu = require_mod(lua, "SmartUtilities.darn_menu")
     _, _, issue, refresh = menu.open(tmp_path.as_posix(), lua.table(), print, lambda: culture)
@@ -125,8 +140,9 @@ def test_native_shortcuts_and_manual_language_follow_table_availability(lua, men
     _, _, _, refresh = menu.open(root.as_posix(), lua.table(), print, lambda: culture)
 
     def fields():
-        return {opt.path: opt for section in lua.globals().published.sections.values()
-                for opt in section.options.values()}
+        return {
+            opt.path: opt for section in lua.globals().published.sections.values() for opt in section.options.values()
+        }
 
     refresh(lua.eval("{One={Jump=true,RidingSkill1=true}}"))
     assert fields()["language"].label == "Language"
@@ -157,8 +173,9 @@ def test_menu_republishes_for_live_overrides_and_automatic_changes(lua, menu_pro
     assert issue is None and lua.globals().published is None
 
     def fields():
-        return {opt.path: opt for section in lua.globals().published.sections.values()
-                for opt in section.options.values()}
+        return {
+            opt.path: opt for section in lua.globals().published.sections.values() for opt in section.options.values()
+        }
 
     assert refresh(lua.eval("{One={Jump=true},Two={SphereChange=true}}")) == "zh-Hans"
     assert fields()["language"].label == "语言"

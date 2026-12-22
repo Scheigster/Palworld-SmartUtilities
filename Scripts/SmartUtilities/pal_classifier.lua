@@ -9,7 +9,9 @@ end
 
 -- Palbox entries generally have no live actor. Keep exact variant exceptions ahead of family defaults.
 register("glider", "Eagle FlyingManta NegativeOctopus WindChimes")
-register("ground_mount", [[
+register(
+    "ground_mount",
+    [[
     Boar Alpaca Garm Deer Kirin FlameBuffalo NaughtyCat MopKing PurpleSpider KingAlpaca FlowerDinosaur
     Serpent_Ground FengyunDeeper GrassMammoth FeatherOstrich FireKirin ThunderDog IceDeer GrassPanda
     SakuraSaurus Manticore TropicalOstrich Plesiosaur GhostBeast MushroomDragon WeaselDragon_Fire
@@ -17,14 +19,22 @@ register("ground_mount", [[
     GrassGolem SumoDog GoldenHorse WhiteDeer IceSeal_Ground AmaterasuWolf NightBlueHorse BlueThunderHorse
     Umihebi_Fire WhiteShieldDragon SaintCentaur BlackCentaur VolcanoDragon_Ice LegendDeer
     SnowTigerBeastman CubeTurtle_Neutral DomeArmorDragon
-]], true)
+]],
+    true
+)
 register("ground_mount", "WeaselDragon IceSeal SakuraSaurus_Water LazyDragon LotusDragon", true, true)
 register("water_mount", "Serpent BlueDragon GhostAnglerfish Umihebi PoseidonOrca KingSunfish", false, true)
 register("water_mount", "IceNarwhal", true, true)
-register("flying_mount", [[
+register(
+    "flying_mount",
+    [[
     HawkBird FairyDragon BirdDragon HadesBird ThunderBird RedArmorBird SkyDragon BlackMetalDragon
     Suzaku MoonQueen Horus ThunderFluffyBird DarkMechaDragon GhostDragon JetDragon ThiefBird
-]], false, false, true)
+]],
+    false,
+    false,
+    true
+)
 register("flying_mount", "BlackGriffon IceHorse", true, false, true)
 register("flying_mount", "KingWhale FairyDragon_Water Suzaku_Water BlueSkyDragon", false, true, true)
 
@@ -43,17 +53,25 @@ function classifier.accepts(pal, key, cfg)
     if not primary and pal.ride_marker then
         primary = pal.fly and "flying_mount" or pal.swim and "water_mount" or "ground_mount"
     end
-    if primary == key then return true end
-    if not primary or primary == "glider" or not cfg.allow_hybrid_mounts then return false end
+    if primary == key then
+        return true
+    end
+    if not primary or primary == "glider" or not cfg.allow_hybrid_mounts then
+        return false
+    end
     local flag = ({ ground_mount = "walk", water_mount = "swim", flying_mount = "fly" })[key]
     return flag ~= nil and (profile[flag] == true or pal[flag] == true)
 end
 
 function classifier.missing_saddle(pal, owned, cfg)
     local id, profile = identity(pal, cfg)
-    if profile.primary == "glider" or profile.saddle == false then return nil end
+    if profile.primary == "glider" or profile.saddle == false then
+        return nil
+    end
     local gear = profile.saddle or pal.saddle or ("SkillUnlock_" .. id)
-    if owned[gear] ~= true and owned[gear:lower()] ~= true then return gear end
+    if owned[gear] ~= true and owned[gear:lower()] ~= true then
+        return gear
+    end
 end
 
 function classifier.saddled(pal, owned, cfg)

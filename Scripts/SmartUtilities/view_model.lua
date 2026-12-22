@@ -9,9 +9,13 @@ local view = {}
 function view.describe(cfg, state, lang, pal, role)
     local species = pal.species_name or pal.species_id
     local name = pal.display_name
-    if name ~= species then name = name .. " (" .. species .. ")" end
+    if name ~= species then
+        name = name .. " (" .. species .. ")"
+    end
     local detail = t(lang, "level", pal.level or 0)
-    if pal.dead then detail = detail .. "  ·  " .. t(lang, "ko") end
+    if pal.dead then
+        detail = detail .. "  ·  " .. t(lang, "ko")
+    end
     local missing
     if role.mount then
         missing = classifier.missing_saddle(pal, state.owned, cfg)
@@ -26,44 +30,68 @@ function view.rows(cfg, state, lang)
         local pal = manager.find(state.party, slots.index(role.key, cfg.base_party_size))
         local unlocked = policy.unlocked(role, cfg.progression, state)
         local name, detail, missing = t(lang, "empty"), ""
-        if pal then name, detail, missing = view.describe(cfg, state, lang, pal, role) end
+        if pal then
+            name, detail, missing = view.describe(cfg, state, lang, pal, role)
+        end
         if not unlocked then
             local progress = state.towers and t(lang, "towers", state.towers, role.towers)
                 or (t(lang, "no_progress") .. "  ·  ? / " .. role.towers)
-            if not pal then name = t(lang, "locked") end
+            if not pal then
+                name = t(lang, "locked")
+            end
             detail = (pal and detail .. "\n" or "") .. progress
         end
-        rows[#rows + 1] = { role = role, name = name, detail = detail, unlocked = unlocked, pal = pal,
-            missing_saddle = missing }
+        rows[#rows + 1] = {
+            role = role,
+            name = name,
+            detail = detail,
+            unlocked = unlocked,
+            pal = pal,
+            missing_saddle = missing,
+        }
     end
     return rows
 end
 
 function view.search(choices, query)
-    if query == "" then return choices end
+    if query == "" then
+        return choices
+    end
     local found, term = {}, query:lower()
     for _, row in ipairs(choices) do
         local pal = row.pal
         local text = table.concat({ pal.display_name, pal.species_id, pal.species_name or "" }, " "):lower()
-        if text:find(term, 1, true) then found[#found + 1] = row end
+        if text:find(term, 1, true) then
+            found[#found + 1] = row
+        end
     end
     return found
 end
 
 function view.sort_choices(rows, column, ascending)
     local function value(row)
-        if column == "name" then return row.pal.display_name:lower() end
+        if column == "name" then
+            return row.pal.display_name:lower()
+        end
         return row[column]
     end
     table.sort(rows, function(a, b)
         local left, right = value(a), value(b)
         if left ~= right then
-            if not left or not right then return right == nil end
-            if ascending then return left < right end
+            if not left or not right then
+                return right == nil
+            end
+            if ascending then
+                return left < right
+            end
             return left > right
         end
-        if a.speed ~= b.speed then return (a.speed or 0) > (b.speed or 0) end
-        if a.reserve ~= b.reserve then return (a.reserve or 0) > (b.reserve or 0) end
+        if a.speed ~= b.speed then
+            return (a.speed or 0) > (b.speed or 0)
+        end
+        if a.reserve ~= b.reserve then
+            return (a.reserve or 0) > (b.reserve or 0)
+        end
         return a.pal.slot_index < b.pal.slot_index
     end)
 end
@@ -73,16 +101,25 @@ function view.choices(cfg, state, key, column, ascending)
     local counts = {}
     for _, pal in ipairs(state.box) do
         local id = pal.stable_id
-        if id then counts[id] = (counts[id] or 0) + 1 end
+        if id then
+            counts[id] = (counts[id] or 0) + 1
+        end
     end
     for _, pal in ipairs(state.box) do
         local reason = manager.validate(key, pal, cfg, state, false)
         if counts[pal.stable_id] == 1 and (not reason or reason == "expedition") then
-            if state.read_travel then state.read_travel(pal) end
+            if state.read_travel then
+                state.read_travel(pal)
+            end
             local speed, reserve = travel.values(pal, key)
             local speed_fraction, reserve_fraction = travel.fractions(key, speed, reserve)
-            rows[#rows + 1] = { pal = pal, speed = speed, reserve = reserve,
-                speed_fraction = speed_fraction, reserve_fraction = reserve_fraction }
+            rows[#rows + 1] = {
+                pal = pal,
+                speed = speed,
+                reserve = reserve,
+                speed_fraction = speed_fraction,
+                reserve_fraction = reserve_fraction,
+            }
         end
     end
     view.sort_choices(rows, column or "speed", ascending)

@@ -1,4 +1,5 @@
 """Replay the private 'full' solo fixture through Slate on the isolated test desktop."""
+
 import argparse
 import ctypes
 import json
@@ -58,9 +59,10 @@ def inventory(call, log):
 
 def check_bindings(bindings):
     for action, key in [("SphereChange", "A"), ("ThrowObject", "MiddleMouseButton")]:
-        assert any(row["Key"]["KeyName"] == key and
-                   all(row[k] is False for k in ("bAlt", "bCmd", "bCtrl", "bShift"))
-                   for row in bindings[action]), action
+        assert any(
+            row["Key"]["KeyName"] == key and all(row[k] is False for k in ("bAlt", "bCmd", "bCtrl", "bShift"))
+            for row in bindings[action]
+        ), action
 
 
 def throw(call):
@@ -122,8 +124,7 @@ def main():
     log = config.ue4ss / "UE4SS.log"
     world = config.worlds["full"]["guid"]
     script = Path(__file__).with_suffix(".lua")
-    paths = ";".join((mods / name / "Scripts/?.lua").as_posix()
-                     for name in ("SLib", "SpherePouch", "SmartUtilities"))
+    paths = ";".join((mods / name / "Scripts/?.lua").as_posix() for name in ("SLib", "SpherePouch", "SmartUtilities"))
     prefix = f"local paths={json.dumps(paths + ';', ensure_ascii=False)} "
     prefix += "if not package.path:find(paths, 1, true) then package.path=paths..package.path end "
     d = driver.Driver(config, [])
@@ -135,6 +136,7 @@ def main():
         assert b"[SU-Observe] session=start mode=exotic" in log.read_bytes()
         ctypes.windll.user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
         import win32gui
+
         desk = desktop.open_desktop()
 
         session = ""

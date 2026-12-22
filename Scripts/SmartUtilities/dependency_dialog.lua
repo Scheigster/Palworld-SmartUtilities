@@ -10,11 +10,15 @@ local urls = {
 
 function dialog.choices(root, close)
     local folder = root:match("[^/\\]+$"):lower()
-    if folder == "palworldsmartutilities" then return steam, close end
+    if folder == "palworldsmartutilities" then
+        return steam, close
+    end
     if folder == "smartutilities" then
         local path = root .. "/../../../../ManagedMods/SLib/InstallManifest.json"
         local file = io.open(path, "r")
-        if not file then return nexus, close end
+        if not file then
+            return nexus, close
+        end
         local manifest = file:read("a")
         file:close()
         if manifest and manifest:match('"WorkshopId"%s*:%s*3859254147%f[%D]') then
@@ -31,22 +35,32 @@ end
 
 local function visible(class)
     for _, widget in ipairs(FindAllOf(class) or {}) do
-        if valid(widget) and widget:IsVisible() then return widget end
+        if valid(widget) and widget:IsVisible() then
+            return widget
+        end
     end
 end
 
 local function title_menu()
-    if visible("WBP_LoadingScreen_C") or visible("WBP_LoadingScreen_Transition_C") then return end
+    if visible("WBP_LoadingScreen_C") or visible("WBP_LoadingScreen_Transition_C") then
+        return
+    end
     local menu = visible("WBP_TitleMenu_C")
-    if not menu then return end
+    if not menu then
+        return
+    end
     local button, pc = menu.WBP_Title_MenuButton_StartLocalGame, menu:GetOwningPlayer()
-    if valid(button) and button:IsVisible() and button:GetIsEnabled() and valid(pc) then return menu, pc end
+    if valid(button) and button:IsVisible() and button:GetIsEnabled() and valid(pc) then
+        return menu, pc
+    end
 end
 
 local function guarded(fn)
     return function(...)
         local ok, err = pcall(fn, ...)
-        if not ok then print("[SmartUtilities] SLib warning failed: " .. tostring(err) .. "\n") end
+        if not ok then
+            print("[SmartUtilities] SLib warning failed: " .. tostring(err) .. "\n")
+        end
     end
 end
 
@@ -65,31 +79,51 @@ local function listen(menu, pc, widget, param, left, right)
         hooks = {}
     end
     local function matches(current)
-        return valid(current) and current:GetAddress() == widget_id and valid(current.Parameter)
+        return valid(current)
+            and current:GetAddress() == widget_id
+            and valid(current.Parameter)
             and current.Parameter:GetAddress() == param_id
     end
     local function bind(event, url)
-        if not url then return end
+        if not url then
+            return
+        end
         local path = click:format(event)
-        hooks[path] = { RegisterHook(path, guarded(function(context)
-            if finished or not matches(context:get()) then return end
-            finished = true
-            ExecuteInGameThreadWithDelay(1, guarded(function()
-                cleanup()
-                local title, owner = title_menu()
-                if not title or title:GetAddress() ~= title_id or owner:GetAddress() ~= player_id then return end
-                local system = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
-                if valid(system) then
-                    system:LaunchURL(url)
-                    print("[SmartUtilities] Requested SLib download page: " .. url .. "\n")
-                end
-            end))
-        end)) }
+        hooks[path] = {
+            RegisterHook(
+                path,
+                guarded(function(context)
+                    if finished or not matches(context:get()) then
+                        return
+                    end
+                    finished = true
+                    ExecuteInGameThreadWithDelay(
+                        1,
+                        guarded(function()
+                            cleanup()
+                            local title, owner = title_menu()
+                            if not title or title:GetAddress() ~= title_id or owner:GetAddress() ~= player_id then
+                                return
+                            end
+                            local system = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+                            if valid(system) then
+                                system:LaunchURL(url)
+                                print("[SmartUtilities] Requested SLib download page: " .. url .. "\n")
+                            end
+                        end)
+                    )
+                end)
+            ),
+        }
     end
     local check
     check = guarded(function()
-        if finished then return end
-        if not matches(visible("WBP_PalDialog_C")) then return cleanup() end
+        if finished then
+            return
+        end
+        if not matches(visible("WBP_PalDialog_C")) then
+            return cleanup()
+        end
         ExecuteInGameThreadWithDelay(500, check)
     end)
     ExecuteInGameThreadWithDelay(500, check)
@@ -104,7 +138,9 @@ function dialog.show(root, reason, installed, required)
         local menu, pc = title_menu()
         if not menu or visible("WBP_PalDialog_C") then
             attempts = attempts + 1
-            if attempts < 480 then ExecuteInGameThreadWithDelay(250, show) end
+            if attempts < 480 then
+                ExecuteInGameThreadWithDelay(250, show)
+            end
             return
         end
         local culture = StaticFindObject("/Script/Engine.Default__KismetInternationalizationLibrary")
@@ -117,11 +153,17 @@ function dialog.show(root, reason, installed, required)
             body = body .. "\n" .. text.back:format(game_text.dialog_label("back") or strings.back)
         end
         local param = native_dialog(pc, body)
-        if not param then return end
+        if not param then
+            return
+        end
         local widget = visible("WBP_PalDialog_C")
-        if not widget or not valid(widget.Parameter) or widget.Parameter:GetAddress() ~= param:GetAddress() then return end
+        if not widget or not valid(widget.Parameter) or widget.Parameter:GetAddress() ~= param:GetAddress() then
+            return
+        end
         local popup = widget.WBP_CommonPopupWindow
-        if not valid(popup) then return end
+        if not valid(popup) then
+            return
+        end
         popup:OverrideLeftButtonText(FText(left))
         popup:OverrideRightButtonText(FText(right))
         listen(menu, pc, widget, param, left, right)

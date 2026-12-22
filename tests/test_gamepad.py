@@ -228,7 +228,8 @@ def test_y_during_keyboard_preview_keeps_the_suggestion_until_a_real_hold(lua, t
 @pytest.mark.parametrize("change", ["lost", "different_resource", "different_tree", "missing_tool"])
 def test_y_cancels_a_stale_suggestion_on_release(lua, tmp_path, change):
     setup_direct_prompt(lua, tmp_path)
-    lua.execute("""
+    lua.execute(
+        """
         local change=...
         toggle("Two")
         target=tree frames()
@@ -240,13 +241,16 @@ def test_y_cancels_a_stale_suggestion_on_release(lua, tmp_path, change):
         elseif change=="missing_tool" then loadout:Get(8).item=nil end
         controls(false,false,80) settle()
         assert(not swap_guard and index==7 and selections==1)
-    """, change)
+    """,
+        change,
+    )
 
 
 @pytest.mark.parametrize("case", ["empty_slot", "multicutter", "no_target", "aiming", "palette"])
 def test_y_leaves_native_controls_available_with_a_tool_in_hand(lua, tmp_path, case):
     setup_direct_prompt(lua, tmp_path)
-    lua.execute("""
+    lua.execute(
+        """
         local case=...
         if case=="multicutter" then
             backpack()
@@ -268,7 +272,9 @@ def test_y_leaves_native_controls_available_with_a_tool_in_hand(lua, tmp_path, c
         assert(not swap_guard)
         wheel=false controls(false,case=="aiming") settle()
         assert(not swap_guard and index==7 and selections==1)
-    """, case)
+    """,
+        case,
+    )
 
 
 def test_aimed_tap_leaves_weapon_change_to_palworld(lua, tmp_path):
@@ -347,11 +353,15 @@ def test_playable_grapple_follows_lt_and_returns_after_rt(lua, tmp_path):
     """)
 
 
-@pytest.mark.parametrize("gesture", [
-    "aimed=true hold_y()",
-    "aimed=true controls(false,true) assert(aimed and not aim_guard) hold_y()",
-    "controls(true,false) wheel=true controls(true,false) hold_y() wheel=false",
-], ids=["simultaneous", "aim-first", "palette"])
+@pytest.mark.parametrize(
+    "gesture",
+    [
+        "aimed=true hold_y()",
+        "aimed=true controls(false,true) assert(aimed and not aim_guard) hold_y()",
+        "controls(true,false) wheel=true controls(true,false) hold_y() wheel=false",
+    ],
+    ids=["simultaneous", "aim-first", "palette"],
+)
 def test_grapple_chord_takes_over_aim_and_restores_weapon(lua, tmp_path, gesture):
     from test_grapple_aim import setup_grapple
 

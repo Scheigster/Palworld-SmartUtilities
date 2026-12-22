@@ -5,7 +5,9 @@ local function export(root, name)
 end
 
 local function enable(root, name)
-    local ok, ready = pcall(function() return export(root, name)(true) end)
+    local ok, ready = pcall(function()
+        return export(root, name)(true)
+    end)
     return ok and ready
 end
 
@@ -16,7 +18,9 @@ end
 local function connect(root, cfg)
     assert(export(root, "start")(true), "native initialization failed")
     local slot = export(root, "combat_slot")
-    for _ = 1, cfg.base_party_size do slot() end
+    for _ = 1, cfg.base_party_size do
+        slot()
+    end
 
     local missing, updates = {}, {}
     local function register(name, option, on, off, refresh)
@@ -28,19 +32,25 @@ local function connect(root, cfg)
             return block, allow, sync
         end)
         if not ok then
-            missing[#missing+1] = name
+            missing[#missing + 1] = name
             return false
         end
         if not clear then
-            if cfg[option] then apply() end
+            if cfg[option] then
+                apply()
+            end
             return true
         end
         local previous
-        updates[#updates+1] = function()
+        updates[#updates + 1] = function()
             local action = cfg[option] and apply or clear
-            if previous == action then return end
+            if previous == action then
+                return
+            end
             action()
-            if replay and previous then replay() end
+            if replay and previous then
+                replay()
+            end
             previous = action
         end
         return true
@@ -51,7 +61,9 @@ local function connect(root, cfg)
     register("orders", "force_utility_peaceful_order", "force_peace", "allow_combat")
     register("work", "block_utility_work", "block_work", "allow_work", "refresh_work")
     local function update()
-        for _, apply in ipairs(updates) do apply() end
+        for _, apply in ipairs(updates) do
+            apply()
+        end
     end
     update()
     return update, #missing > 0 and table.concat(missing, ", ") or nil, attacks
@@ -59,7 +71,9 @@ end
 
 function combat.open(root, cfg)
     local ok, update, missing, attacks = pcall(connect, root, cfg)
-    if ok then return update, missing, attacks end
+    if ok then
+        return update, missing, attacks
+    end
     return nil, tostring(update)
 end
 

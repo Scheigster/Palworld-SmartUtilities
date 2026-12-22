@@ -5,7 +5,9 @@ function log.write(fmt, ...)
 end
 
 function log.debug(fmt, ...)
-    if log.verbose then log.write(fmt, ...) end
+    if log.verbose then
+        log.write(fmt, ...)
+    end
 end
 
 return log

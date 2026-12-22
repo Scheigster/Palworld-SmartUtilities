@@ -15,13 +15,17 @@ assert(event("ready"), "Unsupported image, desktop, world or thread")
 local page = require("SLib.inventory_layout").find_page(pc)
 local s = assert(a.tool_snapshot(ctx, true))
 local lib = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
-local session = table.concat({ctx.token, ctx.controller_id, ctx.pawn_id, s.id, s.bag_id}, "|")
-if action ~= "setup" then assert(session == original, "Player or containers changed") end
+local session = table.concat({ ctx.token, ctx.controller_id, ctx.pawn_id, s.id, s.bag_id }, "|")
+if action ~= "setup" then
+    assert(session == original, "Player or containers changed")
+end
 if action == "setup" then
     assert(not a.menu_open(ctx) and not pc.bShowMouseCursor)
     assert(s.size == 10 and s.items[0].name == "Pickaxe_Steal" and s.items[7].name == "LaserMiningTool")
     assert(s.items[6].name == "GrapplingGun4" and s.items[-2].empty)
-    if s.index == 0 then pc:OnPressedWeaponNextButtonKeyboard() end
+    if s.index == 0 then
+        pc:OnPressedWeaponNextButtonKeyboard()
+    end
     return session
 elseif action == "open" then
     assert(not a.menu_open(ctx) and s.index == 1)
@@ -36,12 +40,18 @@ elseif action == "open" then
     return true
 end
 
-if action == "stock" or action == "bindings" or action == "a_down" or action == "a_up"
-    or action == "middle_down" or action == "middle_up" then
+if
+    action == "stock"
+    or action == "bindings"
+    or action == "a_down"
+    or action == "a_up"
+    or action == "middle_down"
+    or action == "middle_up"
+then
     assert(not page and not a.menu_open(ctx) and not pc.bShowMouseCursor)
     if action == "bindings" then
         local bindings = {}
-        for _, name in ipairs({"SphereChange", "ThrowObject"}) do
+        for _, name in ipairs({ "SphereChange", "ThrowObject" }) do
             local entries = {}
             pc.PlayerInput:GetActionMappingByName(FName(name), entries)
             bindings[name] = entries
@@ -51,22 +61,31 @@ if action == "stock" or action == "bindings" or action == "a_down" or action == 
             assert(c.world == world and pouch.pouch_solo(c))
             return "slate"
         end)
-        for _, item in ipairs(v.bag) do assert(not require("SLib.spheres").by_id[item.id]) end
+        for _, item in ipairs(v.bag) do
+            assert(not require("SLib.spheres").by_id[item.id])
+        end
         assert(v.child[8].id == "PalSphere_Exotic" and v.child[8].count == 1)
         return bindings
     end
-    if action ~= "stock" then return event(action) end
+    if action ~= "stock" then
+        return event(action)
+    end
     local shots = {}
     for _, actor in ipairs(FindAllOf("BP_PalSphere_ThrowObject_Exotic_C") or {}) do
-        shots[#shots+1] = tostring(assert(ue.address(actor)))
+        shots[#shots + 1] = tostring(assert(ue.address(actor)))
     end
     local shooter = ctx.pawn.ShooterComponent
     local held = shooter:GetHasWeapon()
-    return { selected = a.current_sphere(ctx), aim = shooter:IsAiming(),
+    return {
+        selected = a.current_sphere(ctx),
+        aim = shooter:IsAiming(),
         held = ue.valid(held) and held:GetFName():ToString() or "-",
-        pouch = assert(require("SpherePouch.stock")(ctx)), smart = assert(a.sphere_inventory(ctx, true)).counts,
-        shots = shots, key = pc:IsInputKeyDown({KeyName=FName("A")}),
-        middle = pc:IsInputKeyDown({KeyName=FName("MiddleMouseButton")}) }
+        pouch = assert(require("SpherePouch.stock")(ctx)),
+        smart = assert(a.sphere_inventory(ctx, true)).counts,
+        shots = shots,
+        key = pc:IsInputKeyDown({ KeyName = FName("A") }),
+        middle = pc:IsInputKeyDown({ KeyName = FName("MiddleMouseButton") }),
+    }
 end
 
 assert(page and page:IsActivated() and s.index == 1 and s.size == 10)
@@ -76,14 +95,22 @@ if action == "inspect" then
     local items = {}
     for i = -s.bag_size, s.size - 1 do
         local item = assert(s.items[i])
-        if item.id then items[tostring(i)] = item.id
+        if item.id then
+            items[tostring(i)] = item.id
         elseif item.occupied then
-            local slot = s.bag:Get(-i-1)
+            local slot = s.bag:Get(-i - 1)
             items[tostring(i)] = slot:GetItemId().StaticId:ToString() .. ":" .. slot:GetStackCount()
-        else assert(item.empty or (i >= 0 and item.name == "-")) end
+        else
+            assert(item.empty or (i >= 0 and item.name == "-"))
+        end
     end
-    return { count = count, items = items, lift = assert(model):IsLift(), home = home,
-        drag = lib:IsDragDropping() }
+    return {
+        count = count,
+        items = items,
+        lift = assert(model):IsLift(),
+        home = home,
+        drag = lib:IsDragDropping(),
+    }
 end
 if action == "release" then
     event("neutral")
@@ -109,7 +136,9 @@ elseif action == "cancel_right" or action == "equip" then
     assert(a.drag_source(b, s) == -2 and b.IsEnableQuickEquip)
     event("right_down")
     local disabled = not b.IsEnableQuickEquip
-    if action == "cancel_right" then event("neutral") end
+    if action == "cancel_right" then
+        event("neutral")
+    end
     event("right_up")
     assert(disabled and b.IsEnableQuickEquip, "QuickEquip was not suspended and restored")
 elseif action == "cancel_drag" or action == "swap" then
@@ -119,7 +148,9 @@ elseif action == "cancel_drag" or action == "swap" then
     event("cross")
     event("pickaxe")
     local dragging = lib:IsDragDropping()
-    if action == "cancel_drag" then event("neutral") end
+    if action == "cancel_drag" then
+        event("neutral")
+    end
     event("left_up")
     assert(dragging and not lib:IsDragDropping())
 else

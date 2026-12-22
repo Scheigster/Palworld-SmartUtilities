@@ -1,37 +1,66 @@
 local action, expected = ...
 assert(not next(UEB.streams()) and #(FindAllOf("PalItemContainerManager") or {}) == 0)
-local function valid(o) return o and o:IsValid() end
+local function valid(o)
+    return o and o:IsValid()
+end
 local function visible(cls)
     local found
     for _, w in ipairs(FindAllOf(cls) or {}) do
-        if valid(w) and w:IsVisible() then assert(not found) found=w end
+        if valid(w) and w:IsVisible() then
+            assert(not found)
+            found = w
+        end
     end
     return found
 end
 local function text_of(obj)
-    if not valid(obj) then return nil end
-    local ok, t = pcall(function() return obj:GetText():ToString() end)
-    if ok then return t end
+    if not valid(obj) then
+        return nil
+    end
+    local ok, t = pcall(function()
+        return obj:GetText():ToString()
+    end)
+    if ok then
+        return t
+    end
     return nil
 end
 local function read_dialog()
     local d = visible("WBP_PalDialog_C")
-    if not d then return { visible = false } end
+    if not d then
+        return { visible = false }
+    end
     local p = d.WBP_CommonPopupWindow
     local msg = nil
     if valid(d.Parameter) then
-        local ok, m = pcall(function() return d.Parameter.Message:ToString() end)
-        if ok then msg = m end
+        local ok, m = pcall(function()
+            return d.Parameter.Message:ToString()
+        end)
+        if ok then
+            msg = m
+        end
     end
     local left, right = nil, nil
     if valid(p) then
-        if valid(p.WBP_CommonButton_L) then left = text_of(p.WBP_CommonButton_L.Text_Main) or text_of(p.WBP_CommonButton_L.BP_PalTextBlock_C_0) end
-        if valid(p.WBP_CommonButton_R) then right = text_of(p.WBP_CommonButton_R.Text_Main) or text_of(p.WBP_CommonButton_R.BP_PalTextBlock_C_0) end
-        if not left and valid(p.Text_Left) then left = text_of(p.Text_Left) end
-        if not right and valid(p.Text_Right) then right = text_of(p.Text_Right) end
+        if valid(p.WBP_CommonButton_L) then
+            left = text_of(p.WBP_CommonButton_L.Text_Main) or text_of(p.WBP_CommonButton_L.BP_PalTextBlock_C_0)
+        end
+        if valid(p.WBP_CommonButton_R) then
+            right = text_of(p.WBP_CommonButton_R.Text_Main) or text_of(p.WBP_CommonButton_R.BP_PalTextBlock_C_0)
+        end
+        if not left and valid(p.Text_Left) then
+            left = text_of(p.Text_Left)
+        end
+        if not right and valid(p.Text_Right) then
+            right = text_of(p.Text_Right)
+        end
         if not left then
-            local ok, lb = pcall(function() return p.WBP_CommonButton:GetText() end)
-            if ok and lb then left = lb:ToString() end
+            local ok, lb = pcall(function()
+                return p.WBP_CommonButton:GetText()
+            end)
+            if ok and lb then
+                left = lb:ToString()
+            end
         end
     end
     return {
@@ -45,30 +74,40 @@ local function read_dialog()
 end
 
 assert(visible("WBP_TitleMenu_C"))
-if expected then assert(read_dialog().addr == expected, "Dialog changed") end
+if expected then
+    assert(read_dialog().addr == expected, "Dialog changed")
+end
 if action == "inspect" then
     return read_dialog()
 elseif action == "click_left" then
     local info = read_dialog()
     local d = visible("WBP_PalDialog_C")
-    if not d then return { ok = false, reason = "no_dialog" } end
+    if not d then
+        return { ok = false, reason = "no_dialog" }
+    end
     d:BndEvt__WBP_PalDialog_WBP_CommonPopupWindow_K2Node_ComponentBoundEvent_2_OnClickedLeftButton__DelegateSignature()
     return { ok = true, before = info }
 elseif action == "click_right" then
     local info = read_dialog()
     local d = visible("WBP_PalDialog_C")
-    if not d then return { ok = false, reason = "no_dialog" } end
+    if not d then
+        return { ok = false, reason = "no_dialog" }
+    end
     d:BndEvt__WBP_PalDialog_WBP_CommonPopupWindow_K2Node_ComponentBoundEvent_3_OnClickedRightButton__DelegateSignature()
     return { ok = true, before = info }
 elseif action == "back" then
     local info = read_dialog()
     local d = visible("WBP_PalDialog_C")
-    if not d then return { ok = false, reason = "no_dialog" } end
+    if not d then
+        return { ok = false, reason = "no_dialog" }
+    end
     d:OnCancelAction()
     return { ok = true, before = info }
 elseif action == "open_quit" then
     local m = visible("WBP_TitleMenu_C")
-    if not m then return { ok = false, reason = "no_title" } end
+    if not m then
+        return { ok = false, reason = "no_title" }
+    end
     local found = nil
     m:GetClass():ForEachFunction(function(fn)
         local name = fn:GetFName():ToString()

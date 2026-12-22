@@ -7,9 +7,11 @@ from test_pickaxe import ready
 def setup_grapple(lua, tmp_path, *, full=True, contextual=False, direct=False):
     if direct:
         from test_direct_tools import direct_loadout
+
         direct_loadout(lua, tmp_path)
     elif contextual:
         from test_context_tools import setup_aim
+
         setup_aim(lua, tmp_path)
     else:
         ready(lua, tmp_path)
@@ -285,8 +287,15 @@ def test_quick_taps_and_the_second_hold_cancel_only_the_pending_mount(lua, tmp_p
     """)
 
 
-@pytest.mark.parametrize("blocked", ["riding=true", "function pc.Pawn:IsSwimming() return true end",
-    "loadout:Get(6).item=nil", "press('One','LeftAlt') settle() aimed=true"])
+@pytest.mark.parametrize(
+    "blocked",
+    [
+        "riding=true",
+        "function pc.Pawn:IsSwimming() return true end",
+        "loadout:Get(6).item=nil",
+        "press('One','LeftAlt') settle() aimed=true",
+    ],
+)
 def test_unavailable_grapple_does_not_replace_manual_aim_or_mount_actions(lua, tmp_path, blocked):
     setup_grapple(lua, tmp_path)
     lua.execute(blocked)

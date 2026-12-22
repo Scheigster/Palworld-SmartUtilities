@@ -112,9 +112,7 @@ def persistence(s, data):
     )
     initial = s.scenario("wait-save") / "source"
     reference = archives.inventory(initial, s.world, s.config.oodle)
-    live_autosave.verify_party(
-        list(party), live_autosave.party_ids(*archives.decode(initial, s.world, s.config.oodle))
-    )
+    live_autosave.verify_party(list(party), live_autosave.party_ids(*archives.decode(initial, s.world, s.config.oodle)))
     folder = s.scenario("party-reload")  # Includes sealed replay and a fresh return save.
     after = data["after"] = s.call("snapshot")
     require((party, box, workers) == occupants(after), "Party, storage or workers changed")
@@ -124,9 +122,7 @@ def persistence(s, data):
         saved = archives.inventory(folder / stage, s.world, s.config.oodle)
         delta = data[stage + "_delta"] = archives.changes(reference, saved)
         require(not delta, f"Inventory changed at {stage}")
-    data["live_delta"] = archives.changes(
-        reference, {"world": s.world["guid"], "inventory": returned["inventory"]}
-    )
+    data["live_delta"] = archives.changes(reference, {"world": s.world["guid"], "inventory": returned["inventory"]})
     require(not data["live_delta"], "Return save differs from live inventory")
     data["journals_after"] = journals(s)
     require(data["journals_after"] == data["journals_before"], "Inspect journal changes on reload")
@@ -135,9 +131,7 @@ def persistence(s, data):
 def quick(s, data, args):
     s.slate()
     start = data["original"] = s.call("inventory")
-    require(
-        start.get("pick") and start.get("bag") and start["pick"] != start["bag"], "Need two distinct picks"
-    )
+    require(start.get("pick") and start.get("bag") and start["pick"] != start["bag"], "Need two distinct picks")
     require(args.viewport, "Supply the verified viewport width and height")
     w, h = args.viewport
     require(w > 0 and w * 9 == h * 16, "Expected 16:9")
@@ -151,9 +145,7 @@ def quick(s, data, args):
         previous = current
         current = wait_until(
             lambda: s.call("inventory"),
-            lambda r, previous=previous: (
-                r.get("bag") == previous["pick"] and r.get("pick") == previous["bag"]
-            ),
+            lambda r, previous=previous: r.get("bag") == previous["pick"] and r.get("pick") == previous["bag"],
         )
         trace.append(current)
         require(current["page"] == start["page"] and current["quick"], "QuickEquip or page changed")

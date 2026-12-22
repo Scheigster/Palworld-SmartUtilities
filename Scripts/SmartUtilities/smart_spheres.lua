@@ -17,9 +17,13 @@ function smart.refresh_bindings(cfg)
     sphere_binding = adapter.sphere_change_binding()
     custom_key = cfg and cfg.sphere_input
     for _, key in ipairs(sphere_binding.keys) do
-        if key == custom_key then custom_key = nil end
+        if key == custom_key then
+            custom_key = nil
+        end
     end
-    if custom_key then sphere_binding.caption = shortcuts.caption(custom_key) end
+    if custom_key then
+        sphere_binding.caption = shortcuts.caption(custom_key)
+    end
     key_down = false
 end
 
@@ -39,20 +43,36 @@ local function choose_sphere(target, inv, cfg)
 end
 
 function smart.report(ctx, cfg)
-    log("Smart spheres: enabled=%s key=%s raw_keys=[%s] target=%d%%",
-        tostring(cfg.smart_spheres), tostring(sphere_binding.caption),
-        table.concat(sphere_binding.keys, ","), cfg.sphere_target_rate)
+    log(
+        "Smart spheres: enabled=%s key=%s raw_keys=[%s] target=%d%%",
+        tostring(cfg.smart_spheres),
+        tostring(sphere_binding.caption),
+        table.concat(sphere_binding.keys, ","),
+        cfg.sphere_target_rate
+    )
     local inv = adapter.sphere_inventory(ctx, true)
-    if not inv then return log("Smart spheres: loadout or inventory unavailable") end
+    if not inv then
+        return log("Smart spheres: loadout or inventory unavailable")
+    end
     local parts = {}
-    for _, id in ipairs(inv.owned) do parts[#parts + 1] = id .. "x" .. tostring(inv.counts[id]) end
+    for _, id in ipairs(inv.owned) do
+        parts[#parts + 1] = id .. "x" .. tostring(inv.counts[id])
+    end
     log("Smart spheres: current=%s owned=[%s]", tostring(inv.current), table.concat(parts, ", "))
     local target = adapter.sphere_target(ctx, log)
-    if not target then return end
+    if not target then
+        return
+    end
     local pick, why = choose_sphere(target, inv, cfg)
     if pick then
-        log("Smart spheres: recommended=%s rate=%.1f%% exact=%s below_target=%s already=%s",
-            pick.id, pick.rate * 100, tostring(pick.exact), tostring(pick.below_target), tostring(pick.already_selected))
+        log(
+            "Smart spheres: recommended=%s rate=%.1f%% exact=%s below_target=%s already=%s",
+            pick.id,
+            pick.rate * 100,
+            tostring(pick.exact),
+            tostring(pick.below_target),
+            tostring(pick.already_selected)
+        )
     else
         log("Smart spheres: no suggestion (%s)", tostring(why))
     end
@@ -60,7 +80,9 @@ end
 
 local function step_sphere_jump(blocked)
     local jump = sphere_jump
-    if not jump then return end
+    if not jump then
+        return
+    end
     local ctx = adapter.get_context()
     if not ctx or blocked(ctx) or ctx.token ~= jump.token or ctx.pawn_id ~= jump.pawn then
         sphere_jump = nil
@@ -75,7 +97,9 @@ local function step_sphere_jump(blocked)
         trace("Smart sphere reached %s in %d step(s)", jump.target_id, jump.attempts)
         if sphere_anchor then
             sphere_anchor.last_ball = inv.current
-            if sphere_anchor.choice then sphere_anchor.choice.already_selected = true end
+            if sphere_anchor.choice then
+                sphere_anchor.choice.already_selected = true
+            end
         end
         sphere_jump, sphere_skip = nil, 0
         return
@@ -95,7 +119,9 @@ end
 
 local function handle_switch(ctx, cur_ball, blocked)
     local cur = sphere_anchor
-    if not cur or not cur.choice or not cur.target then return end
+    if not cur or not cur.choice or not cur.target then
+        return
+    end
     local prev_ball = cur.last_ball
     cur.last_ball = cur_ball
     local inv = adapter.sphere_inventory(ctx, true)
@@ -109,8 +135,11 @@ local function handle_switch(ctx, cur_ball, blocked)
         sphere_tracker:suppress(cur.target.id, now)
     elseif cur.visible and not cur.choice.already_selected then
         sphere_jump = {
-            target_id = cur.choice.id, token = ctx.token, pawn = ctx.pawn_id,
-            loadout_id = inv.loadout_id, attempts = 0,
+            target_id = cur.choice.id,
+            token = ctx.token,
+            pawn = ctx.pawn_id,
+            loadout_id = inv.loadout_id,
+            attempts = 0,
             max_attempts = math.max(3, #inv.owned + 1),
         }
         step_sphere_jump(blocked)
@@ -123,9 +152,13 @@ local function pressed_alone(pc)
     local down = input.pressed(pc, custom_key)
     local pressed = down and not key_down
     key_down = down
-    if not pressed then return false end
+    if not pressed then
+        return false
+    end
     for _, key in ipairs(modifiers) do
-        if input.pressed(pc, key) then return false end
+        if input.pressed(pc, key) then
+            return false
+        end
     end
     return true
 end
@@ -139,9 +172,13 @@ function smart.sample(ctx, cfg, lang, blocked, visibility_only, defer_search, co
         return sphere_prompt.hide()
     end
     local pressed = custom_key and not visibility_only and pressed_alone(ctx.pc)
-    if sphere_jump and not visibility_only then step_sphere_jump(blocked) end
+    if sphere_jump and not visibility_only then
+        step_sphere_jump(blocked)
+    end
     -- Never defer a live binding, a native HUD update or a manual switch.
-    if defer_search and idle then return end
+    if defer_search and idle then
+        return
+    end
     -- Check the native binding on every sample. Reuse the expensive Pal and
     -- inventory reads only while the same nameplate remains visible.
     local previous = (visibility_only or sphere_skip > 0) and sphere_anchor and sphere_anchor.target
@@ -152,9 +189,15 @@ function smart.sample(ctx, cfg, lang, blocked, visibility_only, defer_search, co
         sphere_tracker:update(os.clock(), nil)
         return sphere_prompt.hide()
     end
-    if visibility_only and target == previous then return end
-    if target ~= previous then sphere_skip = 0 end
-    if sphere_anchor and sphere_anchor.target.id ~= target.id then sphere_anchor = nil end
+    if visibility_only and target == previous then
+        return
+    end
+    if target ~= previous then
+        sphere_skip = 0
+    end
+    if sphere_anchor and sphere_anchor.target.id ~= target.id then
+        sphere_anchor = nil
+    end
     -- Native sphere cycling can bypass ProcessEvent.
     if not visibility_only and not sphere_jump and sphere_anchor and sphere_anchor.last_ball then
         local cur_ball = adapter.current_sphere(ctx)
@@ -165,8 +208,12 @@ function smart.sample(ctx, cfg, lang, blocked, visibility_only, defer_search, co
                 sphere_anchor, sphere_skip = nil, 0
                 return sphere_prompt.hide()
             end
-            if not custom_key or sphere_anchor.visible then handle_switch(ctx, cur_ball, blocked) end
-            if sphere_jump then return end
+            if not custom_key or sphere_anchor.visible then
+                handle_switch(ctx, cur_ball, blocked)
+            end
+            if sphere_jump then
+                return
+            end
         end
     end
     if sphere_skip == 0 then
@@ -178,18 +225,30 @@ function smart.sample(ctx, cfg, lang, blocked, visibility_only, defer_search, co
         local now = os.clock()
         target = sphere_tracker:update(now, target)
         local choice = choose_sphere(target, inv, cfg)
-        if choice then choice.manual = sphere_tracker:is_suppressed(target.id, now) end
+        if choice then
+            choice.manual = sphere_tracker:is_suppressed(target.id, now)
+        end
         sphere_anchor = {
-            target = target, choice = choice, loadout_id = inv.loadout_id,
-            last_ball = inv.current, visible = choice ~= nil,
+            target = target,
+            choice = choice,
+            loadout_id = inv.loadout_id,
+            last_ball = inv.current,
+            visible = choice ~= nil,
         }
         sphere_skip = 10
     else
         sphere_skip = sphere_skip - 1
     end
     if sphere_anchor and sphere_anchor.visible then
-        sphere_anchor.visible = sphere_prompt.show(sphere_anchor.target, sphere_anchor.choice, lang, log,
-            sphere_binding.caption, adapter.sphere_texture, controller and not custom_key)
+        sphere_anchor.visible = sphere_prompt.show(
+            sphere_anchor.target,
+            sphere_anchor.choice,
+            lang,
+            log,
+            sphere_binding.caption,
+            adapter.sphere_texture,
+            controller and not custom_key
+        )
     else
         sphere_prompt.hide()
     end

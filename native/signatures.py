@@ -4,6 +4,7 @@ Developer tools: pip install capstone==5.0.9 pefile
 These RVAs are extraction inputs only. Never train the resolver on a new build
 without checking identities, prototypes, field accesses and call edges first.
 """
+
 import hashlib
 from pathlib import Path
 import struct
@@ -52,7 +53,7 @@ def generate(path):
     pe = pefile.PE(data=raw, fast_load=True)
     image = pe.get_memory_mapped_image()
     directory = pe.OPTIONAL_HEADER.DATA_DIRECTORY[3]
-    table = image[directory.VirtualAddress:directory.VirtualAddress + directory.Size]
+    table = image[directory.VirtualAddress : directory.VirtualAddress + directory.Size]
     sizes = {start: end - start for start, end, _ in struct.iter_unpack("<III", table)}
     sizes.update({FUNCTIONS["pawn"]: 20, FUNCTIONS["worker"]: 29})  # leaf functions
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
@@ -61,7 +62,7 @@ def generate(path):
     yield "#pragma once"
     yield "namespace signatures {"
     for name, start in FUNCTIONS.items():
-        data = bytearray(image[start:start + sizes[start]])
+        data = bytearray(image[start : start + sizes[start]])
         # Tick ends in seven switch RVAs. The resolver checks their relative order.
         end = len(data) - (28 if name == "tick" else 0)
         masks = []
@@ -77,7 +78,7 @@ def generate(path):
         if name == "tick":
             masks += [0x8D4, *range(end, len(data), 4)]
         for offset in masks:
-            data[offset:offset+4] = bytes(4)
+            data[offset : offset + 4] = bytes(4)
         digest = hashlib.sha256(data).digest()
         if masks:
             yield f"inline constexpr unsigned short {name}Masks[]{{" + ", ".join(map(str, masks)) + "};"

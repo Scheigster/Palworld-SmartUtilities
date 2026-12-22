@@ -7,6 +7,8 @@ assert(actor:IsValid(), "Missing Pal")
 local parameter = actor.CharacterParameterComponent
 local work = parameter:GetWork()
 local action = actor:GetController().ActionsComp:GetCurrentAction_BP()
-if work:IsValid() then error("Unexpected work reservation: " .. work:GetFullName()) end
+if work:IsValid() then
+    error("Unexpected work reservation: " .. work:GetFullName())
+end
 assert(not parameter:IsAssignedFixed(), "Fixed assignment still active")
 return { actor = actor:GetFName():ToString(), action = action:GetClass():GetFName():ToString() }

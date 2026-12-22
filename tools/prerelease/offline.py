@@ -30,9 +30,7 @@ def verify_packages(folder, staging, sources):
         if not path.name.startswith(mod + "-v") or digest(path) != sums[path.name]:
             raise ValueError(f"Bad archive or checksum for {mod}")
         prefix = f"Mods/{mod}/"
-        expected = {
-            prefix + f.relative_to(root).as_posix(): f for f in (root / "Scripts").rglob("*") if f.is_file()
-        }
+        expected = {prefix + f.relative_to(root).as_posix(): f for f in (root / "Scripts").rglob("*") if f.is_file()}
         expected[prefix + "LICENSE"] = root / "LICENSE"
         with zipfile.ZipFile(path) as archive:
             if sorted(archive.namelist()) != sorted([*expected, prefix + "enabled.txt"]):

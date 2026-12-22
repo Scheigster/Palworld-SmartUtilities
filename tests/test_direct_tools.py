@@ -96,9 +96,19 @@ def test_reload_returns_to_the_same_grenade_slot_among_identical_stacks(lua, tmp
     """)
 
 
-@pytest.mark.parametrize("invalid", [
-    "unknown_max", "unique", "overflow", "tool", "extra", "wrong_hand", "missing_id", "partial_id",
-])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        "unknown_max",
+        "unique",
+        "overflow",
+        "tool",
+        "extra",
+        "wrong_hand",
+        "missing_id",
+        "partial_id",
+    ],
+)
 def test_unverified_weapon_stacks_block_selection(lua, tmp_path, invalid):
     direct_loadout(lua, tmp_path)
     lua.globals().invalid = invalid

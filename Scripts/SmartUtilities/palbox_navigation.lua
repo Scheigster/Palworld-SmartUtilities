@@ -7,25 +7,44 @@ local LEFT, RIGHT, UP, DOWN = 0, 1, 2, 3
 local ESCAPE, STOP = 0, 3
 
 local function target(button)
-    if not valid(button) then return end
-    local inner = safe(function() return button.WBP_PalInvisibleButton end)
+    if not valid(button) then
+        return
+    end
+    local inner = safe(function()
+        return button.WBP_PalInvisibleButton
+    end)
     return valid(inner) and inner or button
 end
 
 local function route(button, direction, next_button)
-    if not valid(button) then return end
+    if not valid(button) then
+        return
+    end
     pcall(function()
-        if valid(next_button) then button:SetNavigationRuleExplicit(direction, next_button)
-        else button:SetNavigationRuleBase(direction, STOP) end
+        if valid(next_button) then
+            button:SetNavigationRuleExplicit(direction, next_button)
+        else
+            button:SetNavigationRuleBase(direction, STOP)
+        end
     end)
 end
 
 local function preset(ui)
     local screen = ui.screen
-    local batch = safe(function() return screen.WBP_CommonButton_Preset_1 end)
-    if ui.bounds.extra > 0 and valid(batch) then return target(batch) end
-    local first = safe(function() return screen.WBP_CommonButton_Preset end)
-    if valid(first) and safe(function() return first:IsVisible() end) then return target(first) end
+    local batch = safe(function()
+        return screen.WBP_CommonButton_Preset_1
+    end)
+    if ui.bounds.extra > 0 and valid(batch) then
+        return target(batch)
+    end
+    local first = safe(function()
+        return screen.WBP_CommonButton_Preset
+    end)
+    if valid(first) and safe(function()
+        return first:IsVisible()
+    end) then
+        return target(first)
+    end
     return target(ui.last)
 end
 
@@ -33,10 +52,15 @@ end
 -- draws the window in the Palbox canvas, including its live detail preview.
 local function open_dialog(ui)
     local param = native_dialog(ui.pc, "")
-    if not param then return end
+    if not param then
+        return
+    end
     for _, dialog in ipairs(FindAllOf("WBP_PalDialog_C") or {}) do
-        if valid(dialog) and address(dialog.Parameter) == address(param)
-            and address(dialog:GetOwningPlayer()) == address(ui.pc) then
+        if
+            valid(dialog)
+            and address(dialog.Parameter) == address(param)
+            and address(dialog:GetOwningPlayer()) == address(ui.pc)
+        then
             ui.dialog, ui.parameter = dialog, address(param)
             dialog.WBP_CommonPopupWindow:SetVisibility(1)
             dialog.WidgetTree.RootWidget:GetChildAt(0):SetVisibility(1)
@@ -47,23 +71,43 @@ end
 
 local function active(ui)
     local dialog = ui.dialog
-    return valid(dialog) and safe(function()
-        return address(dialog.Parameter) == ui.parameter and dialog:IsVisible()
-    end)
+    return valid(dialog)
+        and safe(function()
+            return address(dialog.Parameter) == ui.parameter and dialog:IsVisible()
+        end)
 end
 
 function navigation.release(ui)
-    if valid(ui.entry) then pcall(function() ui.entry:SetNavigationRuleBase(DOWN, ESCAPE) end) end
-    if valid(ui.first_pal) then pcall(function() ui.first_pal:SetNavigationRuleBase(UP, ESCAPE) end) end
+    if valid(ui.entry) then
+        pcall(function()
+            ui.entry:SetNavigationRuleBase(DOWN, ESCAPE)
+        end)
+    end
+    if valid(ui.first_pal) then
+        pcall(function()
+            ui.first_pal:SetNavigationRuleBase(UP, ESCAPE)
+        end)
+    end
     ui.first_pal = nil
-    if active(ui) then pcall(function() ui.dialog:OnCancelAction() end) end
+    if active(ui) then
+        pcall(function()
+            ui.dialog:OnCancelAction()
+        end)
+    end
     ui.entry, ui.dialog, ui.parameter, ui.routed = nil, nil, nil, nil
 end
 
 function navigation.remember(ui)
-    if ui.team or not input.gamepad(ui.pc) then return end
+    if ui.team or not input.gamepad(ui.pc) then
+        return
+    end
     for _, cell in pairs(ui.cells) do
-        if valid(cell.button) and safe(function() return cell.button:HasFocusedDescendants() end) then
+        if
+            valid(cell.button)
+            and safe(function()
+                return cell.button:HasFocusedDescendants()
+            end)
+        then
             ui.restore_role = cell.row.role.key
             return
         end
@@ -71,22 +115,33 @@ function navigation.remember(ui)
 end
 
 function navigation.slots(ui)
-    if ui.team or ui.busy or ui.pick then return end
+    if ui.team or ui.busy or ui.pick then
+        return
+    end
     local entry = preset(ui)
-    if not entry then return end
+    if not entry then
+        return
+    end
     -- The outer PalList owns vanilla's custom wrap. Only route its inner button.
     local first = safe(function()
         local button = ui.screen.WBP_IngameMenu_PalBox_PalList_0.WBP_PalInvisibleButton
-        if valid(button) then return button end
+        if valid(button) then
+            return button
+        end
     end)
-    local wrap = first and safe(function()
-        return not valid(first.Navigation) or first.Navigation.Up.Rule == ESCAPE
-    end)
+    local wrap = first
+        and safe(function()
+            return not valid(first.Navigation) or first.Navigation.Up.Rule == ESCAPE
+        end)
     local cells = {}
     for _, cell in pairs(ui.cells) do
-        if cell.row.unlocked or cell.row.pal then cells[#cells + 1] = cell end
+        if cell.row.unlocked or cell.row.pal then
+            cells[#cells + 1] = cell
+        end
     end
-    table.sort(cells, function(a, b) return a.x < b.x end)
+    table.sort(cells, function(a, b)
+        return a.x < b.x
+    end)
     local previous
     for _, cell in ipairs(cells) do
         local button = target(cell.button)
@@ -103,7 +158,9 @@ function navigation.slots(ui)
                 end
             end
             route(button, UP, entry)
-            if first then route(button, DOWN, first) end
+            if first then
+                route(button, DOWN, first)
+            end
             previous = button
         end
     end
@@ -125,10 +182,15 @@ local function connect_picker(ui)
         list[#list + 1] = target(item.button)
     end
     local prev, next_page
-    if ui.pick.page > 1 then prev, next_page = arrows[1], arrows[2] else next_page = arrows[1] end
+    if ui.pick.page > 1 then
+        prev, next_page = arrows[1], arrows[2]
+    else
+        next_page = arrows[1]
+    end
     local headers = ui.headers
     local stats, passives = target(headers.box_stats.button), target(headers.box_passives.button)
-    local name, speed, reserve = target(headers.name.button), target(headers.speed.button), target(headers.reserve.button)
+    local name, speed, reserve =
+        target(headers.name.button), target(headers.speed.button), target(headers.reserve.button)
     local close = target(ui.close_button)
     horizontal({ stats, passives, close }, nil, speed)
     horizontal({ name, speed, reserve }, stats, rows[1])
@@ -150,24 +212,42 @@ function navigation.sample(ui)
         if not ui.pick and input.gamepad(ui.pc) then
             for _, cell in pairs(ui.cells) do
                 if cell.row.role.key == role then
-                    pcall(function() target(cell.button):SetUserFocus(ui.pc) end)
+                    pcall(function()
+                        target(cell.button):SetUserFocus(ui.pc)
+                    end)
                     break
                 end
             end
         end
     end
-    if not valid(ui.popup) or not ui.pick then return end
-    if ui.dialog and not active(ui) then
-        local close = ui.actions[address(ui.close_button)]
-        if close then close() end
+    if not valid(ui.popup) or not ui.pick then
         return
     end
-    if ui.routed == ui.results and ui.routed then return end
-    if not input.gamepad(ui.pc) then return end
-    if not ui.dialog then safe(function() open_dialog(ui) end) end
+    if ui.dialog and not active(ui) then
+        local close = ui.actions[address(ui.close_button)]
+        if close then
+            close()
+        end
+        return
+    end
+    if ui.routed == ui.results and ui.routed then
+        return
+    end
+    if not input.gamepad(ui.pc) then
+        return
+    end
+    if not ui.dialog then
+        safe(function()
+            open_dialog(ui)
+        end)
+    end
     local first = connect_picker(ui)
     ui.routed = ui.results
-    if valid(first) then pcall(function() first:SetUserFocus(ui.pc) end) end
+    if valid(first) then
+        pcall(function()
+            first:SetUserFocus(ui.pc)
+        end)
+    end
 end
 
 return navigation

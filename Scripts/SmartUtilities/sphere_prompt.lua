@@ -21,7 +21,9 @@ end
 
 local function build(gauge, boss_bar)
     local tree = gauge.WidgetTree
-    if not valid(tree) or not valid(tree.RootWidget) then return end
+    if not valid(tree) or not valid(tree.RootWidget) then
+        return
+    end
     local panel, base, outline = tree.RootWidget, gauge.Image_Base, gauge.Image_Frame
     if boss_bar then
         local stats = gauge.Overlay_Potencial
@@ -29,13 +31,21 @@ local function build(gauge, boss_bar)
         for i = 0, stats:GetChildrenCount() - 1 do
             local child = stats:GetChildAt(i)
             local name = child:GetFName():ToString()
-            if name == "Image_Base" then base = child end
-            if name == "Image_Frame" then outline = child end
+            if name == "Image_Base" then
+                base = child
+            end
+            if name == "Image_Frame" then
+                outline = child
+            end
         end
     end
-    if not valid(base) or not valid(outline) then return end
+    if not valid(base) or not valid(outline) then
+        return
+    end
     local row = widgets.construct(tree, "/Script/UMG.CanvasPanel")
-    if not row then return end
+    if not row then
+        return
+    end
     row:SetVisibility(collapsed)
     local function add(child, x, y, w, h, z)
         return assert(widgets.add(row, child, x, y, w, h, z))
@@ -73,8 +83,8 @@ local function build(gauge, boss_bar)
     font.Size = 10
     key:SetFont(font)
     key:SetColorAndOpacity({ SpecifiedColor = srgb(33, 50, 59), ColorUseRule = 0 })
-    local check = controls.image_for({ tree = tree }, "/Game/Pal/Texture/UI/IngameMenu/T_prt_mission_check",
-        srgb(80, 255, 125))
+    local check =
+        controls.image_for({ tree = tree }, "/Game/Pal/Texture/UI/IngameMenu/T_prt_mission_check", srgb(80, 255, 125))
     if check then
         add(check, 5, 5, 22, 16, 3)
         check:SetVisibility(collapsed)
@@ -82,26 +92,47 @@ local function build(gauge, boss_bar)
     local icon = image(nil, 30, 2, 23, 23, 3)
     local label = text(gauge.BPPalTextBlock_HP, 75, 44)
     local slot = widgets.add(panel, row, left, top, width, height, 1)
-    if not valid(slot) then return end
+    if not valid(slot) then
+        return
+    end
     if boss_bar then
         slot:SetAnchors({ Minimum = { X = 0, Y = 0.5 }, Maximum = { X = 0, Y = 0.5 } })
         slot:SetPosition({ X = 4, Y = -3 })
     end
-    return { root = row, slot = slot, gauge = gauge, plate = plate, key = key, icon = icon,
-        label = label, check = check, frame = frame, color = tint(outline) }
+    return {
+        root = row,
+        slot = slot,
+        gauge = gauge,
+        plate = plate,
+        key = key,
+        icon = icon,
+        label = label,
+        check = check,
+        frame = frame,
+        color = tint(outline),
+    }
 end
 
 function prompt.hide()
-    if ui and ui.claim then ui.claim:release() ui.claim = nil end
+    if ui and ui.claim then
+        ui.claim:release()
+        ui.claim = nil
+    end
     if ui and ui.visible and valid(ui.root) then
-        pcall(function() ui.root:SetVisibility(collapsed) end)
+        pcall(function()
+            ui.root:SetVisibility(collapsed)
+        end)
         ui.visible = false
     end
 end
 
 function prompt.reset()
     prompt.hide()
-    if ui and valid(ui.root) then pcall(function() ui.root:RemoveFromParent() end) end
+    if ui and valid(ui.root) then
+        pcall(function()
+            ui.root:RemoveFromParent()
+        end)
+    end
     ui, retry, warned = nil, nil, nil
 end
 
@@ -119,14 +150,20 @@ end
 
 local function update(target, choice, lang, caption, load_texture, controller)
     local gauge = target.gauge
-    if not valid(gauge) then return end
+    if not valid(gauge) then
+        return
+    end
     if ui and (not valid(ui.root) or not valid(ui.slot) or ue.address(ui.gauge) ~= ue.address(gauge)) then
         prompt.reset()
     end
-    if not ui then ui = assert(build(gauge, target.boss_bar), "EnemyGauge unavailable") end
+    if not ui then
+        ui = assert(build(gauge, target.boss_bar), "EnemyGauge unavailable")
+    end
     if not ui.claim then
         ui.claim = anchors.claim(gauge, "gauge")
-        if not ui.claim then return end
+        if not ui.claim then
+            return
+        end
     end
     if not target.boss_bar then
         local state = gauge.WBP_MainMenu_Pal_State
@@ -149,16 +186,29 @@ local function update(target, choice, lang, caption, load_texture, controller)
         fit(ui.label, ui.has_icon and 44 or 68)
         ui.text = text
     end
-    local mode = choice.already_selected and "selected" or choice.manual and "hidden"
-        or controller and "gamepad" or "keyboard"
+    local mode = choice.already_selected and "selected"
+        or choice.manual and "hidden"
+        or controller and "gamepad"
+        or "keyboard"
     if ui.mode ~= mode then
-        ui.guide = input.keycap(gauge:GetOwningPlayer(), ui.root, ui.key, ui.plate, ui.guide,
-            mode == "gamepad" and "SphereChange", 4, 1, 24)
+        ui.guide = input.keycap(
+            gauge:GetOwningPlayer(),
+            ui.root,
+            ui.key,
+            ui.plate,
+            ui.guide,
+            mode == "gamepad" and "SphereChange",
+            4,
+            1,
+            24
+        )
         if mode == "selected" or mode == "hidden" then
             ui.key:SetVisibility(collapsed)
             ui.plate:SetVisibility(collapsed)
         end
-        if ui.check then ui.check:SetVisibility(mode == "selected" and passive or collapsed) end
+        if ui.check then
+            ui.check:SetVisibility(mode == "selected" and passive or collapsed)
+        end
         ui.mode = mode
     end
     if ui.caption ~= caption then
@@ -173,16 +223,22 @@ local function update(target, choice, lang, caption, load_texture, controller)
         ui.label:SetColorAndOpacity({ SpecifiedColor = color, ColorUseRule = 0 })
         ui.low = low
     end
-    if not ui.visible then ui.root:SetVisibility(passive) end
+    if not ui.visible then
+        ui.root:SetVisibility(passive)
+    end
     ui.visible = true
     return true
 end
 
 function prompt.show(target, choice, lang, log, caption, load_texture, controller)
-    if retry and os.clock() < retry then return false end
+    if retry and os.clock() < retry then
+        return false
+    end
     local ok, shown = pcall(update, target, choice, lang, caption or "2", load_texture, controller)
     if not ok then
-        if not warned then log("Sphere prompt unavailable: %s", tostring(shown)) end
+        if not warned then
+            log("Sphere prompt unavailable: %s", tostring(shown))
+        end
         prompt.reset()
         retry, warned = os.clock() + 1, true
     elseif not shown then

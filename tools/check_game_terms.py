@@ -1,4 +1,5 @@
 """Compare the shipped glossary with the player's installed Palworld text tables."""
+
 import argparse
 import re
 import struct
@@ -15,12 +16,12 @@ def read_text(table, row):
     # Cooked FText stores the source FString after its null-terminated key.
     key = (row + "_TextData\0").encode("ascii")
     offset = table.index(struct.pack("<i", len(key)) + key) + 4 + len(key)
-    size, = struct.unpack_from("<i", table, offset)
+    (size,) = struct.unpack_from("<i", table, offset)
     start = offset + 4
     length = size if size > 0 else -2 * size
     if not length or start + length > len(table):
         raise ValueError(f"Invalid source string for {row}")
-    return table[start:start + length].decode("utf-8" if size > 0 else "utf-16le").removesuffix("\0")
+    return table[start : start + length].decode("utf-8" if size > 0 else "utf-16le").removesuffix("\0")
 
 
 def main():
@@ -72,8 +73,10 @@ def main():
                 print(f"{lang} {key} ({row}) expected {expected!r}, found {actual!r}")
                 errors += 1
             checked += 1
-    print(f"{len(game)} locales, {checked} labels checked, {variants} local variants, "
-          f"{placeholders} placeholders, {errors} differences.")
+    print(
+        f"{len(game)} locales, {checked} labels checked, {variants} local variants, "
+        f"{placeholders} placeholders, {errors} differences."
+    )
     return int(bool(errors))
 
 

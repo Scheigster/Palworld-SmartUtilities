@@ -423,7 +423,8 @@ def test_native_tool_click_lifts_and_cancels_without_moving_the_item(lua, tmp_pa
 @pytest.mark.parametrize("gamepad", [False, True])
 def test_quick_equip_returns_the_recorded_tool_after_native_removal(lua, tmp_path, gamepad):
     stored_axe(lua, tmp_path)
-    lua.execute("""
+    lua.execute(
+        """
         selector.spawnedWeaponsArray={}
         local weapon=loadout:Get(0).item
         bag:Get(2).item,loadout:Get(8).item=axe,nil
@@ -433,7 +434,9 @@ def test_quick_equip_returns_the_recorded_tool_after_native_removal(lua, tmp_pat
         assert(loadout:Get(8).item==axe and bag:Get(2):IsEmpty() and swaps==2)
         assert(loadout:Get(0).item==weapon and exchanges==0)
         timers[40]()
-    """, gamepad)
+    """,
+        gamepad,
+    )
 
 
 def test_drag_recovers_the_recorded_pickaxe_from_an_inactive_weapon_slot(lua, tmp_path):
@@ -457,7 +460,8 @@ def test_quick_equip_refuses_a_substitute_even_on_retry(lua, tmp_path, gamepad):
     stored_axe(lua, tmp_path)
     journal = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
     before = journal.read_bytes()
-    lua.execute("""
+    lua.execute(
+        """
         selector.spawnedWeaponsArray={}
         local other=item("Axe_Steal",702)
         bag:Get(2).item,loadout:Get(8).item=other,nil
@@ -467,14 +471,17 @@ def test_quick_equip_refuses_a_substitute_even_on_retry(lua, tmp_path, gamepad):
         sample()
         equip()
         assert(loadout:Get(8):IsEmpty() and bag:Get(2).item==other and swaps==1 and exchanges==0)
-    """, gamepad)
+    """,
+        gamepad,
+    )
     assert journal.read_bytes() == before
 
 
 @pytest.mark.parametrize("gamepad", [False, True])
 def test_quick_equip_after_removal_does_not_wait_for_a_display_poll(lua, tmp_path, gamepad):
     stored_axe(lua, tmp_path)
-    lua.execute("""
+    lua.execute(
+        """
         local gamepad=...
         require("SLib.input").gamepad=function() return gamepad end
         local button=native[8]
@@ -490,13 +497,16 @@ def test_quick_equip_after_removal_does_not_wait_for_a_display_poll(lua, tmp_pat
         equip()
         assert(bag:Get(0):IsEmpty() and loadout:Get(8).item==axe and swaps==3)
         timers[40]()
-    """, gamepad)
+    """,
+        gamepad,
+    )
 
 
 @pytest.mark.parametrize("gamepad", [False, True])
 def test_quick_equip_swaps_again_without_leaving_the_bag_button(lua, tmp_path, gamepad):
     stored_axe(lua, tmp_path)
-    lua.execute("""
+    lua.execute(
+        """
         local second=item("Axe_Steal",702)
         bag:Get(0).item=second
         for i=1,6 do timers[150]() end
@@ -509,7 +519,9 @@ def test_quick_equip_swaps_again_without_leaving_the_bag_button(lua, tmp_path, g
         equip()
         assert(loadout:Get(8).item==axe and bag:Get(0).item==second and exchanges==2)
         timers[40]()
-    """, gamepad)
+    """,
+        gamepad,
+    )
 
 
 def test_controller_quick_equip_and_remove_use_the_utility_slot(lua, tmp_path):
@@ -594,14 +606,17 @@ def test_bag_right_click_preempts_equip_and_swaps_the_exact_instances(lua, tmp_p
 @pytest.mark.parametrize("gamepad", [False, True])
 def test_quick_equip_resolves_the_live_item_after_sort_before_ui_refresh(lua, tmp_path, gamepad):
     native_buttons(lua, tmp_path)
-    lua.execute("""
+    lua.execute(
+        """
         local axe=bag:Get(0).item
         bag:Get(3).item,bag:Get(0).item=axe,nil
         local equip=focus_bag(bag:Get(3),...)
         sample()
         equip()
         assert(not vanilla_equips and swaps==1 and loadout:Get(8).item==axe)
-    """, gamepad)
+    """,
+        gamepad,
+    )
 
 
 def test_bag_right_click_leaves_other_items_and_quick_stack_alone(lua, tmp_path):
@@ -1647,16 +1662,20 @@ def test_equipment_panel_hidden_without_quick_stack_suspends_fallback(lua, tmp_p
     """)
 
 
-@pytest.mark.parametrize("pick,axe,home", [
-    (None, None, 7),
-    ("Pickaxe_Steal", None, 8),
-    ("Pickaxe_Steal", "Axe_Steal", 7),
-    (None, "LaserMiningTool", 8),
-    ("LaserMiningTool", "LaserMiningTool", 7),
-])
+@pytest.mark.parametrize(
+    "pick,axe,home",
+    [
+        (None, None, 7),
+        ("Pickaxe_Steal", None, 8),
+        ("Pickaxe_Steal", "Axe_Steal", 7),
+        (None, "LaserMiningTool", 8),
+        ("LaserMiningTool", "LaserMiningTool", 7),
+    ],
+)
 def test_multicutter_right_click_prefers_existing_then_empty_then_pickaxe(lua, tmp_path, pick, axe, home):
     native_buttons(lua, tmp_path)
-    lua.execute("""
+    lua.execute(
+        """
         local pick,axe,home=...
         pc.bShowMouseCursor=false timers[150]()
         if pick then loadout:Get(4).item=item(pick,801) choose(7,4) end
@@ -1670,13 +1689,18 @@ def test_multicutter_right_click_prefers_existing_then_empty_then_pickaxe(lua, t
         assert(not vanilla_equips and loadout:Get(home).item==cutter)
         timers[40]()
         assert(bag:Get(2).item==old and loadout:Get(15-home).item==other)
-    """, pick, axe, home)
+    """,
+        pick,
+        axe,
+        home,
+    )
 
 
 @pytest.mark.parametrize("home", [6, 7, 8, 9])
 def test_multicutter_drag_uses_the_drop_cell_and_allows_reverse_exchange(lua, tmp_path, home):
     native_buttons(lua, tmp_path)
-    lua.execute("""
+    lua.execute(
+        """
         local home=...
         local lookup=StaticFindObject
         local model=obj({IsLift=function() return false end})
@@ -1708,7 +1732,9 @@ def test_multicutter_drag_uses_the_drop_cell_and_allows_reverse_exchange(lua, tm
         hooks[base.."OnDrop"](native_slot(bag:Get(2)),{}, {},op)
         hooks[base.."OnDropCanceled_Internal"](source,op)
         assert(exchanges==1 and bag:Get(2).item==cutter and loadout:Get(home).item==other)
-    """, home)
+    """,
+        home,
+    )
 
 
 def test_fallback_multicutter_drag_preserves_headings_and_uses_its_texture(lua, tmp_path):

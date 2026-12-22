@@ -2,12 +2,15 @@ import pytest
 from conftest import SCRIPTS_DIR, require_mod
 
 
-@pytest.mark.parametrize(("version", "reason"), [
-    ("true", "invalid"),
-    ("{major=1,minor='12'}", "invalid"),
-    ("{major=1,minor=11}", "outdated"),
-    ("{major=2,minor=0}", "incompatible"),
-])
+@pytest.mark.parametrize(
+    ("version", "reason"),
+    [
+        ("true", "invalid"),
+        ("{major=1,minor='12'}", "invalid"),
+        ("{major=1,minor=11}", "outdated"),
+        ("{major=2,minor=0}", "incompatible"),
+    ],
+)
 def test_bad_version_stops_before_gameplay_and_schedules_warning(lua, version, reason):
     lua.execute(f"""
         package.loaded["SLib.version"] = {version}
@@ -32,11 +35,14 @@ def test_missing_library_or_module_never_starts_gameplay(lua, module):
     """)
 
 
-@pytest.mark.parametrize(("folder", "left", "right"), [
-    ("SmartUtilities", "Nexus Mods", "Close"),
-    ("PalworldSmartUtilities", "Steam Workshop", "Close"),
-    ("Custom", "Nexus Mods", "Steam Workshop"),
-])
+@pytest.mark.parametrize(
+    ("folder", "left", "right"),
+    [
+        ("SmartUtilities", "Nexus Mods", "Close"),
+        ("PalworldSmartUtilities", "Steam Workshop", "Close"),
+        ("Custom", "Nexus Mods", "Steam Workshop"),
+    ],
+)
 def test_download_choices_follow_installed_package(lua, tmp_path, folder, left, right):
     dialog = require_mod(lua, "SmartUtilities.dependency_dialog")
     assert dialog.choices(str(tmp_path / folder), "Close") == (left, right)
@@ -52,10 +58,16 @@ def test_manual_install_with_managed_slib_offers_both_sources(lua, tmp_path):
     assert dialog.choices(str(root), "Close") == ("Nexus Mods", "Steam Workshop")
 
 
-@pytest.mark.parametrize(("action", "culture", "close"), [
-    ("download", "fr", "Fermer"), ("cancel", "zh-TW", "關閉"), ("native", "en", "Dismiss"),
-    ("changed_menu", "zh-Hans", "关闭"), ("mixed", "fr", "Fermer"),
-])
+@pytest.mark.parametrize(
+    ("action", "culture", "close"),
+    [
+        ("download", "fr", "Fermer"),
+        ("cancel", "zh-TW", "關閉"),
+        ("native", "en", "Dismiss"),
+        ("changed_menu", "zh-Hans", "关闭"),
+        ("mixed", "fr", "Fermer"),
+    ],
+)
 def test_warning_waits_for_title_and_only_opens_link_after_own_click(lua, action, culture, close):
     lua.globals().action = action
     lua.globals().culture = culture

@@ -15,9 +15,7 @@ from prerelease.evidence import Report, private, write
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--only", required=True, help="Comma-separated IDs or phases: " + ", ".join(plan.PHASES)
-    )
+    parser.add_argument("--only", required=True, help="Comma-separated IDs or phases: " + ", ".join(plan.PHASES))
     parser.add_argument("--run", required=True, help="Private run name under docs-local/pre-release")
     parser.add_argument("--project", type=Path, default=ROOT, help="Checkout owning the private report")
     parser.add_argument("--version")
@@ -55,9 +53,7 @@ def main():
     start = time.monotonic()
     revisions = {}
     for folder in (ROOT, SLIB, PALWORLD_MODS):
-        revisions[folder.name] = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=folder, text=True
-        ).strip()
+        revisions[folder.name] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=folder, text=True).strip()
     write(
         report.attempt / "scope.json",
         {
