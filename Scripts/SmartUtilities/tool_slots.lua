@@ -81,6 +81,33 @@ function slots.unarmed(s)
     return s.index == -1 or (s.index >= 0 and s.index < s.unlocked and s.items[s.index] and not s.items[s.index].id)
 end
 
+local function idle_hand(s)
+    return s.size == 10 and s.riding == false and s.fishing == false and s.grappling == false
+end
+
+function slots.server_hand(s, now)
+    if not idle_hand(s) or s.index < 0 or s.index >= s.unlocked or s.index >= 6
+        or not s.held or s.held ~= s.selected or s.items[s.index].id ~= s.held
+        or s.items[s.index].stack then return end
+    local empty = 0
+    for i = 6, 9 do
+        if not s.items[i].id then empty = empty | (1 << i) end
+    end
+    return {loadout=s.id, index=s.index, item=s.held, empty=empty, time=now}
+end
+
+-- A reconnect may retain the selector index of a tool absent from the save.
+function slots.restore_index(s, hand, now)
+    if not idle_hand(s) or s.index < 6 or s.index > 9 or s.items[s.index].id or s.selected or s.held
+        or (s.hand_actor ~= "none" and not tostring(s.hand_actor):match("^BP_ThrowWeapon_Dummy_C "))
+        or type(hand) ~= "table" or hand.loadout ~= s.id or math.type(hand.time) ~= "integer"
+        or hand.time > now or hand.time < now - 1 or math.type(hand.empty) ~= "integer"
+        or hand.empty & (1 << s.index) == 0 or math.type(hand.index) ~= "integer"
+        or hand.index < 0 or hand.index >= s.unlocked or hand.index >= 6
+        or not hand.item or s.items[hand.index].id ~= hand.item or s.items[hand.index].stack then return end
+    return hand.index
+end
+
 function slots.blocked(s, action, allow_rod_aim)
     local reason = slots.activity_blocked(s, action, allow_rod_aim)
     if reason then return reason end

@@ -337,6 +337,7 @@ def test_paired_server_enforces_and_restores_order_on_peer_loss(lua, tmp_path):
         local ctx=a.get_context()
         ctx.role,ctx.remote="server",false
         ctx.party_guid,ctx.box_guid="1-1-2-3","5-2-2-3"
+        ctx.loadout_guid,ctx.bag_guid="6-1-2-3","7-1-2-3"
         local cfg=require("config")
         local config={world=ctx.world,player=ctx.player,role="server",key=key,policy=require("SmartUtilities.multiplayer").policy(cfg)}
         local client=require("SmartUtilities.multiplayer").new(config,"client",client_io)
@@ -655,10 +656,22 @@ def test_server_prepares_each_eligible_tool_once_per_selector(lua, tmp_path):
     """)
 
 
-def test_remote_worker_approval_binds_camp_terminal_and_container(lua, tmp_path):
+def setup_authorized_camp(lua):
     from test_session import setup_worker_camp
-    setup_host(lua, tmp_path)
+
     setup_worker_camp(lua)
+    lua.execute("""
+        local camp=pc.Pawn.InsideBaseCampCheckComponent:GetInsideBaseCampModel()
+        campGuild={A=6,B=7,C=8,D=9}
+        memberGuild=campGuild
+        function camp:GetGroupIdBelongTo() return campGuild end
+        pc.PlayerState.GuildBelongTo=obj({GetId=function() return memberGuild end})
+    """)
+
+
+def test_remote_worker_approval_binds_camp_terminal_and_container(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    setup_authorized_camp(lua)
     lua.execute("""
         local a=require("SmartUtilities.ue4ss_adapter")
         local cfg=require("config")
@@ -671,11 +684,50 @@ def test_remote_worker_approval_binds_camp_terminal_and_container(lua, tmp_path)
         assert(not a.authorize_transfer(ctx,cfg,q))
         q.workplace="1-2-3-4/5-6-7-8/9-2-3-4"
         assert(a.authorize_transfer(ctx,cfg,q))
+        memberGuild={A=7,B=7,C=8,D=9}
+        assert(not a.authorize_transfer(ctx,cfg,q))
+        memberGuild=nil
+        assert(not a.authorize_transfer(ctx,cfg,q))
+        memberGuild=campGuild
+        local guild=ctx.player_state.GuildBelongTo
+        ctx.player_state.GuildBelongTo=nil
+        assert(not a.authorize_transfer(ctx,cfg,q))
+        ctx.player_state.GuildBelongTo=guild
+        local player=ctx.player
+        ctx.player="1-0-0-0"
+        assert(not a.authorize_transfer(ctx,cfg,q))
+        ctx.player=player
         pointId.A=11
         assert(not a.authorize_transfer(ctx,cfg,q))
         pointId.A=5
         function workers:GetId() return {A=10,B=2,C=3,D=4} end
         assert(not a.authorize_transfer(ctx,cfg,q))
+    """)
+
+
+def test_host_worker_swap_checks_guild_and_obeys_guest_reservation(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    setup_authorized_camp(lua)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local ctx=a.get_context()
+        ctx.role="host"
+        local now=10
+        function os.time() return now end
+        ctx.reserve_worker=require("SmartUtilities.multiplayer").worker_guard()
+        workers:Get(1).pal,box:Get(0).pal=wolf,nil
+        function workers:GetId() return {A=9,B=2,C=3,D=4} end
+        local step={party=5,worker=1,incoming="8-1-2-3",
+            worker_container_id=workers:GetAddress(),slot_address=workers:Get(1):GetAddress()}
+        memberGuild=nil
+        assert(not a.apply(ctx,{step},5))
+        memberGuild=campGuild
+        assert(ctx.reserve_worker(now,"1-2-3-4/5-6-7-8/9-2-3-4",1,step.incoming))
+        assert(not a.apply(ctx,{step},5))
+        assert(workers:Get(1).pal==wolf and not party:Get(5).pal)
+        now=18
+        assert(a.apply(ctx,{step},5))
+        assert(not workers:Get(1).pal and party:Get(5).pal==wolf)
     """)
 
 
@@ -801,7 +853,10 @@ def test_host_registers_only_its_own_world_and_acknowledged_guests(lua, tmp_path
     lua.execute("""
         local a=require("SmartUtilities.ue4ss_adapter")
         local host=a.get_context()
-        local guest=setmetatable({player="1-0-0-0",controller_id=101,holder_id=102,token=103,
+        host.party_guid,host.box_guid="10-2-3-4","11-6-7-8"
+        host.loadout_guid,host.bag_guid="12-2-3-4","13-6-7-8"
+        local guest=setmetatable({player="1-0-0-0",controller_id=101,holder_id=102,token=103,box_id=104,pawn_id=105,
+            loadout_guid="14-2-3-4",bag_guid="15-6-7-8",
             party_guid="1-2-3-4",box_guid="5-6-7-8",role="server"},{__index=host})
         host.role="host"
         local cfg=require("config")
@@ -834,6 +889,15 @@ def test_host_registers_only_its_own_world_and_acknowledged_guests(lua, tmp_path
         client:accept(guest,assert(client:offer(now)),now)
         heartbeat()
         assert(#owners==2 and owners[2][1]==guest.controller_id)
+        guest.party_guid=host.box_guid
+        heartbeat()
+        assert(not a.get_context() and #owners==0)
+        guest.party_guid="1-2-3-4"
+        heartbeat()
+        assert(a.get_context()==host and #owners==1)
+        host.bag_guid=nil
+        assert(not a.get_context())
+        host.bag_guid="13-6-7-8"
         present=false
         heartbeat()
         assert(not a.get_context() and #owners==0)
@@ -841,6 +905,53 @@ def test_host_registers_only_its_own_world_and_acknowledged_guests(lua, tmp_path
         host.world=string.rep("C",32)
         heartbeat()
         assert(not a.get_context() and #owners==0)
+    """)
+
+
+def test_authority_excludes_shared_containers_even_for_an_unlisted_controller(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local world=string.rep("B",32)
+        local function owner(i)
+            return {world=world,player=i.."-0-0-0",party_guid=i.."-1-0-0",box_guid=i.."-2-0-0",
+                role="server",controller_id=i,holder_id=i+10,token=i+20,box_id=i+30,pawn_id=i+40}
+        end
+        local one,two,other=owner(1),owner(2),owner(3)
+        local config={world=world,role="server",players={}}
+        local network={channels={},poll=function() end}
+        local sent={}
+        for i,ctx in ipairs({one,two}) do
+            config.players[ctx.player]=string.rep(tostring(i),32)
+            network.channels[ctx.player]={send=function(_,data) sent[i]=data.session return true end}
+        end
+        function FindAllOf(name) if name=="PalPlayerController" then return {one,two,other} end end
+        require("SLib.context").network_context=function(pc,role) if role=="server" then return pc end end
+        function a.dedicated() return true end
+        local beat
+        function ExecuteInGameThreadWithDelay(_,fn) beat=fn end
+        a.pair(config,{},error,network)
+        beat()
+        local initial=assert(sent[1])
+        for _,field in ipairs({"player","holder_id","token","box_id","pawn_id","controller_id","party_guid","box_guid"}) do
+            sent,other={},owner(3)
+            other[field]=one[field]
+            beat()
+            assert(not sent[1] and sent[2],field)
+        end
+        local function inventory(weapon, bag)
+            return obj({TryGetContainerFromInventoryType=function(_,kind)
+                return obj({GetId=function() return {A=kind==0 and bag or weapon,B=1,C=2,D=3} end})
+            end})
+        end
+        other=owner(3)
+        one.inv_data,other.inv_data=inventory(51,52),inventory(53,51)
+        sent={}
+        beat()
+        assert(not sent[1] and sent[2])
+        other.inv_data=inventory(53,54)
+        beat()
+        assert(sent[1] and sent[1]~=initial)
     """)
 
 
@@ -868,10 +979,8 @@ def test_party_status_retries_after_blueprint_load_without_duplicate_hooks(lua, 
 
 
 def test_full_party_worker_round_trip_checks_each_endpoint_and_camp(lua, tmp_path):
-    from test_session import setup_worker_camp
-
     setup_host(lua, tmp_path)
-    setup_worker_camp(lua)
+    setup_authorized_camp(lua)
     lua.execute("""
         local a=require("SmartUtilities.ue4ss_adapter")
         local cfg=require("config")
@@ -981,4 +1090,130 @@ def test_unconsumed_approval_dies_on_incompatible_offer_or_late_callback(lua):
         assert(client:accept(ctx,client:offer(5),5))
         assert(client:result(id,9)==false)
         assert(client:result(id,9)==nil)
+    """)
+
+
+def test_server_serializes_worker_requests_across_players_and_reconnects(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    setup_authorized_camp(lua)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local protocol=require("SmartUtilities.multiplayer")
+        local cfg=require("config")
+        cfg.progression,cfg.require_saddle="free",false
+        local first=a.get_context()
+        first.role="server"
+        local second=setmetatable({player="1-0-0-0",otomo_container=container(9),
+            player_state=obj({PlayerUId={A=1,B=0,C=0,D=0},GuildBelongTo=pc.PlayerState.GuildBelongTo}),
+            palbox_container=container(2)},{__index=first})
+        function workers:GetId() return {A=9,B=2,C=3,D=4} end
+        local function query(index,id)
+            return {party=5,worker=index,workplace="1-2-3-4/5-6-7-8/9-2-3-4",incoming=id.."-1-2-3"}
+        end
+        local now=10
+        local reserve=protocol.worker_guard()
+        local function check(ctx,q)
+            return a.authorize_transfer(ctx,cfg,q,reserve,now)
+        end
+        workers:Get(1).pal,workers:Get(2).pal=pal(30,"Garm"),pal(31,"Garm")
+        assert(not check(first,query(1,32)))
+        assert(check(first,query(1,30)))
+        assert(not check(second,query(1,30)))
+        assert(check(second,query(2,31)))
+        first.connection="new"
+        now=14
+        assert(not check(first,query(1,30)))
+        workers:Get(3).pal,workers:Get(1).pal=workers:Get(1).pal,nil
+        assert(not check(second,query(3,30)))
+        now=18
+        assert(check(second,query(3,30)))
+        assert(not check(first,query(1,30)))
+    """)
+
+
+@pytest.mark.parametrize("other", [-1, 2])
+def test_rejoin_finishes_observed_withdrawal_without_retry_or_user_input(lua, tmp_path, other):
+    from test_pickaxe import ready
+
+    ready(lua, tmp_path)
+    lua.globals().other = other
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local tools=require("SmartUtilities.tools")
+        local store=require("SmartUtilities.tool_store")
+        backpack()
+        selector.spawnedWeaponsArray={}
+        choose(7,4)
+        local ctx=a.get_context()
+        ctx.remote,ctx.connection=true,"first"
+        ctx.pair={request=function() return 1 end,result=function() return true end}
+        local dest=other<0 and bag:Get(0) or loadout:Get(other)
+        dest.item=nil
+        local s=assert(a.tool_snapshot(ctx,true))
+        local choice={home=7,container=s.id,address=s.address,bag=s.bag_id,
+            bag_address=s.bag_address,expected=s.items[7].id,target=other}
+        local before=swaps
+        tools.run("tool_edit",ctx,root,a,print,print,function() end,choice)
+        assert(dest.item==pick and store.load(root,ctx).edit)
+        ctx.connection="second"
+        ctx.pair.request=error
+        dest.item=nil
+        tools.resume(root,ctx,a,print)
+        assert(store.load(root,ctx).edit)
+        dest.item=item("Pickaxe_Steal",90)
+        tools.resume(root,ctx,a,print)
+        assert(store.load(root,ctx).edit)
+        dest.item=pick
+        assert(tools.resume(root,ctx,a,error))
+        local rec=store.load(root,ctx)
+        assert(not rec.edit and not rec.slots["7"])
+        assert(rec.withdrawn["7"].id==choice.expected and swaps==before+1)
+    """)
+
+
+def test_empty_extension_on_rejoin_requires_a_fresh_matching_server_hand(lua, tmp_path):
+    from test_direct_tools import direct_loadout
+    direct_loadout(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local tools=require("SmartUtilities.tools")
+        local slots=require("SmartUtilities.tool_slots")
+        local ctx=a.get_context()
+        ctx.remote,ctx.pair=true,{ready=true}
+        local s=assert(a.tool_snapshot(ctx))
+        local initial,moves=selections,swaps
+        s.grappling,s.riding,s.fishing=false,false,false
+        local native=assert(slots.server_hand(s,10))
+        assert(native.index==1 and native.item==s.held)
+        s.held=nil
+        assert(not slots.server_hand(s,10))
+        index=8
+        local sample=a.tool_snapshot
+        local held="BP_ThrowWeapon_Dummy_C test"
+        function a.tool_snapshot(...)
+            local snap=assert(sample(...))
+            snap.grappling,snap.riding,snap.fishing=false,false,false
+            snap.hand_actor=held
+            return snap
+        end
+        function os.time() return 11 end
+        local function resume() return tools.resume(root,ctx,a,error) end
+        assert(not resume())
+        ctx.pair.weapon=native
+        for field,bad in pairs({time=8,index=7,item="wrong",loadout="other",empty=0}) do
+            local value=native[field]
+            native[field]=bad
+            assert(not resume())
+            native[field]=value
+        end
+        held="Unknown actor"
+        assert(not resume() and selections==initial)
+        function os.time() return 19 end
+        local warning
+        assert(tools.resume(root,ctx,a,function(key) warning=key end))
+        assert(warning=="tool_recovery" and selections==initial)
+        ctx.pair={ready=true,weapon=native}
+        native.time=19
+        held="BP_ThrowWeapon_Dummy_C test"
+        assert(resume() and index==1 and selections==initial+1 and swaps==moves)
     """)

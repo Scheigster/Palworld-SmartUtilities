@@ -219,6 +219,19 @@ local function worker_container(ctx)
     return party_container(director), camp
 end
 
+local function camp_member(ctx, camp)
+    if not is_valid(camp) or not is_valid(ctx.player_state) then return false end
+    local uid = safe(function() return ctx.player_state:GetPlayerUId() end)
+        or safe(function() return ctx.player_state.PlayerUId end)
+    if not uid or guid_to_string(uid) ~= ctx.player then return false end
+    local group = guid_to_string(safe(function() return camp:GetGroupIdBelongTo() end))
+    if not group or group == "0-0-0-0" then return false end
+    local guild = safe(function() return ctx.player_state.GuildBelongTo end)
+    if not is_valid(guild) then return false end
+    local id = safe(function() return guild:GetId() end) or safe(function() return guild.ID end)
+    return guid_to_string(id) == group
+end
+
 local function workplace(container, camp)
     if not is_valid(camp) or not is_valid(container) then return end
     return safe(function()
@@ -274,6 +287,8 @@ local function swap(ctx, step)
         local point = safe(function() return camp:GetOwnerMapObjectInstanceId() end)
         local base_id, point_id = guid_to_string(base), guid_to_string(point)
         if not base_id or base_id == "0-0-0-0" or not point_id or point_id == "0-0-0-0" then return false end
+        if ctx.role == "host" and (not camp_member(ctx, camp) or not ctx.reserve_worker or not ctx.reserve_worker(
+            os.time(), workplace(other, camp), index, step.incoming, step.outgoing)) then return false end
         sent, err = pcall(function() net:RequestSwapWorkerSlot_ToServer(base, from, to, point) end)
     else
         sent, err = pcall(function() ctx.net_container:RequestSwap_ToServer_Rep(from, to) end)
@@ -2476,11 +2491,12 @@ local function unique_storage(ctx, state, workers)
         and (not workers or scan(workers, safe(function() return workers:Num() end)))
 end
 
-function adapter.authorize_transfer(ctx, cfg, q)
+function adapter.authorize_transfer(ctx, cfg, q, reserve_worker, now)
     if ctx.role ~= "server" or ctx.remote or not is_valid(ctx.pc)
         or safe(function() return ctx.pc:HasAuthority() end) ~= true
         or adapter.in_transition(ctx) or adapter.is_in_arena(ctx) then return false end
     if q.home ~= nil then
+        if q.worker ~= nil or q.party ~= nil or q.other_party ~= nil or q.box ~= nil then return false end
         return tool_slots.can_edit(adapter.tool_snapshot(ctx, true), q, cfg.utility_tools)
     end
     if not within(q.party, 9) or q.party < 5 or (q.incoming and not cfg.utility_pals) then return false end
@@ -2496,7 +2512,7 @@ function adapter.authorize_transfer(ctx, cfg, q)
     end
     local container, index = ctx.palbox_container, q.box
     if q.worker ~= nil then
-        if q.box then return false end
+        if q.box or not camp_member(ctx, camp) then return false end
         if not q.workplace or workplace(workers, camp) ~= q.workplace then return false end
         container, index = workers, q.worker
     end
@@ -2507,9 +2523,14 @@ function adapter.authorize_transfer(ctx, cfg, q)
     if not slot or (pal and pal.stable_id) ~= q.incoming then return false end
     local old = logic.find(state.party, q.party)
     if (old and old.stable_id) ~= q.outgoing then return false end
-    if not pal then return old ~= nil end
-    describer()(pal)
-    return not logic.validate(key, pal, cfg, state, false)
+    if pal then
+        describer()(pal)
+        if logic.validate(key, pal, cfg, state, false) then return false end
+    elseif not old then return false end
+    if q.worker ~= nil and reserve_worker then
+        return reserve_worker(now, q.workplace, index, q.incoming, q.outgoing)
+    end
+    return true
 end
 
 function adapter.prepare_mounts(ctx, cfg, pending)
@@ -2593,6 +2614,18 @@ local function serve(ctx, cfg, pending, log, hand)
         log("Extended loadout for paired player")
     end
     if cfg.utility_pals then adapter.prepare_mounts(ctx, cfg, pending) end
+    if cfg.utility_tools then return tool_slots.server_hand(tools, os.time()) end
+end
+
+local function inventory_guid(inv, kind)
+    return safe(function()
+        local out = {}
+        local result = inv:TryGetContainerFromInventoryType(kind, out)
+        local container = result == true and out.OutContainer or result
+        if not is_valid(container) then return end
+        local id = guid_to_string(container:GetId())
+        if id ~= "0-0-0-0" then return id end
+    end)
 end
 
 local function resolve_peer(role, profile, peer)
@@ -2613,6 +2646,7 @@ function adapter.pair(config, cfg, log, network, root)
     local authority = config.role ~= "client"
     local peers, identity, expires = {}, nil, 0
     local host = config.role == "host"
+    local reserve_worker = authority and protocol.worker_guard()
     local publish, update, attacks
     if root and authority and cfg.utility_pals then
         local combat = require("SmartUtilities.combat")
@@ -2631,7 +2665,22 @@ function adapter.pair(config, cfg, log, network, root)
         end
         peers[player] = state
     end
-    local function poll(state, now, available, owners)
+    local function roster()
+        local contexts = {}
+        for _, pc in ipairs(safe(function() return FindAllOf("PalPlayerController") end) or {}) do
+            local ctx = context.network_context(pc, "server")
+            if not ctx and host then ctx = context.network_context(pc, "host") end
+            if ctx then
+                if is_valid(ctx.inv_data) then
+                    ctx.loadout_guid = inventory_guid(ctx.inv_data, weapon_kind)
+                    ctx.bag_guid = inventory_guid(ctx.inv_data, 0)
+                end
+                contexts[#contexts+1] = ctx
+            end
+        end
+        return protocol.owners(contexts, config.world, cfg.utility_tools)
+    end
+    local function poll(state, now, available, owners, players)
         local profile = state.profile
         profile.policy = protocol.policy(cfg)
         local channel = available and network.channels[profile.player] or nil
@@ -2641,19 +2690,20 @@ function adapter.pair(config, cfg, log, network, root)
             state.pair, state.pending = pair, {}
         end
         if authority then
-            local ctx = resolve_peer("server", profile)
+            local ctx = players[profile.player]
+            if ctx and ctx.role ~= "server" then ctx = nil end
             local ready
             if ctx and pair then
                 local previous = pair.session
                 ready = pair:announce(ctx, now, function(q)
-                    return adapter.authorize_transfer(ctx, cfg, q)
+                    return adapter.authorize_transfer(ctx, cfg, q, reserve_worker, now)
                 end)
                 if previous ~= pair.session then state.pending = {} end
             elseif pair then
                 pair.owner = nil
             end
             if ready then
-                serve(ctx, cfg, state.pending, log, pair.hand)
+                pair.weapon = serve(ctx, cfg, state.pending, log, pair.hand)
                 if publish and adapter.layout_matches(ctx, 5) and not adapter.in_transition(ctx)
                     and not adapter.is_in_arena(ctx) then
                     owners[#owners+1] = {ctx.controller_id, ctx.holder_id, ctx.token}
@@ -2683,7 +2733,9 @@ function adapter.pair(config, cfg, log, network, root)
         identity = nil
         local ok, err = pcall(network.poll, network)
         if not ok then log("Network unavailable: %s", tostring(err)) end
-        local local_host = host and adapter.get_context()
+        local players = authority and safe(roster) or {}
+        local local_host = host and players[config.player]
+        if local_host and local_host.role ~= "host" then local_host = nil end
         local available = ok and (not authority or (host and local_host ~= nil)
             or (not host and adapter.dedicated() == true))
         local owners = {}
@@ -2693,7 +2745,7 @@ function adapter.pair(config, cfg, log, network, root)
         end
         for player, state in pairs(peers) do
             if not host or player ~= config.player then
-                local success, problem = pcall(poll, state, os.time(), available, owners)
+                local success, problem = pcall(poll, state, os.time(), available, owners, players)
                 if not success then log("Pairing failed: %s", tostring(problem)) end
             end
         end
@@ -2703,7 +2755,12 @@ function adapter.pair(config, cfg, log, network, root)
     if not authority or host then
         adapter.paired_client = true
         adapter.get_context = function()
-            if host then return resolve_peer("host", config) end
+            if host then
+                local ctx = (safe(roster) or {})[config.player]
+                if not ctx or ctx.role ~= "host" then return end
+                ctx.reserve_worker = reserve_worker
+                return ctx
+            end
             if not identity or os.time() > expires then return end
             local ctx = resolve_peer("client", config, identity.offer)
             if not identity.scope or not identity.scope:same_owner(ctx)

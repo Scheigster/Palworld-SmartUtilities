@@ -4,6 +4,57 @@ pair.__index = pair
 
 local version, ttl = 5, 4
 
+-- Check the whole authority roster before offering a session to any player.
+-- Even an unpaired controller may still own a container during a reconnect.
+function pair.owners(contexts, world, require_inventory)
+    local players, containers, objects, conflict = {}, {}, {}, {}
+    local function claim(index, id, ctx)
+        if not id then conflict[ctx] = true return end
+        local previous = index[id]
+        if previous then conflict[ctx], conflict[previous] = true, true end
+        index[id] = ctx
+    end
+    for _, ctx in ipairs(contexts) do
+        if ctx.world == world then
+            claim(players, ctx.player, ctx)
+            claim(containers, ctx.party_guid, ctx)
+            claim(containers, ctx.box_guid, ctx)
+            if require_inventory or ctx.loadout_guid or ctx.bag_guid then
+                claim(containers, ctx.loadout_guid, ctx)
+                claim(containers, ctx.bag_guid, ctx)
+            end
+            claim(objects, ctx.controller_id, ctx)
+            claim(objects, ctx.holder_id, ctx)
+            claim(objects, ctx.pawn_id, ctx)
+            claim(objects, ctx.token, ctx)
+            claim(objects, ctx.box_id, ctx)
+        end
+    end
+    for ctx in pairs(conflict) do
+        if ctx.player then players[ctx.player] = nil end
+    end
+    return players
+end
+
+-- A worker RPC may still arrive after the pairing socket has gone away.
+-- Cover the approval lifetime and the client's 2.1 s observation window.
+function pair.worker_guard()
+    local until_time = {}
+    return function(now, workplace, index, incoming, outgoing)
+        if not workplace or math.type(index) ~= "integer" then return false end
+        for key, expiry in pairs(until_time) do
+            if now > expiry then until_time[key] = nil end
+        end
+        local slot = workplace .. "/" .. index
+        if until_time[slot] or until_time[incoming] or until_time[outgoing] then return false end
+        local expiry = now + ttl + 3
+        until_time[slot] = expiry
+        if incoming then until_time[incoming] = expiry end
+        if outgoing then until_time[outgoing] = expiry end
+        return true
+    end
+end
+
 -- A proposal only asks the server to inspect its own slots. The game still
 -- authenticates and performs every move through its native RPC.
 function pair.new(config, role, channel)
@@ -61,7 +112,10 @@ function pair.network(net, profiles, server)
     end
     local function disconnect(i)
         local channel = sockets[i]
-        if channel then network.channels[channel.player], sockets[i] = nil, nil end
+        if channel then
+            channel.closed, channel.data = true, nil
+            network.channels[channel.player], sockets[i] = nil, nil
+        end
     end
     local function poll(i)
         if not net:connected(i) then return disconnect(i) end
@@ -126,17 +180,20 @@ local function write(self, ctx, now, session, ready, client, answer)
         world = ctx.world, player = ctx.player, party_guid = ctx.party_guid,
         box_guid = ctx.box_guid, session = session, time = now, version = version, ready = ready }
     if self.role == "client" then data.hand = self.hand end
+    if self.role == "server" and ready then data.weapon = self.weapon end
     data.client, data.answer, data.proposal = client, answer, self.proposal
     return self.channel:send(data)
 end
 
 local function identify(self, ctx, now, session)
-    local owner = table.concat({ctx.controller_id, ctx.token, ctx.box_id, ctx.holder_id or 0, ctx.party_guid, ctx.box_guid, session}, "/")
+    local owner = table.concat({ctx.controller_id, ctx.token, ctx.box_id, ctx.holder_id or 0,
+        ctx.party_guid, ctx.box_guid, ctx.loadout_guid or "", ctx.bag_guid or "", session}, "/")
     if self.owner ~= owner or now < self.last or now - self.last > ttl then
         self.sequence = self.sequence + 1
         self.owner = owner
         self.session = table.concat({now, math.random(0, 0x7fffffff), self.sequence}, "/")
         self.proposal, self.answer, self.decision, self.stow = nil, nil, nil, nil
+        self.weapon, self.recovery_until = nil, nil
     end
     self.last = now
 end
@@ -173,7 +230,7 @@ end
 
 function pair:accept(ctx, offer, now, empty)
     local was_ready = self.ready
-    self.ready, self.hand, self.answer = false, nil, nil
+    self.ready, self.hand, self.answer, self.weapon = false, nil, nil, nil
     if self.role ~= "client" or not read(offer, self.config, now) or not same(ctx, offer) then
         self.owner, self.proposal, self.stow = nil, nil, nil
         return false
@@ -190,6 +247,7 @@ function pair:accept(ctx, offer, now, empty)
     local ready = write(self, ctx, now, offer.session, true, self.session)
         and offer.ready == true and offer.client == self.session
     self.ready = ready
+    if ready then self.weapon = offer.weapon end
     if was_ready and not ready then
         self.proposal, self.stow = nil, nil
     end
@@ -198,7 +256,7 @@ function pair:accept(ctx, offer, now, empty)
 end
 
 function pair:request(step)
-    if self.role ~= "client" or not self.ready or self.proposal then return end
+    if self.role ~= "client" or self.channel.closed or not self.ready or self.proposal then return end
     self.sequence = self.sequence + 1
     self.answer = nil
     self.proposal = { id = self.sequence, time = self.last, party = step.party, other_party = step.other_party,
@@ -208,6 +266,10 @@ function pair:request(step)
 end
 
 function pair:result(id, now)
+    if self.channel.closed then
+        self.ready, self.answer, self.proposal = false, nil, nil
+        return false
+    end
     if self.ready and self.proposal and self.proposal.id == id
         and type(self.answer) == "table" and self.answer.id == id and self.answer.client == self.session then
         now = now or self.last

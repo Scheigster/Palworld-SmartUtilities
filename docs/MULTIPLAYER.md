@@ -87,18 +87,35 @@ settings aligned. The profile overrides progression (`milestones` or `free`).
 Retirement disables both extensions. Restart both processes after changing
 authority settings. A local change that breaks agreement suspends pairing.
 
-The game thread polls the channel every 300 ms. A change of controller,
-holder, party, Palbox or socket invalidates the session. Profiles must agree
+The game thread polls the channel every 300 ms. The authority checks all
+resolved controllers, including unlisted players. A duplicated player, pawn,
+holder, controller, party, Palbox, bag or weapon container excludes the
+affected owners. Tool support requires both inventory IDs. A change of
+controller, holder, party, Palbox, inventory IDs or socket invalidates the
+session. A closed channel discards even an unconsumed grant. Profiles must agree
 on protocol, world, player, retirement, progression and gameplay flags.
 Presence expires after four seconds. The server validates current occupants,
 worker location, progression, riding and arena state before answering a move.
+Worker approval requires the player's guild on the authority to match the
+camp owner. Missing, zero or mismatched guild IDs block the transfer.
+Approval reserves the terminal slot and both Pal IDs across clients
+and reconnects through the approval and replication windows. A listen host
+uses the same reservation before a local worker move. A second request,
+including an immediate reversal, may be refused for up to eight seconds.
 The client consumes a decision once, checks the endpoints again and observes
 both sides of the native game swap. There is no lock between preflight and
 the game applying the RPC. Never resend an ambiguous move. Recheck both
 processes and the saved IDs before making a new decision. An unrecognized
 Pal must be inspected. Tool recovery can reconcile an older saved loadout
 against the exact withdrawn ID, container and vacant destination without
-issuing another swap. Keep both mods installed while extensions are occupied.
+issuing another swap. A reconnect also finishes an interrupted edit when
+both replicated endpoints show its exact result. Partial replication and an
+unexpected item leave the journal intact. Automatic checks of an unresolved
+edit or empty selected extension stop after eight seconds. A client stuck on
+an empty extension can select the weapon the server actually holds. This
+requires a recent report, the same loadout and item ID, and confirmation
+that the extension is empty on both sides. It does not move items. Keep
+both mods installed while extensions are occupied.
 
 For removal, return all utility Pals and tools to ordinary slots while both
 mods are active. Dismount, recall, select a normal weapon and finish fishing
@@ -144,7 +161,7 @@ controller events were injected.
   precise rod ID without moving it again. A new withdrawal then succeeded.
   A grapple shot produced active pull at 100 to 500 ms and about 3.3 m of travel.
 - Cycling from Giga to Mega and back left 100 of each of eight sphere types.
-  No eligible capture gauge, nearby resource or fishing target was observed.
+  The first run found no eligible capture gauge or fishing target.
   An exploratory wild-actor probe crashed the isolated client. Its cause is
   unconfirmed. The disposable run was stopped and audited before restarting.
 - The original server save matched all 66 file hashes after restoration.
@@ -154,16 +171,78 @@ controller events were injected.
   The Party status hook initially registered only on reload. With bounded
   retry it registered during startup in both the dedicated client and the
   second solo run. The original 55 solo files matched after restoration.
+- On a separate disposable copy, the server added one multicutter. Its
+  unique ID moved between native index 2 and utility index 7. Both mining
+  and chopping requests selected it. A real oak at 2.6 m then triggered
+  the normal context handler. Both processes selected and held the same
+  cutter and returned to the rifle at index 1. No harvesting input was sent.
+- The client quit after requesting a withdrawal and before its first
+  observation. The server stayed up. Rejoining exposed a pending journal
+  despite both sides observing the cutter at index 2. With the fix, a fresh
+  client reconciled that journal without another move. After a further
+  equip and withdrawal, the saved party and Palbox still contained exactly
+  the three original Pal IDs. All 46 original inventory records matched,
+  plus the single expected cutter. The restored original matched 66 hashes.
+- A visible level 1 Sheepball at 10.55 m produced an exact basic sphere
+  recommendation of 100% at a 65% threshold while Giga was selected.
+  Other nearby Pals with hidden gauges yielded no target. This checks the
+  recommendation only. No throw or capture was observed.
+- A separate run dropped the TCP connection with an approved party move
+  still pending on the client. The old channel returned a refusal before
+  any game RPC. All three Pal IDs stayed put. After pairing again, the
+  ground mount moved from party index 0 to 5, to storage index 0, back to
+  5 and finally to 0. Both processes agreed at every step. The save kept
+  all 46 inventory records and the three original Pal IDs.
+- After leaving with the pickaxe selected at index 7, a fresh copy of the
+  original save reproduced an empty client selection at 7 while the server
+  held the axe at 0. The startup handler observed 7, received the server
+  selection and returned to 0. Both processes selected and held the same
+  axe ID. The harness observed the handler without issuing a selection.
+- A direct native selection of empty index 2 from the axe left the server
+  selector on 0 with no held actor. This remains a known discrepancy outside
+  the mod's stow handler. Equipping the rod then selected the same ID at 9
+  on both processes. Stowing through the mod returned both to empty index
+  2 with no held or selected item. All 46 saved inventory entries matched.
+- Without a base, a worker proposal was refused on the dedicated server.
+  The server exposed the camp ownership getter and the player's guild
+  through `PlayerState.GuildBelongTo`. Its `GetId()` and `ID` values
+  matched and were nonzero. The group manager lookup used in older
+  integrations was unavailable. Guild comparison and worker moves were
+  exercised with Lua fixtures only.
 
 ### Coverage boundaries and next runs
 
 | Environment | Checks |
 | --- | --- |
-| Offline Windows | Two simultaneous Lua clients with separate DLLs and keys, wrong key, routing, reconnect, invalidated channel, host scope and guest loss. Lua fixtures cover full groups, duplicate gliders, full storage, worker round trips, changed terminals, saddle and tower gates, arena lookup failure, stale decisions and delayed or refused replication. |
-| One player with additional lab content | The authorized fixture has three mounts, no established base, no glider and no multicutter. Verify five combat Pals plus all four roles, worker and full-box transfers, saddle loss, tower unlocks, arena travel, work and passive effects with controls, resource selection, multicutter, fishing battle and real capture. Record IDs before and after each transition. |
+| Offline Windows | Two Lua clients with separate DLLs and keys used real loopback sockets. Two proposals for one worker produced one grant. Closing the winning socket revoked its pending grant while the other client could still request a move. Lua fixtures cover shared identities, host scope and guest loss, full groups, duplicate gliders, full storage, worker round trips, changed terminals, saddle and tower gates, arena lookup failure, stale decisions and delayed or refused replication. |
+| One player with additional lab content | The original fixture has three mounts, no established base and no glider. Verify five combat Pals plus all four roles, worker and full-box transfers, saddle loss, tower unlocks, arena travel, work and passive effects with controls, mining, chopping, fishing battle and real capture. Record IDs before and after each transition. |
 | One player with input and UI observation | Check actual keyboard and controller gestures, HUD focus, menus, EN/FR settings, live toggles and restoration after travel. Exercise an interrupted game connection during a pending move and mixed released binaries. Do not infer these from handler calls or protocol tests. |
-| Two independently authenticated players | Verify simultaneous assignments, no cross-player approval or equipment changes, distinct orders and passive effects, two workers at one terminal, and loss of one player during the other's move. Repeat as listen host and guest, then swap roles. Use a separately authorized fixture and driver that permit both identities. The current lab driver rejects a second controller. |
+| Two independently authenticated players | Use a separately authorized fixture with both saved players. Verify simultaneous assignments, no cross-player approval or equipment changes, distinct orders and passive effects, two workers at one terminal, and loss of one player during the other's move. Repeat as listen host and guest, then swap roles. The shared dedicated driver supports explicit group checks. Its default path still rejects a second controller. |
 | Separate machines | Requires an approved transport beyond loopback. Do not expose or forward this lab listener. |
+
+### Two-player acceptance sequence
+
+1. Record each client's party, storage, loadout, bag, active Pal, order and
+   selected weapon. Confirm both identities on the authority. Use distinct
+   items and Pals of the same type so a species or name match cannot hide
+   an ownership error. Keep identifiers in the private run record only.
+2. Move different Pals into the same numbered utility slot on both clients
+   simultaneously. Draw different tools and restore them. Compare each
+   player's endpoints, orders and passive effects against their own baseline.
+3. At one shared base, request the same worker on both clients, then
+   different workers. Verify a single winner for the contested slot. Check
+   the worker actors as well as the saved IDs. A player without access must
+   receive no usable approval. Wait for reservations to expire before undo.
+4. Disconnect one client before authorization, after approval and after a
+   native move in separate runs. The other player must remain usable. On
+   reconnect, discard old approvals, inspect all endpoints and count every
+   unique ID once across the relevant containers. Never repeat an uncertain
+   move. Include a no-mod client and a mismatched client as negative controls.
+5. Recall, withdraw, save, restart, compare and test removal. Repeat as
+   listen host and guest in an authorized co-op setup, then reverse roles.
+   Record game builds, mod revisions, role, input device, expected result,
+   observations and save comparison for each case. A missing observation
+   leaves that case open.
 
 ### Earlier Windows evidence through protocol 4
 

@@ -73,6 +73,53 @@ def test_loopback_routes_authenticated_frames_and_drops_old_connections(tmp_path
         wait(lambda: server.eval("router.channels.a and router.channels.a~=old"))
         assert not server.eval("router.channels.a.data")
         assert not server.eval("old:send({answer=99})")
+        for r in peers:
+            r.execute("""
+                function session(key)
+                    local i=key=="a" and 1 or 2
+                    local ctx={world=string.rep("A",32),player=i.."-0-0-0",controller_id=i,
+                        token=i+10,box_id=i+20,party_guid=i.."-1-0-0",box_guid=i.."-2-0-0"}
+                    local p=protocol.new(ctx,role=="server" and "server" or "client",router.channels[key])
+                    return p,ctx
+                end
+            """)
+        server.execute("""
+            first,x=session("a")
+            second,y=session("b")
+            reserve=protocol.worker_guard()
+            function validate(q)
+                return reserve(10,q.workplace,q.worker,q.incoming,q.outgoing)
+            end
+            assert(not first:announce(x,10) and not second:announce(y,10))
+        """)
+        for r in (alice, bob):
+            r.execute("client,ctx=session(role)")
+        wait(lambda: all(r.eval("client:offer(10)") for r in (alice, bob)))
+        for r in (alice, bob):
+            r.execute("assert(not client:accept(ctx,client:offer(10),10))")
+        wait(lambda: server.eval("first.channel.data and second.channel.data"))
+        server.execute("assert(first:announce(x,10) and second:announce(y,10))")
+        wait(lambda: all(r.eval("client:offer(10).ready") for r in (alice, bob)))
+        for r in (alice, bob):
+            r.execute("""
+                assert(client:accept(ctx,client:offer(10),10))
+                request={worker=0,workplace="camp/terminal/workers",party=5,incoming="wolf"}
+                id=assert(client:request(request))
+                assert(client:accept(ctx,client:offer(10),10))
+            """)
+        wait(lambda: server.eval("first.channel.data.proposal and second.channel.data.proposal"))
+        server.execute("assert(first:announce(x,10,validate) and second:announce(y,10,validate))")
+        wait(lambda: all(r.eval("client:offer(10).answer") for r in (alice, bob)))
+        for r in (alice, bob):
+            r.execute("assert(client:accept(ctx,client:offer(10),10))")
+        assert alice.eval("client.answer.allowed")
+        assert bob.eval("client:result(id,10)") is False
+        alice.execute("net:drop(1)")
+        wait(lambda: alice.eval("client.channel~=router.channels.a"))
+        assert not alice.eval("client:result(id,10)")
+        assert not alice.eval("client:request(request)")
+        assert not alice.eval("client:offer(10)")
+        assert bob.eval("client:request(request)")
     finally:
         for r in peers:
             r.execute("net:close()")

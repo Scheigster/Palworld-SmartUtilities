@@ -51,6 +51,18 @@ local function recover_withdrawals(rec, path, state)
     return store.save(path, rec)
 end
 
+local reconcile
+
+local function wait_for_replication(ctx, notify)
+    local pair = ctx.pair
+    if not pair then return false end
+    local now = os.time()
+    pair.recovery_until = pair.recovery_until or now + 8
+    if now < pair.recovery_until then return false end
+    notify("tool_recovery")
+    return true
+end
+
 function tools.resume(root, ctx, adapter, notify)
     local rec, path, err = store.load(root, ctx)
     if err then
@@ -60,7 +72,7 @@ function tools.resume(root, ctx, adapter, notify)
     end
     if rec and rec.legacy then return true end
     local loan = rec and (rec.swap or rec.last_swap)
-    local s = adapter.tool_snapshot(ctx, ctx.remote and rec and rec.withdrawn ~= nil)
+    local s = adapter.tool_snapshot(ctx, ctx.remote and rec and (rec.withdrawn ~= nil or rec.edit ~= nil))
     if not s then return false end
     if not recover_withdrawals(rec, path, s) then notify("tool_failed") return true end
     if ctx.remote and s.size == 6 then return false end
@@ -92,7 +104,27 @@ function tools.resume(root, ctx, adapter, notify)
         end
         return true
     end
+    if ctx.remote and rec.edit and not loan then
+        -- The original pair can still be a stale replication frame. Only
+        -- finish a pending edit automatically from its complete result.
+        local edit = rec.edit
+        local home, other = s.items[edit.home], s.items[edit.other]
+        if not home or not other or home.id ~= edit.after or other.id ~= edit.before
+            or (edit.bag and edit.bag ~= s.bag_id) then return wait_for_replication(ctx, notify) end
+        local ok, issue = reconcile(rec, s, path)
+        if not ok then
+            if issue == "tool_failed" then notify(issue) return true end
+            return wait_for_replication(ctx, notify)
+        end
+    end
     if s.direct and s.index >= 6 and not rec.swap and not rec.edit and slots.pair(s, loan) ~= "out" then
+        if ctx.remote and ctx.pair and s.items[s.index] and not s.items[s.index].id and not loan
+            and not rec.slots[tostring(s.index)] then
+            local target = slots.restore_index(s, ctx.pair.weapon, os.time())
+            if not target then return wait_for_replication(ctx, notify) end
+            if not adapter.select_direct(s, target) then notify("tool_recovery") end
+            return true
+        end
         local ok, issue = direct.resume(s, rec, adapter)
         if not ok then
             logging.write("Cannot restore selected tool: %s", tostring(issue))
@@ -176,7 +208,7 @@ end
 
 -- An edit may have reached the server immediately before a quit. Accept only
 -- one of its two complete endpoint pairs, including the original bag identity.
-local function reconcile(rec, s, path, choice)
+function reconcile(rec, s, path, choice)
     local edit, dirty = rec.edit, rec.edit ~= nil
     local returned, issue
     if retired_withdrawal(rec, s) then
