@@ -98,6 +98,19 @@ function slots.blocked(s, action, allow_rod_aim)
     if current == "rod" and s.fishing == nil then return "tool_rod" end
 end
 
+function slots.can_restore(state, request)
+    if not state or state.size ~= 10 or state.id ~= request.loadout or not state.bag_id
+        or state.bag_id ~= request.bag or not state.bag_size or state.riding ~= false
+        or math.type(request.home) ~= "integer" or math.type(request.other) ~= "integer"
+        or request.other >= 0 or request.other < -state.bag_size or not request.incoming
+        or request.home == state.index or state.held == request.incoming
+        or state.selected == request.incoming or slots.blocked(state, "tool_edit") then return false end
+    local role = slots.list[request.home - 5]
+    local home, source = state.items[request.home], state.items[request.other]
+    return role and home and not home.id and not home.occupied and source
+        and source.id == request.incoming and slots.accepts(role.key, source.name) or false
+end
+
 function slots.find_home(state, id)
     if not id then return end
     for _, role in ipairs(slots.list) do

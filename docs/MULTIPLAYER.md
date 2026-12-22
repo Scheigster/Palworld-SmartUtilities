@@ -85,8 +85,12 @@ The following results do not certify the full UI or input path.
   and reconnect checks have Lua coverage.
 - The pickaxe moved from the bag to the extended loadout, could be held and
   returned to the bag. After a restart it was in the bag. The six inventories
-  contained the same 46 item records as the baseline. Persistence of the
-  equipped position remains unresolved.
+  contained the same 46 item records as the baseline. Protocol 3 restores
+  only the exact journalled tool after both sides confirm the bag slot and
+  empty loadout position. This recovery path has Lua coverage only.
+- The paired server now owns peaceful orders and restores the previous order
+  on recall or peer expiry. The client keeps withdrawals available while
+  waiting for the server to retire empty slots. Both need a live repeat.
 - Sphere cycling changed the selected type and preserved stock. Milestone
   and free mode gave different eligibility results.
 - Still unverified in game: five occupied combat slots plus a glider, worker

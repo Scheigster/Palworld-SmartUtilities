@@ -73,7 +73,7 @@ local function noop() end
 local sync_orders, leave_orders = noop, noop
 local update_combat, combat_error, sync_mount_hud
 if cfg.utility_pals then
-    sync_orders, leave_orders = adapter.utility_orders(cfg, log)
+    if not profile then sync_orders, leave_orders = adapter.utility_orders(cfg, log) end
     local attacks_ready
     update_combat, combat_error, attacks_ready = require("SmartUtilities.combat").open(root, cfg)
     if combat_error then log("Native combat filters unavailable: %s", combat_error)
@@ -609,8 +609,7 @@ local function retire_slots(ctx)
     if operation or adapter.menu_open(ctx) or adapter.inventory_input(ctx)
         or inventory.active() or palbox.active() or inventory_api.busy(ctx) then return end
     local problem
-    if ctx.remote then return end
-    if not cfg.utility_pals and session.pals then
+    if not ctx.remote and not cfg.utility_pals and session.pals then
         local state = adapter.snapshot(ctx, false)
         if not state or state.size ~= base + #slots.list then problem = "remove_failed"
         elseif not next(manager.assignments(cfg, state.party)) then
@@ -697,6 +696,10 @@ tick = function()
     if cfg.utility_tools and (session.inactive ~= false or session.retry_tools) then
         session.retry_tools = operation ~= nil or adapter.menu_open(ctx)
             or not tools.resume(root, ctx, adapter, notify)
+        if ctx.remote and not session.retry_tools and not session.restored_tools then
+            session.restored_tools = true
+            tools.restore_remote(root, ctx, adapter, log, delayed)
+        end
     end
     session.inactive = false
     if (not cfg.utility_pals and session.pals) or (not cfg.utility_tools and session.tools_pending ~= false) then

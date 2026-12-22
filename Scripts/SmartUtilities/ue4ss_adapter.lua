@@ -298,26 +298,33 @@ local function send_transfer(ctx, step, base, later, finish, scope)
     end, function(_, fresh, _, confirmed) finish(fresh, confirmed == true) end)
 end
 
-function adapter.transfer(ctx, step, base, later, finish)
-    if not ctx.remote then return finish(ctx, adapter.apply(ctx, { step }, base)) end
+function adapter.preflight(ctx, step, later, finish)
     local scope = sessions.capture(ctx, "holder_id", "box_id", "connection")
-    if not scope or not ctx.pair or step.party < base or step.party >= base + #slots.list
-        or step.party == step.other_party or not adapter.layout_matches(ctx, base) then
-        return finish(ctx, false)
-    end
+    if not scope or not ctx.remote or not ctx.pair then return finish(ctx, false) end
     local id = ctx.pair:request(step)
     if not id then return finish(ctx, false) end
     local function check(fresh, attempts)
         if not scope:matches(fresh) or not fresh.remote then return finish(fresh, false) end
         local allowed = fresh.pair:result(id)
-        if allowed then return send_transfer(fresh, step, base, later, finish, scope) end
-        if allowed == false or attempts == 0 then
-            sync_page(fresh, step.box)
-            return finish(fresh, false)
-        end
+        if allowed ~= nil or attempts == 0 then return finish(fresh, allowed == true, scope) end
         later(150, function(next_ctx) check(next_ctx, attempts - 1) end)
     end
     check(ctx, 22)
+end
+
+function adapter.transfer(ctx, step, base, later, finish)
+    if not ctx.remote then return finish(ctx, adapter.apply(ctx, { step }, base)) end
+    if step.party < base or step.party >= base + #slots.list
+        or step.party == step.other_party or not adapter.layout_matches(ctx, base) then
+        return finish(ctx, false)
+    end
+    adapter.preflight(ctx, step, later, function(fresh, allowed, scope)
+        if not allowed then
+            if scope then sync_page(fresh, step.box) end
+            return finish(fresh, false)
+        end
+        send_transfer(fresh, step, base, later, finish, scope)
+    end)
 end
 
 function adapter.apply(ctx, steps, base)
@@ -1334,8 +1341,8 @@ function adapter.utility_orders(cfg, log)
             if value ~= peaceful then pcall(function() arg:set(peaceful) end) end
         end)
     if not ok then log("Order wheel hook unavailable, using periodic checks") end
-    local function leave()
-        local ctx = saved and adapter.get_context()
+    local function leave(owner)
+        local ctx = saved and (owner or adapter.get_context())
         if same(ctx) then restore(ctx.holder) end
         saved = nil
     end
@@ -2402,9 +2409,11 @@ end
 function adapter.authorize_transfer(ctx, cfg, q)
     if ctx.role ~= "server" or ctx.remote or not is_valid(ctx.pc)
         or safe(function() return ctx.pc:HasAuthority() end) ~= true
-        or not within(q.party, 9) or q.party < 5
-        or (q.incoming and not cfg.utility_pals)
         or adapter.in_transition(ctx) or adapter.is_in_arena() then return false end
+    if q.home ~= nil then
+        return cfg.utility_tools and tool_slots.can_restore(adapter.tool_snapshot(ctx, true), q)
+    end
+    if not within(q.party, 9) or q.party < 5 or (q.incoming and not cfg.utility_pals) then return false end
     local state, motion = adapter.snapshot(ctx, false), adapter.movement(ctx)
     if not state or state.size ~= 9 or logic.ambiguous_party(state) or not motion.spawned
         or motion.spawned >= 5 or motion.spawned == q.other_party or motion.riding ~= false then return false end
@@ -2479,6 +2488,10 @@ function adapter.pair(config, cfg, log)
     local role = config.role
     local pair = require("SmartUtilities.multiplayer").new(config, role)
     local identity, expires, pending = nil, 0, {}
+    local sync_orders, leave_orders
+    if role == "server" and cfg.utility_pals then
+        sync_orders, leave_orders = adapter.utility_orders(cfg, log)
+    end
     local function resolve(peer)
         local found
         for _, pc in ipairs(safe(function() return FindAllOf("PalPlayerController") end) or {}) do
@@ -2494,13 +2507,22 @@ function adapter.pair(config, cfg, log)
         local now = os.time()
         if role == "server" then
             local ctx = adapter.dedicated() and resolve()
-            if not ctx then pair.owner, pending = nil, {} return end
+            if not ctx then
+                if sync_orders then sync_orders(nil) end
+                pair.owner, pending = nil, {}
+                return
+            end
             local previous = pair.session
             local ready = pair:announce(ctx, now, function(q)
                 return adapter.authorize_transfer(ctx, cfg, q)
             end)
             if previous ~= pair.session then pending = {} end
             if ready then serve(ctx, cfg, pending, log) end
+            if sync_orders then
+                if ready and adapter.layout_matches(ctx, 5) and not adapter.in_transition(ctx)
+                    and not adapter.is_in_arena() then sync_orders(ctx)
+                else leave_orders(ctx) end
+            end
             return
         end
         local offer = pair:offer(now)

@@ -190,9 +190,66 @@ local function reconcile(rec, s, path, choice)
     return true, returned
 end
 
+-- A server restart can return a stored tool to the bag. Re-equip only the
+-- exact journalled instance after both peers confirm an empty destination.
+function tools.restore_remote(root, ctx, adapter, log, later)
+    if not ctx.remote or not ctx.pair then return end
+    local rec = store.load(root, ctx)
+    if not rec or rec.legacy or rec.swap or rec.last_swap or rec.edit or not next(rec.slots) then return end
+    local state = adapter.tool_snapshot(ctx, true)
+    if not state or not state.direct or state.id ~= rec.container or not state.bag_size then return end
+    local request
+    for _, role in ipairs(slots.list) do
+        local expected = rec.slots[tostring(role.home)]
+        local actual = state.items[role.home].id
+        if actual ~= expected then
+            if actual or not expected then return end
+            local source
+            for i = 1, state.bag_size do
+                if state.items[-i].id == expected then source = -i break end
+            end
+            if not source then return end
+            request = request or { home = role.home, other = source, loadout = state.id,
+                bag = state.bag_id, incoming = expected }
+        end
+    end
+    if not request or not slots.can_restore(state, request) then return end
+    local address, bag = state.address, state.bag_address
+    local function same(s)
+        return s and s.id == request.loadout and s.address == address and s.bag_id == request.bag
+            and s.bag_address == bag and s.direct
+    end
+    adapter.preflight(ctx, request, later, function(owner, allowed, scope)
+        if not allowed then return end
+        local fresh = adapter.tool_snapshot(owner, true)
+        if not same(fresh) or not slots.can_restore(fresh, request) then return end
+        local ok, issue = adapter.move_tool(owner, fresh, request.other, request.home, trace)
+        if not ok then return log("Tool restoration failed: %s", tostring(issue)) end
+        moves.observe(later, { 50, 100, 150, 300, 500, 1000 }, function(current)
+            if not scope:matches(current) then return end
+            local after = adapter.tool_snapshot(current, true)
+            if same(after) then return after end
+        end, function(after)
+            return after.items[request.home].id == request.incoming and after.items[request.other].empty
+        end, function(_, current, _, confirmed)
+            if confirmed then tools.restore_remote(root, current, adapter, log, later)
+            else log("Unconfirmed tool restoration at slot %d", request.home) end
+        end)
+    end)
+end
+
 function tools.disable(root, ctx, adapter)
     local rec, path, err = store.load(root, ctx)
     if err or (rec and rec.legacy) then return true, "remove_failed" end
+    if not rec and ctx.remote then
+        local state = adapter.tool_snapshot(ctx)
+        if not state then return true, "remove_failed" end
+        if state.size == 6 then return false end
+        if state.size ~= 10 then return true, "remove_failed" end
+        local issue
+        tools.resume(root, ctx, adapter, function() issue = "remove_failed" end)
+        return true, issue
+    end
     if not rec then return false end
     local s = adapter.tool_snapshot(ctx, rec.edit ~= nil)
     if not s or s.id ~= rec.container or not s.address or s.unlocked < 1 or s.unlocked > 6 then
@@ -207,7 +264,7 @@ function tools.disable(root, ctx, adapter)
             if not adapter.select_direct(s, target) then return true, "remove_failed" end
             return true
         end
-        if not empty_record(rec) then return true end
+        if not empty_record(rec) or ctx.remote then return true end
         if require("SLib.inventory").resize_blocked(ctx) then return true, "inventory_locked" end
         if not adapter.resize_tools(s, 6) then return true, "remove_failed" end
     elseif s.size ~= 6 or not empty_record(rec) then

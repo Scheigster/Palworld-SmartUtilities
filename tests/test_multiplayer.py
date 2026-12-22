@@ -223,3 +223,131 @@ def test_late_approval_from_a_lost_connection_cannot_send_a_swap(lua, tmp_path):
         pending(ctx)
         assert(calls==0 and confirmed==false)
     """)
+
+def test_discard_abandoned_proposal_before_another_heartbeat(lua, tmp_path):
+    lua.globals().folder = tmp_path.as_posix()
+    lua.execute("""
+        local pair=require("SmartUtilities.multiplayer")
+        local config={world=string.rep("A",32),player="2-0-0-0",directory=folder}
+        local server,client=pair.new(config,"server"),pair.new(config,"client")
+        local ctx={world=config.world,player=config.player,party_guid="1-1-2-3",box_guid="5-2-2-3",
+            controller_id=1,token=2,box_id=3}
+        server:announce(ctx,1)
+        client:accept(ctx,client:offer(1),1)
+        assert(server:announce(ctx,2))
+        assert(client:accept(ctx,client:offer(2),2))
+        local id=assert(client:request({party=5,box=0,incoming="wolf"}))
+        for now=3,7 do
+            assert(server:announce(ctx,now,function() return true end))
+            assert(client:accept(ctx,client:offer(now),now))
+        end
+        assert(server:announce(ctx,8,error))
+        assert(client:accept(ctx,client:offer(8),8))
+        assert(client:result(id)==nil)
+    """)
+
+
+def test_restore_only_the_journalled_tool_from_the_same_bag(lua, tmp_path):
+    from test_pickaxe import ready
+
+    ready(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local tools=require("SmartUtilities.tools")
+        local cfg=require("config")
+        local ctx=a.get_context()
+        backpack()
+        selector.spawnedWeaponsArray={}
+        choose(7,4)
+        bag:Get(1).item,loadout:Get(7).item=pick,nil
+        local before=swaps
+        local server=setmetatable({role="server",remote=false},{__index=ctx})
+        ctx.remote=true
+        ctx.connection="A"
+        local query,approved
+        ctx.pair={request=function(_,step) query=step return 1 end,
+            result=function() return approved end}
+        local pending
+        local function later(_,fn) pending=fn end
+        local function run() tools.restore_remote(root,ctx,a,print,later) end
+        run()
+        assert(query and query.home==7 and query.other==-2 and swaps==before)
+        assert(a.authorize_transfer(server,cfg,query))
+        local original=query.bag
+        query.bag="foreign"
+        assert(not a.authorize_transfer(server,cfg,query))
+        query.bag=original
+        bag:Get(1).item=item("Pickaxe_Steal",55)
+        assert(not a.authorize_transfer(server,cfg,query))
+        approved=true
+        pending(ctx)
+        assert(swaps==before)
+        bag:Get(1).item=pick
+        approved=false
+        run()
+        assert(swaps==before)
+        approved=true
+        run()
+        assert(swaps==before+1 and loadout:Get(7).item==pick and bag:Get(1):IsEmpty())
+        pending(ctx)
+        run()
+        assert(swaps==before+1)
+    """)
+
+
+def test_remote_retirement_waits_for_server_without_resizing(lua, tmp_path):
+    from test_pickaxe import ready
+
+    ready(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local tools=require("SmartUtilities.tools")
+        local ctx=a.get_context()
+        ctx.remote=true
+        choose(7,4)
+        local pending,issue=tools.disable(root,ctx,a)
+        assert(pending and not issue and loadout:Num()==10)
+        choose(7,nil)
+        pending,issue=tools.disable(root,ctx,a)
+        assert(pending and not issue and loadout:Num()==10)
+        assert(a.resize_tools(a.tool_snapshot(a.get_context()),6))
+        assert(not tools.disable(root,ctx,a))
+    """)
+
+
+def test_paired_server_enforces_and_restores_order_on_peer_loss(lua, tmp_path):
+    from test_combat import start_host
+
+    start_host(lua, tmp_path)
+    lua.globals().folder = tmp_path.as_posix()
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local ctx=a.get_context()
+        ctx.role,ctx.remote="server",false
+        ctx.party_guid,ctx.box_guid="1-1-2-3","5-2-2-3"
+        local cfg=require("config")
+        local config={world=ctx.world,player=ctx.player,role="server",directory=folder}
+        local client=require("SmartUtilities.multiplayer").new(config,"client")
+        function a.dedicated() return true end
+        require("SLib.context").network_context=function() return ctx end
+        local heartbeat
+        function ExecuteInGameThreadWithDelay(_,fn) heartbeat=fn end
+        local now=1
+        function os.time() return now end
+        a.pair(config,cfg,print)
+        active=5
+        heartbeat()
+        assert(order==1)
+        client:accept(ctx,assert(client:offer(now)),now)
+        heartbeat()
+        assert(order==2)
+        active=-1
+        heartbeat()
+        assert(order==1)
+        active=5
+        heartbeat()
+        assert(order==2)
+        now=10
+        heartbeat()
+        assert(order==1)
+    """)

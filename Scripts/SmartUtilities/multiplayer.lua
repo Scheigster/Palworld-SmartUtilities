@@ -2,7 +2,7 @@ local journal = require("SLib.journal")
 local pair = {}
 pair.__index = pair
 
-local version, ttl = 2, 4
+local version, ttl = 3, 4
 
 -- A proposal only asks the server to inspect its own slots. The game still
 -- authenticates and performs every move through its native RPC.
@@ -62,7 +62,9 @@ function pair:announce(ctx, now, validate)
     local ack = read(self.client, self.config, now)
     local ready = same(ack, ctx) and ack.session == self.session and type(ack.client) == "string" or false
     local answer
-    if ready and validate and type(ack.proposal) == "table" and math.type(ack.proposal.id) == "integer" then
+    if ready and validate and type(ack.proposal) == "table" and math.type(ack.proposal.id) == "integer"
+        and math.type(ack.proposal.time) == "integer" and ack.proposal.time <= ack.time
+        and now - ack.proposal.time <= ttl then
         answer = { id = ack.proposal.id, allowed = validate(ack.proposal) == true }
     end
     return write(self, ctx, now, self.session, ready, ready and ack.client or nil, answer) and ready
@@ -77,9 +79,10 @@ function pair:accept(ctx, offer, now)
         or offer.world ~= self.config.world or offer.player ~= self.config.player
         or now < offer.time or now - offer.time > ttl then return false end
     identify(self, ctx, now, offer.session)
+    if self.proposal and now - self.proposal.time > ttl then self.proposal = nil end
     local ready = write(self, ctx, now, offer.session, true, self.session)
         and offer.ready == true and offer.client == self.session
-    self.answer = ready and offer.answer or nil
+    self.answer = ready and self.proposal and offer.answer or nil
     return ready
 end
 
@@ -87,8 +90,9 @@ function pair:request(step)
     if self.role ~= "client" or not self.session then return end
     self.sequence = self.sequence + 1
     self.answer = nil
-    self.proposal = { id = self.sequence, party = step.party, other_party = step.other_party,
-        box = step.box, worker = step.worker, incoming = step.incoming, outgoing = step.outgoing }
+    self.proposal = { id = self.sequence, time = self.last, party = step.party, other_party = step.other_party,
+        box = step.box, worker = step.worker, home = step.home, other = step.other,
+        loadout = step.loadout, bag = step.bag, incoming = step.incoming, outgoing = step.outgoing }
     return self.sequence
 end
 
