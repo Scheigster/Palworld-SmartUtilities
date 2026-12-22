@@ -129,6 +129,7 @@ function adapter.expand(ctx, size)
     if not is_valid(cls) then
         return false
     end
+    ---@cast cls UClass
     local ok = pcall(function()
         local id = container:GetId()
         local template = container:Get(0)
@@ -140,6 +141,7 @@ function adapter.expand(ctx, size)
             if not is_valid(slot) then
                 error("Missing new slot")
             end
+            ---@cast slot SU.CharacterSlot
             slot:Setup(i, id)
             pcall(function()
                 slot.bIsReplicateCharacterParameter = template.bIsReplicateCharacterParameter
@@ -802,6 +804,7 @@ function adapter.resize_tools(state, size)
             for i = n, size - 1 do
                 local slot = StaticConstructObject(class, c)
                 assert(is_valid(slot))
+                ---@cast slot SU.ItemSlot
                 slot.SlotIndex = i
                 for _, key in ipairs({ "A", "B", "C", "D" }) do
                     slot.ContainerId.ID[key] = id.ID[key]
@@ -890,7 +893,7 @@ end
 
 local function read_bag_tool(widget, state)
     local source, item = widget_source(widget, state)
-    if not source or source >= 0 then
+    if not source or source >= 0 or not item then
         return
     end
     local name = to_text(item.StaticId)
@@ -1409,12 +1412,14 @@ function adapter.palbox_cell(ctx, button, combat, base)
     if ue.address(slot) ~= target_id then
         return
     end
-    if pal then
-        local enrich = describer()
-        enrich(pal)
-    else
-        pal = { slot_index = index }
+    if not pal then
+        ---@type SU.EmptyCell
+        local empty = { slot_index = index, slot_address = target_id, worker_container_id = worker_container_id }
+        return empty
     end
+    local enrich = describer()
+    enrich(pal)
+    ---@cast pal SU.OccupiedCell
     pal.slot_address, pal.worker_container_id = target_id, worker_container_id
     return pal
 end
@@ -2043,6 +2048,16 @@ local function hidden_ore_mesh(comp, kind)
         end)
 end
 
+local function resource_id(foliage, comp, actor, instance)
+    if not foliage then
+        return ue.address(actor)
+    end
+    local address = ue.address(comp)
+    if address and instance ~= nil then
+        return address .. "/" .. tostring(instance)
+    end
+end
+
 local function classify_hit(hit, player, report, aim)
     local point = hit.ImpactPoint
     local distance = resource.distance(player, point)
@@ -2093,7 +2108,10 @@ local function classify_hit(hit, player, report, aim)
     if not in_range or not role then
         return
     end
-    local id = foliage and (comp:GetAddress() .. "/" .. hit.Item) or actor:GetAddress()
+    local id = resource_id(foliage, comp, actor, hit.Item)
+    if not id then
+        return
+    end
     -- HitResult belongs to the call. Keep only the identity and a copy of the world position.
     return {
         role = role,
@@ -2198,6 +2216,7 @@ local function fishing_target(ctx, player, origin, lib, surface, class, report, 
     if not is_valid(layout) then
         return
     end
+    ---@cast layout SU.Layout
     local width, height = ue.viewport(layout, ctx.pc)
     if not width then
         return
@@ -2335,9 +2354,9 @@ local function reachability(lib, pawn, player, item)
         elseif blocked then
             local comp = hit_object(hit.Component)
             local kind = class_name_of(comp)
-            local id = resource.is_foliage(kind) and (comp:GetAddress() .. "/" .. tostring(hit.Item))
-                or ue.address(hit_actor(hit, comp))
-            if id == item.id then
+            local foliage = resource.is_foliage(kind)
+            local id = resource_id(foliage, comp, not foliage and hit_actor(hit, comp), hit.Item)
+            if id and id == item.id then
                 if item.role ~= "pickaxe" or not hidden_ore_mesh(comp, kind) then
                     return "contact", kind
                 end
@@ -2489,6 +2508,7 @@ function adapter.resource_target(ctx, report, pressed, aim, tracker, scan)
         if not is_valid(lib) then
             return
         end
+        ---@cast lib SU.System
         local origin, rotation = camera:GetCameraLocation(), camera:GetCameraRotation()
         local player = pawn:K2_GetActorLocation()
         if scan then

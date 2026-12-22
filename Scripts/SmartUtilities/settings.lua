@@ -229,6 +229,7 @@ function settings.migrate(user)
     if user.shortcut_layout ~= nil or not user.mode_ground_mount then
         return
     end
+    ---@type table<string, boolean|string|number>
     local migrated = { shortcut_layout = shortcut_layout }
     for k, v in pairs(user) do
         migrated[k] = v

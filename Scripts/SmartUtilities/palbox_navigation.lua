@@ -56,6 +56,7 @@ local function open_dialog(ui)
         return
     end
     for _, dialog in ipairs(FindAllOf("WBP_PalDialog_C") or {}) do
+        ---@cast dialog SU.Dialog
         if
             valid(dialog)
             and address(dialog.Parameter) == address(param)

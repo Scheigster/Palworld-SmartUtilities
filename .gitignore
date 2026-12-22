@@ -12,3 +12,5 @@ docs-local/
 dist/
 .tmp/
 .hypothesis/
+.deps/
+.venv-dev/

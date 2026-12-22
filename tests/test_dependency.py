@@ -98,7 +98,10 @@ def test_warning_waits_for_title_and_only_opens_link_after_own_click(lua, action
         })
         local param = object({SetParameters=function(_, text) labels.text=text end})
         local dialog = object({Parameter=param, WBP_CommonPopupWindow=popup})
-        function StaticConstructObject() return param end
+        function StaticConstructObject(class, hud, ...)
+            assert(class:IsValid() and hud:IsValid() and select("#", ...) == 0)
+            return param
+        end
         local lib = object({
             GetHUDService=function() return object() end,
             GetCurrentCulture=function() return {ToString=function() return culture end} end,

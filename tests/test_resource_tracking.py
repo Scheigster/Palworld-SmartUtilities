@@ -353,3 +353,24 @@ def test_visual_grace_does_not_authorize_alt_or_hide_a_confirmed_loss(lua):
         assert(step(1,{a}).actionable)
         assert(not step(1.05,{}, {a="blocked"}))
     """)
+
+
+def test_expired_foliage_in_sight_trace_keeps_ore_available(lua, tmp_path):
+    nearby(lua, tmp_path)
+    lua.execute("""
+        local trace = system.LineTraceSingle
+        local expired = widget("PalFoliageISMComponent")
+        local attempted = false
+        function expired:GetAddress() attempted=true error("expired") end
+        function system:LineTraceSingle(owner,start,finish,channel,complex,ignore,draw,hit)
+            local result = trace(self,owner,start,finish,channel,complex,ignore,draw,hit)
+            if result and finish.X==rootX then hit.Component={Get=function() return expired end} end
+            return result
+        end
+        function rock:GetActorBounds(collision,center,extent)
+            center.X,center.Y,center.Z=395,0,80
+            extent.X,extent.Y,extent.Z=80,80,80
+        end
+        frames()
+        assert(attempted and overlay and overlay.visibility==3 and labels["Equip pickaxe"])
+    """)

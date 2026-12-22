@@ -41,8 +41,11 @@ try {
         -Hash '14e634c828eb98efb9f40b2918ba90f139ed5eccdf663a2a747736d996995d60' `
         -Url 'https://github.com/PowerShell/PSScriptAnalyzer/releases/download/1.25.0/PSScriptAnalyzer.1.25.0.nupkg'
     Import-Module $manifest -Force
-    if ((python -m ruff --version) -ne 'ruff 0.17.4') {
-        throw 'Install Ruff with python -m pip install ruff==0.17.4'
+    $venv = if ($IsWindows) { '.venv-dev/Scripts/python.exe' } else { '.venv-dev/bin/python' }
+    $pythonExe = if (Test-Path -LiteralPath $venv) { (Resolve-Path $venv).Path } else { 'python' }
+    $ruffPin = (Get-Content requirements-dev.txt | Where-Object { $_ -like 'ruff==*' }) -replace '==', ' '
+    if ((& $pythonExe -m ruff --version) -ne $ruffPin) {
+        throw 'Install the pinned tools with python -m pip install -r requirements-dev.txt'
     }
 
     $files = git -c core.quotePath=false ls-files --cached --others --exclude-standard -- '*.lua' '*.py' '*.ps1' '*.psm1'
@@ -55,14 +58,14 @@ try {
     & $stylua --check --output-format Summary @lua
     if ($LASTEXITCODE -notin 0, 1) { throw 'StyLua failed.' }
     $issues = $LASTEXITCODE -eq 1
-    python -m ruff check --output-format concise @python
+    & $pythonExe -m ruff check --output-format concise @python
     if ($LASTEXITCODE -notin 0, 1) { throw 'Ruff failed.' }
     if ($LASTEXITCODE -eq 1) {
         $issues = $true
-        python -m ruff check --select E9,F @python
+        & $pythonExe -m ruff check --select E9,F @python
         if ($LASTEXITCODE) { throw 'Blocking Python diagnostics.' }
     }
-    python -m ruff format --check --output-format concise @python
+    & $pythonExe -m ruff format --check --output-format concise @python
     if ($LASTEXITCODE -notin 0, 1) { throw 'Ruff format failed.' }
     $issues = $issues -or $LASTEXITCODE -eq 1
 

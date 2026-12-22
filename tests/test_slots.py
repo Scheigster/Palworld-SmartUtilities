@@ -41,7 +41,10 @@ def test_assignment_and_summon_revalidate_against_current_party(lua):
     cfg.progression = "free"
     state = lua.table(owned=lua.table())
     pal = lua.table(species_id="Garm", stable_id="id", slot_index=12, dead=True)
-    check = lambda: m.validate("ground_mount", pal, cfg, state, False)
+
+    def check():
+        return m.validate("ground_mount", pal, cfg, state, False)
+
     assert check() == "saddle"
     cfg.require_saddle = False
     assert check() is None

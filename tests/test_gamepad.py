@@ -703,3 +703,29 @@ def test_trigger_then_y_only_interrupts_idle_rod_aim(lua, tmp_path, blocked):
         controls(false,false) settle() sample()
         restored()
     """)
+
+
+@pytest.mark.parametrize("missing", ["Image", "SizeBox"])
+def test_missing_direction_widget_keeps_navigation_active(lua, missing):
+    lua.execute(
+        """
+        local missing = ...
+        local ui = require("SmartUtilities.gamepad_ui")
+        local page = ui.page({direct=true,size=10,items={[7]={name="Pickaxe_Steal",id="p"}}})
+        local texture = {IsValid=function() return true end, GetFullName=function() return "Texture2D DirectionalUD" end}
+        local key = {GetParent=function() return {} end, Image_32={Brush={ResourceObject=texture}}}
+        local row = {IsValid=texture.IsValid,GetAddress=function() return 1 end,WBP_PlayerInputKeyGuideIcon_4=key}
+        page.panel = {CachedSelectedWeaponListWidget=row}
+        page.bound = function() return true end
+        page.refresh, page.checked_ammo = math.huge, true
+        require("SLib.shortcuts").held = function() return false end
+        function StaticFindObject() return texture end
+        local attempted = false
+        require("SLib.widgets").construct = function(_, path)
+            if path:match(missing .. "$") then attempted=true return nil end
+            return {IsValid=texture.IsValid}
+        end
+        assert(page:sample({}) and attempted and not page.arrow)
+    """,
+        missing,
+    )

@@ -226,3 +226,22 @@ def test_release_with_separate_slib_loads_from_clean_extraction(lua, tmp_path):
         assert(cfg.progression == "milestones" and cfg.master == "LeftAlt")
         assert(not config.debug and not config.debug_unlock_all)
     """)
+
+
+def test_release_preview_leaves_output_untouched(tmp_path):
+    out = tmp_path / "dist"
+    subprocess.run(
+        [
+            "pwsh",
+            "-NoProfile",
+            "-File",
+            str(REPO_ROOT / "tools/Build-Release.ps1"),
+            "-Version",
+            "1.0.0",
+            "-OutDir",
+            str(out),
+            "-WhatIf",
+        ],
+        check=True,
+    )
+    assert not out.exists()

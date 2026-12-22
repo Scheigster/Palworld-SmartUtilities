@@ -91,6 +91,7 @@ local function build(pc, caption, parent, attached)
     if not valid(lib) or not valid(class) or not valid(layout) then
         return
     end
+    ---@cast lib SU.WidgetFactory
     local root = lib:Create(pc, class, pc)
     if not valid(root) or not valid(root.WidgetTree) then
         return

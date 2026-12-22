@@ -60,6 +60,7 @@ local function schema(lang, warnings)
         end
         opt.dependsOn = module
         controls[path] = opt
+        ---@cast options table[]
         table.insert(options, opt)
         return opt
     end

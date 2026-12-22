@@ -29,7 +29,7 @@ function view.rows(cfg, state, lang)
     for _, role in ipairs(slots.list) do
         local pal = manager.find(state.party, slots.index(role.key, cfg.base_party_size))
         local unlocked = policy.unlocked(role, cfg.progression, state)
-        local name, detail, missing = t(lang, "empty"), ""
+        local name, detail, missing = t(lang, "empty"), "", nil
         if pal then
             name, detail, missing = view.describe(cfg, state, lang, pal, role)
         end

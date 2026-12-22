@@ -320,10 +320,14 @@ visible to LuaLS. The declarations in `types/` supplement UE4SS for development 
 Use Python 3.12+, PowerShell 7.4.6+ and Git on Windows or Linux x64.
 
 ```pwsh
-python -m pip install ruff==0.17.4
+python -m venv .venv-dev
+.\.venv-dev\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
 pwsh -NoProfile -File tools/Test-Quality.ps1
 pwsh -NoProfile -File tools/Test-Quality.ps1 -Strict
 ```
+
+Activate the environment in each new shell before running Python commands. On Linux with PowerShell use `./.venv-dev/bin/Activate.ps1`. The quality script automatically prefers this local environment. CI installs the same requirements into its Python runner.
 
 The first run verifies and caches StyLua 2.7.0 and PSScriptAnalyzer 1.25.0 under `.tmp/quality`.
 Both modes inspect tracked and non-ignored new source files without rewriting them.
@@ -356,7 +360,7 @@ For a release candidate, follow the [pre-release test plan](docs/PRE_RELEASE.md)
 Check Windows deployment, Lua syntax and default controls with the SLib checkout available. For [live tests](docs/LIVE_TESTS.md), use a reserved save copy and the shared tools in the workspace root (`../..` under `MyMods`, or `../Palworld-Mods` for sibling clones) or `PALWORLD_MODS_ROOT`.
 
 ```pwsh
-python -m pip install pytest lupa hypothesis==6.177.3
+python -m pip install -r requirements-dev.txt
 python -m pytest -q tests/test_pack.py tests/test_lua_syntax.py
 ```
 

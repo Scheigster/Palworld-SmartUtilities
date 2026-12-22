@@ -148,12 +148,18 @@ local function arrow(row, direction)
     end
     local image = widgets.construct(row.WidgetTree, "/Script/UMG.Image")
     local wrap = widgets.construct(row.WidgetTree, "/Script/UMG.SizeBox")
+    if not image or not wrap or not ue.valid(image) or not ue.valid(wrap) then
+        return
+    end
     wrap:SetWidthOverride(size.WidthOverride)
     wrap:SetHeightOverride(size.HeightOverride)
     image:SetBrushFromTexture(texture, false)
     wrap:AddChild(image)
     wrap:SetVisibility(3)
     local slot = size:GetParent():AddChildToOverlay(wrap)
+    if not ue.valid(slot) then
+        return
+    end
     slot:SetPadding(size.Slot.Padding)
     slot:SetHorizontalAlignment(size.Slot.HorizontalAlignment)
     slot:SetVerticalAlignment(size.Slot.VerticalAlignment)

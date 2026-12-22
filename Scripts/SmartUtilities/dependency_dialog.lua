@@ -35,6 +35,7 @@ end
 
 local function visible(class)
     for _, widget in ipairs(FindAllOf(class) or {}) do
+        ---@cast widget SU.Widget
         if valid(widget) and widget:IsVisible() then
             return widget
         end
@@ -49,6 +50,7 @@ local function title_menu()
     if not menu then
         return
     end
+    ---@cast menu SU.TitleMenu
     local button, pc = menu.WBP_Title_MenuButton_StartLocalGame, menu:GetOwningPlayer()
     if valid(button) and button:IsVisible() and button:GetIsEnabled() and valid(pc) then
         return menu, pc
@@ -106,6 +108,7 @@ local function listen(menu, pc, widget, param, left, right)
                                 return
                             end
                             local system = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+                            ---@cast system SU.System
                             if valid(system) then
                                 system:LaunchURL(url)
                                 print("[SmartUtilities] Requested SLib download page: " .. url .. "\n")
@@ -144,6 +147,7 @@ function dialog.show(root, reason, installed, required)
             return
         end
         local culture = StaticFindObject("/Script/Engine.Default__KismetInternationalizationLibrary")
+        ---@cast culture SU.Internationalization
         local strings = locale.load(valid(culture) and culture:GetCurrentCulture():ToString() or "en")
         local text = strings.dependency
         local left, right = dialog.choices(root, game_text.dialog_label("close") or strings.close)
@@ -157,6 +161,7 @@ function dialog.show(root, reason, installed, required)
             return
         end
         local widget = visible("WBP_PalDialog_C")
+        ---@cast widget SU.Dialog
         if not widget or not valid(widget.Parameter) or widget.Parameter:GetAddress() ~= param:GetAddress() then
             return
         end

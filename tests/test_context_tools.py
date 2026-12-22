@@ -1087,3 +1087,21 @@ def test_prompt_follows_only_the_interaction_for_its_actor(lua, tmp_path):
         prompt.hide()
         assert(canvas.first.visibility==1)
     """)
+
+
+@pytest.mark.parametrize("kind", ["tree", "rock"])
+def test_lost_resource_address_does_not_abort_aim(lua, tmp_path, kind):
+    setup_aim(lua, tmp_path)
+    lua.execute(
+        """
+        target = _G[...]
+        local object = target == tree and trunk or rock
+        local attempted = false
+        function object:GetAddress() attempted=true error("expired") end
+        local adapter = require("SmartUtilities.ue4ss_adapter")
+        local aim = {}
+        local result = adapter.resource_target(adapter.get_context(), function() end, nil, aim)
+        assert(attempted and not result and aim.reason ~= "aim_failed")
+    """,
+        kind,
+    )

@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Scheigster/Palworld-SLib
-          ref: 63827237066a662e1ba797b72079bf7f68ed1eba
+          ref: dd502b41157c9df1a4a94d00375c758b234d72d7
           path: .deps/Palworld-SLib
           ssh-key: ${{ secrets.SLIB_READ_KEY }}
           persist-credentials: false
@@ -38,7 +38,7 @@ jobs:
       - name: Check Lua with UE4SS and SLib types
         run: python tools/check_lua.py
       - name: Install test dependencies
-        run: python -m pip install pytest lupa ruff==0.17.4 hypothesis==6.177.3
+        run: python -m pip install -r requirements-dev.txt
       - name: Check Lua formatting, Python and PowerShell
         shell: pwsh
         run: ./tools/Test-Quality.ps1

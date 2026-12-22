@@ -1,13 +1,11 @@
-import sys
 from pathlib import Path
 
 import pytest
 from lupa.lua54 import LuaRuntime
+from slib_tools import LIVE_TOOLS, SLIB
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "Scripts"
-sys.path.insert(0, str(REPO_ROOT / "tools"))
-from slib_tools import LIVE_TOOLS, SLIB
 
 
 def new_runtime():

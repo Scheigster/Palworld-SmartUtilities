@@ -733,6 +733,7 @@ local function initialize(ctx)
     if not session then
         return
     end
+    ---@cast session SU.Session
     local path = state_path(session)
     local record, can_rebuild
     if path then

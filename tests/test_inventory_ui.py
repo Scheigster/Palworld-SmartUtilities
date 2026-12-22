@@ -1848,3 +1848,19 @@ def test_other_mod_operation_blocks_drag_and_quick_equip_until_released(lua, tmp
         assert(peer:begin())
         peer:close()
     """)
+
+
+def test_unreadable_bag_item_is_not_a_tool(lua, tmp_path):
+    ready(lua, tmp_path)
+    lua.execute("""
+        backpack()
+        local adapter = require("SmartUtilities.ue4ss_adapter")
+        local entry = bag:Get(0)
+        entry.item = item("Pickaxe_Steal", 999)
+        local state = assert(adapter.tool_snapshot(adapter.get_context(), true))
+        local button = obj({MyItemSlotWidget=obj({targetSlot=entry})})
+        assert(adapter.bag_tool(button, state) == -1)
+        function entry:GetItemId() return nil end
+        assert(select("#", adapter.bag_tool(button, state)) == 3)
+        assert(not adapter.bag_tool(button, state))
+    """)

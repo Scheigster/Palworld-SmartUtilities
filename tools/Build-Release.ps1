@@ -1,4 +1,4 @@
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9A-Za-z._-]+$')][string]$Version,
     [string]$OutDir = "dist",
@@ -14,15 +14,19 @@ if (-not (Test-Path -LiteralPath $slibDeploy -PathType Leaf)) {
     throw "Missing SLib deploy script: $slibDeploy"
 }
 
+if (-not $PSCmdlet.ShouldProcess($outPath, "Build release archives and checksums")) { return }
+
 $staging = Join-Path ([IO.Path]::GetTempPath()) ("SmartUtilities-release-" + [guid]::NewGuid().ToString("N"))
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 function New-CleanZip {
+    [CmdletBinding(SupportsShouldProcess)]
     param(
         [string]$BaseDir,
         [string]$SourceDir,
         [string]$ZipPath
     )
+    if (-not $PSCmdlet.ShouldProcess($ZipPath, "Create release archive")) { throw "Archive creation declined" }
     if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
     $zip = [IO.Compression.ZipFile]::Open($ZipPath, [IO.Compression.ZipArchiveMode]::Create)
     try {
