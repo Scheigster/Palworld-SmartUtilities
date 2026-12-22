@@ -38,7 +38,7 @@ jobs:
       - name: Check Lua with UE4SS and SLib types
         run: python tools/check_lua.py
       - name: Install test dependencies
-        run: python -m pip install pytest lupa ruff==0.17.4
+        run: python -m pip install pytest lupa ruff==0.17.4 hypothesis==6.177.3
       - name: Check Lua formatting, Python and PowerShell
         shell: pwsh
         run: ./tools/Test-Quality.ps1

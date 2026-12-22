@@ -333,6 +333,22 @@ To format individual files, run `.tmp/quality/stylua-2.7.0-windows/stylua.exe pa
 (on Linux use `.tmp/quality/stylua-2.7.0-linux/stylua`) or `python -m ruff format path/to/file.py`.
 Review the diff and run the affected tests before committing.
 
+### Transfer properties
+
+Install the test dependencies listed below. Run the offline checks from this checkout.
+
+```pwsh
+python -m pytest -q tests/test_transfer_properties.py --hypothesis-show-statistics
+python -m pytest -q tests/test_transfer_properties.py --hypothesis-seed=42 --hypothesis-show-statistics
+```
+
+The first command explores new cases. The second uses a fixed seed for comparisons with the same
+dependency versions. Each example starts a fresh Lua 5.4 runtime. Tool tests use temporary journals
+and the simulated Smart Utilities inventory to check edits, swaps, reloads and uncertain requests.
+The stack test exercises SLib directly because the tool controller only moves single items.
+On failure, keep the minimized inputs as an explicit Hypothesis example. Use the printed
+reproduction decorator with the same Hypothesis version to investigate a failure locally.
+
 ### Targeted tests
 
 For a release candidate, follow the [pre-release test plan](docs/PRE_RELEASE.md) to check the packaged mod offline and in game and write a private verdict.
@@ -340,7 +356,7 @@ For a release candidate, follow the [pre-release test plan](docs/PRE_RELEASE.md)
 Check Windows deployment, Lua syntax and default controls with the SLib checkout available. For [live tests](docs/LIVE_TESTS.md), use a reserved save copy and the shared tools in the workspace root (`../..` under `MyMods`, or `../Palworld-Mods` for sibling clones) or `PALWORLD_MODS_ROOT`.
 
 ```pwsh
-python -m pip install pytest lupa
+python -m pip install pytest lupa hypothesis==6.177.3
 python -m pytest -q tests/test_pack.py tests/test_lua_syntax.py
 ```
 

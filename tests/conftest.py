@@ -10,8 +10,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools"))
 from slib_tools import LIVE_TOOLS, SLIB
 
 
-@pytest.fixture
-def lua():
+def new_runtime():
     runtime = LuaRuntime(unpack_returned_tuples=True)
     scripts_posix = SCRIPTS_DIR.as_posix()
     runtime.execute(f'package.path = "{SLIB.as_posix()}/Scripts/?.lua;{LIVE_TOOLS.as_posix()}/?.lua;" .. package.path')
@@ -19,6 +18,11 @@ def lua():
         f'package.path = "{scripts_posix}/?.lua;{scripts_posix}/?/init.lua;" .. package.path'
     )
     return runtime
+
+
+@pytest.fixture
+def lua():
+    return new_runtime()
 
 
 def require_mod(lua_runtime, name: str):
