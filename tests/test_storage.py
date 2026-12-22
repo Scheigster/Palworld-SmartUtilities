@@ -168,6 +168,28 @@ def test_pal_rebuild_requires_successful_save(lua, tmp_path, pal_journal):
     lua.execute("assert(party:Get(5).pal==wolf and box:Get(0):IsEmpty())")
 
 
+def test_restoring_party_reuses_migrated_journal_path(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    legacy = scripts.parent / "state_store.json"
+    legacy.write_text(json.dumps({
+        "a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3"}}}
+    }))
+    lua.execute("""
+        local storage = require("SmartUtilities.storage")
+        local migrate = storage.migrate
+        migrations = 0
+        storage.migrate = function(root, name)
+            if name == "state_store.json" then migrations = migrations + 1 end
+            return migrate(root, name)
+        end
+        dofile(...)
+        timers[900]()
+        assert(party:Get(5).pal == wolf)
+    """, (scripts / "main.lua").as_posix())
+    assert lua.globals().migrations == 1
+    assert (tmp_path / "shared/SmartUtilities_state_store.json.bak").is_file()
+
+
 def test_failed_migration_never_adopts_party(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
     legacy = scripts.parent / "state_store.json"

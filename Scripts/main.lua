@@ -26,12 +26,11 @@ local smart_spheres = require("SmartUtilities.smart_spheres")
 local logging = require("SmartUtilities.log")
 local log, trace = logging.write, logging.debug
 
-local function state_path()
+local function state_path(session)
+    if session.state_path then return session.state_path end
     local path, err = storage.migrate(root, "state_store.json")
-    if not path then
-        log("State journal unavailable: %s", tostring(err))
-        return nil
-    end
+    if not path then log("State journal unavailable: %s", tostring(err)) end
+    session.state_path = path
     return path
 end
 
@@ -202,15 +201,19 @@ local function delayed(ms, fn, origin, refresh)
     set_operation(ticket)
 end
 
-local function mirror(ctx, party)
-    local path = state_path()
-    local saved = manager.assignments(cfg, party)
+local function save_assignments(ctx, saved)
+    local path = state_path(session)
     if not path or not store.save(path, ctx.world, ctx.player, base, saved) then
+        session.state_path = nil
         notify("mirror")
         return false
     end
     session.saved = saved
     return true
+end
+
+local function mirror(ctx, party)
+    return save_assignments(ctx, manager.assignments(cfg, party))
 end
 
 local function mutate(ctx, action, key, chosen, previous, origin)
@@ -503,17 +506,18 @@ end
 
 local function initialize(ctx)
     refresh_bindings()
-    local path = state_path()
-    local record, can_rebuild
-    if path then record, can_rebuild = store.load_with_status(path, ctx.world, ctx.player) end
     local size, combat = adapter.party_size(ctx), adapter.combat_size(ctx)
     if size == 0 or not ctx.token or not ctx.pawn_id or not combat or combat <= 0 then return end
     if not ctx.controller_id or not ctx.holder_id then return end
     session = sessions.capture(ctx, "holder_id")
     if not session then return end
+    local path = state_path(session)
+    local record, can_rebuild
+    if path then record, can_rebuild = store.load_with_status(path, ctx.world, ctx.player) end
     if config_issue then notify("settings_error", config_issue) end
     session.saved = record and record.slots or {}
-    session.pals = cfg.utility_pals or (size == base + #slots.list and combat == base)
+    local expanded = size == base + #slots.list and combat == base
+    session.pals = cfg.utility_pals or expanded
     if not cfg.utility_pals then
         if size == base and combat == base and next(session.saved) and record.base == base then
             local state = adapter.snapshot(ctx, false)
@@ -535,7 +539,7 @@ local function initialize(ctx)
         session = nil
         return
     end
-    local rebuild = can_rebuild and size == base + #slots.list and combat == base
+    local rebuild = can_rebuild and expanded
     local state = adapter.snapshot(ctx, rebuild or next(session.saved) ~= nil)
     if not state then session = nil return end
     unlocks(state)
@@ -547,11 +551,10 @@ local function initialize(ctx)
     if session.recovery then return notify("recovery") end
     if not record then return notify("mirror") end
     if candidate and next(candidate) then
-        if not store.save(path, ctx.world, ctx.player, base, candidate) then
+        if not save_assignments(ctx, candidate) then
             session.recovery = true
-            return notify("mirror")
+            return
         end
-        session.saved = candidate
         log("Rebuilt missing Pal journal from verified utility slots")
         return
     end
