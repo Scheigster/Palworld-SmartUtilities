@@ -210,12 +210,55 @@ controller events were injected.
   integrations was unavailable. Guild comparison and worker moves were
   exercised with Lua fixtures only.
 
+### Full party and passive controls on the dedicated server
+
+The private lab has three separate snapshots of the same authorized
+dedicated player and world. They contain synthetic Pals based on records
+from the three-mount lab backup. Each new Pal has a new instance ID and
+matching character, container and guild records. The test did not require a
+solo save. Keep the snapshots, manifests and client journals private.
+
+| Snapshot | Starting state | Purpose |
+| --- | --- | --- |
+| Initial | Five ordinary party slots and five Pals in storage, including two Galeclaw | Exercise expansion and the four assignments from storage |
+| Full | Five combat Pals, Direhowl, Azurobe, Nitewing and Galeclaw in the party, one spare Galeclaw in storage | Restart with all four utility slots occupied and the matching client journals |
+| Passive | Same as Full, with Stronghold Strategist on the spare Galeclaw | Compare the same donor in storage, combat and the glider slot |
+
+With free progression, both processes agreed on all ten IDs after each
+assignment and after exchanging the two Galeclaw twice. The native glider
+handle followed the selected ID. After a full restart both processes
+resolved all nine party actors and the Eagle glider object. All three
+mounts were ridden and recalled separately. The order changed from 0 to 2
+and back each time. Assigning the spare Galeclaw to Ground was refused.
+The saved party and Palbox retained ten distinct Pals, each with one guild
+reference. All 46 inventory records matched the original. Glider deployment
+in flight remains unverified.
+
+For the passive control, restart both processes from the same snapshot
+between settings. Return the donor to storage between placements. Compare
+buffed defense and effects granted by that instance on both processes.
+Both returned the values below. Shot attack stayed at 100.
+
+| Exclude utility bonuses | Storage | Combat index 4 | Glider index 8 |
+| --- | --- | --- | --- |
+| On | 100, zero effects | 110, one effect | 100, zero effects |
+| Off | 100, zero effects | 110, one effect | 110, one effect |
+
+The native combat swap in the harness required a Palbox page refresh.
+Until then, the client showed the same ID in combat and storage while the
+server had already completed the swap. Refreshing the page reconciled the
+two views without another swap. With Galeclaw in both positions, the native
+glider lookup returned the combat Pal. It returned the utility Pal again
+after the combat donor went back to storage. One autosave retained the
+intermediate combat assignment. Verify saved positions after the final
+autosave before reusing a test result.
+
 ### Coverage boundaries and next runs
 
 | Environment | Checks |
 | --- | --- |
 | Offline Windows | Two Lua clients with separate DLLs and keys used real loopback sockets. Two proposals for one worker produced one grant. Closing the winning socket revoked its pending grant while the other client could still request a move. Lua fixtures cover shared identities, host scope and guest loss, full groups, duplicate gliders, full storage, worker round trips, changed terminals, saddle and tower gates, arena lookup failure, stale decisions and delayed or refused replication. |
-| One player with additional lab content | The original fixture has three mounts, no established base and no glider. Verify five combat Pals plus all four roles, worker and full-box transfers, saddle loss, tower unlocks, arena travel, work and passive effects with controls, mining, chopping, fishing battle and real capture. Record IDs before and after each transition. |
+| One player with additional lab content | The enriched snapshots have no established base. Verify worker and full-box transfers, saddle loss, tower unlocks, arena travel, work and attack restrictions with controls, gliding in flight, mining, chopping, fishing battle and real capture. Record IDs before and after each transition. |
 | One player with input and UI observation | Check actual keyboard and controller gestures, HUD focus, menus, EN/FR settings, live toggles and restoration after travel. Exercise an interrupted game connection during a pending move and mixed released binaries. Do not infer these from handler calls or protocol tests. |
 | Two independently authenticated players | Use a separately authorized fixture with both saved players. Verify simultaneous assignments, no cross-player approval or equipment changes, distinct orders and passive effects, two workers at one terminal, and loss of one player during the other's move. Repeat as listen host and guest, then swap roles. The shared dedicated driver supports explicit group checks. Its default path still rejects a second controller. |
 | Separate machines | Requires an approved transport beyond loopback. Do not expose or forward this lab listener. |
