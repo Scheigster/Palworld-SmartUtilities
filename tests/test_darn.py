@@ -376,10 +376,14 @@ def test_damaged_user_settings_keep_last_valid_progression_without_menu(lua, tmp
     assert path.read_text() == "return { broken"
 
 
-def test_palbox_recovery_alert_survives_a_quiet_startup(lua, tmp_path):
+@pytest.mark.parametrize("existing_journal", [True, False])
+def test_palbox_recovery_alert_requires_unrecognized_slots(lua, tmp_path, existing_journal):
     from test_session import setup_palbox
 
     setup_palbox(lua, tmp_path)
+    if existing_journal:
+        (tmp_path / "shared/SmartUtilities_state_store.json").write_text("{}")
+    lua.globals().expect_warning = existing_journal
     lua.execute("""
         close_box()
         pc.bShowMouseCursor=false
@@ -394,7 +398,7 @@ def test_palbox_recovery_alert_survives_a_quiet_startup(lua, tmp_path):
                 if nested then return nested end
             end
         end
-        assert(find_warning(next(root.children)))
+        assert((find_warning(next(root.children)) ~= nil) == expect_warning)
         press_role(5,"RightMouseButton")
         timers[400]()
         timers[300]()
