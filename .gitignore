@@ -11,4 +11,3 @@ live.local.toml
 docs-local/
 dist/
 .tmp/
-multiplayer.json

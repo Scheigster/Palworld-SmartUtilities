@@ -85,7 +85,6 @@ function adapter.expand(ctx, size)
     local before = safe(function() return container:Num() end)
     if not before or before < 1 then return false end
     if before >= size then return true end
-    if ctx.remote then return false end
     local cls = safe(function() return StaticFindObject("/Script/Pal.PalIndividualCharacterSlot") end)
     if not is_valid(cls) then return false end
     local ok = pcall(function()
@@ -138,13 +137,6 @@ local function restore_party(stash, base)
 end
 
 local function reduce_party(ctx, count, base, owner, widget)
-    if ctx.remote then
-        if owner then
-            menu_stash = { token = ctx.token, owner_class = owner, widget = widget,
-                quiet_polls = 0, unchanged = true }
-        end
-        return false
-    end
     local container = ctx.otomo_container
     -- An autosave serializes SlotArray even while a team widget is open. Rooted slots
     -- survive GC, but a Pal absent from this array loses its native save reference.
@@ -198,7 +190,7 @@ function adapter.remove_empty_party_slots(ctx, base)
         if not inspect(container, idx) then return false end
     end
     if not reduce_party(ctx, base + #slots.list, base) then return false end
-    if ctx.role ~= "server" then update_size(base, base + #slots.list) end
+    update_size(base, base + #slots.list)
     return true
 end
 
@@ -262,7 +254,6 @@ local function swap(ctx, step)
         sent, err = pcall(function() ctx.net_container:RequestSwap_ToServer_Rep(from, to) end)
     end
     if not sent then report_error("Party swap failed at slot %d: %s", step.party, tostring(err)) end
-    if ctx.remote then return true end
     -- A callback can throw after the native transfer. Always reconcile the actual endpoints.
     if not matches(ctx.otomo_container, step.party, step.incoming)
         or not matches(other, index, step.outgoing) then return false end
@@ -271,64 +262,7 @@ local function swap(ctx, step)
     return true
 end
 
-local function sync_page(ctx, index)
-    if not index or not is_valid(ctx.player_state) then return end
-    local storage = safe(function() return ctx.player_state:GetPalStorage() end)
-    if not is_valid(storage) then return end
-    local page = safe(function() return storage:GetPageIndexByDataIndex(index) end)
-    if math.type(page) == "integer" and page >= 0 then
-        pcall(function() ctx.player_state:RequestPalBoxSyncPage_ToServer(page) end)
-    end
-end
-
-local function send_transfer(ctx, step, base, later, finish, scope)
-    if not scope:matches(ctx) or not adapter.layout_matches(ctx, base)
-        or not swap(ctx, step) then return finish(ctx, false) end
-    sync_page(ctx, step.box)
-    -- Either endpoint can replicate first. Never send a compensating RPC for a timeout.
-    local moves = require("SLib.item_transfer")
-    moves.observe(later, { 50, 100, 150, 300, 500, 1000 }, function(fresh)
-        if scope:matches(fresh) and fresh.remote and adapter.layout_matches(fresh, base) then
-            return fresh
-        end
-    end, function(fresh)
-        local other, index = other_endpoint(fresh, step)
-        return other and matches(fresh.otomo_container, step.party, step.incoming)
-            and matches(other, index, step.outgoing)
-    end, function(_, fresh, _, confirmed) finish(fresh, confirmed == true) end)
-end
-
-function adapter.preflight(ctx, step, later, finish)
-    local scope = sessions.capture(ctx, "holder_id", "box_id", "connection")
-    if not scope or not ctx.remote or not ctx.pair then return finish(ctx, false) end
-    local id = ctx.pair:request(step)
-    if not id then return finish(ctx, false) end
-    local function check(fresh, attempts)
-        if not scope:matches(fresh) or not fresh.remote then return finish(fresh, false) end
-        local allowed = fresh.pair:result(id)
-        if allowed ~= nil or attempts == 0 then return finish(fresh, allowed == true, scope) end
-        later(150, function(next_ctx) check(next_ctx, attempts - 1) end)
-    end
-    check(ctx, 22)
-end
-
-function adapter.transfer(ctx, step, base, later, finish)
-    if not ctx.remote then return finish(ctx, adapter.apply(ctx, { step }, base)) end
-    if step.party < base or step.party >= base + #slots.list
-        or step.party == step.other_party or not adapter.layout_matches(ctx, base) then
-        return finish(ctx, false)
-    end
-    adapter.preflight(ctx, step, later, function(fresh, allowed, scope)
-        if not allowed then
-            if scope then sync_page(fresh, step.box) end
-            return finish(fresh, false)
-        end
-        send_transfer(fresh, step, base, later, finish, scope)
-    end)
-end
-
 function adapter.apply(ctx, steps, base)
-    if ctx.remote then return false end
     if menu_stash or not adapter.layout_matches(ctx, base) then return false end
     for _, step in ipairs(steps) do
         local other, index = other_endpoint(ctx, step)
@@ -502,7 +436,7 @@ function adapter.tool_snapshot(ctx, with_bag)
         local state = {
             id = id, address = assert(ue.address(container)), container = container, selector = selector,
             world = ctx.world, player = ctx.player, pawn = ctx.pawn_id, token = ctx.token, controller = ctx.controller_id,
-            remote = ctx.remote, size = size, unlocked = assert(math.tointeger(inv:GetUnlockedWeaponSlotNum())),
+            size = size, unlocked = assert(math.tointeger(inv:GetUnlockedWeaponSlotNum())),
             index = assert(math.tointeger(selector:GetNowSelectedIndex(weapon_kind))), items = {},
         }
         state.direct = size == 10 and selector.spawnedWeaponsArray ~= nil
@@ -594,7 +528,6 @@ function adapter.recover_tools(ctx, log)
 end
 
 function adapter.resize_tools(state, size)
-    if state.remote then return false, "Server owns the loadout" end
     if tool_rollback then return false, "Tool rollback pending" end
     local ok, err = pcall(function()
         local c, n = state.container, state.size
@@ -1341,8 +1274,8 @@ function adapter.utility_orders(cfg, log)
             if value ~= peaceful then pcall(function() arg:set(peaceful) end) end
         end)
     if not ok then log("Order wheel hook unavailable, using periodic checks") end
-    local function leave(owner)
-        local ctx = saved and (owner or adapter.get_context())
+    local function leave()
+        local ctx = saved and adapter.get_context()
         if same(ctx) then restore(ctx.holder) end
         saved = nil
     end
@@ -1848,10 +1781,6 @@ function adapter.recall(ctx, base, dismount, spawned, recall_combat)
     spawned = spawned or spawned_slot(holder)
     local utility = spawned ~= nil and spawned >= base
     if (dismount or utility or recall_combat) and not ensure_dismounted(ctx) then return end
-    if ctx.remote then
-        if utility or recall_combat then pcall(function() ctx.pc:InactiveOtomo() end) end
-        return
-    end
     local function recall_slot(i)
         local _, pal = inspect(ctx.otomo_container, i)
         if pal and is_valid(pal.handle) then
@@ -1875,12 +1804,12 @@ function adapter.summon(ctx, index, base)
     local holder, pc = ctx.holder, ctx.pc
     local restore = selected_slot(holder) or 0
     if restore < 0 or restore >= base then restore = 0 end
-    if not ctx.remote and not is_valid(otomo_actor(ctx, index)) then
+    if not is_valid(otomo_actor(ctx, index)) then
         pcall(function() holder:SpawnOtomo(index) end)
     end
     local ok = pcall(function()
         pc:SetOtomoSlot(index)
-        if not ctx.remote and holder:GetSelectedOtomoID() ~= index then error("Selection refused") end
+        if holder:GetSelectedOtomoID() ~= index then error("Selection refused") end
         pc:ActivateCurrentOtomoNearThePlayer()
     end)
     pcall(function() pc:SetOtomoSlot(restore) end)
@@ -2264,7 +2193,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
         end
         adapter.guard_orders(nil, log_fn or error_log)
         adapter.restore_utility_slots_after_ui(base, log_fn, true, error_log)
-        if not adapter.paired_client and cfg.utility_pals ~= false then update_size(base + #slots.list, base + #slots.list) end
+        if cfg.utility_pals ~= false then update_size(base + #slots.list, base + #slots.list) end
     end)
     if not map_ok then error_log("Map cleanup hook unavailable: %s", tostring(map_error)) end
 
@@ -2393,172 +2322,5 @@ local sphere_adapter = require("SmartUtilities.sphere_adapter")({
     hit_actor = hit_actor, hit_object = hit_object, trace_color = trace_color,
 })
 for key, method in pairs(sphere_adapter) do adapter[key] = method end
-
-function adapter.dedicated()
-    local lib = safe(function() return StaticFindObject("/Script/Engine.Default__KismetSystemLibrary") end)
-    local instance = safe(function() return FindFirstOf("PalGameInstance") end)
-    if is_valid(lib) and is_valid(instance) then
-        return safe(function() return lib:IsDedicatedServer(instance) end)
-    end
-end
-
-local function within(index, limit)
-    return math.type(index) == "integer" and index >= 0 and index < limit
-end
-
-function adapter.authorize_transfer(ctx, cfg, q)
-    if ctx.role ~= "server" or ctx.remote or not is_valid(ctx.pc)
-        or safe(function() return ctx.pc:HasAuthority() end) ~= true
-        or adapter.in_transition(ctx) or adapter.is_in_arena() then return false end
-    if q.home ~= nil then
-        return tool_slots.can_edit(adapter.tool_snapshot(ctx, true), q, cfg.utility_tools)
-    end
-    if not within(q.party, 9) or q.party < 5 or (q.incoming and not cfg.utility_pals) then return false end
-    local state, motion = adapter.snapshot(ctx, false), adapter.movement(ctx)
-    if not state or state.size ~= 9 or logic.ambiguous_party(state) or not motion.spawned
-        or motion.spawned >= 5 or motion.spawned == q.other_party or motion.riding ~= false then return false end
-    local key = slots.list[q.party - 4].key
-    if q.other_party ~= nil then
-        if q.box or q.worker or not within(q.other_party, 9) then return false end
-        return logic.reorder(cfg, state, key, {slot_index=q.other_party, stable_id=q.incoming}, q.outgoing) ~= nil
-    end
-    local container, index = ctx.palbox_container, q.box
-    if q.worker ~= nil then
-        if q.box then return false end
-        container, index = worker_container(ctx), q.worker
-    end
-    if not is_valid(container) or not within(index, safe(function() return container:Num() end) or 0) then
-        return false
-    end
-    local slot, pal = inspect(container, index)
-    if not slot or (pal and pal.stable_id) ~= q.incoming then return false end
-    local old = logic.find(state.party, q.party)
-    if (old and old.stable_id) ~= q.outgoing then return false end
-    if not pal then return old ~= nil end
-    describer()(pal)
-    return not logic.validate(key, pal, cfg, state, false)
-end
-
-function adapter.prepare_mounts(ctx, cfg, pending)
-    if ctx.role ~= "server" or ctx.remote or not is_valid(ctx.pc)
-        or safe(function() return ctx.pc:HasAuthority() end) ~= true then return end
-    local state = adapter.snapshot(ctx, false)
-    if not state or state.size ~= 9 or logic.ambiguous_party(state) then return end
-    for i = 5, 7 do
-        local pal = logic.find(state.party, i)
-        local role = slots.mount_at(i, 5)
-        if not pal then
-            pending[i] = nil
-        elseif pending[i] ~= pal.stable_id and not logic.validate(role.key, pal, cfg, state, true)
-            and not is_valid(otomo_actor(ctx, i)) and is_valid(ctx.holder) then
-            if pcall(function() ctx.holder:SpawnOtomo(i) end) then pending[i] = pal.stable_id end
-        end
-    end
-end
-
-local function serve(ctx, cfg, pending, log)
-    if adapter.in_transition(ctx) or adapter.is_in_arena() or not adapter.recover_tools(ctx, log) then return end
-    local size, tools = adapter.party_size(ctx), adapter.tool_snapshot(ctx)
-    if not tools or (tools.size ~= 6 and tools.size ~= 10) or (size ~= 5 and size ~= 9)
-        or adapter.combat_size(ctx) ~= 5 then return end
-    if not cfg.utility_pals and size == 9 then
-        local motion = adapter.movement(ctx)
-        if motion.spawned == -1 and motion.riding == false then
-            adapter.remove_empty_party_slots(ctx, 5)
-        end
-    end
-    if not cfg.utility_tools and tools.size == 10 and tools.index < 6 then
-        local empty = true
-        for i = 6, 9 do if tools.items[i].id then empty = false end end
-        if empty and not tools.fishing and not tools.grappling then adapter.resize_tools(tools, 6) end
-    end
-    if cfg.utility_pals and size == 5 then
-        if not adapter.expand(ctx, 9) then return end
-        log("Extended party for paired player")
-    end
-    if cfg.utility_tools and tools.size == 6 and tools.index < 6 then
-        local ok, err = adapter.resize_tools(tools, 10)
-        if not ok then return log("Server loadout unavailable: %s", tostring(err)) end
-        log("Extended loadout for paired player")
-    end
-    if cfg.utility_pals then adapter.prepare_mounts(ctx, cfg, pending) end
-end
-
-function adapter.pair(config, cfg, log)
-    local role = config.role
-    local pair = require("SmartUtilities.multiplayer").new(config, role)
-    local identity, expires, pending = nil, 0, {}
-    local sync_orders, leave_orders
-    if role == "server" and cfg.utility_pals then
-        sync_orders, leave_orders = adapter.utility_orders(cfg, log)
-    end
-    local function resolve(peer)
-        local found
-        for _, pc in ipairs(safe(function() return FindAllOf("PalPlayerController") end) or {}) do
-            local ctx = context.network_context(pc, role, peer)
-            if ctx and ctx.world == config.world and ctx.player == config.player then
-                if found then return end
-                found = ctx
-            end
-        end
-        return found
-    end
-    local function poll()
-        local now = os.time()
-        if role == "server" then
-            local ctx = adapter.dedicated() and resolve()
-            if not ctx then
-                if sync_orders then sync_orders(nil) end
-                pair.owner, pending = nil, {}
-                return
-            end
-            local previous = pair.session
-            local ready = pair:announce(ctx, now, function(q)
-                return adapter.authorize_transfer(ctx, cfg, q)
-            end)
-            if previous ~= pair.session then pending = {} end
-            if ready then serve(ctx, cfg, pending, log) end
-            if sync_orders then
-                if ready and adapter.layout_matches(ctx, 5) and not adapter.in_transition(ctx)
-                    and not adapter.is_in_arena() then sync_orders(ctx)
-                else leave_orders(ctx) end
-            end
-            return
-        end
-        local offer = pair:offer(now)
-        local ctx = offer and resolve(offer)
-        if not ctx then identity, pair.owner = nil, nil return end
-        if pair:accept(ctx, offer, now) then
-            identity, expires = offer, offer.time + 4
-            identity.scope = sessions.capture(ctx, "holder_id", "box_id")
-        else
-            identity = nil
-        end
-    end
-    local function heartbeat()
-        local ok, err = pcall(poll)
-        if not ok then
-            identity = nil
-            log("Pairing failed: %s", tostring(err))
-        end
-        ExecuteInGameThreadWithDelay(750, heartbeat)
-    end
-    if role == "client" then
-        adapter.paired_client = true
-        adapter.get_context = function()
-            if not identity or os.time() > expires then return end
-            local ctx = resolve(identity)
-            if not identity.scope or not identity.scope:same_owner(ctx)
-                or (cfg.utility_pals and not adapter.layout_matches(ctx, 5)) then return end
-            ctx.pair, ctx.connection = pair, pair.session
-            return ctx
-        end
-        adapter.local_controller = function(param)
-            local ctx = adapter.get_context()
-            return ctx and ctx.controller_id == ue.address(unwrap(param))
-        end
-    end
-    ExecuteInGameThreadWithDelay(250, heartbeat)
-end
 
 return adapter
