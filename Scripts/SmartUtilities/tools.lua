@@ -40,6 +40,16 @@ function tools.resume(root, ctx, adapter, notify)
     local loan = rec and (rec.swap or rec.last_swap)
     local s = adapter.tool_snapshot(ctx)
     if not s then return false end
+    if ctx.remote and s.size == 6 then return false end
+    if ctx.remote and s.size == 10 and not rec then
+        rec = { version = 1, container = s.id, slots = {} }
+        for _, role in ipairs(slots.list) do
+            local item = s.items[role.home]
+            if item.id and not slots.accepts(role.key, item.name) then notify("tool_layout") return true end
+            rec.slots[tostring(role.home)] = item.id
+        end
+        if not store.save(path, rec) then notify("tool_failed") return true end
+    end
     if not s.address or s.unlocked < 1 or s.unlocked > 6 or (rec and rec.container ~= s.id)
         or (s.size == 6 and rec and not empty_record(rec))
         or (s.size ~= 6 and (s.size ~= 10 or not rec)) then
@@ -344,7 +354,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
     end
     local size, unlocked, address, bag = s.size, s.unlocked, s.address, s.bag_address
     local function confirm(test, done, timeout, schedule)
-        return moves.observe(delayed, schedule or delays, function(owner)
+        return moves.observe(delayed, ctx.remote and { 50, 100, 150, 300, 500, 1000 } or schedule or delays, function(owner)
             local after, issue = adapter.tool_snapshot(owner, with_bag)
             if not after or after.pawn ~= s.pawn or after.controller ~= s.controller or after.token ~= s.token
                 or after.address ~= address or after.id ~= rec.container or after.size ~= size
