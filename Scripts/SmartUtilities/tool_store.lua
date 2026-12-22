@@ -17,6 +17,15 @@ local function validate(record)
         assert(type(key) == "string" and key:match("^[6-9]$") and identity(id) and not seen[id], "Invalid tool slot")
         seen[id] = true
     end
+    if record.withdrawn ~= nil then
+        assert(type(record.withdrawn) == "table", "Invalid withdrawal history")
+        for key, edit in pairs(record.withdrawn) do
+            assert(type(key) == "string" and key:match("^[6-9]$") and not record.slots[key]
+                and type(edit) == "table" and identity(edit.id) and not seen[edit.id]
+                and identity(edit.bag) and index(edit.other, -1024, 5), "Invalid withdrawal")
+            seen[edit.id] = true
+        end
+    end
     for _, key in ipairs({ "swap", "last_swap" }) do
         local loan = record[key]
         if loan ~= nil then

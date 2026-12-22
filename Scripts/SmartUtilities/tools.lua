@@ -29,6 +29,28 @@ local function empty_record(rec)
     return not rec.legacy and not next(rec.slots) and not rec.edit and not rec.swap
 end
 
+-- A server can restart from the autosave before a confirmed withdrawal.
+-- Reconcile only the exact old endpoint pair. Never send another move here.
+local function recover_withdrawals(rec, path, state)
+    if not rec or not rec.withdrawn or not state.remote or state.size ~= 10
+        or state.id ~= rec.container or rec.swap or rec.last_swap or rec.edit then return true end
+    local restored = {}
+    for _, role in ipairs(slots.list) do
+        local key = tostring(role.home)
+        local item, edit = state.items[role.home], rec.withdrawn[key]
+        if item.id ~= rec.slots[key] then
+            if not edit or item.id ~= edit.id or not slots.accepts(role.key, item.name)
+                or edit.bag ~= state.bag_id or not slots.is_free(state, edit.other) then return true end
+            restored[key] = edit.id
+        end
+    end
+    if not next(restored) then return true end
+    for key, id in pairs(restored) do
+        rec.slots[key], rec.withdrawn[key] = id, nil
+    end
+    return store.save(path, rec)
+end
+
 function tools.resume(root, ctx, adapter, notify)
     local rec, path, err = store.load(root, ctx)
     if err then
@@ -38,8 +60,9 @@ function tools.resume(root, ctx, adapter, notify)
     end
     if rec and rec.legacy then return true end
     local loan = rec and (rec.swap or rec.last_swap)
-    local s = adapter.tool_snapshot(ctx)
+    local s = adapter.tool_snapshot(ctx, ctx.remote and rec and rec.withdrawn ~= nil)
     if not s then return false end
+    if not recover_withdrawals(rec, path, s) then notify("tool_failed") return true end
     if ctx.remote and s.size == 6 then return false end
     if ctx.remote and s.size == 10 and not rec then
         rec = { version = 1, container = s.id, slots = {} }
@@ -115,6 +138,12 @@ local function matches(rec, s, vacant)
 end
 
 local function assign(rec, home, id)
+    if rec.withdrawn then
+        rec.withdrawn[tostring(home)] = nil
+        for key, edit in pairs(rec.withdrawn) do
+            if edit.id == id then rec.withdrawn[key] = nil end
+        end
+    end
     rec.slots[tostring(home)] = id
     if rec.last_swap and rec.last_swap.home == home then rec.last_swap = nil end
 end
@@ -158,6 +187,10 @@ local function reconcile(rec, s, path, choice)
         if not a or not b or b.occupied or (edit.other < 0 and edit.bag ~= s.bag_id) then return false end
         if a.id == edit.after and b.id == edit.before then
             assign(rec, edit.home, edit.after)
+            if s.remote and not edit.after and edit.before and edit.bag then
+                rec.withdrawn = rec.withdrawn or {}
+                rec.withdrawn[tostring(edit.home)] = {id=edit.before, other=edit.other, bag=edit.bag}
+            end
         elseif a.id ~= edit.before or b.id ~= edit.after then return false end
         rec.edit = nil
     elseif choice and choice.id and s.direct and not rec.legacy and not rec.swap and not rec.last_swap then
@@ -279,10 +312,11 @@ function tools.disable(root, ctx, adapter)
         return true, issue
     end
     if not rec then return false end
-    local s = adapter.tool_snapshot(ctx, rec.edit ~= nil or (ctx.remote and next(rec.slots) ~= nil))
+    local s = adapter.tool_snapshot(ctx, rec.edit ~= nil or (ctx.remote and (next(rec.slots) ~= nil or rec.withdrawn ~= nil)))
     if not s or s.id ~= rec.container or not s.address or s.unlocked < 1 or s.unlocked > 6 then
         return true, "remove_failed"
     end
+    if not recover_withdrawals(rec, path, s) then return true, "remove_failed" end
     if s.size == 6 and ctx.remote and rec.edit then
         if not retired_withdrawal(rec, s) or not reconcile(rec, s, path) then return true, "remove_failed" end
     end
@@ -468,7 +502,12 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
                 tostring(after.selected), tostring(after.held), attempt)
             local block = slots.blocked(after, action)
             if block then return notify(block) end
-            if confirmed then return done(after, owner) end
+            if confirmed then
+                if owner.remote and owner.pair and s.index >= 6 and s.selected and slots.unarmed(after) then
+                    owner.pair:stowed(after.id, after.index, s.selected)
+                end
+                return done(after, owner)
+            end
             return timeout(after, owner)
         end)
     end

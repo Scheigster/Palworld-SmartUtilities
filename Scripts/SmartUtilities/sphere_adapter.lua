@@ -83,7 +83,7 @@ end
 
 local function is_zero_guid(guid)
     local s = engine.guid_to_string(guid)
-    return not s or s == "0-0-0-0"
+    return s == "0-0-0-0"
 end
 
 function adapter.sphere_change_binding()
@@ -244,7 +244,9 @@ local function inspect_wild_pal(ctx, actor, loc, player_loc, owner_id)
     if not save_param then return nil end
     if safe(function() return save_param.IsPlayer end) == true then return nil end
     if not is_zero_guid(safe(function() return save_param.OwnerPlayerUId end)) then return nil end
-    if not is_zero_guid(safe(function() return save_param.BaseCampId end)) then return nil end
+    local camp = safe(function() return indiv:GetBaseCampId() end)
+        or safe(function() return save_param.BaseCampId end)
+    if not is_zero_guid(camp) then return nil end
     local species_id = engine.to_text(safe(function() return save_param.CharacterID end))
     if species_id == "" or species_id == "None" or species_id:match("^GYM_") then return nil end
     local pal_util = get_pal_util()
@@ -309,7 +311,7 @@ local function visible_target(ctx, previous)
     if #candidates == 0 then return end
     table.sort(candidates, function(a, b) return a.offset < b.offset end)
     local closest = candidates[1]
-    if previous and previous.id == ue.address(closest.actor)
+    if not ctx.role and previous and previous.id == ue.address(closest.actor)
         and ue.address(previous.gauge) == ue.address(closest.gauge) then return previous end
     local lib = get_kismet()
     local camera = ctx.pc.PlayerCameraManager
@@ -322,6 +324,9 @@ local function visible_target(ctx, previous)
     for _, candidate in ipairs(candidates) do
         local pal = inspect_wild_pal(ctx, candidate.actor, candidate.loc, player, owner_id)
         if pal and has_line_of_sight(lib, ctx.pawn, origin, pal, ignore) then
+            if previous and previous.id == pal.id and ue.address(previous.gauge) == ue.address(candidate.gauge) then
+                return previous
+            end
             pal.native_rates = aiming_rates(ctx, candidate.actor, rider, owner_id)
             pal.gauge, pal.boss_bar = candidate.gauge, candidate.boss
             return pal

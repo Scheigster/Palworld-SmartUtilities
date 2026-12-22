@@ -188,14 +188,14 @@ local function observe()
     if action == "aim" then
         local origin = ctx.pc.PlayerCameraManager:GetCameraLocation()
         local nearest, distance
-        for _, actor in ipairs(FindAllOf("PalCharacter") or {}) do
+        for _, actor in ipairs(FindAllOf("PalMonsterCharacter") or {}) do
             if valid(actor) and not actor:IsPlayerControlled() and not actor:IsActorBeingDestroyed() then
                 local cp = actor:GetCharacterParameterComponent()
-                if valid(cp) and not cp:IsDead() and not cp:IsOtomo() and not cp:IsBaseCampPal() then
+                if valid(cp) and not cp:IsDead() and not cp:IsOtomo() then
                     local individual = cp:GetIndividualParameter()
                     local save = valid(individual) and individual.SaveParameter
                     if save and not save.IsPlayer and context.guid(save.OwnerPlayerUId) == "0-0-0-0"
-                        and context.guid(save.BaseCampId) == "0-0-0-0" then
+                        and context.guid(individual:GetBaseCampId()) == "0-0-0-0" then
                         local name = save.CharacterID:ToString()
                         local pos = actor:K2_GetActorLocation()
                         local x, y, z = pos.X-origin.X, pos.Y-origin.Y, pos.Z+30-origin.Z

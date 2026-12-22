@@ -63,4 +63,26 @@ function combat.open(root, cfg)
     return nil, tostring(update)
 end
 
+function combat.owners(root)
+    local begin = export(root, "begin_owners")
+    local add, publish = export(root, "owner"), export(root, "publish_owners")
+    local digits = {}
+    for i=0,15 do digits[i] = export(root, "address" .. i) end
+    return function(owners)
+        begin()
+        for _, entry in ipairs(owners) do
+            for _, value in ipairs(entry) do
+                for shift=60,0,-4 do assert(digits[(value >> shift) & 15](true)) end
+            end
+            if not add(true) then
+                begin()
+                publish()
+                return false
+            end
+        end
+        publish()
+        return true
+    end
+end
+
 return combat

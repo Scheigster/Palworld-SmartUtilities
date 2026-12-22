@@ -50,12 +50,56 @@ bool valid(Object obj) {
     return obj && !(field<uint32_t>(obj, 8) & 0x60000000);
 }
 
-Object localHolder(Object pc) {
+struct Owners {
+    struct Entry { uintptr_t controller, holder, container; };
+    Entry entries[8]{};
+    unsigned count{};
+    ULONGLONG until{};
+
+    bool add(uintptr_t pc, uintptr_t holder, uintptr_t container) {
+        if (!pc || !holder || !container || count >= std::size(entries)) return false;
+        for (unsigned i=0; i<count; ++i) {
+            const auto& e = entries[i];
+            if (e.controller == pc || e.holder == holder || e.container == container) return false;
+        }
+        entries[count++] = {pc, holder, container};
+        return true;
+    }
+
+    bool permits(uintptr_t pc, uintptr_t holder, uintptr_t container, ULONGLONG now) const {
+        if (now >= until) return false;
+        for (unsigned i=0; i<count; ++i) {
+            const auto& e = entries[i];
+            if (e.controller == pc && e.holder == holder && e.container == container) return true;
+        }
+        return false;
+    }
+};
+
+// Only compare addresses supplied by the GameThread. Never dereference them.
+// Publish a complete replacement so disconnects and map changes revoke access.
+SRWLOCK ownerLock = SRWLOCK_INIT;
+Owners owners, pending;
+uintptr_t addressParts[3]{};
+unsigned digits{};
+std::atomic_bool networked{};
+bool paired(Object pc, Object holder) {
+    auto container = field<uintptr_t>(holder, 0x240);
+    AcquireSRWLockShared(&ownerLock);
+    bool allowed = owners.permits(reinterpret_cast<uintptr_t>(pc), reinterpret_cast<uintptr_t>(holder),
+                                  container, GetTickCount64());
+    ReleaseSRWLockShared(&ownerLock);
+    return allowed;
+}
+
+Object playerHolder(Object pc, bool allowRemote = false) {
     if (!valid(pc) || field<uint8_t>(pc, 0x150) != 3 || !(field<uint8_t>(pc, 0x320) & 2)) return nullptr;
     const auto isLocal = field<bool(*)(Object)>(field<Object>(pc, 0), 0x768);
-    if (!isLocal(pc)) return nullptr;
+    const bool local = isLocal(pc);
+    if (!local && !(allowRemote && networked.load())) return nullptr;
     auto holder = reinterpret_cast<Object(*)(Object)>(image + targets().holder)(pc);
-    return valid(holder) && field<Object>(holder, 0x90) == pc ? holder : nullptr;
+    if (!valid(holder) || field<Object>(holder, 0x90) != pc) return nullptr;
+    return !networked.load() || paired(pc, holder) ? holder : nullptr;
 }
 
 struct Party {
@@ -66,7 +110,7 @@ struct Party {
     bool local{};
 
     explicit Party(Object pc, bool resolveActive, bool resolvePawn = false) {
-        holder = localHolder(pc);
+        holder = playerHolder(pc, true);
         if (!holder) return;
         auto container = field<Object>(holder, 0x240);
         if (!valid(container)) return;
@@ -97,7 +141,7 @@ bool playSkill(Object pc, int index) {
 bool blockCycle(Object holder) {
     if (!paletteEnabled.load() || !valid(holder)) return false;
     auto pc = field<Object>(holder, 0x90);
-    if (localHolder(pc) != holder) return false;
+    if (playerHolder(pc) != holder) return false;
     // Same PlayerInput and FKey layout as APlayerController::IsInputKeyDown.
     // Read the current frame here, even when Y and a direction arrived together.
     auto input = field<Object>(pc, 0x408);
@@ -248,7 +292,34 @@ bool initialized() {
 
 // Returning one reuses the caller's true argument without linking another Lua runtime.
 #define LUA_ENTRY(name) extern "C" __declspec(dllexport) int name(void*)
+LUA_ENTRY(su_begin_owners) {
+    pending = {};
+    digits = 0;
+    return 0;
+}
+#define DIGIT(n) LUA_ENTRY(su_address##n) { \
+    if (digits >= 48) return 0; \
+    auto& part = addressParts[digits++ / 16]; \
+    part = (part << 4) | n; \
+    return 1; \
+}
+DIGIT(0) DIGIT(1) DIGIT(2) DIGIT(3) DIGIT(4) DIGIT(5) DIGIT(6) DIGIT(7)
+DIGIT(8) DIGIT(9) DIGIT(10) DIGIT(11) DIGIT(12) DIGIT(13) DIGIT(14) DIGIT(15)
+LUA_ENTRY(su_owner) {
+    if (digits != 48) return 0;
+    digits = 0;
+    return pending.add(addressParts[0], addressParts[1], addressParts[2]);
+}
+LUA_ENTRY(su_publish_owners) {
+    pending.until = GetTickCount64() + 1200;
+    AcquireSRWLockExclusive(&ownerLock);
+    owners = pending;
+    ReleaseSRWLockExclusive(&ownerLock);
+    networked.store(true);
+    return 0;
+}
 LUA_ENTRY(su_start) {
+    networked.store(false);
     current.store({});
     paletteEnabled.store(false);
     refreshPending.store(false);

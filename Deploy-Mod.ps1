@@ -16,7 +16,7 @@ if ($ModName -ne "SmartUtility" -and (Test-Path -LiteralPath (Join-Path $mods "S
 
 $modules = @(
     'combat', 'darn_menu', 'defaults', 'dependency', 'dependency_dialog', 'deployed_hud', 'direct_tools', 'gamepad', 'gamepad_ui', 'grapple_hold', 'i18n',
-    'inventory_ui', 'log', 'menu_schema', 'mount_hud', 'multiplayer', 'native_dialog', 'pal_classifier',
+    'inventory_ui', 'log', 'menu_schema', 'mount_hud', 'multiplayer', 'peer', 'native_dialog', 'pal_classifier',
     'palbox_input', 'palbox_navigation', 'palbox_picker', 'palbox_style', 'palbox_ui', 'resource_prompt', 'resource_scanner',
     'resource_selector', 'resource_target', 'resource_tracker', 'settings', 'slot_definitions',
     'slot_manager', 'smart_spheres', 'sphere_adapter', 'sphere_prompt',
@@ -24,7 +24,7 @@ $modules = @(
     'tool_slots', 'tool_store', 'tools', 'travel_stats', 'ue4ss_adapter',
     'unlock_policy', 'view_model'
 )
-$runtime = @('main.lua', 'config.lua', 'SmartUtilities/Combat.dll', 'SmartUtilities/MinHook-LICENSE.txt')
+$runtime = @('main.lua', 'config.lua', 'SmartUtilities/Combat.dll', 'SmartUtilities/Peer.dll', 'SmartUtilities/MinHook-LICENSE.txt')
 $runtime += $modules | ForEach-Object { "SmartUtilities/$_.lua" }
 
 $lib = if ($env:SLIB_ROOT) { $env:SLIB_ROOT } else { Join-Path $PSScriptRoot "..\Palworld-SLib" }

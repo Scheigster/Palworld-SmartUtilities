@@ -37,7 +37,7 @@ def test_deploy_copy_preserve_and_link(tmp_path):
     for module in ("i18n", "journal", "json", "pals", "pal_picker", "pal_status", "pal_controls", "hud", "input", "gestures", "shortcuts", "targets"):
         assert (mods / f"SLib/Scripts/SLib/{module}.lua").is_file()
     assert (target / "main.lua").exists()
-    for name in ("Combat.dll", "MinHook-LICENSE.txt"):
+    for name in ("Combat.dll", "Peer.dll", "peer.lua", "MinHook-LICENSE.txt"):
         assert (target / "SmartUtilities" / name).read_bytes() == (REPO_ROOT / "Scripts/SmartUtilities" / name).read_bytes()
     assert not target.samefile(REPO_ROOT / "Scripts")
 

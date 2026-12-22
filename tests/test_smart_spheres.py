@@ -490,6 +490,7 @@ def test_sphere_target_follows_visible_local_gauges_and_rejects_occluded_pals(lu
                                 GetHP = function() return { Value = hp } end,
                                 GetMaxHP = function() return 695 end,
                                 GetMaxHP_withBuff = function() return { Value = 695000 } end,
+                                GetBaseCampId = function() return camp end,
                                 SaveParameter = {
                                     CharacterID = species, Level = 28,
                                     OwnerPlayerUId = { A = 0, B = 0, C = 0, D = 0 },
@@ -576,6 +577,11 @@ def test_sphere_target_follows_visible_local_gauges_and_rejects_occluded_pals(lu
         local ctx = assert(adapter.get_context())
         local found = assert(adapter.sphere_target(ctx))
         assert(found.species_id == "Kitsunebi" and found.gauge == near.WBP_EnemyGauge)
+        ctx.role="client"
+        camp={A=5,B=0,C=0,D=0}
+        assert(not adapter.sphere_target(ctx))
+        assert(not adapter.sphere_target(ctx, nil, found))
+        camp=nil
         local spheres = require("SmartUtilities.sphere_selector")
         local format = require("SmartUtilities.sphere_prompt").rate_text
         for _, sample in ipairs({ {695000, 1, 64}, {347500, 0.5, 88}, {69500, 0.1, 94} }) do

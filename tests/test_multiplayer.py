@@ -52,13 +52,22 @@ def test_remote_client_never_resizes_or_spawns_local_actors(lua, tmp_path):
     """)
 
 
+def pair_channels(lua):
+    lua.execute("""
+        key=string.rep("a",32)
+        server_io={send=function(_,data) client_io.data=data return true end}
+        client_io={send=function(_,data) server_io.data=data return true end}
+        network={poll=function() end,channels={}}
+    """)
+
+
 def test_pair_requires_live_matching_players_and_ack_on_every_connection(lua, tmp_path):
-    lua.globals().folder = tmp_path.as_posix()
+    pair_channels(lua)
     lua.execute("""
         local pair=require("SmartUtilities.multiplayer")
-        local config={world=string.rep("A",32),player="2-0-0-0",directory=folder}
-        local server=pair.new(config,"server")
-        local client=pair.new(config,"client")
+        local config={world=string.rep("A",32),player="2-0-0-0",key=key}
+        local server=pair.new(config,"server",server_io)
+        local client=pair.new(config,"client",client_io)
         local ctx={world=config.world,player=config.player,party_guid="1-1-2-3",box_guid="5-2-2-3",
             controller_id=1,token=2,box_id=3}
         assert(not client:offer(1))
@@ -140,12 +149,12 @@ def test_unconfigured_dedicated_server_does_not_run_solo_startup(lua, tmp_path):
     assert lua.eval("next(bindings)==nil")
 
 def test_reconnecting_client_cannot_reuse_previous_approval(lua, tmp_path):
-    lua.globals().folder = tmp_path.as_posix()
+    pair_channels(lua)
     lua.execute("""
         local pair=require("SmartUtilities.multiplayer")
-        local config={world=string.rep("A",32),player="2-0-0-0",directory=folder}
-        local server=pair.new(config,"server")
-        local client=pair.new(config,"client")
+        local config={world=string.rep("A",32),player="2-0-0-0",key=key}
+        local server=pair.new(config,"server",server_io)
+        local client=pair.new(config,"client",client_io)
         local ctx={world=config.world,player=config.player,party_guid="1-1-2-3",box_guid="5-2-2-3",
             controller_id=1,token=2,box_id=3}
         assert(not server:announce(ctx,1))
@@ -157,8 +166,8 @@ def test_reconnecting_client_cannot_reuse_previous_approval(lua, tmp_path):
         assert(client:accept(ctx,client:offer(2),2))
         assert(server:announce(ctx,3,function(q) return q.incoming=="wolf" and q.box==0 end))
         assert(client:accept(ctx,client:offer(3),3))
-        assert(client:result(id)==true)
-        local new=pair.new(config,"client")
+        assert(client:result(id)==true and client:result(id)==nil)
+        local new=pair.new(config,"client",client_io)
         assert(not new:accept(ctx,new:offer(3),3))
         assert(server:announce(ctx,4))
         assert(new:accept(ctx,new:offer(4),4))
@@ -228,11 +237,11 @@ def test_late_approval_from_a_lost_connection_cannot_send_a_swap(lua, tmp_path):
     """)
 
 def test_discard_abandoned_proposal_before_another_heartbeat(lua, tmp_path):
-    lua.globals().folder = tmp_path.as_posix()
+    pair_channels(lua)
     lua.execute("""
         local pair=require("SmartUtilities.multiplayer")
-        local config={world=string.rep("A",32),player="2-0-0-0",directory=folder}
-        local server,client=pair.new(config,"server"),pair.new(config,"client")
+        local config={world=string.rep("A",32),player="2-0-0-0",key=key}
+        local server,client=pair.new(config,"server",server_io),pair.new(config,"client",client_io)
         local ctx={world=config.world,player=config.player,party_guid="1-1-2-3",box_guid="5-2-2-3",
             controller_id=1,token=2,box_id=3}
         server:announce(ctx,1)
@@ -322,22 +331,23 @@ def test_paired_server_enforces_and_restores_order_on_peer_loss(lua, tmp_path):
     from test_combat import start_host
 
     start_host(lua, tmp_path)
-    lua.globals().folder = tmp_path.as_posix()
+    pair_channels(lua)
     lua.execute("""
         local a=require("SmartUtilities.ue4ss_adapter")
         local ctx=a.get_context()
         ctx.role,ctx.remote="server",false
         ctx.party_guid,ctx.box_guid="1-1-2-3","5-2-2-3"
         local cfg=require("config")
-        local config={world=ctx.world,player=ctx.player,role="server",directory=folder}
-        local client=require("SmartUtilities.multiplayer").new(config,"client")
+        local config={world=ctx.world,player=ctx.player,role="server",key=key,policy=require("SmartUtilities.multiplayer").policy(cfg)}
+        local client=require("SmartUtilities.multiplayer").new(config,"client",client_io)
         function a.dedicated() return true end
         require("SLib.context").network_context=function() return ctx end
         local heartbeat
         function ExecuteInGameThreadWithDelay(_,fn) heartbeat=fn end
         local now=1
         function os.time() return now end
-        a.pair(config,cfg,print)
+        network.channels[ctx.player]=server_io
+        a.pair(config,cfg,print,network)
         active=5
         heartbeat()
         assert(order==1)
@@ -568,4 +578,407 @@ def test_reconnect_retries_missing_bag_then_item_without_replaying_move(lua, tmp
         timers[900]()
         timers[900]()
         assert(requests==1 and moves==1)
+    """)
+
+
+def test_server_aligns_only_stale_tool_selection_with_confirmed_empty_hands(lua, tmp_path):
+    from test_direct_tools import direct_loadout
+    direct_loadout(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local ctx=a.get_context()
+        ctx.role="server"
+        index=7
+        loadout:Get(2).item=nil
+        local state=assert(a.tool_snapshot(ctx))
+        local hand={loadout=state.id,index=2,tool=state.selected}
+        state.fishing,state.grappling=false,false
+        local before=selections
+        state.hand_actor="unknown"
+        assert(not a.align_hand(state,hand))
+        state.hand_actor="none"
+        assert(not a.align_hand(state,{index=2,loadout=state.id}))
+        assert(not a.align_hand(state,{index=2,loadout=state.id,tool="other"}))
+        state.fishing=true
+        assert(not a.align_hand(state,hand))
+        state.fishing=false
+        assert(not a.align_hand(state,{index=2,loadout="other"}))
+        assert(not a.align_hand(state,{index=1,loadout=state.id}))
+        assert(not a.align_hand(state,{index=6,loadout=state.id}))
+        assert(selections==before and index==7)
+        assert(a.align_hand(state,hand))
+        assert(index==2 and selections==before+1)
+        assert(not a.align_hand(state,hand))
+        assert(selections==before+1)
+    """)
+
+
+def test_dedicated_arena_is_resolved_for_each_character_and_fails_closed(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local ctx=a.get_context()
+        ctx.role="server"
+        local find=StaticFindObject
+        local arena=obj({IsInArenaByCharacter=function(_,pawn) return pawn==ctx.pawn end})
+        function StaticFindObject(path)
+            if path=="/Script/Pal.Default__PalUtility" then return arena end
+            return find(path)
+        end
+        assert(a.is_in_arena(ctx))
+        assert(not a.is_in_arena({role="server",pawn=obj({})}))
+        arena.IsInArenaByCharacter=function() error("transition") end
+        assert(a.is_in_arena(ctx))
+    """)
+
+
+def test_server_prepares_each_eligible_tool_once_per_selector(lua, tmp_path):
+    from test_direct_tools import direct_loadout
+    direct_loadout(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local ctx=a.get_context()
+        local pending={}
+        local state=assert(a.tool_snapshot(ctx))
+        a.prepare_server_tools(state,pending)
+        assert(not a.tool_actor_ready(state,7))
+        ctx.role="server"
+        state=assert(a.tool_snapshot(ctx))
+        a.prepare_server_tools(state,pending)
+        assert(a.tool_actor_ready(state,7))
+        local actor=selector.spawnedWeaponsArray[8]
+        a.prepare_server_tools(state,pending)
+        assert(selector.spawnedWeaponsArray[8]==actor)
+        selector.spawnedWeaponsArray[8]=nil
+        a.prepare_server_tools(state,pending)
+        assert(not a.tool_actor_ready(state,7))
+    """)
+
+
+def test_remote_worker_approval_binds_camp_terminal_and_container(lua, tmp_path):
+    from test_session import setup_worker_camp
+    setup_host(lua, tmp_path)
+    setup_worker_camp(lua)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local cfg=require("config")
+        cfg.progression,cfg.require_saddle="free",false
+        local ctx=a.get_context()
+        ctx.role="server"
+        workers:Get(1).pal,box:Get(0).pal=wolf,nil
+        function workers:GetId() return {A=9,B=2,C=3,D=4} end
+        local q={party=5,worker=1,incoming="8-1-2-3"}
+        assert(not a.authorize_transfer(ctx,cfg,q))
+        q.workplace="1-2-3-4/5-6-7-8/9-2-3-4"
+        assert(a.authorize_transfer(ctx,cfg,q))
+        pointId.A=11
+        assert(not a.authorize_transfer(ctx,cfg,q))
+        pointId.A=5
+        function workers:GetId() return {A=10,B=2,C=3,D=4} end
+        assert(not a.authorize_transfer(ctx,cfg,q))
+    """)
+
+
+def test_multiple_profiles_do_not_share_identity_authority_or_settings(lua):
+    lua.execute("""
+        local pair=require("SmartUtilities.multiplayer")
+        local uid,guest="2-0-0-0","3-0-0-0"
+        local profiles={role="host",world=string.rep("B",32),player=uid,
+            players={[uid]=string.rep("a",32),[guest]=string.rep("b",32)}}
+        local users=pair.profiles(profiles)
+        local function connect(player,number)
+            local up,down={},{}
+            function up:send(packet) down.data=packet return true end
+            function down:send(packet) up.data=packet return true end
+            local ctx={world=profiles.world,player=player,controller_id=number,token=number+10,box_id=number+20,
+                party_guid=number.."-0-0-0",box_guid=(number+20).."-0-0-0"}
+            local server=pair.new(users[player],"server",down)
+            local client=pair.new(users[player],"client",up)
+            assert(not server:announce(ctx,1))
+            assert(not client:accept(ctx,assert(client:offer(1)),1))
+            assert(server:announce(ctx,2))
+            assert(client:accept(ctx,client:offer(2),2))
+            return ctx,server,client
+        end
+        local a,sa,ca=connect(uid,1)
+        local b,sb,cb=connect(guest,2)
+        assert(not sa:announce(b,2))
+        assert(not cb:accept(b,ca:offer(2),2))
+        assert(not cb:request({party=5}))
+        assert(not cb:accept(b,cb:offer(2),2))
+        assert(sb:announce(b,2))
+        assert(cb:accept(b,cb:offer(2),2))
+        local move={party=5,other_party=0,incoming="wolf"}
+        local id=assert(ca:request(move))
+        assert(not ca:request(move))
+        assert(ca:accept(a,ca:offer(2),2))
+        assert(sb:announce(b,3,error))
+        assert(sa:announce(a,3,function(q) return q.incoming=="wolf" end))
+        assert(sa:announce(a,3,error))
+        assert(not cb:result(id))
+        assert(ca:accept(a,ca:offer(3),3))
+        assert(ca:result(id) and not ca:result(id))
+        local offer=ca:offer(3)
+        offer.policy="incompatible"
+        assert(not ca:accept(a,offer,3))
+        profiles.players[guest]=profiles.players[uid]
+        assert(not pcall(pair.profiles,profiles))
+    """)
+
+
+def test_older_server_save_restores_withdrawn_identity_without_another_move(lua, tmp_path):
+    from test_pickaxe import ready
+
+    ready(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local tools=require("SmartUtilities.tools")
+        local store=require("SmartUtilities.tool_store")
+        backpack()
+        selector.spawnedWeaponsArray={}
+        choose(7,4)
+        local ctx=a.get_context()
+        ctx.remote,ctx.connection=true,"session"
+        ctx.pair={request=function() return 1 end,result=function() return true end}
+        local s=a.tool_snapshot(ctx,true)
+        local choice={home=7,container=s.id,address=s.address,bag=s.bag_id,
+            bag_address=s.bag_address,expected=s.items[7].id,target=-1}
+        local confirm
+        local before=swaps
+        tools.run("tool_edit",ctx,root,a,print,print,function(_,fn) confirm=fn end,choice)
+        confirm(ctx)
+        assert(bag:Get(0).item==pick and not store.load(root,ctx).slots["7"])
+        ctx.connection="reconnect"
+        ctx.pair.request=error
+        bag:Get(0).item=nil
+        loadout:Get(7).item=item("Pickaxe_Steal",55)
+        tools.resume(root,ctx,a,print)
+        assert(not store.load(root,ctx).slots["7"])
+        loadout:Get(7).item=pick
+        bag:Get(0).item=item("Other",43)
+        tools.resume(root,ctx,a,print)
+        assert(not store.load(root,ctx).slots["7"])
+        bag:Get(0).item=nil
+        assert(tools.resume(root,ctx,a,error))
+        assert(store.load(root,ctx).slots["7"]==choice.expected)
+        assert(swaps==before+1)
+    """)
+
+
+def test_full_party_refuses_duplicate_glider_in_storage_and_keeps_all_ids(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local cfg=require("config")
+        cfg.progression,cfg.require_saddle="free",false
+        local ctx=a.get_context()
+        ctx.role="server"
+        for i,species in ipairs({"PinkCat","PinkCat","PinkCat","PinkCat","PinkCat",
+            "Garm","BlueDragon","HawkBird","Eagle"}) do
+            party:Get(i-1).pal=pal(i,species)
+        end
+        box:Get(0).pal=pal(10,"Eagle")
+        box:Get(1).pal=pal(11,"Eagle")
+        local q={party=8,box=0,incoming="10-1-2-3",outgoing="9-1-2-3"}
+        assert(a.authorize_transfer(ctx,cfg,q))
+        box:Get(1).pal=box:Get(0).pal
+        assert(not a.authorize_transfer(ctx,cfg,q))
+        box:Get(1).pal=party:Get(8).pal
+        assert(not a.authorize_transfer(ctx,cfg,q))
+        box:Get(1).pal=pal(11,"Eagle")
+        q.incoming=nil
+        assert(not a.authorize_transfer(ctx,cfg,q))
+        assert(not a.remove_empty_party_slots(ctx,5))
+        local view=assert(a.snapshot(ctx,true))
+        assert(#view.party==9 and #view.box==2)
+        for i,p in ipairs(view.party) do assert(p.stable_id==i.."-1-2-3") end
+    """)
+
+
+def test_host_registers_only_its_own_world_and_acknowledged_guests(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    pair_channels(lua)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local host=a.get_context()
+        local guest=setmetatable({player="1-0-0-0",controller_id=101,holder_id=102,token=103,
+            party_guid="1-2-3-4",box_guid="5-6-7-8",role="server"},{__index=host})
+        host.role="host"
+        local cfg=require("config")
+        local config={world=host.world,role="host",player=host.player,
+            players={[host.player]=key,[guest.player]=string.rep("b",32)}}
+        local present, remote=true,obj({})
+        function FindAllOf(name)
+            if name=="PalPlayerController" then return {pc,remote} end
+            return {}
+        end
+        require("SLib.context").network_context=function(controller,role)
+            if controller==pc and role=="host" and present then return host end
+            if controller==remote and role=="server" then return guest end
+        end
+        local owners,initialized
+        package.loaded["SmartUtilities.combat"]={
+            owners=function() return function(list) owners=list return true end end,
+            open=function() initialized=true return function() end,nil,true end}
+        local heartbeat
+        function ExecuteInGameThreadWithDelay(_,fn) heartbeat=fn end
+        local pair=require("SmartUtilities.multiplayer")
+        local profile=pair.profiles(config)[guest.player]
+        profile.policy=pair.policy(cfg)
+        network.channels[guest.player]=server_io
+        local client=pair.new(profile,"client",client_io)
+        a.pair(config,cfg,error,network,"root")
+        heartbeat()
+        assert(initialized and a.get_context()==host and #owners==1 and owners[1][1]==host.controller_id)
+        local now=os.time()
+        client:accept(guest,assert(client:offer(now)),now)
+        heartbeat()
+        assert(#owners==2 and owners[2][1]==guest.controller_id)
+        present=false
+        heartbeat()
+        assert(not a.get_context() and #owners==0)
+        present=true
+        host.world=string.rep("C",32)
+        heartbeat()
+        assert(not a.get_context() and #owners==0)
+    """)
+
+
+def test_party_status_retries_after_blueprint_load_without_duplicate_hooks(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local count,delayed,spawn=0
+        local register=RegisterHook
+        function RegisterHook(path,...)
+            if path:find("WBP_PalStatus_C:Setup") then
+                count=count+1
+                if count==1 then error("Blueprint loading") end
+            end
+            return register(path,...)
+        end
+        function NotifyOnNewObject(_,fn) spawn=fn end
+        a.install_party_menu_guard(require("config"),nil,print,function(_,fn) delayed=fn end)
+        assert(count==1 and delayed)
+        delayed()
+        assert(count==2)
+        spawn(widget("WBP_PalStatus_C"))
+        assert(count==2)
+    """)
+
+
+def test_full_party_worker_round_trip_checks_each_endpoint_and_camp(lua, tmp_path):
+    from test_session import setup_worker_camp
+
+    setup_host(lua, tmp_path)
+    setup_worker_camp(lua)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local cfg=require("config")
+        cfg.progression,cfg.require_saddle="free",false
+        local ctx=a.get_context()
+        ctx.remote,ctx.connection=true,"connection"
+        local server=setmetatable({role="server",remote=false},{__index=ctx})
+        for i,species in ipairs({"PinkCat","PinkCat","PinkCat","PinkCat","PinkCat",
+            "Garm","BlueDragon","HawkBird","Eagle"}) do
+            party:Get(i-1).pal=pal(20+i,species)
+        end
+        box:Get(1).pal=pal(30,"Garm")
+        function workers:GetId() return {A=9,B=2,C=3,D=4} end
+        local worker=workers:Get(1)
+        worker.pal=pal(31,"Alpaca")
+        local calls,send=0,baseNet.RequestSwapWorkerSlot_ToServer
+        function baseNet:RequestSwapWorkerSlot_ToServer(...)
+            calls=calls+1
+            return send(self,...)
+        end
+        local function swap(incoming,outgoing,change)
+            local step={party=5,worker=1,worker_container_id=workers:GetAddress(),slot_address=worker:GetAddress(),
+                incoming=incoming.."-1-2-3",outgoing=outgoing.."-1-2-3"}
+            ctx.pair={request=function(_,query)
+                assert(a.authorize_transfer(server,cfg,query))
+                if change then pointId.A=11 end
+                return 1
+            end,result=function() return true end}
+            local done
+            a.transfer(ctx,step,5,function(_,fn) fn(ctx) end,function(_,ok) done=ok end)
+            assert(done==not change)
+        end
+        swap(31,26,true)
+        assert(calls==0)
+        pointId.A=5
+        swap(31,26,false)
+        assert(calls==1 and worker.pal:GetIndividualID().InstanceId.A==26)
+        swap(26,31,false)
+        local state=assert(a.snapshot(server,true))
+        for i,p in ipairs(state.party) do assert(p.stable_id==(20+i).."-1-2-3") end
+        assert(calls==2 and #state.party==9 and #state.box==2)
+        assert(worker.pal:GetIndividualID().InstanceId.A==31)
+        assert(state.box[1].stable_id=="8-1-2-3" and state.box[2].stable_id=="30-1-2-3")
+    """)
+
+
+@pytest.mark.parametrize("slot,species,threshold", [
+    (5, "Garm", 1), (6, "BlueDragon", 3), (7, "HawkBird", 4), (8, "Eagle", 2),
+])
+def test_server_checks_tower_flags_saddle_and_travel_before_assignment(lua, tmp_path, slot, species, threshold):
+    setup_host(lua, tmp_path)
+    lua.globals().slot, lua.globals().species, lua.globals().threshold = slot, species, threshold
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local cfg=require("config")
+        cfg.progression,cfg.require_saddle="milestones",true
+        local ctx=a.get_context()
+        ctx.role="server"
+        local q={party=slot,box=0,incoming="8-1-2-3"}
+        box:Get(0).pal=pal(8,species)
+        local flags,owned=threshold-1,{}
+        ctx.player_state.RecordData=obj({TowerBossDefeatFlag={Items={ForEach=function(_,fn)
+            for i=1,flags do fn(i,{Key="Tower"..i,Value=true}) end
+            fn(90,{Key="Tower1",Value=flags>0})
+            fn(91,{Key="Locked",Value=false})
+        end}}})
+        function a.essential_items(owner) assert(owner==ctx) return owned end
+        assert(not a.authorize_transfer(ctx,cfg,q))
+        flags=threshold
+        assert(a.authorize_transfer(ctx,cfg,q)==(slot==8))
+        owned["SkillUnlock_"..species]=true
+        assert(a.authorize_transfer(ctx,cfg,q))
+        function ctx.pawn:IsDead() return true end
+        assert(not a.authorize_transfer(ctx,cfg,q))
+    """)
+
+
+def test_unconsumed_approval_dies_on_incompatible_offer_or_late_callback(lua):
+    pair_channels(lua)
+    lua.execute("""
+        local protocol=require("SmartUtilities.multiplayer")
+        local config={world=string.rep("A",32),player="2-0-0-0",policy="ok"}
+        local server=protocol.new(config,"server",server_io)
+        local client=protocol.new(config,"client",client_io)
+        local ctx={world=config.world,player=config.player,party_guid="1-1-2-3",box_guid="5-2-2-3",
+            controller_id=1,token=2,box_id=3}
+        server:announce(ctx,1)
+        client:accept(ctx,assert(client:offer(1)),1)
+        assert(server:announce(ctx,2))
+        assert(client:accept(ctx,client:offer(2),2))
+        local step={party=5,box=0,incoming="wolf"}
+        local id=assert(client:request(step))
+        client:accept(ctx,client:offer(2),2)
+        server:announce(ctx,3,function() return true end)
+        local allowed=client:offer(3)
+        assert(client:accept(ctx,allowed,3))
+        allowed.policy="different"
+        assert(not client:accept(ctx,allowed,3))
+        allowed.policy="ok"
+        client:accept(ctx,allowed,3)
+        assert(client:result(id,3)==nil)
+        server:announce(ctx,4)
+        assert(client:accept(ctx,client:offer(4),4))
+        id=assert(client:request(step))
+        client:accept(ctx,client:offer(4),4)
+        server:announce(ctx,5,function() return true end)
+        assert(client:accept(ctx,client:offer(5),5))
+        assert(client:result(id,9)==false)
+        assert(client:result(id,9)==nil)
     """)

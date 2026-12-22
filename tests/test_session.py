@@ -99,6 +99,7 @@ def setup_host(lua, tmp_path):
         local referencer_class=obj({})
         local rooted_referencers={}
         function StaticFindObject(path)
+            if path=="/Script/Pal.Default__PalUtility" then return obj({IsInArenaByCharacter=function() return false end}) end
             if path:find("WidgetBlueprintLibrary") then return lib end
             if path=="/Script/Engine.ObjectReferencer" then return referencer_class end
             return obj({})

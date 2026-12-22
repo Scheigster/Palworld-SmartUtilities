@@ -43,6 +43,7 @@ if profile and (base ~= 5 or not require("SLib.context").network_context) then
     return log("Multiplayer requires five combat slots and network-aware SLib")
 end
 local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
+local update_combat, combat_error, attacks_ready, sync_mount_hud
 local function apply_profile()
     if not profile then return end
     cfg.progression = profile.progression or "milestones"
@@ -50,8 +51,9 @@ local function apply_profile()
 end
 if profile then
     apply_profile()
-    local paired, problem = pcall(adapter.pair, profile, cfg, log)
-    if not paired then return log("Invalid multiplayer profile: %s", tostring(problem)) end
+    local paired
+    paired, update_combat, attacks_ready = pcall(adapter.pair, profile, cfg, log, nil, root)
+    if not paired then return log("Invalid multiplayer profile: %s", tostring(update_combat)) end
     if profile.role == "server" then return log("Dedicated player pairing enabled") end
 end
 logging.verbose = cfg.debug
@@ -69,11 +71,11 @@ local sphere_ctx, mount_ctx
 local context_tools = cfg.utility_tools and cfg.gestures and cfg.context_tools
 local function noop() end
 local sync_orders, leave_orders = noop, noop
-local update_combat, combat_error, sync_mount_hud
 if cfg.utility_pals then
-    if not profile then sync_orders, leave_orders = adapter.utility_orders(cfg, log) end
-    local attacks_ready
-    update_combat, combat_error, attacks_ready = require("SmartUtilities.combat").open(root, cfg)
+    if not profile or profile.role == "host" then sync_orders, leave_orders = adapter.utility_orders(cfg, log) end
+    if not update_combat then
+        update_combat, combat_error, attacks_ready = require("SmartUtilities.combat").open(root, cfg)
+    end
     if combat_error then log("Native combat filters unavailable: %s", combat_error)
     else log("Native combat filters ready") end
     sync_mount_hud = attacks_ready and require("SmartUtilities.mount_hud").install(cfg, log)

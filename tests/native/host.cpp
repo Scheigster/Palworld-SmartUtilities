@@ -76,6 +76,14 @@ int wmain(int argc, wchar_t** argv) {
     assert(!su_palette(nullptr));
     assert(!blockCycle(nullptr));
     assert(!current.load().attacks && !current.load().bonuses);
+    Owners users{};
+    assert(!users.permits(1,2,3,100));
+    assert(users.add(1,2,3) && users.add(4,5,6));
+    users.until = 200;
+    assert(users.permits(1,2,3,100) && users.permits(4,5,6,100));
+    assert(!users.permits(1,5,3,100) && !users.permits(1,2,6,100));
+    assert(!users.permits(1,2,3,201));
+    assert(!users.add(1,5,6) && !users.add(7,8,3));
     conflict();
     if (argc == 2) {
         liveConflicts(argv[1]);
