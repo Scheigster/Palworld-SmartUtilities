@@ -53,7 +53,7 @@ def test_manual_install_with_managed_slib_offers_both_sources(lua, tmp_path):
 
 
 @pytest.mark.parametrize(("action", "culture", "close"), [
-    ("download", "fr", "Fermer"), ("cancel", "zh-TW", "關閉"),
+    ("download", "fr", "Fermer"), ("cancel", "zh-TW", "關閉"), ("native", "en", "Dismiss"),
     ("changed_menu", "zh-Hans", "关闭"), ("mixed", "fr", "Fermer"),
 ])
 def test_warning_waits_for_title_and_only_opens_link_after_own_click(lua, action, culture, close):
@@ -93,7 +93,14 @@ def test_warning_waits_for_title_and_only_opens_link_after_own_click(lua, action
             DialogWithParameter=function() widgets.WBP_PalDialog_C={dialog} end,
             LaunchURL=function(_, url) opened=url end,
         })
-        function StaticFindObject() return lib end
+        function StaticFindObject(path)
+            if action == "native" and path:find("DT_UI_Common_Text_Common") then
+                return object({FindRow=function(_, id)
+                    if id == "INPUT_ACTION_Close" then return {TextData={ToString=function() return "Dismiss" end}} end
+                end})
+            end
+            return lib
+        end
         function RegisterHook(name, fn)
             hooks[name:match("OnClicked(%a+)Button")] = fn
             return 1, 2
@@ -121,7 +128,7 @@ def test_warning_waits_for_title_and_only_opens_link_after_own_click(lua, action
         widgets.WBP_PalDialog_C=nil
         while #pending>0 do tick() end
         assert(not next(hooks))
-        if action=="download" then
+        if action=="download" or action=="native" then
             assert(opened:find("nexusmods.com/palworld/mods/6281",1,true))
         elseif action=="mixed" then
             assert(opened=="https://steamcommunity.com/sharedfiles/filedetails/?id=3859254147")

@@ -52,7 +52,36 @@ def test_game_terms_and_locale_switching(lua):
     assert t("ja", "unknown") == "unknown"
 
 
-def test_menu_republishes_for_live_overrides_and_automatic_changes(lua, tmp_path):
+def test_game_thread_refresh_uses_native_labels_only_in_the_game_language(lua, tmp_path):
+    lua.execute("""
+        function StaticFindObject(path)
+            local name = path:match("^/Game/Pal/DataTable/Text/(%w[%w_]+)%.%1$")
+            local rows = ({
+                DT_UI_Common_Text_Common = { COMMON_SEARCH = "Search 100%", COMMON_LV = "Level",
+                    COMMON_CONDITION_NAME_Dying = "Incapacitated" },
+                DT_ItemNameText_Common = { ITEM_NAME_PalSphere = "New Pal Sphere" },
+            })[name]
+            if not rows then return end
+            return { IsValid = function() return true end, FindRow = function(_, id)
+                if rows[id] then return {TextData={ToString=function() return rows[id] end}} end
+            end }
+        end
+    """)
+    t = require_mod(lua, "SmartUtilities.i18n").t
+    menu = require_mod(lua, "SmartUtilities.darn_menu")
+    _, _, _, refresh = menu.open(tmp_path.as_posix(), lua.table(), print, lambda: "en-US")
+    assert t("en", "search") == "Search"
+    refresh()
+    assert t("en", "search") == "Search 100%"
+    assert t("en", "level", 20) == "Level 20"
+    assert t("en", "ko") == "Incapacitated"
+    assert t("en", "sphere_pal") == "New Pal Sphere"
+    assert t("fr", "search") == require_mod(lua, "SmartUtilities.locales.fr").search
+    assert t("en", "close") == "Close"
+
+
+@pytest.fixture
+def menu_profile(tmp_path):
     root = tmp_path / "SmartUtilities"
     root.mkdir()
     scripts = tmp_path / "DarnMenu/Scripts"
@@ -67,7 +96,49 @@ def test_menu_republishes_for_live_overrides_and_automatic_changes(lua, tmp_path
         }
     """)
     (tmp_path / "shared").mkdir()
-    profile = tmp_path / "shared/SmartUtilities_user.lua"
+    return root, tmp_path / "shared/SmartUtilities_user.lua"
+
+
+def test_native_shortcuts_and_manual_language_follow_table_availability(lua, menu_profile):
+    root, profile = menu_profile
+    profile.write_text('return { language = "en" }')
+    lua.execute("""
+        function StaticFindObject(path)
+            if not ready then error("tables not loaded") end
+            return { IsValid = function() return true end, FindRow = function(_, id)
+                if id == "COMMON_SEARCH" then error("unreadable") end
+                local text = ({ SETTING_KEY_Jump = "New jump", OPTION_LANGUAGE = "New language",
+                    SETTING_KEY_RidingSkill1 = "-", PAL_BOX_SORTTYPE_NICKNAME_ASC = "en_Text" })[id]
+                return text and {TextData={ToString=function() return text end}}
+            end }
+        end
+    """)
+    culture = "en-US"
+    menu = require_mod(lua, "SmartUtilities.darn_menu")
+    _, _, _, refresh = menu.open(root.as_posix(), lua.table(), print, lambda: culture)
+
+    def fields():
+        return {opt.path: opt for section in lua.globals().published.sections.values()
+                for opt in section.options.values()}
+
+    refresh(lua.eval("{One={Jump=true,RidingSkill1=true}}"))
+    assert fields()["language"].label == "Language"
+    lua.globals().ready = True
+    refresh()
+    assert fields()["language"].label == "New language"
+    assert "New jump" in fields()["key_ground_mount"].help
+    assert "Pal skill 1" in fields()["key_ground_mount"].help
+    t = require_mod(lua, "SmartUtilities.i18n").t
+    assert t("en", "box_name") == "Name"
+    assert t("en", "search") == "Search"
+    culture = "fr-FR"
+    refresh()
+    assert fields()["language"].label == "Language"
+    assert "New jump" not in fields()["key_ground_mount"].help
+
+
+def test_menu_republishes_for_live_overrides_and_automatic_changes(lua, menu_profile):
+    root, profile = menu_profile
     culture = "zh-CN"
     menu = require_mod(lua, "SmartUtilities.darn_menu")
     cfg, poll, issue, refresh = menu.open(root.as_posix(), lua.table(), print, lambda: culture)

@@ -225,13 +225,11 @@ def test_mount_hud_restores_detached_guide_without_overwriting_vanilla_changes(l
 
 
 def test_mount_hud_tracks_live_attack_option_independently_of_peace(lua, tmp_path):
-    root = tmp_path / "SmartUtilities"
-    root.mkdir()
     shared = tmp_path / "shared"
     shared.mkdir()
     settings = shared / "SmartUtilities_user.lua"
     settings.write_text("return {force_utility_peaceful_order=false}")
-    start_mounted_hud(lua, root)
+    start_mounted_hud(lua, tmp_path)
     lua.execute("timers[900]() check(0)")
     settings.write_text("return {block_utility_mount_attacks=false}")
     lua.execute("timers[900]() check(0.75)")
