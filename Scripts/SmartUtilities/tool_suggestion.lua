@@ -24,6 +24,7 @@ local tracker = require("SLib.targets").new({
 })
 -- Leave the first sample to the native sphere gauge binding.
 local current, skip = nil, 1
+local weapon
 local pose, idle
 -- A pending fishing discovery. The value tells whether to include salvage barrels.
 local discover
@@ -240,6 +241,13 @@ function suggestion.sample(ctx, cfg, lang, blocked, controller)
         pose, idle, discover = nil, nil, nil
         return prompt.hide()
     end
+    if current then
+        -- The loadout read waits for a tick without a world scan. The selector alone is cheap.
+        local index = adapter.selected_weapon_index(ctx.pc)
+        if index ~= weapon then
+            weapon, current.refresh = index, 0
+        end
+    end
     local busy = false
     if discover ~= nil then
         local fresh = refreshed(ctx, blocked)
@@ -262,12 +270,12 @@ function suggestion.sample(ctx, cfg, lang, blocked, controller)
         end
     else
         skip = skip - 1
-        if current and current.refresh == 0 then
+        if current and current.refresh and current.refresh <= 0 then
             local fresh = refreshed(ctx, blocked)
-            local ready, _, resolved = tools.can_draw(fresh and adapter.tool_snapshot(fresh), current.role)
+            local ready, reason, resolved = tools.can_draw(fresh and adapter.tool_snapshot(fresh), current.role)
             current.ready = ready
             current.draw_kind = resolved and resolved.kind
-            current.refresh, busy = loadout_scans, true
+            current.refresh, busy = reason == "aim_wait" and 1 or loadout_scans, true
         end
     end
     -- Reproject every input sample independently of the slower world scan.

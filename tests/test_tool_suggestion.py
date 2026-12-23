@@ -17,6 +17,7 @@ def world(lua):
         adapter={
             get_context=function() return ctx end,
             cursor_menu_open=function() return menu end,
+            selected_weapon_index=function() return weapon end,
             tool_snapshot=function() count("loadout") return {} end,
             clear_resource_cache=function() count("clear") end,
             refresh_fishing=function(_,barrels) count("discover") discovered=barrels fish_missing=nil end,
@@ -44,6 +45,7 @@ def world(lua):
         }
         package.loaded["SmartUtilities.tools"]={can_draw=function(state,role)
             if not state then return false,"aim_failed" end
+            if held=="wait" then return false,"aim_wait" end
             if held==role then return false,"aim_held" end
             return true,nil,{kind=role}
         end}
@@ -271,6 +273,31 @@ def test_held_tool_never_claims_the_press(world):
         assert(not role and not consumed)
         held=nil frames(40)
         assert(shown.draw_kind=="axe" and suggestion.offered(ctx).role=="axe")
+    """)
+
+
+@pytest.mark.parametrize("elapsed", range(0, 40, 3))
+def test_prompt_follows_a_manual_weapon_change_at_once(world, elapsed):
+    world.globals().elapsed = elapsed
+    world.execute("""
+        items={item("a","axe",200)}
+        weapon=1 frames(60+elapsed)
+        assert(shown)
+        weapon,held=2,"axe" frames(3)
+        assert(not shown, "the matching tool is already in hand")
+        weapon,held=1,nil frames(3)
+        assert(shown)
+    """)
+
+
+def test_prompt_returns_soon_after_the_hand_catches_up(world):
+    world.execute("""
+        items={item("a","axe",200)}
+        weapon=1 frames(60)
+        weapon,held=2,"wait" frames(3)
+        assert(not shown)
+        frames(50) held=nil frames(15)
+        assert(shown)
     """)
 
 
