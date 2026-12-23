@@ -87,7 +87,7 @@ end
 
 local function nearby(ctx, view, report, aim)
     local items, invalid, incomplete = adapter.nearby_resources(view, report)
-    local visible, blocked, count = {}, 0, #items
+    local candidates, visible, blocked, count = {}, 0, 0, #items
     for _, item in ipairs(items) do
         local rating = rate(item, view, resource.same(tracker.current, item))
         if not rating and not report then
@@ -104,7 +104,12 @@ local function nearby(ctx, view, report, aim)
             invalid[item.id] = sight
         elseif adapter.resource_on_screen(ctx, view, item.point) then
             status = "visible"
-            visible[#visible + 1] = item
+            visible = visible + 1
+            if rating then
+                candidates[#candidates + 1] = rating
+            else
+                invalid[item.id] = "outside_cone"
+            end
         else
             status = "offscreen"
         end
@@ -113,7 +118,7 @@ local function nearby(ctx, view, report, aim)
                 "Nearby candidate: id=%s kind=%s distance=%.0f cm score=%s status=%s trace=%s actor=%s component=%s",
                 tostring(item.key or item.id),
                 item.kind,
-                resource.distance(view.player, item.point),
+                rating and rating.distance or resource.distance(view.player, item.point),
                 rating and string.format("%.1f", rating.score) or "-",
                 status,
                 sight,
@@ -124,14 +129,18 @@ local function nearby(ctx, view, report, aim)
         ::continue::
     end
     local now = os.clock()
-    local target = tracker:select(now, visible, invalid, function(item, same)
-        return rate(item, view, same)
+    local target = tracker:select(now, candidates, invalid, function(item)
+        -- Only a missing target retained during the grace period still has its previous score.
+        if item == tracker.current then
+            return rate(item, view, true)
+        end
+        return item
     end)
     if report then
         report(
             "Nearby resources: count=%d visible=%d selected=%s actionable=%s incomplete=%s",
             count,
-            #visible,
+            visible,
             tostring(target and (target.key or target.id)),
             tostring(target and target.actionable),
             tostring(incomplete)
@@ -141,7 +150,7 @@ local function nearby(ctx, view, report, aim)
         aim.count = count
         if target then
             aim.kind, aim.distance, aim.age = target.kind, target.distance, now - target.since
-        elseif count > 0 and #visible == 0 then
+        elseif count > 0 and visible == 0 then
             aim.reason = blocked == count and "aim_blocked" or "aim_offscreen"
         end
     end

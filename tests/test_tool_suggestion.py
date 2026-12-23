@@ -434,3 +434,19 @@ def test_failed_read_reports_the_failure_and_clears_the_suggestion(world):
         frames()
         assert(not shown)
     """)
+
+
+def test_visible_resource_is_measured_once_and_missing_target_tracks_player_motion(world):
+    world.execute("""
+        local resource=require("SmartUtilities.resource_target")
+        local distance,reads=resource.distance,0
+        resource.distance=function(...)
+            reads=reads+1
+            return distance(...)
+        end
+        items={item("tree","axe",200)}
+        assert(at(0).id=="tree" and reads==1)
+        items={}
+        view.player.X=-400
+        assert(not at(0.1))
+    """)
