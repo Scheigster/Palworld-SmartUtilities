@@ -1,42 +1,16 @@
 local storage = {}
-local windows = package.config:sub(1, 1) == "\\"
-
 local function shared(root)
     return root .. "/../shared"
 end
 
-function storage.prepare(root)
-    local dir = shared(root)
-    local handle, err, code = io.open(dir .. "/", "rb")
+local function directory_exists(root)
+    local handle, _, code = io.open(shared(root) .. "/", "rb")
     if handle then
         handle:close()
         return true
     end
     -- The Windows CRT reports EACCES when opening a directory as a file.
-    if windows and code == 13 then
-        return true
-    end
-    if code ~= 2 then
-        return nil, err
-    end
-
-    local command
-    if windows then
-        -- Pass path bytes as literals so neither cmd nor PowerShell interprets them.
-        local bytes = dir:gsub(".", function(char)
-            return ("0x%02x,"):format(char:byte())
-        end):sub(1, -2)
-        command = "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "
-            .. '"[void][IO.Directory]::CreateDirectory([Text.Encoding]::Default.GetString([byte[]]('
-            .. bytes
-            .. ')))"'
-    else
-        command = "mkdir -p -- '" .. dir:gsub("'", "'\\''") .. "'"
-    end
-    if os.execute(command) then
-        return true
-    end
-    return nil, "Cannot create " .. dir
+    return package.config:sub(1, 1) == "\\" and code == 13
 end
 
 local function exists(path)
@@ -58,11 +32,6 @@ end
 -- Move a legacy file (and its .bak) from root/name to Mods/shared/SmartUtilities_name
 -- only when neither target file exists. Never overwrite the target or delete unreadable files.
 function storage.migrate(root, name)
-    local ready, err = storage.prepare(root)
-    if not ready then
-        return nil, err
-    end
-
     local old = root .. "/" .. name
     local new = storage.path(root, name)
     local new_ok, new_err = exists(new)
@@ -72,6 +41,11 @@ function storage.migrate(root, name)
     end
     if new_ok or new_bak_ok then
         return new
+    end
+
+    -- A missing UE4SS directory is not an empty journal that we can rebuild.
+    if not directory_exists(root) then
+        return nil, "Check UE4SS Mods/shared before loading this world"
     end
 
     local old_ok, old_err = exists(old)

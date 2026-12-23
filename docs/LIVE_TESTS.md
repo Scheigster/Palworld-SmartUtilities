@@ -1,5 +1,7 @@
 # Smart Utilities in-game checks
 
+Smart Utilities uses the existing UE4SS `Mods/shared` directory. If the state journal path is unavailable, close the game, check the directory and its permissions, and restore access before reloading. Preserve all journals and backups. Never remove the directory to simulate a failure in a live installation.
+
 Follow the [shared procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/LIVE_TESTS.md) on Testings. Use [pre-release checks](PRE_RELEASE.md) for the full protocol, prerequisites, evidence and recovery checkpoints. Keep the original save backup and matching `Mods/shared/SmartUtilities_*.json*` journals together.
 
 ## Party persistence

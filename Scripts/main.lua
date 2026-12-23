@@ -51,10 +51,6 @@ end
 if math.type(base) ~= "integer" or base < 1 or base > 255 - #slots.list then
     return log("Smart Utilities disabled. Invalid base_party_size: %s", tostring(base))
 end
-local journal_ready, journal_error = storage.prepare(root)
-if not journal_ready then
-    log("Shared journal directory unavailable: %s", journal_error)
-end
 local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
 logging.verbose = cfg.debug
 local lang = require("SmartUtilities.locale").resolve(cfg.language)
@@ -735,10 +731,14 @@ local function initialize(ctx)
     end
     ---@cast session SU.Session
     local path = state_path(session)
-    local record, can_rebuild
-    if path then
-        record, can_rebuild = store.load_with_status(path, ctx.world, ctx.player)
+    if not path then
+        session.conflict = true
+        if size > base then
+            notify("recovery")
+        end
+        return
     end
+    local record, can_rebuild = store.load_with_status(path, ctx.world, ctx.player)
     if config_issue then
         notify("settings_error", config_issue)
     end
