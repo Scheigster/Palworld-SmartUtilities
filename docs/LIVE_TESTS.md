@@ -4,6 +4,10 @@ Smart Utilities uses the existing UE4SS `Mods/shared` directory. If the state jo
 
 Follow the [shared procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/LIVE_TESTS.md) on Testings. Use [pre-release checks](PRE_RELEASE.md) for the full protocol, prerequisites, evidence and recovery checkpoints. Keep the original save backup and matching `Mods/shared/SmartUtilities_*.json*` journals together.
 
+## Vanilla UI checks
+
+Run every UI check with Artificial UI disabled. With the game closed, disable both its UE4SS entry and the [Plus Jakarta Sans Pak](https://github.com/Scheigster/Palworld-ArtificialUI/blob/main/docs/FONT.md). Unreal can mount the font independently. Confirm the Pak is inactive and the fresh UE4SS log shows no Artificial UI startup before taking reference or candidate captures. Restore the original settings after the game exits.
+
 ## Smart Mount flight switch
 
 Follow the [vanilla UI procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/VANILLA_UI.md) for the party gauge. Capture the same camera view before and after, with a ground or water mount deployed, on foot and in the saddle. Check the active circle and single recall gesture on the deployed portrait, then the repeated master key or stick icon on the flying portrait below it. Change the master key and input device. Check both sprint settings, gauge visibility and menu transitions.
