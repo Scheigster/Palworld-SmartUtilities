@@ -89,6 +89,10 @@ function tools.resume(root, ctx, adapter, notify)
     if not s then
         return false
     end
+    -- A new loadout can be readable before weapon unlocks are ready.
+    if not rec and s.size == 6 and s.unlocked == 0 then
+        return false
+    end
     if not rec and s.size == 10 then
         rec = rebuild_missing(path, s)
     end
