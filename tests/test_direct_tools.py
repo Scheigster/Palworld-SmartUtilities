@@ -205,8 +205,9 @@ def test_contextual_draw_from_empty_loadout_and_held_grapple_return(lua, tmp_pat
         local function grapple()
             local state=a.tool_snapshot(a.get_context())
             local grip=assert(require("SmartUtilities.grapple_hold").plan(state,{}))
-            run("tool_grapple",{grapple=grip,draw_only=true})
-            assert(index==6 and grip.ready)
+            local ready=false
+            run("tool_grapple",{grapple=grip,draw_only=true,ready=function() ready=true end})
+            assert(index==6 and ready and not grip.ready)
             run("tool_return_grapple",{grapple=grip})
         end
         grapple()

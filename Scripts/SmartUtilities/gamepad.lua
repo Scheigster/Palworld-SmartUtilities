@@ -304,12 +304,11 @@ function pad:sample_stick(pc, allowed)
     end
 end
 
-function pad:guide(pc, cfg, context, grapple, lang)
+function pad:guide(pc, cfg, context, previous, lang)
     if not self.controller or not cfg.utility_tools or not cfg.grapple_hold_ms or not self.lt or self.wheel then
         self.hint_at = nil
         return ui.hide()
     end
-    local previous = grapple and grapple.press == self.press and grapple.borrowed and not grapple.fired
     if previous then
         self.hint_at = nil
         return ui.hint(pc, lang, true)

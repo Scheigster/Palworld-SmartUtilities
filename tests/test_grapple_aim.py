@@ -464,3 +464,37 @@ def test_grapple_returns_to_the_borrowed_multicutter_from_the_axe_slot(lua, tmp_
         press("Three","LeftAlt") settle()
         assert(index==1 and loadout:Get(8).item==cutter and loadout:Get(7).item==pick)
     """)
+
+
+def test_delayed_draw_after_release_returns_once_using_fresh_context(lua):
+    lua.execute("""
+        local press,ready,returns={allowed=true},nil,0
+        local snapshot={size=10,unlocked=5,index=0,selected="gun",held="gun",riding=false,grappling=false,
+            items={[0]={name="Gun",id="gun"},[6]={name="GrapplingGun",id="hook"}}}
+        local fresh={}
+        local engine={
+            get_context=function() return fresh end,
+            tool_snapshot=function() return snapshot end,
+            movement=function() return {riding=false} end,
+            held=function() return false end,
+            end_grapple_aim=function(aim) assert(not aim) end,
+        }
+        local hold=require("SmartUtilities.grapple_hold").new(engine,{
+            log=function() end, blocked=function() end,
+            draw=function(_,request,done)
+                assert(request.previous=="gun" and request.id=="hook")
+                ready=done
+                return true
+            end,
+            restore=function(ctx,request)
+                assert(ctx==fresh and request.previous=="gun")
+                returns=returns+1
+            end,
+        })
+        assert(hold.begin({},press,"LeftAlt"))
+        press.allowed=false
+        ready()
+        hold.sample(nil,nil)
+        hold.sample(nil,nil)
+        assert(returns==1 and not hold.active())
+    """)

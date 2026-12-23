@@ -134,10 +134,7 @@ end
 
 local function cancel(possession_change, ctx)
     pad:reset()
-    if grapple then
-        adapter.end_grapple_aim(grapple.aim, log)
-    end
-    grapple = nil
+    grapple.cancel()
     epoch, pending = epoch + 1, nil
     if
         not (possession_change and operation and operation.dismount and operation.scope:matches(ctx, operation.pawn))
@@ -659,6 +656,37 @@ local function handle(action, press, ctx)
     end
 end
 
+grapple = hold.new(adapter, {
+    log = log,
+    later = later,
+    blocked = function(ctx)
+        return shortcut_context_block(ctx) or (session.conflict and "session conflict")
+    end,
+    preview = function(ctx, snapshot)
+        return pad:preview_hold(ctx, snapshot)
+    end,
+    draw = function(ctx, request, ready)
+        tools.run(
+            "tool_grapple",
+            ctx,
+            root,
+            adapter,
+            notify,
+            log,
+            delayed,
+            { draw_only = true, grapple = request, ready = ready }
+        )
+        return operation ~= nil
+    end,
+    restore = function(ctx, request)
+        tools.run("tool_return_grapple", ctx, root, adapter, notify, log, delayed, { grapple = request })
+    end,
+    equip = function(role)
+        handle("tool_" .. role)
+        return operation ~= nil
+    end,
+})
+
 local function unlocks(state)
     local result, changed = {}, {}
     for _, role in ipairs(slots.list) do
@@ -1051,7 +1079,7 @@ local function start_polling(immediate)
         end
         samples_since_poll = 0
         guarded(function()
-            if not operation and not master_press and not grapple then
+            if not operation and not master_press and not grapple.active() then
                 local changed, issue, locale = poll_config()
                 if issue then
                     notify("settings_error", issue)
@@ -1088,7 +1116,7 @@ end
 local function sample_suggestion()
     local available = session
         and not operation
-        and not grapple
+        and not grapple.active()
         and not pad.wheel
         and not inventory.active()
         and not palbox.active()
@@ -1096,7 +1124,7 @@ local function sample_suggestion()
 end
 
 local function begin_grapple(press, ctx)
-    if not press.allowed or grapple then
+    if not press.allowed or grapple.active() then
         return
     end
     if not press.gamepad then
@@ -1115,126 +1143,17 @@ local function begin_grapple(press, ctx)
         press.used = true
         return log("Grapple hold ignored: input=%s reason=%s", trigger, reason or "session conflict")
     end
-    local snapshot = adapter.tool_snapshot(ctx)
-    local state, issue = hold.plan(snapshot, adapter.movement(ctx), press.gamepad)
-    if not press.gamepad and (issue == "missing" or (state and state.ready)) then
-        local preview = pad:preview_hold(ctx, snapshot)
-        if not state then
-            return preview
-        end
+    local started = grapple.begin(ctx, press, trigger)
+    if press.used then
+        pending = nil
     end
-    if not state then
-        return
-    end
-    if state.rod_aim and not adapter.stop_rod_aim(ctx, state.previous) then
-        return
-    end
-    state.input = trigger
-    local fire_key = press.gamepad and "Gamepad_RightTrigger" or "LeftMouseButton"
-    log(
-        "Grapple hold: input=%s right_mouse=%s %s=%s borrowed=%s",
-        trigger,
-        tostring(adapter.held(ctx.pc, "RightMouseButton")),
-        fire_key,
-        tostring(adapter.held(ctx.pc, fire_key)),
-        tostring(state.borrowed == true)
-    )
-    pending, press.used, state.press = nil, true, press
-    if state.borrowed then
-        tools.run("tool_grapple", ctx, root, adapter, notify, log, delayed, { draw_only = true, grapple = state })
-        if not operation then
-            log("Grapple draw unavailable: input=%s", state.input)
-            return
-        end
-    end
-    grapple = state
-    return true
-end
-
-local function sample_grapple()
-    local state = grapple
-    if not state or operation then
-        return
-    end
-    if state.cancelled and not state.aim then
-        state.skip = (state.skip + 1) % 8
-        if state.skip ~= 0 then
-            return
-        end
-    end
-    local released = (not state.press.gamepad and state.press ~= master_press)
-        or not state.press.allowed
-        or state.override
-        or state.keep
-        or state.press.restore
-    if state.aim then
-        local left, active = adapter.grapple_activity(state.aim, input_pc, state.press.gamepad)
-        if hold.update(state, left, active, later) then
-            return
-        end
-        if not adapter.same_grapple(state.aim, input_pc) then
-            state.override, state.cancelled = nil, true
-        end
-        released = released or state.fired or state.cancelled
-        if not released then
-            state.skip = (state.skip + 1) % 8
-            if state.skip ~= 0 then
-                return
-            end
-        end
-    end
-    local ctx = adapter.get_context()
-    local reason = shortcut_context_block(ctx)
-    if reason or session.conflict then
-        adapter.end_grapple_aim(state.aim, log)
-        if not state.cancelled then
-            log("Grapple aim cancelled: input=%s reason=%s", state.input, reason or "session conflict")
-        end
-        state.aim, state.cancelled, state.skip, state.override = nil, true, 0, nil
-        return
-    end
-    if not released and not state.cancelled and state.ready and adapter.movement(ctx).riding == false then
-        if state.aim then
-            return
-        end
-        local aim, issue = adapter.start_grapple_aim(ctx, state.id, state.press.gamepad or state.borrowed)
-        if aim then
-            state.aim, state.skip = aim, 0
-            log(
-                "Grapple aim: input=%s requested=%s aiming=%s owned=%s module=%s",
-                state.input,
-                tostring(aim.requested),
-                tostring(aim.already_aiming),
-                tostring(aim.owned == true),
-                tostring(aim.module ~= nil)
-            )
-            return
-        end
-        log("Grapple aim unavailable: input=%s reason=%s", state.input, tostring(issue))
-    end
-    adapter.end_grapple_aim(state.aim, log)
-    grapple = nil
-    if state.keep and state.ready and not state.cancelled then
-        return
-    end
-    if state.override and state.ready then
-        if state.borrowed and state.override == "grapple" then
-            return
-        end
-        handle("tool_" .. state.override)
-        if operation then
-            return
-        end
-    end
-    if state.borrowed then
-        tools.run("tool_return_grapple", ctx, root, adapter, notify, log, delayed, { grapple = state })
-    end
+    return started
 end
 
 local function master_tool(press, role, ctx)
-    if grapple and grapple.press == press then
-        grapple.override = role
-    elseif not grapple then
+    if grapple.active() then
+        grapple.override(press, role)
+    else
         handle("tool_" .. role, nil, ctx)
     end
 end
@@ -1270,7 +1189,7 @@ local function sample_master(physical)
         local blocked_by = reason
             or (session.conflict and "session conflict")
             or (operation and "action pending")
-            or (grapple and "grapple active")
+            or (grapple.active() and "grapple active")
         master_press = { allowed = not blocked_by, blocked_by = blocked_by }
         local state
         if cfg.utility_tools and master_press.allowed and chord ~= true then
@@ -1308,8 +1227,8 @@ local function sample_master(physical)
                 local choice, same = pad:scroll_choice(ctx)
                 if choice then
                     master_tool(press, choice, ctx)
-                elseif same and grapple and grapple.press == press then
-                    grapple.keep = true
+                elseif same then
+                    grapple.keep(press)
                 end
             else
                 pad:stop_scroll()
@@ -1327,7 +1246,7 @@ local function sample_master(physical)
         if
             press.chord ~= chord
             and cfg.utility_tools
-            and (chord == "grapple" or grapple or (chord == true and cfg.grapple_hold_ms))
+            and (chord == "grapple" or grapple.active() or (chord == true and cfg.grapple_hold_ms))
         then
             local key = chord == true and adapter.master_blocking_key(input_pc, cfg.master)
                 or (physical and cfg.physical[chord] or cfg.linked[chord])
@@ -1343,7 +1262,7 @@ local function sample_master(physical)
         if press.allowed and press.chord ~= chord then
             trace("Master shortcut: %s (%s)", chord, physical and "UE4SS" or "Unreal")
             if slots.by_key[chord] then
-                if not grapple then
+                if not grapple.active() then
                     handle(chord)
                 end
             else
@@ -1361,7 +1280,7 @@ local function sample_master(physical)
 end
 
 local function pad_available()
-    return session and not session.conflict and not session.inactive and not master_press and not grapple
+    return session and not session.conflict and not session.inactive and not master_press and not grapple.active()
 end
 
 local function pad_context()
@@ -1398,9 +1317,7 @@ local function sample_pad()
         return
     end
     if action == "previous" then
-        if grapple and grapple.press == press and grapple.borrowed and not grapple.fired and not grapple.launch then
-            press.restore = grapple.previous
-        end
+        grapple.previous(press)
         return
     end
     local ctx = pad_context()
@@ -1468,7 +1385,7 @@ local function bind_master()
         local available = session
             and not session.conflict
             and not operation
-            and not grapple
+            and not grapple.active()
             and not inventory.active()
             and not palbox.active()
         smart_spheres.sample(
@@ -1504,16 +1421,18 @@ local function bind_master()
                 sample_pad()
             end
             if cfg.utility_tools then
-                sample_grapple()
+                if not operation then
+                    grapple.sample(input_pc, master_press)
+                end
             end
             if input_pc then
-                pad:guide(input_pc, cfg, pad_context, grapple, lang)
+                pad:guide(input_pc, cfg, pad_context, grapple.can_restore(pad.press), lang)
             end
             local scanning = context_tools and sample_suggestion()
             sample_spheres(false, scanning)
             if
                 cfg.utility_tools
-                and not grapple
+                and not grapple.active()
                 and not operation
                 and not inventory.active()
                 and tools.selection_changed(input_pc, adapter)

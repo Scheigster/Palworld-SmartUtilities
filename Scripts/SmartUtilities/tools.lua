@@ -824,10 +824,10 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         end
         transfer(state, owner, home, target, function(after)
             select_item(after, target, swap.tool, function(selected)
-                if hold then
-                    hold.ready = true
-                else
+                if not hold then
                     notify("tool_selected", selected.items[target].name, target + 1)
+                elseif not returning then
+                    choice.ready()
                 end
             end, function(failed, fresh)
                 if failed.index ~= target and slots.pair(failed, swap) == "out" then
@@ -900,7 +900,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
         local target = not stowing and role.home or nil
         return direct.select(s, target, adapter, confirm, notify, fail, function(after)
             if hold then
-                hold.ready = true
+                choice.ready()
             elseif stowing then
                 notify("tool_stowed")
             else

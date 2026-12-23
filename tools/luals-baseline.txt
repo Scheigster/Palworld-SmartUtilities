@@ -169,7 +169,6 @@ Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return movement.
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return movement.NavAgentProps.bCanSwim
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return movement.NavAgentProps.bCanWalk
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return movement:IsFalling() or movement:IsFlying()
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return movement:IsGrappling()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return movement:IsSwimming()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return obj.GliderMaxSpeed
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return param:GetDefense_withBuff()
