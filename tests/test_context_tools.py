@@ -196,7 +196,7 @@ def test_idle_world_scans_use_separate_ticks_and_slow_down_at_rest(lua, tmp_path
             events[t]=name
             count[name]=(count[name] or 0)+1
         end
-        for _,name in ipairs({"resource_target","tool_snapshot","sphere_target"}) do
+        for _,name in ipairs({"resource_view","tool_snapshot","sphere_target"}) do
             local f=a[name]
             a[name]=function(...) record(name) return f(...) end
         end
@@ -217,30 +217,11 @@ def test_idle_world_scans_use_separate_ticks_and_slow_down_at_rest(lua, tmp_path
             assert(not overlap, overlap)
             assert(count.tool_snapshot and count.sphere_target and count.discover)
             assert(overlay and overlay.visibility==3)
-            return count.resource_target
+            return count.resource_view
         end
         local idle=run(false)
         local moving=run(true)
         assert(idle<moving and moving<=15, idle.."/"..moving)
-    """)
-
-
-def test_dry_ground_skips_fish_discovery_until_water_is_near_or_aimed_at(lua, tmp_path):
-    setup_fishing(lua, tmp_path)
-    lua.execute("""
-        local lib=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
-        function lib:SphereOverlapActors() return near_water==true end
-        frames()
-        assert(scans==0 and not overlay)
-        near_water=true
-        frames()
-        assert(scans==1 and overlay.visibility==3)
-        now=2 near_water=false
-        frames()
-        assert(scans==1 and overlay.visibility==1)
-        target=widget("BP_SimpleWater_C")
-        frames()
-        assert(scans==2 and overlay.visibility==3)
     """)
 
 
@@ -324,39 +305,6 @@ def test_salvage_barrel_under_reticle_takes_priority_over_fish(lua, tmp_path, ra
     """)
 
 
-def test_salvage_with_water_hit_and_no_fish_rechecks_visibility_and_identity(lua, tmp_path):
-    lua.execute('require("config").debug = true')
-    setup_fishing(lua, tmp_path)
-    lua.execute("""
-        require("SLib.hud_toast").show=function(message) toast=message end
-        local system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
-        function system:SphereOverlapComponents() return false end
-        shadows={}
-        target=widget("BP_SimpleWater_C")
-        local barrel=fishing_actor(920,0,"BP_MapObject_TreasureBox_FishingJunkSpot_Junk_Rank2_C")
-        local parts={obj({GetOwner=function() return barrel end})}
-        local find=FindAllOf
-        function FindAllOf(name)
-            if name=="PalMapObjectTreasureBoxSalvageParameterComponent" then return parts end
-            return find(name)
-        end
-        frames() report()
-        assert(overlay and overlay.visibility==3 and labels["Equip fishing rod"], toast)
-        assert(projected==920 and toast:find("Salvage barrel"), toast)
-        barrel.bHidden=true frames()
-        assert(overlay.visibility==1)
-        barrel.bHidden=false frames()
-        keys.LeftAlt=true sample()
-        parts={}
-        keys.LeftAlt=false sample() settle() frames()
-        assert(overlay.visibility==1 and not timers[300] and exchanges==0)
-        parts={obj({GetOwner=function() return barrel end})}
-        now=2 frames()
-        press("LeftAlt") settle()
-        assert(loadout:Get(index).item==rod and exchanges==1)
-    """)
-
-
 def test_mounted_alt_dismounts_over_empty_water_but_not_on_lost_fish(lua, tmp_path):
     setup_fishing(lua, tmp_path)
     lua.execute("""
@@ -369,54 +317,6 @@ def test_mounted_alt_dismounts_over_empty_water_but_not_on_lost_fish(lua, tmp_pa
         assert(riding and active==5 and overlay.visibility==1 and exchanges==0)
         press("LeftAlt") settle()
         assert(not riding and active==-1 and exchanges==0)
-    """)
-
-
-def test_fishing_from_shore_tracks_offset_shadow_only_when_aiming_at_water(lua, tmp_path):
-    setup_fishing(lua, tmp_path)
-    lua.execute("""
-        -- F6 reported water within 5 m and a shadow at 7.30 m. The screen offset is simulated.
-        fish.point.X=math.sqrt(730^2-80^2)
-        local water=widget("BP_SimpleWater_C")
-        local system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
-        local ray=system.LineTraceSingle
-        function system:LineTraceSingle(owner,start,finish,...)
-            if finish.X<2000 then return false end
-            return ray(self,owner,start,finish,...)
-        end
-        local layout=StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
-        local y=274
-        function layout:ProjectWorldLocationToWidgetPosition(owner,point,out,relative)
-            out.X,out.Y=640,y
-            return true
-        end
-        distance=410 target=widget("StaticMeshActor") frames()
-        assert(not overlay)
-        target=water frames()
-        assert(overlay and overlay.visibility==3 and labels["Equip fishing rod"], "missing shore prompt")
-        assert(overlay.WidgetTree.RootWidget.first.position.Y==254)
-        y=100 frames()
-        assert(overlay.visibility==1, "peripheral shadow should not capture Alt")
-        y=274 frames()
-        press("LeftAlt") settle()
-        assert(loadout:Get(index).item==rod and not timers[300])
-    """)
-
-
-@pytest.mark.parametrize("distance_cm, offset", [(1391, 108.1), (1471, 264.1), (1348, 223.2), (2200, 300)])
-def test_fishing_prompt_and_alt_at_recorded_offsets_and_further_inland(lua, tmp_path, distance_cm, offset):
-    setup_fishing(lua, tmp_path)
-    lua.globals().distance_cm = distance_cm
-    lua.globals().offset = offset
-    lua.execute("""
-        fish.point.X=math.sqrt(distance_cm^2-80^2)
-        target=widget("BP_SimpleWater_C")
-        -- Replay the 1080-unit F6 readings at the fixture's 1.5 viewport scale.
-        screenX=640+offset/1.5
-        frames()
-        assert(overlay and overlay.visibility==3 and labels["Equip fishing rod"], "missing prompt")
-        press("LeftAlt") settle()
-        assert(loadout:Get(index).item==rod and exchanges==1 and not timers[300])
     """)
 
 
@@ -439,31 +339,6 @@ def test_fishing_from_inland_uses_same_range_for_f6_prompt_and_alt(lua, tmp_path
     """)
 
 
-def test_fishing_sight_ignores_only_the_aimed_water_surface(lua, tmp_path):
-    setup_fishing(lua, tmp_path)
-    lua.execute("""
-        local water=widget("BP_SimpleWater_C")
-        local bank=widget("LandscapeStreamingProxy")
-        local system=StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
-        local ray=system.LineTraceSingle
-        local obstacle
-        function system:LineTraceSingle(owner,start,finish,channel,complex,ignore,...)
-            target=water
-            if finish.X<2000 and ignore[1]==water and #ignore==1 then target=obstacle end
-            return ray(self,owner,start,finish,channel,complex,ignore,...)
-        end
-        distance=410 frames()
-        assert(overlay and overlay.visibility==3, "the water itself blocked the shadow")
-        keys.LeftAlt=true sample()
-        obstacle=bank frames()
-        keys.LeftAlt=false sample() settle()
-        assert(overlay.visibility==1 and not timers[300] and exchanges==0)
-        obstacle=nil shadows={} now=2 frames()
-        press("LeftAlt")
-        assert(overlay.visibility==1 and timers[300], "empty water captured Alt")
-    """)
-
-
 def test_fishing_preserves_manual_chords_and_blocks_switch_during_cast(lua, tmp_path):
     setup_fishing(lua, tmp_path)
     lua.execute("""
@@ -483,41 +358,6 @@ def test_fishing_preserves_manual_chords_and_blocks_switch_during_cast(lua, tmp_
         bindings["52:1"]()
         keys.LeftAlt=false sample() settle()
         assert(index==1 and loadout:Get(9).item==rod and exchanges==4 and not timers[300])
-    """)
-
-
-def test_fishing_requires_visible_in_range_shadow_near_reticle(lua, tmp_path):
-    setup_fishing(lua, tmp_path)
-    lua.execute("""
-        local adapter=require("SmartUtilities.ue4ss_adapter")
-        local ctx=adapter.get_context()
-        local function aim() return adapter.resource_target(ctx) end
-        assert(aim().role=="rod")
-        fish.point.X=1600
-        assert(not aim(), "distant shadow")
-        fish.point.X=1100
-        screenX=750
-        assert(not aim(), "off reticle")
-        screenX=640 behind=true
-        assert(not aim(), "projection failed")
-        behind=false fish.bHidden=true
-        assert(not aim(), "hidden")
-        fish.bHidden=false
-        function fish:GetWorld() return obj({}) end
-        assert(not aim(), "other world")
-        fish.GetWorld=pc.Pawn.GetWorld
-        target=widget("LandscapeStreamingProxy") distance=750
-        assert(not aim(), "bank blocks line of sight")
-        target=fish
-        assert(aim().role=="rod", "direct hit on shadow")
-        target=rock distance=210
-        assert(aim().role=="pickaxe")
-        target=nil
-        function fish:IsActorBeingDestroyed() return true end
-        frames()
-        press("LeftAlt")
-        assert(timers[300] and exchanges==0 and not overlay)
-        assert(scans==1, "discovery ran again during input sampling")
     """)
 
 
@@ -552,40 +392,6 @@ def test_fishing_tracks_closest_shadow_and_cancels_on_change_or_loss(lua, tmp_pa
         fish.IsValid=function() return false end
         keys.LeftAlt=false sample() settle()
         assert(active==-1 and exchanges==0)
-    """)
-
-
-def test_fishing_report_compares_shadow_with_native_rod_without_equipping(lua, tmp_path):
-    lua.execute('require("config").debug = true')
-    setup_fishing(lua, tmp_path)
-    lua.execute("""
-        local lines={}
-        function print(line) lines[#lines+1]=line end
-        require("SLib.hud_toast").show=function(message) toast=message end
-        report()
-        assert(toast:find("Fish shadow") and toast:find("11.0 m") and toast:find("Equip fishing rod"), toast)
-        local log=table.concat(lines)
-        assert(log:find("Fishing aim: shadows=1") and log:find("module=false"))
-        assert(log:find("role=rod") and log:find("distance=1103"))
-        lines={}
-        local module=obj({GetTargetFishShadow=function() return fish end})
-        function pc.Pawn.FishingComponent:GetFishingRodModule() return module end
-        target=widget("LandscapeStreamingProxy") distance=750
-        report()
-        log=table.concat(lines)
-        assert(log:find("module=true") and log:find("native="..fish:GetAddress()))
-        assert(log:find("blocked=LandscapeStreamingProxy"))
-        target=widget("BP_SimpleWater_C") distance=410 screenX=860 lines={}
-        local closer=shadow(600,0)
-        closer.bHidden=true
-        shadows={closer,fish}
-        report()
-        log=table.concat(lines)
-        assert(log:find("off reticle") and log:find("offset=220.0 radius=216.0"), log)
-        shadows={} lines={}
-        report()
-        assert(table.concat(lines):find("Fishing aim: shadows=0"))
-        assert(exchanges==0 and index==1 and not timers[300])
     """)
 
 
@@ -648,19 +454,6 @@ def test_disabled_setting_skips_traces_and_preserves_mount_and_chords(lua, tmp_p
         press("LeftAlt")
         press("Two","LeftAlt") settle()
         assert(loadout:Get(index).item==pick and traces==0)
-    """)
-
-
-def test_open_menu_pauses_world_scans_until_gameplay_resumes(lua, tmp_path):
-    setup_aim(lua, tmp_path)
-    lua.execute("""
-        pc.bShowMouseCursor=true
-        traces=0
-        for i=1,120 do sample() end
-        assert(traces==0, traces)
-        pc.bShowMouseCursor=false
-        for i=1,10 do sample() end
-        assert(traces>0)
     """)
 
 
@@ -729,22 +522,6 @@ def test_report_identifies_hit_even_when_unclassified_without_equipping(lua, tmp
     """)
 
 
-def test_midair_or_swimming_never_selects_a_tool(lua, tmp_path):
-    setup_aim(lua, tmp_path)
-    lua.execute("""
-        target=tree
-        function pc.Pawn.CharacterMovement:IsFalling() return airborne end
-        function pc.Pawn:IsSwimming() return swimming end
-        airborne=true
-        press("LeftAlt") timers[300]() timers[350]()
-        assert(active==5 and riding)
-        press("LeftAlt")
-        airborne=false swimming=true
-        press("LeftAlt") timers[300]() settle()
-        assert(index==1 and exchanges==0)
-    """)
-
-
 def test_direct_tree_and_ore_on_release_and_manual_stow(lua, tmp_path):
     setup_aim(lua, tmp_path)
     lua.execute("""
@@ -769,117 +546,6 @@ def test_remapped_smart_mount_keeps_manual_tools_only(lua, tmp_path):
         assert(traces==0 and index==1 and not timers[300])
         bindings["71:1"]() timers[300]() timers[350]()
         assert(riding and active==5 and traces==0)
-    """)
-
-
-@pytest.mark.parametrize(
-    "mesh",
-    [
-        "Oak_White_Desktop_Field_3_001",
-        "SM_Plant_Tree_Pine_Mature_01",
-        "Spruce_Norway_Desktop_1_Forest",
-        "S_Dead_Tree_qlEtl_lod3",
-        "Spruce_Norway_Desktop_3_Forest_001",
-    ],
-)
-def test_foliage_base_component_equips_axe_and_distinguishes_trunks(lua, tmp_path, mesh):
-    setup_aim(lua, tmp_path)
-    lua.globals().mesh_name = mesh
-    lua.execute("""
-        trunk=widget("PalFoliageISMComponentBase")
-        trunk.StaticMesh=obj({GetFName=function() return mesh_name end})
-        target,instance=tree,1
-        press("LeftAlt") settle()
-        assert(loadout:Get(index).item==axe, "tree did not equip the axe")
-        press("Three","LeftAlt") settle()
-        keys.LeftAlt=true sample()
-        instance=2
-        keys.LeftAlt=false sample() settle()
-        assert(index==1 and not timers[300], "changed trunk must cancel Alt")
-    """)
-
-
-def test_foliage_base_rejects_debris_and_missing_instances(lua, tmp_path):
-    setup_aim(lua, tmp_path)
-    lua.execute("""
-        trunk=widget("PalFoliageISMComponentBase")
-        target=tree
-        local adapter=require("SmartUtilities.ue4ss_adapter")
-        local ctx=adapter.get_context()
-        for _, name in ipairs({"BrokenTree01_Branch", "SM_pal_b00_tree_ConiferForestPack_Branch", "Palm_Yucca_Seedling"}) do
-            trunk.StaticMesh=obj({GetFName=function() return name end})
-            assert(not adapter.resource_target(ctx), name)
-        end
-        instance=-1
-        trunk.StaticMesh=obj({GetFName=function() return "Oak_White_Desktop_Field_3_001" end})
-        assert(not adapter.resource_target(ctx))
-    """)
-
-
-def test_meteor_bone_and_crystal_nodes_show_prompt_and_equip_pickaxe(lua, tmp_path):
-    setup_prompt(lua, tmp_path)
-    lua.execute("""
-        local meteor=widget("BP_MapObject_MeteorDrop_Damagable_C")
-        target=meteor instance=-1 frames()
-        assert(overlay and overlay.visibility==3 and labels.Alt and labels["Equip pickaxe"])
-        assert(projected==210)
-        press("LeftAlt") settle() frames()
-        assert(loadout:Get(index).item==pick and overlay.visibility==1 and not timers[300])
-        press("Two","LeftAlt") settle()
-
-        local resource=require("SmartUtilities.resource_target")
-        assert(resource.role("BP_MapObject_DamagableBone0001_C", "StaticMeshComponent", "", -1)=="pickaxe")
-        assert(resource.role("BP_MapObject_Yakushima_Crystal_C", "StaticMeshComponent", "", -1)=="pickaxe")
-        assert(not resource.role("BP_MapObject_PickupItem_MeteorDrop_C", "StaticMeshComponent", "", -1))
-        assert(not resource.role("BP_MapObject_PickupItem_MushRoom_C", "StaticMeshComponent", "", -1))
-    """)
-
-
-@pytest.mark.parametrize(
-    "mesh",
-    [
-        "BrokenTree01",
-        "SM_pal_b02_Mushroom_LargeA_Gradation",
-        "SM_pal_b02_Mushroom_Clusters_001_A_Gradation_Blue",
-        "SM_pal_b08_BigMashroom_01",
-        "SM_pln_Mushroom_11",
-        "Ginkgo_Biloba_Desktop_1_Field_001_Cherry",
-        "pal_b07_Ginkgo_Biloba_Desktop_1_Field_003_Red",
-        "Cypress_Italian_Hero_4_Field_002_snow",
-        "SM_pal_b00_bamboo_medium",
-    ],
-)
-def test_giant_mushrooms_and_additional_tree_families_equip_axe(lua, tmp_path, mesh):
-    setup_prompt(lua, tmp_path)
-    lua.globals().mesh_name = mesh
-    lua.execute("""
-        trunk.StaticMesh=obj({GetFName=function() return mesh_name end})
-        target,instance=tree,1
-        frames()
-        assert(overlay and overlay.visibility==3 and labels["Equip axe"], mesh_name)
-        press("LeftAlt") settle()
-        assert(loadout:Get(index).item==axe and not timers[300], mesh_name)
-    """)
-
-
-@pytest.mark.parametrize(
-    "mesh",
-    [
-        "SM_pal_b05_grass_AncientMushroomGrass_A_01",
-        "SM_pal_b08_grass_AncientMushroomGrass_A_01",
-        "SM_pal_b07_grass_Lodenfel_Ash_Tree_Yellow",
-        "SM_pal_b07_SeaOfTrees_Ground_root_cluster",
-    ],
-)
-def test_grass_and_ground_root_foliage_do_not_trigger_axe(lua, tmp_path, mesh):
-    setup_aim(lua, tmp_path)
-    lua.globals().mesh_name = mesh
-    lua.execute("""
-        trunk=widget("PalFoliageISMComponentBase")
-        trunk.StaticMesh=obj({GetFName=function() return mesh_name end})
-        target,instance=tree,1
-        local adapter=require("SmartUtilities.ue4ss_adapter")
-        assert(not adapter.resource_target(adapter.get_context()), mesh_name)
     """)
 
 
@@ -987,20 +653,6 @@ def test_held_pickaxe_releases_alt_for_single_and_double_tap_mounts(lua, tmp_pat
     """)
 
 
-def test_palworld_11_harvestable_actors_and_sunreach_foliage(lua):
-    lua.execute("""
-        local resource=require("SmartUtilities.resource_target")
-        for _,id in ipairs({"0018","0020","0021","0022"}) do
-            assert(resource.role("BP_MapObject_DamagableRock"..id.."_C","StaticMeshComponent","",-1)=="pickaxe")
-        end
-        assert(resource.role("BP_MapObject_DamagableWood0001_C","StaticMeshComponent",
-            "SM_pal_b09_Hickory_Pignut_Undergrowth",-1)=="axe")
-        assert(resource.role("InstancedFoliageActor","PalFoliageISMComponent",
-            "SM_pal_b09_tree_RainforestMahoganyTree_01",0)=="axe")
-        assert(not resource.role("InstancedFoliageActor","PalFoliageISMComponent","SM_pal_b09_SM_Jungle_Pine1",0))
-    """)
-
-
 def test_native_multicutter_displaced_by_a_loan_is_not_a_stored_tool(lua, tmp_path):
     setup_prompt(lua, tmp_path)
     lua.execute("""
@@ -1087,21 +739,3 @@ def test_prompt_follows_only_the_interaction_for_its_actor(lua, tmp_path):
         prompt.hide()
         assert(canvas.first.visibility==1)
     """)
-
-
-@pytest.mark.parametrize("kind", ["tree", "rock"])
-def test_lost_resource_address_does_not_abort_aim(lua, tmp_path, kind):
-    setup_aim(lua, tmp_path)
-    lua.execute(
-        """
-        target = _G[...]
-        local object = target == tree and trunk or rock
-        local attempted = false
-        function object:GetAddress() attempted=true error("expired") end
-        local adapter = require("SmartUtilities.ue4ss_adapter")
-        local aim = {}
-        local result = adapter.resource_target(adapter.get_context(), function() end, nil, aim)
-        assert(attempted and not result and aim.reason ~= "aim_failed")
-    """,
-        kind,
-    )

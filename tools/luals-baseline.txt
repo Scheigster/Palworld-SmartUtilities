@@ -58,6 +58,9 @@ Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return slot:GetPosit
 Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return tree.RootWidget
 Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return tree.RootWidget
 Scripts/SmartUtilities/palbox_ui.lua | need-check-nil | 7 | return tree:GetOuter()
+Scripts/SmartUtilities/resource_adapter.lua | need-check-nil | 30 | tostring(is_valid(native) and native:GetAddress() or "none")
+Scripts/SmartUtilities/resource_adapter.lua | need-check-nil | 47 | local name = is_valid(mesh) and engine.to_text(mesh:GetFName()) or ""
+Scripts/SmartUtilities/resource_adapter.lua | need-check-nil | 7 | return rod:GetTargetFishShadow()
 Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 0 | key:SetJustification(1)
 Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 0 | row.KeyGuide:SetVisibility(collapsed)
 Scripts/SmartUtilities/resource_prompt.lua | need-check-nil | 0 | row:AnmEvent_Open()
@@ -128,11 +131,9 @@ Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 29 | if not is_valid
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 3 | if flag.Value == true and not seen[key] then
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 3 | if rider:GetAddress() ~= ctx.pawn_id then
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 30 | image:SetBrushFromSoftTexture(data.IconTexture, false)
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 30 | tostring(is_valid(native) and native:GetAddress() or "none")
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 31 | local selected = selected_slot(ctx.holder)
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 31 | return movement:IsFalling() or movement:IsFlying()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 32 | local index = tool_index(state, slot:GetSlotId())
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 40 | local name = is_valid(mesh) and to_text(mesh:GetFName()) or ""
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 41 | if not same_recall_owner(ctx, ticket) or ctx.pawn_id ~= ticket.pawn then
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 43 | local slot, info = model.SourceItemSlotId, model.SourceLiftItemInfo
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 52 | if not is_valid(slot) or slot:IsEmpty() ~= false or slot:GetStackCount() ~= 1 then
@@ -180,7 +181,6 @@ Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return player:Ge
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return player:GetCharacterParameterComponent():GetIndividualParameter()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return record.TowerBossDefeatFlag
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return rider:GetOff(false, false)
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return rod:GetTargetFishShadow()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return seq.CurrentSequence
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return seq:GetCurrentSequence()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return service:IsAnyOverlayUIActive()
@@ -199,9 +199,6 @@ Scripts/main.lua | need-check-nil | 19 | if blocked(ctx) or ctx.box_id ~= sessio
 Scripts/main.lua | need-check-nil | 19 | if blocked(ctx) or ctx.box_id ~= session.box_id then
 Scripts/main.lua | need-check-nil | 25 | session.pawn, input_pc = ctx.pawn_id, ctx.pc
 Scripts/main.lua | need-check-nil | 28 | local source = manager.find(state.party, movement.spawned)
-Scripts/main.lua | need-check-nil | 33 | if not shortcut_block(fresh) and fresh.box_id == ctx.box_id then
 Scripts/main.lua | need-check-nil | 38 | session.pawn, input_pc = ctx.pawn_id, ctx.pc
-Scripts/main.lua | need-check-nil | 44 | if ready and resource.same(anchor, hit) and hit.actionable ~= false then
-Scripts/main.lua | need-check-nil | 44 | local state = not shortcut_block(fresh) and fresh.box_id == ctx.box_id and adapter.tool_snapshot(fresh)
 Scripts/main.lua | need-check-nil | 50 | pad.restored_aim = adapter.start_grapple_aim(ctx, press.restore, true)
 Scripts/main.lua | need-check-nil | 63 | if size == base and combat == base and next(session.saved) and record.base == base then
