@@ -250,10 +250,17 @@ function pad:reset()
     ui.hide()
     self.panel, self.hint_at, self.selection = nil, nil, nil
     self.y_ready = false
-    self.stick, self.neutral, self.down_at = nil, nil, nil
+    self:drop_stick()
 end
 
-function pad:sample_stick(pc, context)
+function pad:drop_stick(neutral)
+    self.stick, self.stick_ctx, self.down_at = nil, nil, nil
+    self.neutral = neutral
+end
+
+-- A full context searches every Unreal object. Pay for it on each press only.
+-- The caller reads another one before acting.
+function pad:sample_stick(pc, context, unchanged)
     local ls = shortcuts.held(pc, "Gamepad_LeftThumbstick")
     if ls == nil then
         return self:reset()
@@ -267,20 +274,26 @@ function pad:sample_stick(pc, context)
         return
     end
     local now = input.frame_ms(pc)
-    if not now or not context() then
-        self.stick, self.neutral, self.down_at = nil, false, nil
-        return
+    local ctx = self.stick_ctx
+    if now and (not self.stick or quick or (ls and not self.down_at)) then
+        ctx = context()
+    elseif not now or not unchanged(pc, ctx) then
+        ctx = nil
     end
+    if not ctx then
+        return self:drop_stick(false)
+    end
+    self.stick_ctx = ctx
     local mode = input.dash_hold()
     if not self.stick then
         if not self.neutral or mode == nil then
+            self.stick_ctx = nil
             return
         end
         self.stick, self.mode, self.down_at = gestures.button(limits), mode, nil
         self.neutral = false
     elseif mode ~= self.mode then
-        self.stick, self.neutral, self.down_at = nil, not ls, nil
-        return
+        return self:drop_stick(not ls)
     end
     local gesture, tracking = self.stick(now, ls, quick)
     if not ls then
@@ -290,7 +303,7 @@ function pad:sample_stick(pc, context)
     end
     -- A sustained hold-to-sprint is no longer a candidate for either click.
     if not tracking or (ls and mode and now - self.down_at > limits.click) then
-        self.stick, self.neutral, self.down_at = nil, not ls, nil
+        self:drop_stick(not ls)
     end
     if gesture == "double" then
         return "air"
@@ -323,7 +336,7 @@ function pad:guide(pc, cfg, context, grapple, lang)
     ui.hide()
 end
 
-function pad:sample(pc, cfg, context, target, lang)
+function pad:sample(pc, cfg, context, unchanged, target, lang)
     local press = self.press
     local y = shortcuts.held(pc, "Gamepad_FaceButton_Top")
     self.lt = shortcuts.held(pc, "Gamepad_LeftTrigger")
@@ -339,7 +352,7 @@ function pad:sample(pc, cfg, context, target, lang)
         return self:reset()
     end
     if cfg.utility_tools and (y or press) then
-        self.stick, self.neutral, self.down_at = nil, false, nil
+        self:drop_stick(false)
         local lt = self.lt
         if not press and not self.y_ready then
             return
@@ -470,7 +483,7 @@ function pad:sample(pc, cfg, context, target, lang)
     end
     self.y_ready = not y
     if cfg.utility_pals then
-        return self:sample_stick(pc, context)
+        return self:sample_stick(pc, context, unchanged)
     end
 end
 

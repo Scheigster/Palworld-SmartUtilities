@@ -164,7 +164,8 @@ local function current(ctx)
     return session and session:matches(ctx)
 end
 
-local function blocked(ctx)
+-- A light check skips every search of the object array. It can only cancel, never allow an action.
+local function blocked(ctx, light)
     if not current(ctx) then
         return "session not ready"
     end
@@ -177,13 +178,13 @@ local function blocked(ctx)
     if adapter.in_transition(ctx) then
         return "player in transition"
     end
-    if cfg.block_in_arena and adapter.is_in_arena() then
+    if not light and cfg.block_in_arena and adapter.is_in_arena() then
         return "arena"
     end
 end
 
-local function shortcut_context_block(ctx)
-    local reason = blocked(ctx)
+local function shortcut_context_block(ctx, light)
+    local reason = blocked(ctx, light)
     if reason then
         return reason
     end
@@ -193,16 +194,16 @@ local function shortcut_context_block(ctx)
     if inventory.active() then
         return "inventory"
     end
-    if shortcuts.blocked(ctx, adapter.menu_open) then
+    if shortcuts.blocked(ctx, light and adapter.known_menu_open or adapter.menu_open) then
         return "game menu or chat"
     end
 end
 
-local function shortcut_block(ctx)
+local function shortcut_block(ctx, light)
     if operation or inventory_api.busy(ctx) then
         return "action pending"
     end
-    return shortcut_context_block(ctx)
+    return shortcut_context_block(ctx, light)
 end
 
 local function delayed(ms, fn, origin, refresh)
@@ -1376,14 +1377,22 @@ local function sample_master(physical)
     end
 end
 
+local function pad_available()
+    return session and not session.conflict and not session.inactive and not master_press and not grapple
+end
+
 local function pad_context()
-    if not session or session.conflict or session.inactive or master_press or grapple then
+    if not pad_available() then
         return
     end
     local ctx = adapter.get_context()
     if not shortcut_block(ctx) then
         return ctx
     end
+end
+
+local function pad_unchanged(pc, ctx)
+    return pad_available() and adapter.same_pawn(pc, ctx) and not shortcut_block(ctx, true)
 end
 
 local function pad_target(ctx, state)
@@ -1394,7 +1403,7 @@ local function sample_pad()
     if operation and pad.press and pad.press.stowing and shortcuts.held(input_pc, "Gamepad_FaceButton_Top") then
         return
     end
-    local action, press = pad:sample(input_pc, cfg, pad_context, pad_target, lang)
+    local action, press = pad:sample(input_pc, cfg, pad_context, pad_unchanged, pad_target, lang)
     if not action then
         return
     end

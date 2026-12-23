@@ -2012,6 +2012,13 @@ function adapter.movement(ctx)
     }
 end
 
+function adapter.same_pawn(pc, ctx)
+    return ue.address(pc) == ctx.controller_id
+        and ue.address(safe(function()
+            return pc.Pawn
+        end)) == ctx.pawn_id
+end
+
 local function hit_object(ref)
     if not ref then
         return
@@ -2995,6 +3002,16 @@ function adapter.install_combat_cycle_guard(cfg, log_fn)
         )
     end
     return (ok_pc_inc or ok_h_inc) and (ok_pc_dec or ok_h_dec)
+end
+
+-- Property reads only. Misses a focused text field and the HUD service.
+function adapter.known_menu_open(ctx)
+    return adapter.cursor_menu_open(ctx)
+        or safe(function()
+                local hud = ctx.pc.MyHUD
+                return hud:IsValid() and hud:IsAnyOverlayUIActive()
+            end)
+            == true
 end
 
 function adapter.menu_stashed(ctx)
