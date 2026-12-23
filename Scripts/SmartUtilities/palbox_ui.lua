@@ -1,4 +1,5 @@
 local adapter = require("SmartUtilities.ue4ss_adapter")
+local sessions = require("SLib.session")
 local style = require("SmartUtilities.palbox_style")
 local native = require("SLib.pal_ui")
 local picker = require("SmartUtilities.palbox_picker")
@@ -473,15 +474,7 @@ end
 local refresh
 
 local function same_context(ui, ctx)
-    local old = ui.ctx
-    return ctx
-        and old.token == ctx.token
-        and old.box_id == ctx.box_id
-        and old.pawn_id == ctx.pawn_id
-        and old.controller_id == ctx.controller_id
-        and old.holder_id == ctx.holder_id
-        and old.player == ctx.player
-        and old.world == ctx.world
+    return ui.scope and ui.scope:matches(ctx)
 end
 
 local function submit(ui, action, row, pal)
@@ -631,7 +624,7 @@ function palbox.sample(refresh_menu)
         origin
         and address(ui.screen) == origin.screen
         and same_context(origin, ui.ctx)
-        and adapter.party_preview(origin.ctx, origin)
+        and adapter.party_preview(ui.ctx, origin)
     then
         ui.restore_role = origin.role
     end
@@ -887,6 +880,10 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
         suspend(ui)
         ui = active
     end
+    local scope = ui.scope or sessions.capture(ctx, "box_id", "holder_id")
+    if not scope then
+        return suspend(ui)
+    end
     if not valid(ui.screen) then
         ui.screen = find_screen(ui)
     end
@@ -940,6 +937,7 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
     if not state then
         return suspend(ui)
     end
+    ui.scope = scope
     ui.ctx, ui.pc, ui.cfg, ui.lang, ui.mutate = ctx, ctx.pc, cfg, lang, submit_action
     ui.widget_lib = safe(function()
         return StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
@@ -967,7 +965,7 @@ function palbox.poll(ctx, cfg, lang, submit_action, busy, recovery)
                 active.screen = ui.screen
                 active.team_return = {
                     screen = address(ui.screen),
-                    ctx = ui.ctx,
+                    scope = ui.scope,
                     role = row.role.key,
                     stable_id = row.pal.stable_id,
                     slot_index = row.pal.slot_index,

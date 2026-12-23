@@ -642,11 +642,8 @@ function adapter.tool_snapshot(ctx, with_bag)
             address = assert(ue.address(container)),
             container = container,
             selector = selector,
-            world = ctx.world,
-            player = ctx.player,
+            scope = assert(sessions.capture(ctx), "Missing loadout owner"),
             pawn = ctx.pawn_id,
-            token = ctx.token,
-            controller = ctx.controller_id,
             size = size,
             unlocked = assert(math.tointeger(inv:GetUnlockedWeaponSlotNum())),
             index = assert(math.tointeger(selector:GetNowSelectedIndex(weapon_kind))),
@@ -738,15 +735,7 @@ function adapter.recover_tools(ctx, log)
     if not pending then
         return true
     end
-    if
-        not ctx
-        or ctx.world ~= pending.world
-        or ctx.player ~= pending.player
-        or ctx.pawn_id ~= pending.pawn
-        or ctx.token ~= pending.token
-        or ctx.controller_id ~= pending.controller
-        or not is_valid(pending.container)
-    then
+    if not pending.scope:matches(ctx) or not is_valid(pending.container) then
         log("Tool rollback lost its owner or container. Check the loadout before saving.")
         clear_tool_refs()
         clear_tool_pins()
@@ -827,11 +816,7 @@ function adapter.resize_tools(state, size)
                 container = c,
                 size = n,
                 id = state.id,
-                token = state.token,
-                pawn = state.pawn,
-                controller = state.controller,
-                world = state.world,
-                player = state.player,
+                scope = state.scope,
             }
             write_slots(c, array, refs, n)
             tool_rollback = nil
@@ -972,7 +957,7 @@ end
 
 -- Returns the live slot only while the loadout, its item and the button binding match the captured state.
 function adapter.live_tool_slot(ctx, state, button, index)
-    if not ctx or ctx.token ~= state.token or ctx.pawn_id ~= state.pawn then
+    if not state.scope:matches(ctx) then
         return
     end
     local live = adapter.tool_snapshot(ctx)
@@ -1455,15 +1440,9 @@ function adapter.party_preview(origin, pal)
     if not pal then
         return
     end
+    local scope = sessions.capture(origin, "box_id")
     local ctx = adapter.get_context()
-    if
-        not ctx
-        or ctx.token ~= origin.token
-        or ctx.pawn_id ~= origin.pawn_id
-        or ctx.box_id ~= origin.box_id
-        or ctx.player ~= origin.player
-        or ctx.world ~= origin.world
-    then
+    if not ctx or not scope or not scope:matches(ctx) then
         return
     end
     local slot, current = inspect(ctx.otomo_container, pal.slot_index)
@@ -2777,7 +2756,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
         end
         local widget = unwrap(param)
         restore_team_editing(widget)
-        local origin = adapter.get_context()
+        local origin = sessions.capture(adapter.get_context(), "box_id")
         if not is_valid(widget) or not origin then
             return
         end
@@ -2791,16 +2770,7 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
             end
             pending_status = nil
             local ctx = adapter.get_context()
-            if
-                not ctx
-                or ctx.token ~= origin.token
-                or ctx.pawn_id ~= origin.pawn_id
-                or ctx.box_id ~= origin.box_id
-                or ctx.player ~= origin.player
-                or ctx.world ~= origin.world
-                or not ticket.owner
-                or ue.address(widget) ~= ticket.owner
-            then
+            if not origin:matches(ctx) or not ticket.owner or ue.address(widget) ~= ticket.owner then
                 return
             end
             local displayed = safe(function()

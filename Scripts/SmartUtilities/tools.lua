@@ -566,9 +566,7 @@ function tools.run(action, ctx, root, adapter, notify, log, delayed, choice)
                 local after, issue = adapter.tool_snapshot(owner, with_bag)
                 if
                     not after
-                    or after.pawn ~= s.pawn
-                    or after.controller ~= s.controller
-                    or after.token ~= s.token
+                    or not s.scope:matches(owner)
                     or after.address ~= address
                     or after.id ~= rec.container
                     or after.size ~= size

@@ -94,6 +94,7 @@ function adapter.clear_resource_cache()
     fish_cache = nil
 end
 
+-- This cache only avoids actor discovery. Visibility and reach are read again for the current pawn.
 local function fish_current(ctx)
     return fish_cache
         and fish_cache.pawn == ctx.pawn_id

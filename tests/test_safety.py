@@ -281,3 +281,18 @@ def test_restore_duplicate_instance_blocks_entire_plan_and_warns(host, tmp_path)
         assert(party:Get(5):IsEmpty() and party:Get(7):IsEmpty())
         assert(box:Get(0).pal==wolf and box:Get(1).pal==flyer and box:Get(2).pal)
     """)
+
+
+@pytest.mark.parametrize("field", ["controller_id", "token", "pawn_id", "box_id"])
+def test_party_preview_requires_the_original_controller_and_containers(host, field):
+    host.execute(
+        """
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local origin=assert(a.get_context())
+        local pal={slot_index=0,stable_id="7-1-2-3"}
+        assert(a.party_preview(origin,pal))
+        origin[...]=-1
+        assert(not a.party_preview(origin,pal))
+    """,
+        field,
+    )
