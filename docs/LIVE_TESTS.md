@@ -18,9 +18,9 @@ Follow the [vanilla UI procedure](https://github.com/Scheigster/Palworld-Mods/bl
 
 ## Stick input and summon cost
 
-UE4SS 4.0.0 finds objects through Unreal's hash tables. When its startup self-test fails, or on older versions, every `FindAllOf` scans the whole object array instead. Compare both with the game closed between runs by setting `bForceGUObjectArrayForIteration` in `UE4SS-settings.ini`, then restore the original file. The hash-table mode alone can hide a stutter that players see.
+UE4SS 4.0.0 finds objects through Unreal's hash tables. When its startup self-test fails, or on older versions, every `FindAllOf` scans the whole object array instead. Compare both with the game closed between runs by setting `bForceGUObjectArrayForIteration` in `UE4SS-settings.ini`, then restore the original file. The hash-table mode alone can hide the cost of a search. On a heavily modded install, full scans slow the game down even when idle, so compare each gesture with idle in the same mode.
 
-- At the same camera, record idle, single click, double click and a two-second hold on LS for the reference and the candidate, in both sprint settings. Compare frame times during the gesture with idle. Repeat with Utility Pals disabled to isolate the game's own sprint cost.
+- At the same camera, record idle, single click, double click and a two-second hold on LS for the reference and the candidate, in both sprint settings. Compare frame times during the gesture with idle. Repeat with keyboard sprint, then with Smart Utilities disabled: starting a sprint can drop a long frame without the mod.
 - Open chat, the build menu and the pause menu during a click and between two clicks. Expect no mount action after closing them.
 - Summon ground, water and flying mounts on foot and after a recall. Record the time from summon to riding. The player must end up in the saddle once, without a second Pal. With auto-mount off, the next shortcut must work at once.
 
