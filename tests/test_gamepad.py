@@ -729,3 +729,26 @@ def test_missing_direction_widget_keeps_navigation_active(lua, missing):
     """,
         missing,
     )
+
+
+@pytest.mark.parametrize("hold", [True, False])
+def test_double_stick_switches_from_saddle_to_flight(lua, tmp_path, hold):
+    from test_mount_recall import enable_mount_actions
+
+    start_stick(lua, tmp_path, hold)
+    enable_mount_actions(lua)
+    lua.execute("""
+        party:Get(7).pal=mount_pal(12,"JetDragon")
+        active,riding=5,true
+        local rider=player:GetComponentByClass()
+        function rider:GetOff(skip) animated=not skip return true end
+        stick(20,true) stick(80,false) stick(120,true) stick(80,false)
+        assert(animated and gestures==0)
+        riding=false
+        timers[50]()
+        check_gesture()
+        finish_return(mount,wolf)
+        timers[50]()
+        timers[50]()
+        assert(active==7 and riding and not forced)
+    """)

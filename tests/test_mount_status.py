@@ -192,7 +192,7 @@ def test_hud_stacks_plain_portraits_with_native_ko_and_repeated_key(lua, tmp_pat
         input.dash_hold=function() return true end
         local function count(controller, texture)
             require("SmartUtilities.deployed_hud").sample(ctx,
-                {base_party_size=5,gestures=true,caption="Alt"},controller,"en")
+                {base_party_size=5,gestures=true,caption="Alt",progression="free"},controller,"en")
             local n=0
             for child in pairs(assert(next(gauge.WidgetTree.RootWidget.children)).children) do
                 if child.texture==texture then n=n+1 end
@@ -201,6 +201,16 @@ def test_hud_stacks_plain_portraits_with_native_ko_and_repeated_key(lua, tmp_pat
         end
         assert(count(true,stick)==3)
         assert(count(false,key)==3)
+        function wolf:TryGetIndividualParameter()
+            return obj({SaveParameter={CharacterID="Garm",HP={Value=100}}})
+        end
+        local actor=ctx.holder:TryGetOtomoActorBySlotIndex(5)
+        function wolf:TryGetIndividualActor() return actor end
+        active,riding=5,true
+        assert(count(true,stick)==3)
+        assert(count(false,key)==3)
+        party:Get(7).pal=pal(14,"Garm")
+        assert(count(true,stick)==1)
     """)
 
 
@@ -217,22 +227,23 @@ def test_hud_follows_terrain_and_keeps_the_deployed_mount_in_the_saddle(lua, tmp
         function wolf:TryGetIndividualParameter()
             return obj({SaveParameter={CharacterID="Garm",HP={Value=0}}})
         end
-        local ground=hud.target(ctx,5)
+        local cfg={base_party_size=5,progression="free"}
+        local ground=hud.target(ctx,cfg)
         assert(ground.primary.slot_index==5 and ground.primary.dead)
         assert(ground.double.slot_index==7 and not ground.deployed)
         function pc.Pawn:IsSwimming() return true end
-        local swim=hud.target(ctx,5)
+        local swim=hud.target(ctx,cfg)
         assert(swim.primary.slot_index==6 and swim.double.slot_index==7)
         active=7
         for _,in_saddle in ipairs({true,false}) do
             riding=in_saddle
-            local shown=hud.target(ctx,5)
+            local shown=hud.target(ctx,cfg)
             assert(shown.primary.slot_index==7 and shown.deployed and not shown.double)
         end
         pc.bShowMouseCursor=true
-        assert(not hud.target(ctx,5))
+        assert(not hud.target(ctx,cfg))
         pc.bShowMouseCursor,active=false,-1
         party:Get(6).pal=nil
-        local empty=hud.target(ctx,5)
+        local empty=hud.target(ctx,cfg)
         assert(not empty.primary and empty.double.slot_index==7)
     """)

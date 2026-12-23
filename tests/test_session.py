@@ -3064,6 +3064,8 @@ def test_left_alt_taps_summon_once_and_ignore_menu_and_shortcut_chords(lua, tmp_
         timers[350]()
         assert(active==5 and riding)
         tap()
+        assert(riding)
+        timers[300]()
         assert(active==-1 and not riding)
         tap()
         tap()
@@ -3073,6 +3075,8 @@ def test_left_alt_taps_summon_once_and_ignore_menu_and_shortcut_chords(lua, tmp_
         hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
         timers[900]()
         tap()
+        assert(riding)
+        timers[300]()
         assert(active==-1 and not riding)
     """)
 

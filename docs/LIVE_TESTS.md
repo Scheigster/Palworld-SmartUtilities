@@ -4,6 +4,14 @@ Smart Utilities uses the existing UE4SS `Mods/shared` directory. If the state jo
 
 Follow the [shared procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/LIVE_TESTS.md) on Testings. Use [pre-release checks](PRE_RELEASE.md) for the full protocol, prerequisites, evidence and recovery checkpoints. Keep the original save backup and matching `Mods/shared/SmartUtilities_*.json*` journals together.
 
+## Smart Mount flight switch
+
+Follow the [vanilla UI procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/VANILLA_UI.md) for the party gauge. Capture the same camera view before and after, with a ground or water mount deployed, on foot and in the saddle. Check the active circle and single recall gesture on the deployed portrait, then the repeated master key or stick icon on the flying portrait below it. Change the master key and input device. Check both sprint settings, gauge visibility and menu transitions.
+
+- With no mount out, tap for ground or water while swimming. Double tap for flight.
+- From ground and water, double tap the master key or double click LS. Expect the same dismount, animated return and flight summon as the direct Air shortcut. Check the selected combat slot and both auto-mount settings. A single keyboard tap recalls after the double-tap window. Verify the controller recall gesture for each sprint setting.
+- With Air out, show only recall. A double tap must leave the slot inactive. With Air empty, knocked out or missing its saddle, hide the switch and keep the source deployed on double tap. Open a menu between taps and verify no deferred action.
+
 ## Party persistence
 
 From the mod checkout, use the shared live Python to run `tools/live.py run party-autosave` or `tools/live.py run party-reload --label party-check`. Reinspect the latter with `tools/live.py replay party-check`. Compare all nine InstanceIds in order before, during the menu autosave and after close. For reload, compare the exit save, reloaded party and next autosave too. Skip world isolation without an explicitly authorized second fixture.

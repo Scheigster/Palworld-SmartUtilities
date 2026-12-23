@@ -561,27 +561,38 @@ local function mount(ctx, key, switching, expected)
     summon_mount(ctx, index, id)
 end
 
-local function smart(ctx, double, resolved)
+local function smart(ctx, previous, resolved)
     local movement = adapter.movement(ctx)
-    local repeat_tap = double or pending ~= nil
+    previous = previous or pending
     pending = nil
     if movement.spawned == nil or movement.riding == nil then
         return notify("failed")
     end
-    local key = manager.smart(movement, repeat_tap, base)
-    if key == "recall" then
+    if
+        previous
+        and (
+            movement.spawned ~= previous.spawned
+            or (previous.recall and not adapter.same_deployed_pal(ctx, previous.spawned, previous.id))
+        )
+    then
+        return
+    end
+    local key = manager.smart(movement, resolved == "air" or previous ~= nil, base)
+    local role = slots.mount_at(movement.spawned, base)
+    if key == "recall" and (resolved or previous or not role) then
         return recall_mount(ctx, movement)
     end
-    if resolved or repeat_tap then
+    if resolved or previous then
         return mount(ctx, key)
     end
-    local state = adapter.snapshot(ctx, false)
-    if not state then
+    -- Resolve a single tap through the same-slot shortcut, which rechecks the deployed ID.
+    local single = role and role.key or key
+    local pal = adapter.mount_candidate(ctx, single, base)
+    if role and (not pal or not pal.stable_id) then
         return notify("invalid")
     end
-    local pal = manager.find(state.party, slots.index(key, base))
     -- Even an empty or knocked-out slot must leave the second tap available for flight.
-    local ticket = { id = pal and pal.stable_id, spawned = movement.spawned }
+    local ticket = { id = pal and pal.stable_id, spawned = movement.spawned, recall = role ~= nil }
     pending = ticket
     shortcuts.defer_tap(ticket, cfg.double_tap_ms, later, function(expected)
         if pending ~= expected then
@@ -601,7 +612,7 @@ local function smart(ctx, double, resolved)
         if not ticket.id then
             return notify("empty")
         end
-        mount(fresh, key, false, ticket.id)
+        mount(fresh, single, false, ticket.id)
     end)
 end
 
@@ -638,7 +649,7 @@ local function handle(action, press, ctx)
     end
     if action == "smart" then
         if cfg.utility_pals then
-            return smart(ctx, press and press.double)
+            return smart(ctx, press and press.previous_tap)
         end
         return
     end
@@ -1289,6 +1300,7 @@ local function sample_master(physical)
             end
         end
         if cfg.gestures and master_press.allowed and not chord then
+            master_press.previous_tap = pending
             shortcuts.arm(master_press, pending, cfg.utility_tools and cfg.grapple_hold_ms, later, begin_grapple)
             pending = nil
         end
@@ -1417,7 +1429,7 @@ local function sample_pad()
         end
         return
     end
-    smart(ctx, action == "air", true)
+    smart(ctx, nil, action)
 end
 
 local function bind_master()

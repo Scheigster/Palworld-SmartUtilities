@@ -16,9 +16,13 @@ def setup_recall(lua, tmp_path, *, hook_available=True, direct=False):
         """)
     lua.execute("""
         function LoopInGameThreadWithDelay(ms,fn) sample=fn end
-        function tap()
+        function press_alt()
             keys.LeftAlt=true sample()
             keys.LeftAlt=false sample()
+        end
+        function tap()
+            press_alt()
+            if timers[300] then timers[300]() end
         end
         function chord(key)
             keys.LeftAlt,keys[key]=true,true
@@ -585,14 +589,14 @@ def test_single_tap_waits_for_double_tap_in_every_terrain(lua, tmp_path, swimmin
         player.CharacterMovement=obj({IsFalling=function() return falling end})
         party:Get(6).pal=pal(12,"Serpent")
         party:Get(7).pal=pal(13,"JetDragon")
-        tap()
+        press_alt()
         assert(active==-1 and timers[300])
         timers[300]()
         assert(active==expected)
         timers[350]()
         active,riding=-1,false
-        tap()
-        tap()
+        press_alt()
+        press_alt()
         timers[300]()
         assert(active==7)
     """)
@@ -604,7 +608,7 @@ def test_second_press_reserves_flight_even_with_grapple_disabled(lua, tmp_path):
     lua.execute("""
         active=-1
         party:Get(7).pal=pal(13,"JetDragon")
-        tap()
+        press_alt()
         keys.LeftAlt=true sample()
         timers[300]()
         assert(active==-1)
@@ -617,11 +621,11 @@ def test_empty_ground_slot_never_falls_back_to_flight_on_single_tap(lua, tmp_pat
     setup_recall(lua, tmp_path)
     lua.execute("""
         party:Get(5).pal,party:Get(7).pal,active=nil,pal(13,"JetDragon"),-1
-        tap()
+        press_alt()
         timers[300]()
         assert(active==-1)
-        tap()
-        tap()
+        press_alt()
+        press_alt()
         assert(active==7)
     """)
 
@@ -636,4 +640,78 @@ def test_alt_is_ready_as_soon_as_player_possesses_mount(lua, tmp_path):
         hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
         tap()
         assert(animated and active==5 and not forced)
+    """)
+
+
+@pytest.mark.parametrize("source", [5, 6])
+@pytest.mark.parametrize("mounted", [False, True])
+@pytest.mark.parametrize("auto_mount", [False, True])
+def test_double_alt_switches_after_native_return(lua, tmp_path, source, mounted, auto_mount):
+    lua.execute('require("config").auto_mount=...', auto_mount)
+    setup_recall(lua, tmp_path)
+    lua.execute(
+        """
+        local source,mounted,auto_mount=...
+        party:Get(6).pal=mount_pal(11,"Serpent")
+        party:Get(7).pal=mount_pal(12,"JetDragon")
+        local rider=player:GetComponentByClass()
+        function rider:GetOff(skip) animated=not skip return true end
+        active,riding=source,mounted
+        press_alt()
+        assert(not animated and gestures==0 and timers[300])
+        keys.LeftAlt=true sample()
+        timers[300]()
+        assert(not animated and gestures==0)
+        keys.LeftAlt=false sample()
+        if mounted then
+            assert(animated)
+            riding=false
+            advance()
+        end
+        assert(gestures==1 and gesture.slot==source)
+        finish_return(gesture.target,party:Get(source).pal)
+        advance()
+        advance()
+        assert(active==7 and riding==auto_mount and selected==2 and not forced)
+    """,
+        source,
+        mounted,
+        auto_mount,
+    )
+
+
+@pytest.mark.parametrize("change", ["party:Get(5).pal=mount_pal(15,'Garm')", "active=-1", "pc.bShowMouseCursor=true"])
+@pytest.mark.parametrize("double", [False, True])
+def test_pending_recall_cancels_when_context_changes(lua, tmp_path, change, double):
+    setup_recall(lua, tmp_path)
+    lua.execute('party:Get(7).pal=mount_pal(12,"JetDragon"); press_alt()')
+    lua.execute(change)
+    if double:
+        lua.execute("press_alt()")
+    lua.execute("timers[300](); assert(gestures==0 and not forced and active~=7)")
+
+
+@pytest.mark.parametrize("destination", ["nil", 'mount_pal(12,"Garm")'])
+def test_double_alt_rejects_unavailable_flight_before_dismount(lua, tmp_path, destination):
+    setup_recall(lua, tmp_path)
+    lua.execute(f"party:Get(7).pal={destination}")
+    lua.execute("""
+        local rider=player:GetComponentByClass()
+        function rider:GetOff() dismounted=true return true end
+        riding=true
+        press_alt() press_alt()
+        timers[300]()
+        assert(not dismounted and riding and active==5 and gestures==0 and not forced)
+    """)
+
+
+def test_double_alt_on_flying_mount_only_recalls_once(lua, tmp_path):
+    setup_recall(lua, tmp_path)
+    lua.execute("""
+        party:Get(7).pal,active=mount_pal(12,"JetDragon"),7
+        press_alt() press_alt()
+        assert(gestures==1 and gesture.slot==7)
+        finish_return(gesture.target,party:Get(7).pal)
+        timers[300]()
+        assert(active==-1 and gestures==1 and not timers[50])
     """)

@@ -313,7 +313,7 @@ def test_direct_pickaxe_in_front_of_ore_leaves_alt_available_for_mounts(lua, tmp
         assert(timers[300])
         timers[300]() timers[350]()
         assert(riding and active==5 and index==7)
-        press("LeftAlt")
+        press("LeftAlt") timers[300]()
         assert(not riding and active==-1)
 
         timers[300]=nil timers[350]=nil
