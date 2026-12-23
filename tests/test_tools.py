@@ -122,6 +122,24 @@ def test_existing_evidence_or_failed_save_blocks_tool_rebuild(lua, tmp_path, suf
         assert evidence.read_text() == contents
 
 
+def test_new_loadout_waits_for_weapon_unlocks_without_reloading(lua, tmp_path):
+    start(lua, tmp_path)
+    inventory(lua, unlocked=0)
+    lua.execute("""
+        index=-1
+        loadout:Get(4).item=nil
+        timers[900]() timers[900]()
+        assert(loadout:Num()==6)
+    """)
+    assert not list((tmp_path / "shared").glob("SmartUtilities_tools-*"))
+    lua.execute("""
+        unlocked=4
+        timers[900]()
+        assert(loadout:Num()==10 and swaps==0 and selections==0)
+        for i=6,9 do assert(loadout:Get(i):IsEmpty()) end
+    """)
+
+
 @pytest.mark.parametrize("backup", [False, True])
 def test_new_layout_is_ready_on_first_inventory_read_even_without_selection(lua, tmp_path, backup):
     start(lua, tmp_path)
