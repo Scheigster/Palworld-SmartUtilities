@@ -17,11 +17,11 @@ if ($ModName -ne "SmartUtility" -and (Test-Path -LiteralPath (Join-Path $mods "S
 $modules = @(
     'combat', 'darn_menu', 'defaults', 'dependency', 'dependency_dialog', 'deployed_hud', 'direct_tools', 'game_text', 'gamepad', 'gamepad_ui', 'grapple_hold', 'i18n',
     'inventory_ui', 'locale', 'log', 'menu_schema', 'mount_hud', 'native_dialog', 'pal_classifier',
-    'palbox_input', 'palbox_navigation', 'palbox_picker', 'palbox_style', 'palbox_ui', 'resource_prompt', 'resource_scanner',
-    'resource_selector', 'resource_target', 'resource_tracker', 'settings', 'slot_definitions',
+    'palbox_input', 'palbox_navigation', 'palbox_picker', 'palbox_style', 'palbox_ui', 'resource_adapter', 'resource_prompt', 'resource_scanner',
+    'resource_target', 'settings', 'slot_definitions',
     'slot_manager', 'smart_spheres', 'sphere_adapter', 'sphere_prompt',
     'sphere_selector', 'state_store', 'storage',
-    'tool_slots', 'tool_store', 'tools', 'travel_stats', 'ue4ss_adapter',
+    'tool_slots', 'tool_store', 'tool_suggestion', 'tools', 'travel_stats', 'ue4ss_adapter',
     'unlock_policy', 'view_model'
 )
 $locales = @('de', 'en', 'es', 'es-MX', 'fr', 'id', 'it', 'ja', 'ko', 'pl', 'pt-BR', 'ru', 'th', 'tr', 'vi', 'zh-Hans', 'zh-Hant')

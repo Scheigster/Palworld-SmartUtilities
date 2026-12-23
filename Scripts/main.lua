@@ -20,9 +20,7 @@ local t = i18n.t
 local tools = require("SmartUtilities.tools")
 local hold = require("SmartUtilities.grapple_hold")
 local inventory = require("SmartUtilities.inventory_ui")
-local resource = require("SmartUtilities.resource_target")
-local tracker = require("SmartUtilities.resource_tracker").new()
-local prompt = require("SmartUtilities.resource_prompt")
+local suggestion = require("SmartUtilities.tool_suggestion")
 local deployed_hud = require("SmartUtilities.deployed_hud")
 local smart_spheres = require("SmartUtilities.smart_spheres")
 local logging = require("SmartUtilities.log")
@@ -60,10 +58,7 @@ local input_pc, master_press, master_unavailable
 local grapple
 local input = require("SLib.input")
 local pad = require("SmartUtilities.gamepad").open()
--- Leave the first sample to the native sphere gauge binding.
-local aim_ctx, anchor, aim_skip = nil, nil, 1
-local scan = {}
-local sphere_ctx, mount_ctx
+local aim_ctx, sphere_ctx, mount_ctx
 local context_tools = cfg.utility_tools and cfg.gestures and cfg.context_tools
 local function noop() end
 local sync_orders, leave_orders = noop, noop
@@ -148,12 +143,8 @@ local function cancel(possession_change, ctx)
     then
         set_operation(nil)
     end
-    aim_ctx, anchor, aim_skip = nil, nil, 1
-    scan = {}
-    sphere_ctx, mount_ctx = nil, nil
-    adapter.clear_resource_cache()
-    tracker:reset()
-    prompt.reset()
+    aim_ctx, sphere_ctx, mount_ctx = nil, nil, nil
+    suggestion.reset()
     if not possession_change then
         deployed_hud.reset()
     end
@@ -614,32 +605,6 @@ local function smart(ctx, double, resolved)
     end)
 end
 
-local function select_resource(ctx, report, pressed, aim, background)
-    local hit = adapter.resource_target(ctx, report, pressed, aim, tracker, background)
-    if background and background.discover ~= nil then
-        return
-    end
-    if not resource.same(anchor, hit) then
-        anchor = hit and { id = hit.id, key = hit.key, role = hit.role }
-    end
-    if hit then
-        anchor.point, anchor.distance = hit.point, hit.distance
-    end
-    return hit
-end
-
-local function context_target(ctx, pressed, state)
-    local target = select_resource(ctx, nil, pressed)
-    if not target then
-        return
-    end
-    local ready, reason = tools.can_draw(state or adapter.tool_snapshot(ctx), target.role)
-    if reason == "aim_held" then
-        return
-    end
-    return target, ready
-end
-
 local function handle(action, press, ctx)
     ctx = ctx or adapter.get_context()
     local reason = shortcut_block(ctx)
@@ -651,25 +616,24 @@ local function handle(action, press, ctx)
         return notify("conflict")
     end
     if (action == "smart" or action == "context_tool") and press and context_tools then
-        local target = context_target(ctx, press.target)
-        if press.target and not resource.same(press.target, target) then
-            return
-        end
-        if target then
+        local role, consumed = suggestion.release(ctx, press.target)
+        if consumed then
             pending = nil
-            if target.actionable == false then
-                return
-            end
+        end
+        if role then
             return tools.run(
-                "tool_" .. target.role,
+                "tool_" .. role,
                 ctx,
                 root,
                 adapter,
                 notify,
                 log,
                 delayed,
-                { draw_only = true, capability = target.role }
+                { draw_only = true, capability = role }
             )
+        end
+        if consumed then
+            return
         end
     end
     if action == "smart" then
@@ -688,11 +652,9 @@ local function handle(action, press, ctx)
             if cfg.smart_spheres then
                 smart_spheres.report(ctx, cfg)
             end
-            report = { lang = lang, aim = {}, caption = cfg.caption }
+            report = { lang = lang, aim = { reason = "aim_disabled" }, caption = cfg.caption }
             if context_tools then
-                report.target = select_resource(ctx, log, nil, report.aim)
-            else
-                report.aim.reason = "aim_disabled"
+                report.target, report.aim = suggestion.report(ctx)
             end
             refresh_bindings()
         end
@@ -1109,11 +1071,8 @@ local function start_polling(immediate)
                     if session then
                         session.check_recovery = true
                     end
-                    pending, anchor, aim_ctx, aim_skip = nil, nil, nil, 1
-                    scan = {}
-                    sphere_ctx = nil
-                    tracker:reset()
-                    prompt.reset()
+                    pending, aim_ctx, sphere_ctx = nil, nil, nil
+                    suggestion.reset()
                     smart_spheres.reset()
                     smart_spheres.refresh_bindings(cfg)
                 end
@@ -1131,53 +1090,14 @@ local function start_polling(immediate)
     end
 end
 
-local function sample_prompt()
-    local ctx = aim_ctx
-    if not ctx or not session or operation or grapple or pad.wheel or inventory.active() or palbox.active() then
-        anchor, aim_skip = nil, 1
-        scan.pose, scan.discover, scan.idle = nil, nil, nil
-        tracker:reset()
-        return prompt.hide()
-    end
-    -- Reproject every input sample independently of the slower world scan.
-    local busy = false
-    if scan.discover ~= nil then
-        local fresh = adapter.get_context()
-        if not shortcut_block(fresh) and fresh.box_id == ctx.box_id then
-            adapter.refresh_fishing(fresh, scan.discover)
-        end
-        scan.discover, busy = nil, true
-    elseif aim_skip == 0 then
-        if adapter.cursor_menu_open(ctx) then
-            anchor, aim_skip = nil, 8
-            tracker:reset()
-            return prompt.hide()
-        end
-        select_resource(ctx, nil, nil, nil, scan)
-        busy = true
-        if scan.discover == nil then
-            aim_skip = scan.idle and 12 or 8
-            if anchor then
-                anchor.refresh = (anchor.refresh or 1) - 1
-            end
-        end
-    else
-        aim_skip = aim_skip - 1
-        if anchor and anchor.refresh == 0 then
-            local fresh = adapter.get_context()
-            local state = not shortcut_block(fresh) and fresh.box_id == ctx.box_id and adapter.tool_snapshot(fresh)
-            local ready, _, resolved = tools.can_draw(state, anchor.role)
-            anchor.ready = ready
-            anchor.draw_kind = resolved and resolved.kind
-            anchor.refresh, busy = 3, true
-        end
-    end
-    if anchor and anchor.ready then
-        prompt.show(ctx.pc, anchor, lang, log, cfg.caption, pad.controller)
-    else
-        prompt.hide()
-    end
-    return busy
+local function sample_suggestion()
+    local available = session
+        and not operation
+        and not grapple
+        and not pad.wheel
+        and not inventory.active()
+        and not palbox.active()
+    return suggestion.sample(available and aim_ctx, cfg, lang, shortcut_block, pad.controller)
 end
 
 local function begin_grapple(press, ctx)
@@ -1363,7 +1283,7 @@ local function sample_master(physical)
             pad:start_scroll(ctx, state, cfg.master)
         end
         if context_tools and master_press.allowed and not chord then
-            master_press.target = context_target(ctx, nil, state)
+            master_press.target = suggestion.target(ctx, state)
             if master_press.target then
                 pending = nil
             end
@@ -1455,13 +1375,7 @@ local function pad_context()
 end
 
 local function pad_target(ctx, state)
-    if not context_tools or not anchor or not anchor.ready then
-        return
-    end
-    local hit, ready = context_target(ctx, anchor, state)
-    if ready and resource.same(anchor, hit) and hit.actionable ~= false then
-        return hit
-    end
+    return context_tools and suggestion.offered(ctx, state)
 end
 
 local function sample_pad()
@@ -1584,7 +1498,7 @@ local function bind_master()
             if input_pc then
                 pad:guide(input_pc, cfg, pad_context, grapple, lang)
             end
-            local scanning = context_tools and sample_prompt()
+            local scanning = context_tools and sample_suggestion()
             sample_spheres(false, scanning)
             if
                 cfg.utility_tools
