@@ -231,7 +231,11 @@ function manager.restore(cfg, state, saved)
 end
 
 function manager.smart(movement, double, base)
-    if movement.riding or slots.mount_at(movement.spawned, base) then
+    local role = slots.mount_at(movement.spawned, base)
+    if double and role and role.key ~= "flying_mount" then
+        return "flying_mount"
+    end
+    if movement.riding or role then
         return "recall"
     end
     if double then

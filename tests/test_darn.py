@@ -318,6 +318,8 @@ def test_master_key_gestures_direct_mount_without_maintenance_shortcut(lua, tmp_
         assert(active==5 and not timers[300])
         timers[350]()
         keys.G=true sample() keys={} sample()
+        assert(active==5)
+        timers[300]()
         assert(active==-1)
         assert(not bindings["69:2+4"])
     """)

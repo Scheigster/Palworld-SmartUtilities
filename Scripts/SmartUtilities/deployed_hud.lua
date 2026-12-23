@@ -11,7 +11,27 @@ local valid, safe, add = widgets.valid, widgets.safe, widgets.add
 local hud = {}
 local current, skip = nil, 0
 
-function hud.target(ctx, base)
+local function flight_target(ctx, cfg, key, base)
+    local pal = adapter.mount_candidate(ctx, key, base)
+    if not pal or pal.dead or not pal.stable_id then
+        return
+    end
+    -- The session poll replaces ctx. Avoid a full party and saddle scan on every HUD update.
+    if ctx.flight_candidate ~= pal.stable_id then
+        local state = adapter.snapshot(ctx, false)
+        local target = state and manager.find(state.party, pal.slot_index)
+        ctx.flight_available = target
+            and target.stable_id == pal.stable_id
+            and not manager.validate(key, target, cfg, state, true)
+        ctx.flight_candidate = pal.stable_id
+    end
+    if ctx.flight_available then
+        return pal
+    end
+end
+
+function hud.target(ctx, cfg)
+    local base = cfg.base_party_size
     if
         not ctx
         or adapter.cursor_menu_open(ctx)
@@ -32,7 +52,12 @@ function hud.target(ctx, base)
     if key == "recall" then
         local pal = adapter.deployed_mount(ctx, base)
         if pal then
-            return { primary = pal, deployed = true }
+            local action = manager.smart(motion, true, base)
+            local double
+            if action == "flying_mount" then
+                double = flight_target(ctx, cfg, action, base)
+            end
+            return { primary = pal, deployed = true, double = double }
         end
         return
     end
@@ -75,7 +100,7 @@ local function portrait(ui, pal, center, double)
         pcall(function()
             slot.Image_PalDying:SetVisibility(3)
         end)
-    elseif ui.deployed then
+    elseif ui.deployed and not double then
         status.ring(ui, ui.gauge, x, y, size)
     end
     if ui.caption then
@@ -183,7 +208,7 @@ function hud.sample(ctx, cfg, controller, lang)
         skip = skip - 1
         return
     end
-    local target = hud.target(ctx, cfg.base_party_size)
+    local target = hud.target(ctx, cfg)
     local caption = cfg.gestures and cfg.caption or cfg.hints.smart
     local gesture, texture
     if controller and target then

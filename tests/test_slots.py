@@ -91,6 +91,11 @@ def test_duplicate_identity_refused_by_assignment_and_restore(lua):
 def test_smart_mount_priority_and_double_tap(lua):
     smart = require_mod(lua, "SmartUtilities.slot_manager").smart
     assert smart(lua.table(riding=True, swimming=True), False, 5) == "recall"
+    for index in (7, 8):
+        for riding in (False, True):
+            assert smart(lua.table(spawned=index, riding=riding), True, 7) == "flying_mount"
+    assert smart(lua.table(spawned=9), True, 7) == "recall"
+    assert smart(lua.table(spawned=2, riding=True), True, 7) == "recall"
     assert smart(lua.table(spawned=9), False, 7) == "recall"
     assert smart(lua.table(swimming=True, falling=True), False, 5) == "water_mount"
     assert smart(lua.table(falling=True), False, 5) == "ground_mount"
