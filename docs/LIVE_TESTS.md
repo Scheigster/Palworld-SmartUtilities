@@ -1,5 +1,7 @@
 # Live tests — SmartUtilities
 
+Smart Utilities uses the existing UE4SS `Mods/shared` directory. If the state journal path is unavailable, close the game, check the directory and its permissions, and restore access before reloading. Preserve all journals and backups. Never remove the directory to simulate a failure in a live installation.
+
 The [shared procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/LIVE_TESTS.md) covers setting up UEBridge 1.2.0, starting an isolated session with `launch`, opening the `view` window, driving save copies, and stopping with `quit`. Keep that procedure in the shared guide.
 
 This guide covers the scenarios, autosave probe, and observations specific to SmartUtilities.

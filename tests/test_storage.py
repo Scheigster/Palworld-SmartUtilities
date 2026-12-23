@@ -272,6 +272,31 @@ def test_storage_migrates_backup_only_and_preserves_corrupt_legacy(lua, tmp_path
     assert (shared / "SmartUtilities_tools-abc.json").read_text() == "{corrupt"
 
 
+def test_missing_shared_directory_never_launches_processes_or_changes_slots(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    inventory(lua)
+    shared = tmp_path / "shared"
+    shared.rmdir()
+    backup = scripts.parent / "state_store.json.bak"
+    backup.write_text("{}")
+    lua.execute("""
+        launches, warnings = 0, 0
+        os.execute = function() launches = launches + 1 return nil, "exit", 1 end
+        print = function(line)
+            if line:find("journal unavailable", 1, true) then warnings = warnings + 1 end
+        end
+        party:Get(5).pal, box:Get(0).pal = wolf, nil
+        dofile(...)
+        timers[900]()
+        pc.bShowMouseCursor = true
+        for i = 1, 12 do timers[900]() end
+    """, (scripts / "main.lua").as_posix())
+    assert lua.globals().launches == 0
+    assert lua.globals().warnings == 1
+    assert not shared.exists() and backup.read_text() == "{}"
+    lua.execute("assert(party:Get(5).pal == wolf and box:Get(0):IsEmpty() and loadout:Num() == 6)")
+
+
 def test_storage_preserves_legacy_file_when_shared_dir_is_blocked(lua, tmp_path):
     start(lua, tmp_path)
     inventory(lua)
@@ -303,7 +328,6 @@ def test_end_to_end_migration_for_state_and_tool_journals(lua, tmp_path):
     inventory(lua)
     mod_dir = tmp_path / "SmartUtilities"
     shared = tmp_path / "shared"
-    shared.rmdir()
     state_legacy = mod_dir / "state_store.json"
     state_legacy.write_text(json.dumps({
         "a" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "8-1-2-3"}}}

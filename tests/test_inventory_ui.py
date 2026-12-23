@@ -512,6 +512,30 @@ def test_quick_equip_swaps_again_without_leaving_the_bag_button(lua, tmp_path, g
     """, gamepad)
 
 
+def test_controller_polling_never_recreates_missing_shared_directory(lua, tmp_path):
+    native_buttons(lua, tmp_path)
+    shared = tmp_path / "shared"
+    shared.rename(tmp_path / "offline")
+    lua.execute("""
+        local find = FindFirstOf
+        local hud = obj({IsAnyOverlayUIActive=function() return true end})
+        function FindFirstOf(name)
+            if name == "PalHUDService" then return hud end
+            return find(name)
+        end
+        require("SLib.input").gamepad = function() return true end
+        pc.bShowMouseCursor = false
+        local launches, warnings = 0, 0
+        os.execute = function() launches = launches + 1 return nil, "exit", 1 end
+        print = function(line)
+            if line:find("Inventory hidden", 1, true) then warnings = warnings + 1 end
+        end
+        for i = 1, 12 do timers[150]() end
+        assert(launches == 0 and warnings == 1 and swaps == 0)
+    """)
+    assert not shared.exists()
+
+
 def test_controller_quick_equip_and_remove_use_the_utility_slot(lua, tmp_path):
     native_buttons(lua, tmp_path)
     lua.execute("""
