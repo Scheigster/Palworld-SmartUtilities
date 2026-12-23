@@ -9,13 +9,17 @@ local suggestion = {}
 local moving_skip, idle_skip, menu_skip = 8, 12, 8
 -- Scans between two reads of the loadout for the same resource.
 local loadout_scans = 3
+-- Neighbours compete in degrees away from the camera. Trunks are tall, so height counts less.
+local pitch_weight = 0.25
+local degrees_per_cm = 0.02
+local switch_degrees = 4
 
 local tracker = require("SLib.targets").new({
     same = resource.same,
     grace = 0.4,
     delay = 0.2,
     challenge = function(current, best)
-        return current.distance > resource.reach_cm or best.score > current.score * 1.25
+        return current.distance > resource.reach_cm or best.score > current.score + switch_degrees
     end,
 })
 -- Leave the first sample to the native sphere gauge binding.
@@ -36,35 +40,38 @@ function suggestion.reset()
     prompt.reset()
 end
 
-local function alignment(from, to, yaw, pitch)
-    local x, y = to.X - from.X, to.Y - from.Y
-    local z = pitch and to.Z - from.Z or 0
-    local length = math.sqrt(x * x + y * y + z * z)
+local function facing(player, yaw, point)
+    local x, y = point.X - player.X, point.Y - player.Y
+    local length = math.sqrt(x * x + y * y)
     if length < 1 then
         return 1
     end
-    local forward = x * math.cos(yaw) + y * math.sin(yaw)
-    if pitch then
-        forward = forward * math.cos(pitch) + z * math.sin(pitch)
-    end
-    return forward / length
+    yaw = math.rad(yaw)
+    return (x * math.cos(yaw) + y * math.sin(yaw)) / length
 end
 
+local function off_camera(camera, rotation, point)
+    local x, y, z = point.X - camera.X, point.Y - camera.Y, point.Z - camera.Z
+    local yaw = math.deg(math.atan(y, x)) - rotation.Yaw
+    local pitch = math.deg(math.atan(z, math.sqrt(x * x + y * y))) - rotation.Pitch
+    yaw, pitch = (yaw + 180) % 360 - 180, (pitch + 180) % 360 - 180
+    return math.abs(yaw) + pitch_weight * math.abs(pitch)
+end
+
+-- The body decides which resources qualify, so turning away leaves the key to the mount.
+-- The camera only ranks the ones that do.
 local function rate(item, view, same)
     local distance = resource.distance(view.player, item.point)
-    local facing = alignment(view.player, item.point, math.rad(view.yaw))
     local half_angle = distance <= 200 and 120 or distance <= 350 and 90 or 60
     if same then
         half_angle = half_angle + 15
     end
     if
         distance > (same and resource.retain_cm or resource.reach_cm)
-        or facing + 1e-6 < math.cos(math.rad(half_angle))
+        or facing(view.player, view.yaw, item.point) + 1e-6 < math.cos(math.rad(half_angle))
     then
         return
     end
-    local rotation = view.rotation
-    local looking = alignment(view.camera, item.point, math.rad(rotation.Yaw), math.rad(rotation.Pitch))
     return {
         id = item.id,
         key = item.key,
@@ -72,10 +79,7 @@ local function rate(item, view, same)
         point = item.point,
         kind = item.kind,
         distance = distance,
-        score = 0.55 * (1 - distance / resource.scan_cm)
-            + 0.25 * math.max(0, facing)
-            + 0.10 * math.max(0, looking)
-            + (same and 0.10 or 0),
+        score = -off_camera(view.camera, view.rotation, item.point) - degrees_per_cm * distance,
         actionable = distance <= resource.reach_cm,
     }
 end
@@ -106,10 +110,11 @@ local function nearby(ctx, view, report, aim)
         end
         if report then
             report(
-                "Nearby candidate: id=%s kind=%s distance=%.0f cm status=%s trace=%s actor=%s component=%s",
+                "Nearby candidate: id=%s kind=%s distance=%.0f cm score=%s status=%s trace=%s actor=%s component=%s",
                 tostring(item.key or item.id),
                 item.kind,
                 resource.distance(view.player, item.point),
+                rating and string.format("%.1f", rating.score) or "-",
                 status,
                 sight,
                 item.actor_class or "-",
