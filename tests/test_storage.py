@@ -4,7 +4,7 @@ import pytest
 
 from conftest import require_mod
 from test_pickaxe import inventory, start
-from test_session import setup_host
+from fake_engine import setup_host
 
 
 OTHER_WORLD = {"b" * 32: {"0-0-0-1": {"base": 5, "slots": {"ground_mount": "18-1-2-3"}}}}

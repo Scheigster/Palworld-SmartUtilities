@@ -38,11 +38,7 @@ def setup_grapple(lua, tmp_path, *, full=True, contextual=False, direct=False):
         weapon=shooter:GetHasWeapon()
         module=obj({ActionCharacter=pc.Pawn,GrapplingGunState=0})
         function module:IsGrapplingAction() return self.GrapplingGunState~=0 end
-        local find=FindAllOf
-        function FindAllOf(name)
-            if name=="PalGrapplingGunModule" then return {module} end
-            return find(name)
-        end
+        objects.set("PalGrapplingGunModule",module)
         function begin_hold()
             keys.LeftAlt=true sample()
             assert(starts==ends)
@@ -178,7 +174,7 @@ def test_native_click_waits_for_cable_and_pull_then_stows_once(lua, tmp_path, re
 def test_missed_click_without_module_never_leaves_a_loan(lua, tmp_path):
     setup_grapple(lua, tmp_path)
     lua.execute("""
-        module=nil
+        objects.set("PalGrapplingGunModule")
         hold()
         keys.LeftMouseButton=true
         keys.LeftAlt=false

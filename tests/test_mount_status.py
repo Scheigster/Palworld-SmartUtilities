@@ -1,4 +1,5 @@
-from test_session import setup_host, setup_palbox
+from fake_engine import setup_host
+from test_session import setup_palbox
 
 
 def test_vitals_use_buffed_hp_and_keep_missing_readings_unknown(lua, tmp_path):

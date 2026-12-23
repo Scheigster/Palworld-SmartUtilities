@@ -1,5 +1,5 @@
 import pytest
-from test_session import setup_host
+from fake_engine import setup_host
 
 
 def test_import_migrates_legacy_bindings_and_unlocks(lua):

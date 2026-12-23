@@ -1,6 +1,7 @@
 import pytest
 from conftest import SCRIPTS_DIR
-from test_session import setup_host, setup_worker_camp
+from fake_engine import setup_host
+from test_session import setup_worker_camp
 
 
 def test_picker_reads_swim_dash_and_rank_specific_glider_speed(lua, tmp_path):

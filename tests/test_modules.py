@@ -1,7 +1,8 @@
 import pytest
 
 from test_pickaxe import inventory, ready
-from test_session import setup_host, setup_palbox
+from fake_engine import setup_host
+from test_session import setup_palbox
 
 
 @pytest.mark.parametrize("pals,tools", [(False, False), (False, True), (True, False)])

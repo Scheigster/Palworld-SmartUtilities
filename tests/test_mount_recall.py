@@ -1,5 +1,5 @@
 import pytest
-from test_session import setup_host
+from fake_engine import setup_host
 
 
 def setup_recall(lua, tmp_path, *, hook_available=True, direct=False):
@@ -22,7 +22,7 @@ def setup_recall(lua, tmp_path, *, hook_available=True, direct=False):
         end
         function tap()
             press_alt()
-            if timers[300] then timers[300]() end
+            if timers[300] then clock.advance(300) end
         end
         function chord(key)
             keys.LeftAlt,keys[key]=true,true
@@ -31,15 +31,14 @@ def setup_recall(lua, tmp_path, *, hook_available=True, direct=False):
             sample()
         end
         function advance()
-            local callback=assert(timers[50])
-            timers[50]=nil
-            callback()
+            assert(timers[50])
+            clock.advance(50)
         end
     """)
     enable_mount_actions(lua)
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
     lua.execute("""
-        timers[900]()
+        clock.advance(900)
         party:Get(5).pal,box:Get(0).pal=wolf,nil
         anubis=pal(9,"Anubis")
         party:Get(2).pal=anubis
@@ -158,11 +157,11 @@ def test_cancelled_gesture_does_not_affect_later_vanilla_returns(lua, tmp_path, 
 @pytest.mark.parametrize("change", ["before_load_map()", "active=5", "active=2", 'party:Get(5).pal=pal(10,"Garm")'])
 def test_pending_ground_summon_cannot_summon_or_recall_a_replacement(lua, tmp_path, change):
     setup_recall(lua, tmp_path)
-    lua.execute("active=-1; tap()")
+    lua.execute("active=-1; press_alt()")
     lua.execute(change)
     lua.execute("""
         local before=active
-        timers[300]()
+        clock.advance(300)
         assert(gestures==0 and active==before and not forced)
     """)
 
@@ -460,17 +459,26 @@ def test_unavailable_animation_never_forces_a_switch(lua, tmp_path, hook_availab
     """)
 
 
-def test_expired_switch_releases_shortcuts_and_never_resumes(lua, tmp_path):
+@pytest.mark.parametrize("hook_expired", [False, True])
+def test_expired_switch_releases_shortcuts_and_never_resumes(lua, tmp_path, hook_expired):
+    lua.globals().hook_expired = hook_expired
     start_dismount(lua, tmp_path, switch=True)
     lua.execute("""
         riding,pc.Pawn=false,player
         hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
         advance()
         check_gesture()
-        for i=1,60 do advance() end
+        clock.advance(2950)
+        -- Both deadlines are 3 s. Replay the final poll first for the opposite ordering.
+        if hook_expired then advance() else
+            local last=timers[50]
+            timers[50]=nil
+            last()
+        end
         assert(not timers[50] and not forced and active==5)
         finish_return(mount,wolf)
-        assert(active==-1 and not riding)
+        assert(active==(hook_expired and 2 or -1) and not riding)
+        active=-1
         chord("One")
         assert(active==5)
     """)
@@ -591,13 +599,13 @@ def test_single_tap_waits_for_double_tap_in_every_terrain(lua, tmp_path, swimmin
         party:Get(7).pal=pal(13,"JetDragon")
         press_alt()
         assert(active==-1 and timers[300])
-        timers[300]()
+        clock.advance(300)
         assert(active==expected)
         timers[50]()
         active,riding=-1,false
         press_alt()
         press_alt()
-        timers[300]()
+        clock.advance(300)
         assert(active==7)
     """)
 
@@ -610,7 +618,7 @@ def test_second_press_reserves_flight_even_with_grapple_disabled(lua, tmp_path):
         party:Get(7).pal=pal(13,"JetDragon")
         press_alt()
         keys.LeftAlt=true sample()
-        timers[300]()
+        clock.advance(300)
         assert(active==-1)
         keys.LeftAlt=false sample()
         assert(active==7)
@@ -622,7 +630,7 @@ def test_empty_ground_slot_never_falls_back_to_flight_on_single_tap(lua, tmp_pat
     lua.execute("""
         party:Get(5).pal,party:Get(7).pal,active=nil,pal(13,"JetDragon"),-1
         press_alt()
-        timers[300]()
+        clock.advance(300)
         assert(active==-1)
         press_alt()
         press_alt()
@@ -660,7 +668,7 @@ def test_double_alt_switches_after_native_return(lua, tmp_path, source, mounted,
         press_alt()
         assert(not animated and gestures==0 and timers[300])
         keys.LeftAlt=true sample()
-        timers[300]()
+        clock.advance(300)
         assert(not animated and gestures==0)
         keys.LeftAlt=false sample()
         if mounted then
@@ -688,7 +696,7 @@ def test_pending_recall_cancels_when_context_changes(lua, tmp_path, change, doub
     lua.execute(change)
     if double:
         lua.execute("press_alt()")
-    lua.execute("timers[300](); assert(gestures==0 and not forced and active~=7)")
+    lua.execute("clock.advance(300); assert(gestures==0 and not forced and active~=7)")
 
 
 @pytest.mark.parametrize("destination", ["nil", 'mount_pal(12,"Garm")'])
@@ -700,7 +708,7 @@ def test_double_alt_rejects_unavailable_flight_before_dismount(lua, tmp_path, de
         function rider:GetOff() dismounted=true return true end
         riding=true
         press_alt() press_alt()
-        timers[300]()
+        clock.advance(300)
         assert(not dismounted and riding and active==5 and gestures==0 and not forced)
     """)
 
@@ -712,7 +720,7 @@ def test_double_alt_on_flying_mount_only_recalls_once(lua, tmp_path):
         press_alt() press_alt()
         assert(gestures==1 and gesture.slot==7)
         finish_return(gesture.target,party:Get(7).pal)
-        timers[300]()
+        clock.advance(300)
         assert(active==-1 and gestures==1 and not timers[50])
     """)
 

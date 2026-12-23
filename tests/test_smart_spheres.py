@@ -1,6 +1,6 @@
 import pytest
 
-from test_session import setup_host
+from fake_engine import setup_host
 
 
 def test_sphere_selector_picks_cheapest_above_target_or_strongest_in_stock(lua):

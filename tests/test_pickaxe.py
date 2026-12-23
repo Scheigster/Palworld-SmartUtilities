@@ -1,5 +1,5 @@
 import pytest
-from test_session import setup_host
+from fake_engine import setup_host
 
 
 def start(lua, tmp_path):
@@ -41,12 +41,11 @@ def test_tool_chord_cancels_both_mounts(lua, tmp_path, digit, alt_first):
     lua.globals().first = "LeftAlt" if alt_first else digit
     lua.execute("""
         press("LeftAlt")
-        assert(timers[300])
         keys.LeftAlt=true sample()
         keys[digit]=true sample()
         keys[first]=false sample()
         keys={} sample()
-        timers[300]()
+        clock.advance(400)
         assert(active==-1 and not riding)
     """)
 

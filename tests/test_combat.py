@@ -1,4 +1,4 @@
-from test_session import setup_host
+from fake_engine import setup_host
 
 
 def test_independent_protections_on_existing_and_new_profiles(lua):
