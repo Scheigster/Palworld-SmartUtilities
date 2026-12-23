@@ -10,4 +10,10 @@ function log.debug(fmt, ...)
     end
 end
 
+function log.mount_time(stage, started, finished)
+    if started then
+        log.write("Mount timing %s=%.0f ms", stage, ((finished or os.clock()) - started) * 1000)
+    end
+end
+
 return log

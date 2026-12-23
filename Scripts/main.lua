@@ -402,14 +402,15 @@ local function watch_mount(ticket, attempts, step)
 end
 
 local function mount_target(ctx, key, expected)
-    local state = adapter.snapshot(ctx, false)
+    local started = cfg.debug and os.clock()
+    local state, pal = adapter.mount_state(ctx, key, cfg)
+    logging.mount_time("party", started)
     if not state then
         return notify("invalid")
     end
-    local pal = manager.find(state.party, slots.index(key, base))
     local reason = manager.validate(key, pal, cfg, state, true)
-    if reason then
-        return notify(reason)
+    if reason or not pal then
+        return notify(reason or "empty")
     end
     if expected and pal.stable_id ~= expected then
         return notify("failed")
@@ -431,23 +432,7 @@ local function summon_mount(ctx, index, id, ticket)
         ticket = { scope = sessions.capture(ctx, "holder_id") }
     end
     watch_mount(ticket, 30, function(fresh)
-        local now = adapter.movement(fresh)
-        if now.riding ~= false then
-            return
-        end
-        if now.spawned == -1 then
-            return "wait"
-        end
-        if now.spawned ~= index then
-            return
-        end
-        local deployed = adapter.deployed_mount(fresh, base)
-        if not deployed then
-            return "wait"
-        end
-        if deployed.stable_id == id and cfg.auto_mount then
-            return adapter.try_ride(fresh, index, id)
-        end
+        return adapter.try_ride(fresh, index, id, cfg.auto_mount)
     end)
 end
 
@@ -1389,8 +1374,17 @@ local function pad_context()
     end
 end
 
-local function pad_unchanged(pc, ctx)
-    return pad_available() and adapter.same_pawn(pc, ctx) and not shortcut_block(ctx, true)
+-- The last session poll can veto a gesture. Only a fresh pad_context can authorize it.
+local function stick_allowed(pc, pressed)
+    local started = pressed and cfg.debug and os.clock()
+    local allowed = mount_ctx
+        and pad_available()
+        and adapter.same_pawn(pc, mount_ctx)
+        and not shortcut_block(mount_ctx, not pressed)
+    if started then
+        logging.mount_time("LS", started)
+    end
+    return allowed
 end
 
 local function pad_target(ctx, state)
@@ -1401,7 +1395,7 @@ local function sample_pad()
     if operation and pad.press and pad.press.stowing and shortcuts.held(input_pc, "Gamepad_FaceButton_Top") then
         return
     end
-    local action, press = pad:sample(input_pc, cfg, pad_context, pad_unchanged, pad_target, lang)
+    local action, press = pad:sample(input_pc, cfg, pad_context, stick_allowed, pad_target, lang)
     if not action then
         return
     end

@@ -63,13 +63,17 @@ function classifier.accepts(pal, key, cfg)
     return flag ~= nil and (profile[flag] == true or pal[flag] == true)
 end
 
-function classifier.missing_saddle(pal, owned, cfg)
+function classifier.saddle(pal, cfg)
     local id, profile = identity(pal, cfg)
     if profile.primary == "glider" or profile.saddle == false then
         return nil
     end
-    local gear = profile.saddle or pal.saddle or ("SkillUnlock_" .. id)
-    if owned[gear] ~= true and owned[gear:lower()] ~= true then
+    return profile.saddle or pal.saddle or ("SkillUnlock_" .. id)
+end
+
+function classifier.missing_saddle(pal, owned, cfg)
+    local gear = classifier.saddle(pal, cfg)
+    if gear and owned[gear] ~= true and owned[gear:lower()] ~= true then
         return gear
     end
 end

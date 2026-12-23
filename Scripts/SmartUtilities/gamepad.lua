@@ -254,13 +254,11 @@ function pad:reset()
 end
 
 function pad:drop_stick(neutral)
-    self.stick, self.stick_ctx, self.down_at = nil, nil, nil
+    self.stick, self.down_at = nil, nil
     self.neutral = neutral
 end
 
--- A full context searches every Unreal object. Pay for it on each press only.
--- The caller reads another one before acting.
-function pad:sample_stick(pc, context, unchanged)
+function pad:sample_stick(pc, allowed)
     local ls = shortcuts.held(pc, "Gamepad_LeftThumbstick")
     if ls == nil then
         return self:reset()
@@ -274,20 +272,13 @@ function pad:sample_stick(pc, context, unchanged)
         return
     end
     local now = input.frame_ms(pc)
-    local ctx = self.stick_ctx
-    if now and (not self.stick or quick or (ls and not self.down_at)) then
-        ctx = context()
-    elseif not now or not unchanged(pc, ctx) then
-        ctx = nil
-    end
-    if not ctx then
+    local pressed = not self.stick or quick or (ls and not self.down_at)
+    if not now or not allowed(pc, pressed) then
         return self:drop_stick(false)
     end
-    self.stick_ctx = ctx
     local mode = input.dash_hold()
     if not self.stick then
         if not self.neutral or mode == nil then
-            self.stick_ctx = nil
             return
         end
         self.stick, self.mode, self.down_at = gestures.button(limits), mode, nil
@@ -336,7 +327,7 @@ function pad:guide(pc, cfg, context, grapple, lang)
     ui.hide()
 end
 
-function pad:sample(pc, cfg, context, unchanged, target, lang)
+function pad:sample(pc, cfg, context, stick_allowed, target, lang)
     local press = self.press
     local y = shortcuts.held(pc, "Gamepad_FaceButton_Top")
     self.lt = shortcuts.held(pc, "Gamepad_LeftTrigger")
@@ -483,7 +474,7 @@ function pad:sample(pc, cfg, context, unchanged, target, lang)
     end
     self.y_ready = not y
     if cfg.utility_pals then
-        return self:sample_stick(pc, context, unchanged)
+        return self:sample_stick(pc, stick_allowed)
     end
 end
 

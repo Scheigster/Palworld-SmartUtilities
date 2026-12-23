@@ -148,8 +148,6 @@ Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return camp:GetW
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return check:GetInsideBaseCampModel()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return cls:GetFullName()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return comp:GetStaticMesh()
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return container.ItemSlotArray
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return container:GetItemSlotArray()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return ctx.holder:GetOtomoIndividualHandle(selected)
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return cur:GetFullName()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return data.Durability

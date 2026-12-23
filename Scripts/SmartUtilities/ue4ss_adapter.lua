@@ -1,7 +1,8 @@
 local logic = require("SmartUtilities.slot_manager")
 local classifier = require("SmartUtilities.pal_classifier")
 local slots = require("SmartUtilities.slot_definitions")
-local report_error = require("SmartUtilities.log").write
+local logging = require("SmartUtilities.log")
+local report_error = logging.write
 local context = require("SLib.context")
 local sessions = require("SLib.session")
 local inventory = require("SLib.inventory")
@@ -1197,7 +1198,7 @@ function adapter.tool_texture(image, name)
     end
 end
 
-function adapter.essential_items(ctx)
+function adapter.essential_items(ctx, requested)
     local inv = ctx.inv_data
     local owned, out = {}, {}
     if not is_valid(inv) then
@@ -1223,7 +1224,16 @@ function adapter.essential_items(ctx)
             return inv:GetContainerFromInventoryType(kind)
         end)
     end
-    if is_valid(container) then
+    if container and is_valid(container) then
+        if requested then
+            local count = safe(function()
+                return container:GetItemStackCount(FName(requested))
+            end)
+            if type(count) == "number" and count >= 0 then
+                owned[requested] = count > 0
+                return owned
+            end
+        end
         local items = safe(function()
             return container:GetItemSlotArray()
         end) or safe(function()
@@ -1648,11 +1658,8 @@ function adapter.party_unchanged(ctx, state)
     end)
 end
 
-function adapter.snapshot(ctx, with_box, picker_key)
-    local state = adapter.progression(ctx)
-    local enrich = describer()
-    state.arena = adapter.is_in_arena()
-    state.party, state.box, state.occupied = {}, {}, {}
+local function read_party(ctx, state, enrich)
+    state.party = {}
     state.size = safe(function()
         return ctx.otomo_container:Num()
     end)
@@ -1668,10 +1675,43 @@ function adapter.snapshot(ctx, with_box, picker_key)
             return nil
         end
         if pal then
-            enrich(pal)
+            if enrich then
+                enrich(pal)
+            end
             state.party[#state.party + 1] = pal
         end
     end
+    return state
+end
+
+-- Keep the full party for duplicate IDs and mount switches. Only the requested
+-- Pal needs a saddle check or a fallback to its Blueprint and live movement.
+function adapter.mount_state(ctx, key, cfg)
+    local state = read_party(ctx, adapter.progression(ctx, cfg.progression))
+    if not state then
+        return
+    end
+    local pal = logic.find(state.party, slots.index(key, cfg.base_party_size))
+    if pal then
+        if not classifier.accepts(pal, key, cfg) then
+            describer()(pal)
+        end
+        local gear = cfg.require_saddle and classifier.saddle(pal, cfg)
+        if gear then
+            state.owned = adapter.essential_items(ctx, gear)
+        end
+    end
+    return state, pal
+end
+
+function adapter.snapshot(ctx, with_box, picker_key)
+    local enrich = describer()
+    local state = read_party(ctx, adapter.progression(ctx), enrich)
+    if not state then
+        return nil
+    end
+    state.arena = adapter.is_in_arena()
+    state.box, state.occupied = {}, {}
     if with_box then
         state.box_complete = true
         local travel = picker_key and travel_reader(picker_key)
@@ -1738,26 +1778,30 @@ function adapter.mount_candidate(ctx, key, base)
     return pal
 end
 
-function adapter.deployed_mount(ctx, base)
-    local index = spawned_slot(ctx.holder)
-    if not slots.mount_at(index, base) or not adapter.layout_matches(ctx, base) then
-        return
-    end
+local function deployed_at(ctx, index)
     local _, pal = inspect(ctx.otomo_container, index)
     if not pal or pal.dead then
         return
     end
-    local actor = ue.address(safe(function()
+    local actor = safe(function()
         return pal.handle:TryGetIndividualActor()
-    end))
+    end)
+    local address = ue.address(actor)
     if
-        actor
-        and actor
+        address
+        and address
             == ue.address(safe(function()
                 return ctx.holder:TryGetOtomoActorBySlotIndex(index)
             end))
     then
-        return pal
+        return pal, actor
+    end
+end
+
+function adapter.deployed_mount(ctx, base)
+    local index = spawned_slot(ctx.holder)
+    if slots.mount_at(index, base) and adapter.layout_matches(ctx, base) then
+        return deployed_at(ctx, index)
     end
 end
 
@@ -1768,13 +1812,11 @@ function adapter.mount_transition(ctx, previous, base)
     if not rider or not previous or not ctx.pawn_id then
         return false
     end
-    local mount = adapter.deployed_mount(ctx, base)
+    local mount, deployed = adapter.deployed_mount(ctx, base)
     if not mount then
         return false
     end
-    local actor = ue.address(safe(function()
-        return mount.handle:TryGetIndividualActor()
-    end))
+    local actor = ue.address(deployed)
     local riding = is_player_riding(ctx)
     if riding then
         return previous == rider and ctx.pawn_id == actor
@@ -2284,6 +2326,7 @@ function adapter.recall(ctx, base, dismount, spawned, recall_combat)
 end
 
 function adapter.summon(ctx, index, base)
+    local started = logging.verbose and os.clock()
     local holder, pc = ctx.holder, ctx.pc
     local restore = selected_slot(holder) or 0
     if restore < 0 or restore >= base then
@@ -2294,34 +2337,56 @@ function adapter.summon(ctx, index, base)
             holder:SpawnOtomo(index)
         end)
     end
+    local activating, activated
     local ok = pcall(function()
         pc:SetOtomoSlot(index)
         if holder:GetSelectedOtomoID() ~= index then
             error("Selection refused")
         end
+        activating = logging.verbose and os.clock()
         pc:ActivateCurrentOtomoNearThePlayer()
+        activated = logging.verbose and os.clock()
     end)
     pcall(function()
         pc:SetOtomoSlot(restore)
     end)
+    if activated then
+        logging.mount_time("summon", started)
+        logging.mount_time("activate", activating, activated)
+    end
     return ok
 end
 
-function adapter.try_ride(ctx, index, id)
-    if is_player_riding(ctx) ~= false or not adapter.same_deployed_pal(ctx, index, id) then
+function adapter.try_ride(ctx, index, id, auto_mount)
+    if is_player_riding(ctx) ~= false then
+        return
+    end
+    local spawned = spawned_slot(ctx.holder)
+    if spawned == -1 then
+        return "wait"
+    end
+    if spawned ~= index then
+        return
+    end
+    local pal, actor = deployed_at(ctx, index)
+    if not pal then
+        return "wait"
+    end
+    if pal.stable_id ~= id or not auto_mount then
         return
     end
     if not is_valid(ctx.rider_comp) then
         return "wait"
     end
-    local actor = otomo_actor(ctx, index)
     local marker = component(actor, "PalRideMarkerComponent")
     if not is_valid(marker) then
         return "wait"
     end
+    local started = logging.verbose and os.clock()
     pcall(function()
         ctx.rider_comp:Ride(marker, false)
     end)
+    logging.mount_time("ride", started)
 end
 
 local pressed = inventory.pressed

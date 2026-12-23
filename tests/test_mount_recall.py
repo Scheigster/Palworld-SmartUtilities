@@ -736,11 +736,58 @@ def start_summon(lua, tmp_path, *, auto_mount=True):
     """)
 
 
+@pytest.mark.parametrize("native_count", [True, False])
+def test_summon_and_flight_hint_check_only_the_required_saddle_when_possible(lua, tmp_path, native_count):
+    scripts = setup_host(lua, tmp_path)
+    lua.execute('require("config").require_saddle=true')
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua'); timers[900]()")
+    lua.globals().native_count = native_count
+    lua.execute("""
+        local scans,owned=0,{}
+        local bag=obj({ItemSlotArray={ForEach=function(_,visit)
+            scans=scans+1
+            for id in pairs(owned) do
+                visit(1,obj({GetStackCount=function() return 1 end,
+                    GetItemId=function() return {StaticId=id} end}))
+            end
+        end}})
+        if native_count then
+            function bag:GetItemStackCount(id) return owned[id] or 0 end
+        end
+        function pc.PlayerState:GetInventoryData()
+            return obj({GetContainerFromInventoryType=function() return bag end})
+        end
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        party:Get(7).pal=pal(12,"JetDragon")
+        owned.SkillUnlock_JetDragon=1
+        bindings[72]()
+        assert(active==-1, "flight saddle must not unlock ground")
+        owned.SkillUnlock_Garm=1
+        bindings[72]()
+        assert(active==5)
+        local function hint()
+            local ctx=require("SmartUtilities.ue4ss_adapter").get_context()
+            local cfg={base_party_size=5,progression="free",require_saddle=true}
+            return require("SmartUtilities.deployed_hud").target(ctx,cfg).double
+        end
+        assert(hint())
+        owned.SkillUnlock_JetDragon=nil
+        assert(not hint())
+        assert(not native_count or scans==0, "enumerated the essential inventory "..scans.." times")
+    """)
+
+
 def test_summon_mounts_as_soon_as_the_pal_is_ready(lua, tmp_path):
     start_summon(lua, tmp_path)
     lua.execute("""
         chord("One")
         assert(active==5 and rides==0 and not timers[350])
+        local reads=0
+        local other=obj({GetComponentByClass=function() return obj({}) end})
+        function holder:TryGetOtomoActorBySlotIndex()
+            reads=reads+1
+            return reads==1 and ready or other
+        end
         advance()
         assert(rides==1 and ridden==marker and summons==1 and not timers[50])
     """)

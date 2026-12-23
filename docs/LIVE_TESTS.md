@@ -23,6 +23,9 @@ UE4SS 4.0.0 finds objects through Unreal's hash tables. When its startup self-te
 - At the same camera, record idle, single click, double click and a two-second hold on LS for the reference and the candidate, in both sprint settings. Compare frame times during the gesture with idle. Repeat with keyboard sprint, then with Smart Utilities disabled: starting a sprint can drop a long frame without the mod.
 - Open chat, the build menu and the pause menu during a click and between two clicks. Expect no mount action after closing them.
 - Summon ground, water and flying mounts on foot and after a recall. Record the time from summon to riding. The player must end up in the saddle once, without a second Pal. With auto-mount off, the next shortcut must work at once.
+- Compare LS with the direct mount shortcut and a vanilla summon at the same location. Mark the press, first deployed slot and first riding sample separately. With a full Essential inventory, check the exact saddle for both the requested mount and the flight hint. A missing saddle must block the corresponding action.
+
+For attribution, enable `config.debug` in a test deployment and filter the UE4SS log for `Mount timing`. The values cover synchronous calls in milliseconds. `LS` measures the press checks, `party` reads the party and saddle, `summon` includes spawn, selection, activation and selection restore, and `ride` measures the native ride call. `activate` is part of `summon`. Compare these with the frame gaps above. They exclude the gesture window, timer waits and subsequent engine frames. Repeat with debug off to check for logging overhead.
 
 ## Party persistence
 

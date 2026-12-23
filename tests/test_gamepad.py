@@ -77,18 +77,38 @@ def count_contexts(lua):
     """)
 
 
+def test_debug_separates_stick_checks_from_native_summon_and_ride(lua, tmp_path):
+    lua.execute('require("config").debug=true')
+    start_stick(lua, tmp_path, False)
+    lua.execute("""
+        local messages={}
+        print=function(msg) messages[#messages+1]=msg end
+        local activate=pc.ActivateCurrentOtomoNearThePlayer
+        function pc:ActivateCurrentOtomoNearThePlayer() lag=74 activate(self) end
+        local rider=pc.Pawn:GetComponentByClass()
+        function rider:Ride() lag=lag+21 riding=true end
+        frames(400,true)
+        timers[50]()
+        local trace=table.concat(messages)
+        assert(trace:find("Mount timing LS",1,true),trace)
+        assert(trace:find("activate=74 ms",1,true),trace)
+        assert(trace:find("ride=21 ms",1,true),trace)
+        assert(active==5 and riding)
+    """)
+
+
 @pytest.mark.parametrize(
     "hold,gesture,checks,slot",
     [
-        (True, "frames(96,true) frames(400,false)", 2, 5),
-        (True, "frames(96,true) frames(96,false) frames(96,true) frames(32,false)", 3, 7),
-        (False, "frames(96,true) frames(96,false) frames(96,true) frames(32,false)", 3, 7),
-        (False, "frames(400,true) frames(32,false)", 2, 5),
-        (True, "frames(2000,true) frames(400,false)", 1, -1),
-        (False, "frames(96,true) frames(400,false)", 1, -1),
+        (True, "frames(96,true) frames(400,false)", 1, 5),
+        (True, "frames(96,true) frames(96,false) frames(96,true) frames(32,false)", 1, 7),
+        (False, "frames(96,true) frames(96,false) frames(96,true) frames(32,false)", 1, 7),
+        (False, "frames(400,true) frames(32,false)", 1, 5),
+        (True, "frames(2000,true) frames(400,false)", 0, -1),
+        (False, "frames(96,true) frames(400,false)", 0, -1),
     ],
 )
-def test_stick_rebuilds_the_context_only_on_a_press_and_before_acting(lua, tmp_path, hold, gesture, checks, slot):
+def test_stick_rebuilds_the_context_only_before_acting(lua, tmp_path, hold, gesture, checks, slot):
     start_stick(lua, tmp_path, hold)
     count_contexts(lua)
     lua.execute(gesture)
@@ -122,12 +142,14 @@ def test_stick_drops_a_gesture_interrupted_between_full_checks(lua, tmp_path, do
     """)
 
 
+@pytest.mark.parametrize("on_press", [True, False])
 @pytest.mark.parametrize("name", ["EditableText", "BP_PalArenaWorldSubsystem_C", "PalHUDService"])
-def test_stick_checks_chat_arena_and_overlays_before_acting(lua, tmp_path, name):
+def test_stick_checks_chat_arena_and_overlays(lua, tmp_path, name, on_press):
     start_stick(lua, tmp_path, True)
     lua.globals().name = name
+    lua.globals().on_press = on_press
     lua.execute("""
-        frames(96,true) frames(96,false)
+        if not on_press then frames(96,true) frames(96,false) end
         local all,first=FindAllOf,FindFirstOf
         local function yes() return true end
         function FindAllOf(n)
@@ -139,6 +161,11 @@ def test_stick_checks_chat_arena_and_overlays_before_acting(lua, tmp_path, name)
             local battle=obj({GetFullName=function() return "BP_ArenaSequence_InBattle_C" end})
             local sequencer=obj({GetCurrentSequence=function() return battle end})
             return obj({IsAnyOverlayUIActive=yes,GetLocalPlayerSequencer=function() return sequencer end})
+        end
+        if on_press then
+            stick(16,true)
+            FindAllOf,FindFirstOf=all,first
+            frames(80,true)
         end
         frames(480,false)
         assert(active==-1)

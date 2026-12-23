@@ -18,10 +18,10 @@ local function flight_target(ctx, cfg, key, base)
     end
     -- The session poll replaces ctx. Avoid a full party and saddle scan on every HUD update.
     if ctx.flight_candidate ~= pal.stable_id then
-        local state = adapter.snapshot(ctx, false)
-        local target = state and manager.find(state.party, pal.slot_index)
+        local state, target = adapter.mount_state(ctx, key, cfg)
         ctx.flight_available = target
             and target.stable_id == pal.stable_id
+            and not (cfg.block_in_arena and adapter.is_in_arena())
             and not manager.validate(key, target, cfg, state, true)
         ctx.flight_candidate = pal.stable_id
     end
