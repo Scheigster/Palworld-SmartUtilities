@@ -249,6 +249,8 @@ def test_host_rides_then_restores_from_active_mirror(lua, tmp_path, debug_unlock
         timers[50]()
         assert(active==5 and riding and selected==2)
         bindings["71:1"]()
+        assert(active==5 and riding and gesture.slot==7)
+        timers[300]()
         timers[50]()
         assert(gesture.slot==5)
         finish_return(mount,wolf)
