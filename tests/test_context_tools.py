@@ -238,7 +238,7 @@ def test_fishing_prompt_before_draw_and_alt_release_equip_once(lua, tmp_path):
         assert(loadout:Get(index).item==rod and exchanges==1 and overlay.visibility==1)
         press("LeftAlt") settle()
         assert(loadout:Get(index).item==rod and exchanges==1 and timers[300])
-        timers[300]() timers[350]()
+        timers[300]() timers[50]()
         assert(riding and active==5 and loadout:Get(index).item==rod)
         press("LeftAlt") timers[300]() settle()
         assert(not riding and active==-1 and exchanges==1)
@@ -449,7 +449,7 @@ def test_disabled_setting_skips_traces_and_preserves_mount_and_chords(lua, tmp_p
     lua.execute("""
         target=tree
         for i=1,20 do sample() end
-        press("LeftAlt") timers[300]() timers[350]()
+        press("LeftAlt") timers[300]() timers[50]()
         assert(riding and active==5 and traces==0)
         press("LeftAlt") timers[300]()
         press("Two","LeftAlt") settle()
@@ -486,7 +486,7 @@ def test_pickups_walls_unverified_fish_hits_distant_rocks_and_decor_preserve_sma
         function check_mount(actor)
             target=actor
             timers[300]=nil
-            press("LeftAlt") assert(timers[300]) timers[300]() timers[350]()
+            press("LeftAlt") assert(timers[300]) timers[300]() timers[50]()
             assert(active==5 and riding)
             target=tree
             press("LeftAlt") timers[300]()
@@ -544,7 +544,7 @@ def test_remapped_smart_mount_keeps_manual_tools_only(lua, tmp_path):
         target=tree
         press("LeftAlt") settle()
         assert(traces==0 and index==1 and not timers[300])
-        bindings["71:1"]() timers[300]() timers[350]()
+        bindings["71:1"]() timers[300]() timers[50]()
         assert(riding and active==5 and traces==0)
     """)
 
@@ -597,7 +597,7 @@ def test_native_multicutter_suppresses_both_prompts_and_draws(lua, tmp_path):
             timers[300]=nil
             press("LeftAlt") settle()
             assert(not overlay and exchanges==0 and selections==0 and timers[300])
-            timers[300]() timers[350]()
+            timers[300]() timers[50]()
             assert(riding and active==5)
             press("LeftAlt") timers[300]() settle()
             assert(not riding and active==-1)
@@ -617,18 +617,18 @@ def test_held_pickaxe_releases_alt_for_single_and_double_tap_mounts(lua, tmp_pat
         timers[300]=nil
         press("LeftAlt")
         assert(timers[300])
-        timers[300]() timers[350]()
+        timers[300]() timers[50]()
         assert(riding and active==5 and loadout:Get(index).item==pick)
         press("LeftAlt") timers[300]()
         assert(not riding and active==-1)
 
         -- Double tap still summons the flying mount in front of the ore.
-        timers[300]=nil timers[350]=nil
+        timers[300]=nil timers[50]=nil
         press("LeftAlt")
         assert(timers[300])
         press("LeftAlt")
-        assert(timers[350])
-        timers[350]()
+        assert(timers[50])
+        timers[50]()
         assert(riding and active==7 and loadout:Get(index).item==pick)
         press("LeftAlt") timers[300]()
         assert(not riding and active==-1)
@@ -639,7 +639,7 @@ def test_held_pickaxe_releases_alt_for_single_and_double_tap_mounts(lua, tmp_pat
         target=nil
         keys.LeftAlt=false sample()
         assert(timers[300])
-        timers[300]() timers[350]()
+        timers[300]() timers[50]()
         assert(riding and active==5)
         press("LeftAlt") timers[300]()
         assert(not riding and active==-1)

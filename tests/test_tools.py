@@ -355,7 +355,7 @@ def test_scrolling_while_mounted_stows_axe_and_restores_displaced_weapon(lua, tm
         loadout:Get(4).item=displaced
         press("Three","LeftAlt") settle()
         assert(index==4 and loadout:Get(4).item==axe and loadout:Get(8).item==displaced)
-        press("LeftAlt") timers[300]() timers[350]()
+        press("LeftAlt") timers[300]() timers[50]()
         assert(riding and active==5)
         local rider = pc.Pawn
         function pc:GetDefaultPlayerCharacter() return rider end
@@ -378,7 +378,7 @@ def test_mount_restart_waits_for_selector_and_confirmed_rider_hand(lua, tmp_path
     lua.execute("""
         choose(7,4)
         press("Two","LeftAlt") settle()
-        press("LeftAlt") timers[300]() timers[350]()
+        press("LeftAlt") timers[300]() timers[50]()
         assert(riding)
         hooks["/Script/Engine.PlayerController:ClientRestart"]()
         local get_selector = pc.GetLoadoutSelectorComponent

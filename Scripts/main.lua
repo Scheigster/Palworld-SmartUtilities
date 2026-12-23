@@ -425,12 +425,10 @@ local function summon_mount(ctx, index, id, ticket)
         return notify("summon_failed")
     end
     if not ticket then
-        if cfg.auto_mount then
-            delayed(350, function(fresh)
-                adapter.try_ride(fresh, index, id)
-            end)
+        if not cfg.auto_mount then
+            return
         end
-        return
+        ticket = { scope = sessions.capture(ctx, "holder_id") }
     end
     watch_mount(ticket, 30, function(fresh)
         local now = adapter.movement(fresh)
