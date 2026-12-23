@@ -41,7 +41,7 @@ def test_playable_stick_calls_recalls_and_flies(lua, tmp_path, hold):
         end
         mount_gesture()
         assert(active==5 and not timers[300])
-        timers[350]()
+        timers[50]()
         assert(riding)
         mount_gesture()
         assert(active==-1 and not riding)
@@ -61,6 +61,96 @@ def test_stick_double_click_with_uneven_clicks(lua, tmp_path, hold, first, secon
         frames(second,true)
         frames(32,false)
         assert(active==7, "Air not summoned, slot="..active)
+    """)
+
+
+def count_contexts(lua):
+    lua.execute("""
+        contexts=0
+        local all=FindAllOf
+        function FindAllOf(name)
+            if name=="PalPlayerController" then contexts=contexts+1 end
+            return all(name)
+        end
+        frames(320,false)
+        contexts=0
+    """)
+
+
+@pytest.mark.parametrize(
+    "hold,gesture,checks,slot",
+    [
+        (True, "frames(96,true) frames(400,false)", 2, 5),
+        (True, "frames(96,true) frames(96,false) frames(96,true) frames(32,false)", 3, 7),
+        (False, "frames(96,true) frames(96,false) frames(96,true) frames(32,false)", 3, 7),
+        (False, "frames(400,true) frames(32,false)", 2, 5),
+        (True, "frames(2000,true) frames(400,false)", 1, -1),
+        (False, "frames(96,true) frames(400,false)", 1, -1),
+    ],
+)
+def test_stick_rebuilds_the_context_only_on_a_press_and_before_acting(lua, tmp_path, hold, gesture, checks, slot):
+    start_stick(lua, tmp_path, hold)
+    count_contexts(lua)
+    lua.execute(gesture)
+    assert (lua.globals().contexts, lua.globals().active) == (checks, slot)
+
+
+STICK_CANCELS = {
+    "cursor": ("pc.bShowMouseCursor=true", "pc.bShowMouseCursor=false"),
+    "construction": ("pc.isOpenConstructionMenu=true", "pc.isOpenConstructionMenu=false"),
+    "overlay": ("pc.MyHUD=obj({IsAnyOverlayUIActive=function() return true end})", "pc.MyHUD=nil"),
+    "pawn": ("old=pc.Pawn pc.Pawn=obj(setmetatable({},{__index=old}))", "pc.Pawn=old"),
+    "dead": ("function pc.Pawn:IsDead() return true end", "pc.Pawn.IsDead=nil"),
+    "sprint": ("dash_hold=not dash_hold", "dash_hold=not dash_hold"),
+    "master": ("keys.LeftAlt=true", "keys.LeftAlt=false"),
+    "layout": ("size=party.Num function party:Num() return 5 end", "party.Num=size"),
+    "map": ("before_load_map()", ""),
+}
+
+
+@pytest.mark.parametrize("down", [True, False])
+@pytest.mark.parametrize("cancel", STICK_CANCELS)
+def test_stick_drops_a_gesture_interrupted_between_full_checks(lua, tmp_path, down, cancel):
+    start_stick(lua, tmp_path, True)
+    begin, undo = STICK_CANCELS[cancel]
+    lua.globals().down = down
+    lua.execute("frames(48,true) if not down then frames(48,false) end")
+    lua.execute(f"{begin} stick(16,down) {undo}")
+    lua.execute("""
+        frames(48,down) frames(480,false)
+        assert(active==-1, "a cancelled click must not act later")
+    """)
+
+
+@pytest.mark.parametrize("name", ["EditableText", "BP_PalArenaWorldSubsystem_C", "PalHUDService"])
+def test_stick_checks_chat_arena_and_overlays_before_acting(lua, tmp_path, name):
+    start_stick(lua, tmp_path, True)
+    lua.globals().name = name
+    lua.execute("""
+        frames(96,true) frames(96,false)
+        local all,first=FindAllOf,FindFirstOf
+        local function yes() return true end
+        function FindAllOf(n)
+            if n==name then return {obj({HasKeyboardFocus=yes})} end
+            return all(n)
+        end
+        function FindFirstOf(n)
+            if n~=name then return first(n) end
+            local battle=obj({GetFullName=function() return "BP_ArenaSequence_InBattle_C" end})
+            local sequencer=obj({GetCurrentSequence=function() return battle end})
+            return obj({IsAnyOverlayUIActive=yes,GetLocalPlayerSequencer=function() return sequencer end})
+        end
+        frames(480,false)
+        assert(active==-1)
+    """)
+
+
+def test_stick_works_when_the_hud_cannot_report_overlays(lua, tmp_path):
+    start_stick(lua, tmp_path, True)
+    lua.execute("""
+        pc.MyHUD=obj({})
+        frames(96,true) frames(400,false)
+        assert(active==5)
     """)
 
 

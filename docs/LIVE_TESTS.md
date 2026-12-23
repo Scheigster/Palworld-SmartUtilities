@@ -16,6 +16,14 @@ Follow the [vanilla UI procedure](https://github.com/Scheigster/Palworld-Mods/bl
 - From ground and water, double tap the master key or double click LS. Expect the same dismount, animated return and flight summon as the direct Air shortcut. Check the selected combat slot and both auto-mount settings. A single keyboard tap recalls after the double-tap window. Verify the controller recall gesture for each sprint setting.
 - With Air out, show only recall. A double tap must leave the slot inactive. With Air empty, knocked out or missing its saddle, hide the switch and keep the source deployed on double tap. Open a menu between taps and verify no deferred action.
 
+## Stick input and summon cost
+
+UE4SS 4.0.0 finds objects through Unreal's hash tables. When its startup self-test fails, or on older versions, every `FindAllOf` scans the whole object array instead. Compare both with the game closed between runs by setting `bForceGUObjectArrayForIteration` in `UE4SS-settings.ini`, then restore the original file. The hash-table mode alone can hide the cost of a search. On a heavily modded install, full scans slow the game down even when idle, so compare each gesture with idle in the same mode.
+
+- At the same camera, record idle, single click, double click and a two-second hold on LS for the reference and the candidate, in both sprint settings. Compare frame times during the gesture with idle. Repeat with keyboard sprint, then with Smart Utilities disabled: starting a sprint can drop a long frame without the mod.
+- Open chat, the build menu and the pause menu during a click and between two clicks. Expect no mount action after closing them.
+- Summon ground, water and flying mounts on foot and after a recall. Record the time from summon to riding. The player must end up in the saddle once, without a second Pal. With auto-mount off, the next shortcut must work at once.
+
 ## Party persistence
 
 From the mod checkout, use the shared live Python to run `tools/live.py run party-autosave` or `tools/live.py run party-reload --label party-check`. Reinspect the latter with `tools/live.py replay party-check`. Compare all nine InstanceIds in order before, during the menu autosave and after close. For reload, compare the exit save, reloaded party and next autosave too. Skip world isolation without an explicitly authorized second fixture.

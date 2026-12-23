@@ -316,7 +316,7 @@ def test_master_key_gestures_direct_mount_without_maintenance_shortcut(lua, tmp_
         keys.One=true sample()
         keys={} sample()
         assert(active==5 and not timers[300])
-        timers[350]()
+        timers[50]()
         keys.G=true sample() keys={} sample()
         assert(active==5)
         timers[300]()
@@ -359,7 +359,7 @@ def test_custom_action_using_master_does_not_also_summon_on_release(lua, tmp_pat
         party:Get(5).pal,box:Get(0).pal=wolf,nil
         keys.LeftAlt=true timers[16]()
         bindings["72:1"]()
-        timers[350]()
+        timers[50]()
         keys={} timers[16]()
         assert(active==5 and riding)
     """)

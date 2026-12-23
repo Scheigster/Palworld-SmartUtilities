@@ -53,7 +53,7 @@ def test_peace_precedes_spawn_and_survives_mount_and_wheel_until_recall(lua, tmp
     lua.execute("""
         bindings[72]()
         assert(at_spawn==2 and active==5 and order==2 and selected==2)
-        timers[350]()
+        timers[50]()
         assert(riding)
         pc.Pawn=obj({GetComponentByClass=pc.Pawn.GetComponentByClass})
         timers[900]()
@@ -307,7 +307,7 @@ def test_delayed_recall_restores_order_after_desummon(lua, tmp_path):
     lua.execute("""
         function holder:SetActivateOtomoID_ToALL() end
         bindings[72]()
-        timers[350]()
+        timers[50]()
         assert(order==2 and active==5)
         active=-1
         timers[900]()

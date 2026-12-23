@@ -251,7 +251,7 @@ def start_dismount(lua, tmp_path, *, switch=False):
             party:Get(7).pal=mount_pal(12,"JetDragon")
             active=-1
             chord("One")
-            timers[350]()
+            timers[50]()
             assert(active==5 and riding)
         end
         pc.Pawn,riding=mount,true
@@ -593,7 +593,7 @@ def test_single_tap_waits_for_double_tap_in_every_terrain(lua, tmp_path, swimmin
         assert(active==-1 and timers[300])
         timers[300]()
         assert(active==expected)
-        timers[350]()
+        timers[50]()
         active,riding=-1,false
         press_alt()
         press_alt()
@@ -714,4 +714,93 @@ def test_double_alt_on_flying_mount_only_recalls_once(lua, tmp_path):
         finish_return(gesture.target,party:Get(7).pal)
         timers[300]()
         assert(active==-1 and gestures==1 and not timers[50])
+    """)
+
+
+def start_summon(lua, tmp_path, *, auto_mount=True):
+    lua.globals().auto = auto_mount
+    lua.execute('require("config").auto_mount=auto')
+    setup_recall(lua, tmp_path, direct=True)
+    lua.execute("""
+        active,rides,summons=-1,0,0
+        local rider=player:GetComponentByClass()
+        function rider:Ride(target) rides,ridden,riding=rides+1,target,true end
+        function pc:IsRiding() return riding end
+        local activate=pc.ActivateCurrentOtomoNearThePlayer
+        function pc:ActivateCurrentOtomoNearThePlayer() summons=summons+1 return activate(self) end
+        marker=obj({})
+        ready=obj({GetComponentByClass=function() return marker end})
+        spawned_actor=ready
+        function wolf:TryGetIndividualActor() return spawned_actor end
+        function holder:TryGetOtomoActorBySlotIndex() return spawned_actor end
+    """)
+
+
+def test_summon_mounts_as_soon_as_the_pal_is_ready(lua, tmp_path):
+    start_summon(lua, tmp_path)
+    lua.execute("""
+        chord("One")
+        assert(active==5 and rides==0 and not timers[350])
+        advance()
+        assert(rides==1 and ridden==marker and summons==1 and not timers[50])
+    """)
+
+
+def test_summon_waits_for_a_late_actor_and_ride_marker(lua, tmp_path):
+    start_summon(lua, tmp_path)
+    lua.execute("""
+        spawned_actor=nil
+        chord("One")
+        for i=1,10 do advance() end
+        assert(rides==0)
+        spawned_actor,marker=ready,nil
+        advance()
+        assert(rides==0)
+        marker=obj({})
+        advance()
+        assert(rides==1 and ridden==marker and summons==1 and not timers[50])
+    """)
+
+
+def test_summon_stops_waiting_for_a_pal_that_never_appears(lua, tmp_path):
+    start_summon(lua, tmp_path)
+    lua.execute("""
+        spawned_actor=nil
+        chord("One")
+        for i=1,30 do advance() end
+        assert(not timers[50] and rides==0 and summons==1)
+        spawned_actor=ready
+        chord("One")
+        assert(gestures==1, "the next shortcut must work after the timeout")
+    """)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "before_load_map()",
+        "riding=true",
+        "active=2",
+        "pc.bShowMouseCursor=true",
+        'party:Get(5).pal=mount_pal(90,"Garm") spawned_actor=party:Get(5).pal.actor',
+        "pc.Pawn=obj({GetComponentByClass=player.GetComponentByClass})",
+    ],
+)
+def test_summon_never_mounts_after_the_situation_changed(lua, tmp_path, change):
+    start_summon(lua, tmp_path)
+    lua.execute("chord('One')")
+    lua.execute(change)
+    lua.execute("""
+        advance()
+        assert(rides==0 and summons==1 and not timers[50])
+    """)
+
+
+def test_summon_without_auto_mount_leaves_the_next_action_free(lua, tmp_path):
+    start_summon(lua, tmp_path, auto_mount=False)
+    lua.execute("""
+        chord("One")
+        assert(active==5 and not timers[50] and not timers[350] and rides==0)
+        chord("One")
+        assert(gestures==1)
     """)

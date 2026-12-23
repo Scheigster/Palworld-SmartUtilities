@@ -63,7 +63,10 @@ def setup_host(lua, tmp_path):
         end
         function pal(id, species)
             return obj({GetIndividualID=function() return {InstanceId={A=id,B=1,C=2,D=3}} end,
-                TryGetIndividualParameter=function() return obj({SaveParameter={CharacterID=species,Level=18}}) end})
+                TryGetIndividualParameter=function() return obj({SaveParameter={CharacterID=species,Level=18}}) end,
+                TryGetIndividualActor=function()
+                    return pc.BP_OtomoPalHolderComponent:TryGetOtomoActorBySlotIndex(active)
+                end})
         end
         party,box=container(9),container(2)
         combat,wolf=pal(7,"PinkCat"),pal(8,"Garm")
@@ -212,13 +215,13 @@ def test_host_rides_then_restores_from_active_mirror(lua, tmp_path, debug_unlock
             return obj({CurrentSequence=obj({GetFullName=function() return "BP_ArenaSequence_InBattle_C" end})})
         end})
         timers[900]()
-        timers[350]()
+        timers[50]()
         bindings[72]()
         assert(active==-1 and not riding)
         arena=nil
         timers[900]()
         bindings[72]()
-        timers[350]()
+        timers[50]()
         assert(riding and active==5 and selected==2)
         active,riding=-1,false
         box:Get(0).pal=wolf
@@ -239,7 +242,7 @@ def test_host_rides_then_restores_from_active_mirror(lua, tmp_path, debug_unlock
         assert(active==-1)
         bindings["71:1"]()
         timers[300]()
-        timers[350]()
+        timers[50]()
         assert(active==7 and riding and selected==2)
         bindings[72]()
         timers[50]()
@@ -3063,7 +3066,7 @@ def test_left_alt_taps_summon_once_and_ignore_menu_and_shortcut_chords(lua, tmp_
         read_alt()
         assert(timers[300] and active==-1)
         timers[300]()
-        timers[350]()
+        timers[50]()
         assert(active==5 and riding)
         tap()
         assert(riding)
@@ -3072,7 +3075,7 @@ def test_left_alt_taps_summon_once_and_ignore_menu_and_shortcut_chords(lua, tmp_
         tap()
         tap()
         timers[300]()
-        timers[350]()
+        timers[50]()
         assert(active==7 and riding)
         hooks["/Script/Engine.PlayerController:ClientRestart"](pc)
         timers[900]()

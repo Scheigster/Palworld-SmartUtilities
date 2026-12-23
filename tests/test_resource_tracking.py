@@ -112,6 +112,6 @@ def test_visual_range_with_held_tool_releases_alt_for_mount(lua, tmp_path):
         timers[300]=nil
         press("LeftAlt")
         assert(timers[300])
-        timers[300]() timers[350]()
+        timers[300]() timers[50]()
         assert(riding and active==5 and loadout:Get(index).item==axe)
     """)
