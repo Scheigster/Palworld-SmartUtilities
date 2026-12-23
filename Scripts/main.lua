@@ -53,7 +53,7 @@ end
 local cfg, poll_config, config_issue, refresh_menu = menu.open(root, config, log, adapter.culture)
 logging.verbose = cfg.debug
 local lang = require("SmartUtilities.locale").resolve(cfg.language)
-local session, operation, pending
+local session, operation, mounts
 local epoch = 0
 local input_pc, master_press, master_unavailable
 local grapple
@@ -113,7 +113,7 @@ local function guarded(fn)
     if not ok then
         pad:reset()
         adapter.guard_orders(nil, log)
-        pending = nil
+        mounts.cancel_tap()
         log("Action failed: %s", tostring(err))
         notify("invalid")
     end
@@ -135,10 +135,9 @@ end
 local function cancel(possession_change, ctx)
     pad:reset()
     grapple.cancel()
-    epoch, pending = epoch + 1, nil
-    if
-        not (possession_change and operation and operation.dismount and operation.scope:matches(ctx, operation.pawn))
-    then
+    epoch = epoch + 1
+    mounts.cancel_tap()
+    if not (possession_change and mounts.continues(operation, ctx)) then
         set_operation(nil)
     end
     aim_ctx, sphere_ctx, mount_ctx = nil, nil, nil
@@ -164,14 +163,18 @@ local function current(ctx)
 end
 
 -- A light check skips every search of the object array. It can only cancel, never allow an action.
-local function blocked(ctx, light)
-    if not current(ctx) then
+local function blocked(ctx, light, journey)
+    if journey then
+        if not mounts.matches(journey, ctx) then
+            return "mount owner changed"
+        end
+    elseif not current(ctx) then
         return "session not ready"
     end
     if adapter.menu_stashed(ctx) then
         return "party slots hidden"
     end
-    if session.pals and not session.conflict and not adapter.layout_matches(ctx, base) then
+    if (journey or (session.pals and not session.conflict)) and not adapter.layout_matches(ctx, base) then
         return "party layout changed"
     end
     if adapter.in_transition(ctx) then
@@ -182,8 +185,8 @@ local function blocked(ctx, light)
     end
 end
 
-local function shortcut_context_block(ctx, light)
-    local reason = blocked(ctx, light)
+local function shortcut_context_block(ctx, light, journey)
+    local reason = blocked(ctx, light, journey)
     if reason then
         return reason
     end
@@ -352,252 +355,19 @@ local function mutate(ctx, action, key, chosen, previous, origin)
     end
 end
 
-local play_mount_recall, clear_mount_recall
-if cfg.utility_pals then
-    play_mount_recall, clear_mount_recall = adapter.mount_recall(base, later, log)
-end
-
-local function same_mounts(ctx, switch)
-    local source = adapter.mount_candidate(ctx, switch.from, base)
-    local target = adapter.mount_candidate(ctx, switch.to, base)
-    return source
-        and source.stable_id == switch.source
-        and target
-        and target.stable_id == switch.target
-        and not target.dead
-end
-
-local function watch_mount(ticket, attempts, step)
-    later(50, function()
-        if operation ~= ticket then
-            return
-        end
-        set_operation(nil)
-        local fresh = adapter.get_context()
-        if
-            not ticket.scope:matches(fresh, ticket.pawn)
-            or adapter.in_transition(fresh)
-            or shortcuts.blocked(fresh, adapter.menu_open)
-            or palbox.active()
-            or inventory.active()
-            or adapter.menu_stashed(fresh)
-            or not adapter.layout_matches(fresh, base)
-            or (cfg.block_in_arena and adapter.is_in_arena())
-        then
-            return
-        end
-        if ticket.switch and not same_mounts(fresh, ticket.switch) then
-            return
-        end
-        if step(fresh, attempts) ~= "wait" then
-            return
-        end
-        if attempts <= 1 then
-            return notify("failed")
-        end
-        watch_mount(ticket, attempts - 1, step)
-    end)
-    set_operation(ticket)
-end
-
-local function mount_target(ctx, key, expected)
-    local started = logging.clock()
-    local state, pal = adapter.mount_state(ctx, key, cfg)
-    logging.mount_time("party", started)
-    if not state then
-        return notify("invalid")
-    end
-    local reason = manager.validate(key, pal, cfg, state, true)
-    if reason or not pal then
-        return notify(reason or "empty")
-    end
-    if expected and pal.stable_id ~= expected then
-        return notify("failed")
-    end
-    return pal.stable_id, state
-end
-
-local function summon_mount(ctx, index, id, ticket)
-    sync_orders(ctx, true)
-    local summoned = adapter.summon(ctx, index, base)
-    sync_orders(ctx, summoned)
-    if not summoned then
-        return notify("summon_failed")
-    end
-    if not ticket then
-        if not cfg.auto_mount then
-            return
-        end
-        ticket = { scope = sessions.capture(ctx, "holder_id") }
-    end
-    watch_mount(ticket, 30, function(fresh)
-        return adapter.try_ride(fresh, index, id, cfg.auto_mount)
-    end)
-end
-
-local function wait_for_return(ticket, index)
-    local switch = ticket.switch
-    watch_mount(ticket, 60, function(fresh)
-        local now = adapter.movement(fresh)
-        if now.riding ~= false or (now.spawned ~= index and now.spawned ~= -1) then
-            return
-        end
-        -- The end-of-action hook and the empty deployed slot can arrive in either order.
-        if not ticket.returned or now.spawned ~= -1 then
-            return "wait"
-        end
-        local id = mount_target(fresh, switch.to, switch.target)
-        if id then
-            summon_mount(fresh, slots.index(switch.to, base), id, ticket)
-        end
-    end)
-end
-
-local function recall_mount(ctx, movement, switch)
-    local index = movement.spawned
-    local function fallback(fresh)
-        if switch then
-            return notify("failed")
-        end
-        recall(fresh, true)
-    end
-    if not play_mount_recall or not slots.mount_at(index, base) then
-        return fallback(ctx)
-    end
-    local function play(fresh)
-        local started, gesture = play_mount_recall(fresh, index)
-        if started and switch then
-            if not gesture then
-                notify("failed")
-                return true
-            end
-            -- ClientRestart can arrive after the player pawn is already back in control.
-            gesture.dismount, gesture.switch = movement.riding, switch
-            wait_for_return(gesture, index)
-        end
-        return started
-    end
-    if not movement.riding then
-        if not play(ctx) then
-            fallback(ctx)
-        end
-        return
-    end
-
-    -- Dismount can transfer possession from the Pal to the original player pawn.
-    local ticket = adapter.dismount_for_recall(ctx, index)
-    if not ticket then
-        return fallback(ctx)
-    end
-    ticket.switch = switch
-    watch_mount(ticket, 30, function(fresh, attempts)
-        local ready = adapter.recall_ready(fresh, ticket)
-        if ready == nil or (ready and play(fresh)) then
-            return
-        end
-        if ready and attempts == 1 then
-            return fallback(fresh)
-        end
-        return "wait"
-    end)
-end
-
-local function mount(ctx, key, switching, expected)
-    local movement = adapter.movement(ctx)
-    if movement.spawned == nil or movement.riding == nil then
-        return notify("failed")
-    end
-    local index = key ~= "recall" and slots.index(key, base)
-    if key == "recall" or (not switching and movement.spawned == index) then
-        if expected and not adapter.same_deployed_pal(ctx, index, expected) then
-            return
-        end
-        return recall_mount(ctx, movement)
-    end
-    local id, state = mount_target(ctx, key, expected)
-    if not id then
-        return
-    end
-    if movement.riding or movement.spawned >= base then
-        if switching then
-            return notify("failed")
-        end
-        local role = slots.mount_at(movement.spawned, base)
-        if role then
-            local source = manager.find(state.party, movement.spawned)
-            if not source then
-                return notify("failed")
-            end
-            return recall_mount(ctx, movement, {
-                from = role.key,
-                source = source.stable_id,
-                to = key,
-                target = id,
-            })
-        end
-        recall(ctx, true)
-        delayed(400, function(fresh)
-            mount(fresh, key, true, id)
-        end)
-        return
-    end
-    summon_mount(ctx, index, id)
-end
-
-local function smart(ctx, previous, resolved)
-    local movement = adapter.movement(ctx)
-    previous = previous or pending
-    pending = nil
-    if movement.spawned == nil or movement.riding == nil then
-        return notify("failed")
-    end
-    if
-        previous
-        and (
-            movement.spawned ~= previous.spawned
-            or (previous.recall and not adapter.same_deployed_pal(ctx, previous.spawned, previous.id))
-        )
-    then
-        return
-    end
-    local key = manager.smart(movement, resolved == "air" or previous ~= nil, base)
-    local role = slots.mount_at(movement.spawned, base)
-    if key == "recall" and (resolved or previous or not role) then
-        return recall_mount(ctx, movement)
-    end
-    if resolved or previous then
-        return mount(ctx, key)
-    end
-    -- Resolve a single tap through the same-slot shortcut, which rechecks the deployed ID.
-    local single = role and role.key or key
-    local pal = adapter.mount_candidate(ctx, single, base)
-    if role and (not pal or not pal.stable_id) then
-        return notify("invalid")
-    end
-    -- Even an empty or knocked-out slot must leave the second tap available for flight.
-    local ticket = { id = pal and pal.stable_id, spawned = movement.spawned, recall = role ~= nil }
-    pending = ticket
-    shortcuts.defer_tap(ticket, cfg.double_tap_ms, later, function(expected)
-        if pending ~= expected then
-            return false
-        end
-        pending = nil
-        return true
-    end, function()
-        local fresh = adapter.get_context()
-        local reason = shortcut_block(fresh)
-        if reason then
-            return trace("Smart Mount cancelled: %s", reason)
-        end
-        if adapter.movement(fresh).spawned ~= ticket.spawned then
-            return
-        end
-        if not ticket.id then
-            return notify("empty")
-        end
-        mount(fresh, single, false, ticket.id)
-    end)
-end
+mounts = require("SmartUtilities.mounts").new(adapter, cfg, base, {
+    notify = notify,
+    later = later,
+    delayed = delayed,
+    sync_orders = sync_orders,
+    recall = recall,
+    shortcut_block = shortcut_block,
+    context_block = shortcut_context_block,
+    set_operation = set_operation,
+    owns = function(ticket)
+        return operation == ticket
+    end,
+})
 
 local function handle(action, press, ctx)
     ctx = ctx or adapter.get_context()
@@ -612,7 +382,7 @@ local function handle(action, press, ctx)
     if (action == "smart" or action == "context_tool") and press and context_tools then
         local role, consumed = suggestion.release(ctx, press.target)
         if consumed then
-            pending = nil
+            mounts.cancel_tap()
             if role then
                 tools.run(
                     "tool_" .. role,
@@ -630,11 +400,11 @@ local function handle(action, press, ctx)
     end
     if action == "smart" then
         if cfg.utility_pals then
-            return smart(ctx, press and press.previous_tap)
+            return mounts.smart(ctx, press and press.previous_tap)
         end
         return
     end
-    pending = nil
+    mounts.cancel_tap()
     if action:match("^tool_") then
         local report
         if action == "tool_report" then
@@ -652,7 +422,7 @@ local function handle(action, press, ctx)
         end
         tools.run(action, ctx, root, adapter, notify, log, delayed, report)
     elseif slots.by_key[action] and slots.by_key[action].mount then
-        mount(ctx, action)
+        mounts.mount(ctx, action)
     end
 end
 
@@ -825,7 +595,7 @@ local function submit_tool(ui, action, choice)
         return
     end
     ui.busy = true
-    pending = nil
+    mounts.cancel_tap()
     local ok, err = pcall(tools.run, action, ctx, root, adapter, notify, log, function(ms, fn)
         delayed(ms, fn, ui, choice.quick and ui.refresh)
     end, choice)
@@ -998,9 +768,9 @@ tick = function()
         show_inventory(ctx)
     end
     if inventory.active() then
-        pending = nil
+        mounts.cancel_tap()
     elseif palbox.active() then
-        pending = nil
+        mounts.cancel_tap()
         palbox.poll(ctx, cfg, lang, submit_palbox, operation ~= nil, session.recovery)
     elseif cfg.utility_pals and not operation then
         unlocks(adapter.progression(ctx, cfg.progression))
@@ -1032,7 +802,8 @@ local function mount_inventory(page, after_setup)
     end
     local result = show_inventory(ctx, page)
     if inventory.active() then
-        session.menu_open, pending = true, nil
+        session.menu_open = true
+        mounts.cancel_tap()
     end
     return result
 end
@@ -1062,7 +833,8 @@ local function wake_palbox(box)
             end)
         end
         if palbox.active() then
-            session.menu_open, pending = true, nil
+            session.menu_open = true
+            mounts.cancel_tap()
         end
     end
     defer_view(mount_palbox, not EngineTickAvailable)
@@ -1094,7 +866,8 @@ local function start_polling(immediate)
                     if session then
                         session.check_recovery = true
                     end
-                    pending, aim_ctx, sphere_ctx = nil, nil, nil
+                    mounts.cancel_tap()
+                    aim_ctx, sphere_ctx = nil, nil
                     suggestion.reset()
                     smart_spheres.reset()
                     smart_spheres.refresh_bindings(cfg)
@@ -1145,7 +918,7 @@ local function begin_grapple(press, ctx)
     end
     local started = grapple.begin(ctx, press, trigger)
     if press.used then
-        pending = nil
+        mounts.cancel_tap()
     end
     return started
 end
@@ -1199,13 +972,18 @@ local function sample_master(physical)
         if context_tools and master_press.allowed and not chord then
             master_press.target = suggestion.target(ctx, state)
             if master_press.target then
-                pending = nil
+                mounts.cancel_tap()
             end
         end
         if cfg.gestures and master_press.allowed and not chord then
-            master_press.previous_tap = pending
-            shortcuts.arm(master_press, pending, cfg.utility_tools and cfg.grapple_hold_ms, later, begin_grapple)
-            pending = nil
+            master_press.previous_tap = mounts.take_tap()
+            shortcuts.arm(
+                master_press,
+                master_press.previous_tap,
+                cfg.utility_tools and cfg.grapple_hold_ms,
+                later,
+                begin_grapple
+            )
         end
         -- Even a repeated chord during a transfer must not open the wheel.
         if not reason and chord ~= true then
@@ -1220,7 +998,8 @@ local function sample_master(physical)
         return
     end
     if pad.scroll and pad.scroll.delta ~= 0 and not chord and press.allowed then
-        pending, press.used = nil, true
+        mounts.cancel_tap()
+        press.used = true
         if not operation then
             local ctx = adapter.get_context()
             if not shortcut_block(ctx) and not session.conflict then
@@ -1239,7 +1018,8 @@ local function sample_master(physical)
         pad:stop_scroll()
     end
     if chord then
-        pending, press.used = nil, true
+        mounts.cancel_tap()
+        press.used = true
         if chord == true then
             press.allowed, press.blocked_by = false, "reserved key"
         end
@@ -1331,7 +1111,7 @@ local function sample_pad()
         pad.restored_aim = adapter.start_grapple_aim(ctx, press.restore, true)
         return
     end
-    pending = nil
+    mounts.cancel_tap()
     if action == "tool" then
         return handle("context_tool", press, ctx)
     end
@@ -1345,7 +1125,7 @@ local function sample_pad()
         end
         return
     end
-    smart(ctx, nil, action)
+    mounts.smart(ctx, nil, action)
 end
 
 local function bind_master()
@@ -1512,9 +1292,7 @@ local menu_ok = adapter.install_party_menu_guard(
     function()
         session, input_pc = nil, nil
         cancel()
-        if clear_mount_recall then
-            clear_mount_recall()
-        end
+        mounts.leave()
         if sync_mount_hud then
             sync_mount_hud(nil)
         end

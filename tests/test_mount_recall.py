@@ -859,3 +859,39 @@ def test_summon_without_auto_mount_leaves_the_next_action_free(lua, tmp_path):
         chord("One")
         assert(gestures==1)
     """)
+
+
+def test_second_press_reserves_the_tap_and_replaced_mount_cancels_both_actions(lua):
+    lua.execute("""
+        local timer
+        local engine={
+            movement=function() return {spawned=5,riding=true} end,
+            mount_candidate=function() return {stable_id="original"} end,
+            same_deployed_pal=function(_,_,id) assert(id=="original") return false end,
+            mount_recall=function() return function() error("unexpected recall") end end,
+        }
+        local mounts=require("SmartUtilities.mounts").new(engine,{utility_pals=true,double_tap_ms=300},5,{
+            later=function(_,fn) timer=fn end,
+        })
+        mounts.smart({})
+        local first=assert(mounts.take_tap())
+        timer()
+        mounts.smart({},first)
+        assert(not mounts.take_tap())
+    """)
+
+
+def test_only_dismount_allows_the_original_rider_to_repossess(lua):
+    lua.execute("""
+        local mounts=require("SmartUtilities.mounts").new({},{},5,{})
+        local ctx={world="world",player="player",controller_id=1,token=2,holder_id=3,pawn_id=4}
+        local scope=require("SLib.session").capture(ctx,"holder_id")
+        local ticket={scope=scope,dismount=true,pawn=5}
+        ctx.pawn_id=5
+        assert(mounts.continues(ticket,ctx))
+        assert(not mounts.continues({scope=scope},ctx))
+        ctx.pawn_id=6
+        assert(not mounts.continues(ticket,ctx))
+        ctx.pawn_id,ctx.holder_id=5,9
+        assert(not mounts.continues(ticket,ctx))
+    """)

@@ -113,8 +113,6 @@ Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | items:ForEach(fu
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | list:SetLockEdit(false)
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | model:ResetLiftItem()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | net:RequestSwapWorkerSlot_ToServer(base, from, to, point)
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | rider:DettachRiderNoAnimation()
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | rider:GetOff(true, false)
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 0 | widget:Setup(combat)
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 11 | local id = slot:GetSlotId()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 14 | local found = slot:TryGetDynamicItemData(out)
@@ -131,14 +129,10 @@ Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 29 | if not is_valid
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 3 | if flag.Value == true and not seen[key] then
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 3 | if rider:GetAddress() ~= ctx.pawn_id then
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 30 | image:SetBrushFromSoftTexture(data.IconTexture, false)
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 31 | local selected = selected_slot(ctx.holder)
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 31 | return movement:IsFalling() or movement:IsFlying()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 32 | local index = tool_index(state, slot:GetSlotId())
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 41 | if not same_recall_owner(ctx, ticket) or ctx.pawn_id ~= ticket.pawn then
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 43 | local slot, info = model.SourceItemSlotId, model.SourceLiftItemInfo
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 52 | if not is_valid(slot) or slot:IsEmpty() ~= false or slot:GetStackCount() ~= 1 then
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return actions:IsActiveActionType(kind, true)
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return actions:PlayActionByType(actor, kind)
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return actor.CharacterMovement
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return arena_sub:GetLocalPlayerSequencer()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return camp.WorkerDirector
@@ -148,7 +142,6 @@ Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return camp:GetW
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return check:GetInsideBaseCampModel()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return cls:GetFullName()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return comp:GetStaticMesh()
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return ctx.holder:GetOtomoIndividualHandle(selected)
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return cur:GetFullName()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return data.Durability
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return data.Rarity
@@ -177,7 +170,6 @@ Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return param:Get
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return player:GetActionComponent()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return player:GetCharacterParameterComponent():GetIndividualParameter()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return record.TowerBossDefeatFlag
-Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return rider:GetOff(false, false)
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return seq.CurrentSequence
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return seq:GetCurrentSequence()
 Scripts/SmartUtilities/ue4ss_adapter.lua | need-check-nil | 7 | return service:IsAnyOverlayUIActive()
