@@ -60,10 +60,13 @@ local function build(ui, title)
     heading:SetVisibility(3)
     panel:AddChildToVerticalBox(heading)
 
-    -- ScaleToFit keeps the native 76-unit canvas inside the smaller hit area.
     local pad = ref.Slot.Padding
     local width = ref:GetDesiredSize().X
-    assert(width > 0)
+    -- RefreshRepairable can precede Slate layout. The native slot canvas is 76 units wide.
+    if width <= 0 then
+        local override = ref.WidthOverride
+        width = type(override) == "number" and override > 0 and override or 76
+    end
     local side = math.floor(width * 0.75)
     local row
     for i, role in ipairs(slots.list) do

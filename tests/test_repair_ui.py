@@ -1,3 +1,4 @@
+import pytest
 from test_pickaxe import ready
 
 
@@ -14,7 +15,8 @@ def open_bench(lua, tmp_path):
                 GetDesiredSize=function() return {X=76,Y=76} end,
                 SetText=function(self,t) self.text=t end, SetFont=noop,SetColorAndOpacity=noop,
                 SetVisibility=noop,SetBrush=noop,SetRenderOpacity=noop,GetRenderOpacity=function() return 1 end,
-                SetHeightOverride=noop,SetWidthOverride=noop,SetStretch=noop})
+                SetHeightOverride=function(self,h) self.height=h end,
+                SetWidthOverride=function(self,w) self.width=w end,SetStretch=noop})
             function p:AddChild(child)
                 table.insert(self.children,child)
                 child.parent=self
@@ -33,6 +35,11 @@ def open_bench(lua, tmp_path):
         local image,label=panel(),panel()
         local weapon,shield=panel(),panel()
         column=panel(panel(panel(image,label),panel(panel(weapon))),panel(),panel(panel(),panel(shield)))
+        if width_override ~= nil then
+            local ref=weapon:GetParent()
+            ref.WidthOverride=width_override
+            function ref:GetDesiredSize() return {X=0,Y=0} end
+        end
         function StaticConstructObject() return panel() end
         local lib=StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
         function lib:Create()
@@ -85,6 +92,25 @@ def test_bench_selects_equipped_pick_without_transfer(lua, tmp_path):
         click_tool(buttons[2])
         assert(selected_slot==loadout:Get(7) and selected_slot.item==pick)
         assert(moves==swaps and exchanges==0)
+    """)
+
+
+@pytest.mark.parametrize(("override", "side"), [(80, 60), (0, 57)])
+def test_bench_opens_before_weapon_slots_are_measured(lua, tmp_path, override, side):
+    lua.globals().width_override = override
+    lua.globals().side = side
+    open_bench(lua, tmp_path)
+    lua.execute("""
+        local buttons=tools()
+        assert(#buttons==4)
+        for _,button in ipairs(buttons) do
+            local box=button:GetParent():GetParent()
+            assert(box.width==side and box.height==side)
+        end
+        refresh()
+        assert(#tools()==4)
+        click_tool(buttons[2])
+        assert(selected_slot==loadout:Get(7) and selected_slot.item==pick)
     """)
 
 

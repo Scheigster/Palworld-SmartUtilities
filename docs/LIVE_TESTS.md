@@ -12,7 +12,7 @@ Run every UI check with Artificial UI disabled. With the game closed, disable bo
 
 On Testings, equip a damaged pickaxe in its tool slot and keep a damaged weapon in the loadout. Bring enough repair materials. Record both dynamic IDs, slot indices and durability values.
 
-- Open the bench. Below Shield, expect one two-by-two group in grapple, pickaxe, axe and rod order. Check that empty slots and intact tools match native equipment styling. Check pointer hover and controller focus on both rows.
+- Open the bench immediately after closing the inventory. Below Shield, expect one two-by-two group in grapple, pickaxe, axe and rod order on the first opening, before any repair or refresh. Check that empty slots and intact tools match native equipment styling. Check pointer hover and controller focus on both rows.
 - Select the pickaxe. Verify its name, durability and required materials in the native details panel. Use Repair and check that only the pickaxe returns to full durability. Both IDs must remain at their original indices. Check that the pickaxe dims and the weapon remains repairable.
 - With both items damaged, check the native Repair All preview for both items exactly once. Cancel, close and reopen the bench. Check for duplicate buttons and stale selection. With Utility Tools disabled after safe withdrawal and restart, expect only the native groups.
 
