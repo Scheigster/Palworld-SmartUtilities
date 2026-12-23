@@ -20,6 +20,7 @@ local t = i18n.t
 local tools = require("SmartUtilities.tools")
 local hold = require("SmartUtilities.grapple_hold")
 local inventory = require("SmartUtilities.inventory_ui")
+local repair = require("SmartUtilities.repair_ui")
 local suggestion = require("SmartUtilities.tool_suggestion")
 local deployed_hud = require("SmartUtilities.deployed_hud")
 local smart_spheres = require("SmartUtilities.smart_spheres")
@@ -154,6 +155,7 @@ local function cancel(possession_change, ctx)
     master_press = nil
     palbox.close()
     inventory.close()
+    repair.close()
 end
 
 local function same_owner(ctx)
@@ -1611,6 +1613,11 @@ if not adapter.install_combat_cycle_guard(cfg, debug_log) then
     log("Combat cycle hooks incomplete. Utility Pals may enter combat rotation.")
 end
 inventory.watch(menu_session, mount_inventory, defer_view)
+if cfg.utility_tools then
+    repair.install(menu_session, defer_view, function()
+        return t(lang, "palette_tools")
+    end)
+end
 palbox.install(wake_palbox)
 for action, spec in pairs(cfg.hotkeys) do
     bind(action, spec)

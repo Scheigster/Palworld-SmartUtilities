@@ -64,6 +64,7 @@ def test_deploy_copy_preserve_and_link(tmp_path):
     ):
         assert (mods / f"SLib/Scripts/SLib/{module}.lua").is_file()
     assert (target / "main.lua").exists()
+    assert (target / "SmartUtilities/repair_ui.lua").is_file()
     for name in ("Combat.dll", "MinHook-LICENSE.txt"):
         assert (target / "SmartUtilities" / name).read_bytes() == (
             REPO_ROOT / "Scripts/SmartUtilities" / name
