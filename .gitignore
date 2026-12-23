@@ -14,3 +14,5 @@ dist/
 .hypothesis/
 .deps/
 .venv-dev/
+CHANGELOG.md
+PATCH_NOTES.md

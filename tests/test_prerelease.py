@@ -26,6 +26,25 @@ def test_report_preserves_first_failure_and_previous_notes(tmp_path):
     assert path.read_text().count("| L10 |") == 2
 
 
+def test_resume_migrated_run_in_private_storage(tmp_path):
+    import subprocess
+
+    from prerelease.evidence import Report, private
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text(".tmp/\ndocs-local/\n")
+    old = tmp_path / "docs-local/pre-release/rc"
+    Report(old).record("L1", "PASS", 1, {})
+    new = tmp_path / ".tmp/pre-release/rc"
+    new.parent.mkdir(parents=True)
+    old.rename(new)
+    resumed = Report(private(tmp_path, "rc"))
+    resumed.record("L2", "REVIEW", 1, {})
+    assert resumed.path == new
+    assert "| L1 | PASS" in resumed.report.read_text(encoding="utf-8")
+    assert len(list(new.glob("attempt-*"))) == 2
+
+
 def test_private_evidence_rejects_escape_and_savegames(tmp_path):
     from prerelease.evidence import private
 

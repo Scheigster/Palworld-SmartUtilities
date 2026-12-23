@@ -17,7 +17,7 @@ def digest(path):
 def private(root, name):
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", name):
         raise ValueError("Invalid run name")
-    path = root / "docs-local" / "pre-release" / name
+    path = root / ".tmp" / "pre-release" / name
     if path.resolve() != path or "savegames" in path.as_posix().lower().split("/"):
         raise ValueError("Expected private directory outside SaveGames without links")
     subprocess.run(["git", "check-ignore", "-q", "--", path / "report.md"], cwd=root, check=True)

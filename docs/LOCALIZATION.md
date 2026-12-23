@@ -22,4 +22,4 @@ python -m pytest -q tests/test_i18n.py tests/test_darn.py tests/test_dependency.
 
 The [glossary check](../tools/check_game_terms.py) uses the runtime mappings and placeholder rules. Pass `--show-variants` to see differences allowed for compact or inflected local fallbacks. Japanese uses the base text tables. The other locales use the matching `L10N` directory. Review each reported difference in context before updating a catalog. Keep extracted game files out of the repository.
 
-When adding a language, update [locale.lua](../Scripts/SmartUtilities/locale.lua), the [deployment allowlist](../Deploy-Mod.ps1), the coverage list in [test_i18n.py](../tests/test_i18n.py) and the [configuration guide](../README.md#progression-and-configuration).
+When adding a language, update [locale.lua](../Scripts/SmartUtilities/locale.lua), the [deployment allowlist](../Deploy-Mod.ps1), the coverage list in [test_i18n.py](../tests/test_i18n.py) and the [configuration options](../Scripts/config.lua).
