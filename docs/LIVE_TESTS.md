@@ -35,6 +35,10 @@ Hold the palette key and alternate pages. Verify the selected Pal and HUD stay u
 
 Test quick equip from the bag, grenades and direct tool selection. Compare stack counts, durability and original weapon selection before and after use. Include cancellation, full bags, empty slots, changing targets, simultaneous tool candidates and a restart. Account for loot and wear. Verify Quick Stack, Sphere Pouch and the inventory skin independently when installed. Never discard an unreadable journal.
 
+## Tool suggestion
+
+Stand between two trees, then between a tree and an ore node, all within reach. Pan the camera without moving. The prompt follows the resource in view after a short delay, never alternates near the midpoint and stays on a lone resource. Turn the player away and verify Alt calls the mount. Draw the matching tool by hand and verify the prompt leaves at once. Repeat over water with a fish shadow and a salvage barrel, on foot and mounted. F6 must name the same resource as the prompt. For scan or ranking changes, compare frame times with the previous revision along the same route through dense foliage.
+
 ## Smart Spheres capture rates
 
 Keep the same target, sphere and bonuses. Compare the visible check and displayed rate with the native capture reticle, distinguishing estimates from rounded game values. Repeat on an alpha, cycle twice manually, change real stock and turn away. Verify fallback and prompt dismissal. Compare bag and equipped pouch totals after transfers. A simulated stock reduction alone cannot confirm consumption.
