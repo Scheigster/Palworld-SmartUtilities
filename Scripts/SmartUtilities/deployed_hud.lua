@@ -11,8 +11,9 @@ local valid, safe, add = widgets.valid, widgets.safe, widgets.add
 local hud = {}
 local current, skip = nil, 0
 
-local function flight_target(ctx, cfg, key, base)
-    local pal = adapter.mount_candidate(ctx, key, base)
+local function flight_target(ctx, cfg)
+    local key = "flying_mount"
+    local pal = adapter.mount_candidate(ctx, key, cfg.base_party_size)
     if not pal or pal.dead or not pal.stable_id then
         return
     end
@@ -52,12 +53,8 @@ function hud.target(ctx, cfg)
     if key == "recall" then
         local pal = adapter.deployed_mount(ctx, base)
         if pal then
-            local action = manager.smart(motion, true, base)
-            local double
-            if action == "flying_mount" then
-                double = flight_target(ctx, cfg, action, base)
-            end
-            return { primary = pal, deployed = true, double = double }
+            local flight = manager.smart(motion, true, base) == "flying_mount"
+            return { primary = pal, deployed = true, double = flight and flight_target(ctx, cfg) or nil }
         end
         return
     end

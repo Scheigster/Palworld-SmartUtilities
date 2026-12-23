@@ -87,7 +87,7 @@ end
 
 local function nearby(ctx, view, report, aim)
     local items, invalid, incomplete = adapter.nearby_resources(view, report)
-    local visible, ratings, blocked, count = {}, {}, 0, #items
+    local visible, blocked, count = {}, 0, #items
     for _, item in ipairs(items) do
         local rating = rate(item, view, resource.same(tracker.current, item))
         if not rating and not report then
@@ -105,7 +105,6 @@ local function nearby(ctx, view, report, aim)
         elseif adapter.resource_on_screen(ctx, view, item.point) then
             status = "visible"
             visible[#visible + 1] = item
-            ratings[item] = rating
         else
             status = "offscreen"
         end
@@ -124,10 +123,9 @@ local function nearby(ctx, view, report, aim)
         end
         ::continue::
     end
-    local now, previous = os.clock(), tracker.current
+    local now = os.clock()
     local target = tracker:select(now, visible, invalid, function(item, same)
-        -- The tracker also evaluates the previous target when this scan missed it.
-        return item == previous and rate(item, view, same) or ratings[item]
+        return rate(item, view, same)
     end)
     if report then
         report(

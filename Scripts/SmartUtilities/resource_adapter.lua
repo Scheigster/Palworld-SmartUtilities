@@ -153,6 +153,17 @@ local function report_fishing(ctx, shadows, barrels, report)
     )
 end
 
+local function viewport(ctx, view)
+    if view.layout == nil then
+        local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
+        view.layout = is_valid(layout) and layout or false
+        if view.layout then
+            view.width, view.height = ue.viewport(view.layout, ctx.pc)
+        end
+    end
+    return view.layout, view.width, view.height
+end
+
 local function closest_to_reticle(ctx, view, surface, class, report, ignore, defer)
     local player, origin, lib = view.player, view.camera, view.lib
     local direct_barrel = class:match("^BP_MapObject_TreasureBox_FishingJunkSpot_Junk_Rank%d+_C$") ~= nil
@@ -179,15 +190,11 @@ local function closest_to_reticle(ctx, view, surface, class, report, ignore, def
     if not is_valid(world) then
         return
     end
-    local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
-    if not is_valid(layout) then
+    local layout, width, height = viewport(ctx, view)
+    if not layout or not width then
         return
     end
     ---@cast layout SU.Layout
-    local width, height = ue.viewport(layout, ctx.pc)
-    if not width then
-        return
-    end
     local world_id = world:GetAddress()
     local water_target = over_water or direct_barrel
     local radius = resource.fishing_radius(width, height, water_target)
@@ -440,15 +447,9 @@ function adapter.nearby_resources(view, report)
 end
 
 function adapter.resource_on_screen(ctx, view, point)
-    if view.layout == nil then
-        local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
-        view.layout = is_valid(layout) and layout or false
-        if view.layout then
-            view.width, view.height = ue.viewport(view.layout, ctx.pc)
-        end
-    end
+    local layout, width, height = viewport(ctx, view)
     -- An unreadable viewport must not hide every resource.
-    return not view.width or ue.project(view.layout, ctx.pc, point, view.width, view.height) ~= nil
+    return not width or ue.project(layout, ctx.pc, point, width, height) ~= nil
 end
 
 function adapter.camera_ray(ctx, view, report)

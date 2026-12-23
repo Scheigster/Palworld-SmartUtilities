@@ -404,7 +404,7 @@ local function watch_mount(ticket, attempts, step)
 end
 
 local function mount_target(ctx, key, expected)
-    local started = cfg.debug and os.clock()
+    local started = logging.clock()
     local state, pal = adapter.mount_state(ctx, key, cfg)
     logging.mount_time("party", started)
     if not state then
@@ -616,20 +616,18 @@ local function handle(action, press, ctx)
         local role, consumed = suggestion.release(ctx, press.target)
         if consumed then
             pending = nil
-        end
-        if role then
-            return tools.run(
-                "tool_" .. role,
-                ctx,
-                root,
-                adapter,
-                notify,
-                log,
-                delayed,
-                { draw_only = true, capability = role }
-            )
-        end
-        if consumed then
+            if role then
+                tools.run(
+                    "tool_" .. role,
+                    ctx,
+                    root,
+                    adapter,
+                    notify,
+                    log,
+                    delayed,
+                    { draw_only = true, capability = role }
+                )
+            end
             return
         end
     end
@@ -1378,14 +1376,12 @@ end
 
 -- The last session poll can veto a gesture. Only a fresh pad_context can authorize it.
 local function stick_allowed(pc, pressed)
-    local started = pressed and cfg.debug and os.clock()
+    local started = pressed and logging.clock()
     local allowed = mount_ctx
         and pad_available()
         and adapter.same_pawn(pc, mount_ctx)
         and not shortcut_block(mount_ctx, not pressed)
-    if started then
-        logging.mount_time("LS", started)
-    end
+    logging.mount_time("LS", started)
     return allowed
 end
 

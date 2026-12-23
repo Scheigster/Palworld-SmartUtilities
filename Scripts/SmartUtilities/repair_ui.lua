@@ -122,20 +122,12 @@ local function on_click(param)
                 end
                 local ctx = adapter.get_context()
                 local page = current(ctx, ui.id)
-                if not ctx or not page then
-                    return
-                end
-                local state = adapter.tool_snapshot(ctx)
                 if
-                    state
-                    and state.size == 10
-                    and state.address == before.address
-                    and state.id == before.id
-                    and state.pawn == before.pawn
+                    page
                     and address(page) == address(ui.page)
-                    and state.items[index].id
-                    and state.items[index].id == before.items[index].id
-                    and bound_slot(button, state, index)
+                    and before.items[index].id
+                    and valid(button)
+                    and adapter.live_tool_slot(ctx, before, button, index)
                 then
                     page:OnClickedSlot_Internal(button)
                 end

@@ -970,25 +970,32 @@ function adapter.tool_lift(pc, state)
     return source or false, model, home
 end
 
+-- Returns the live slot only while the loadout, its item and the button binding match the captured state.
+function adapter.live_tool_slot(ctx, state, button, index)
+    if not ctx or ctx.token ~= state.token or ctx.pawn_id ~= state.pawn then
+        return
+    end
+    local live = adapter.tool_snapshot(ctx)
+    if
+        not live
+        or live.address ~= state.address
+        or live.id ~= state.id
+        or live.size ~= 10
+        or live.items[index].id ~= state.items[index].id
+    then
+        return
+    end
+    local slot = live.container:Get(index)
+    local bound = ue.address(inventory.inventory_slot(button))
+    if bound and bound == ue.address(slot) then
+        return slot
+    end
+end
+
 function adapter.click_stored_tool(state, button, index, model, cancel)
     return safe(function()
-        local ctx = adapter.get_context()
-        if not ctx or ctx.token ~= state.token or ctx.pawn_id ~= state.pawn then
-            return
-        end
-        local live = adapter.tool_snapshot(ctx)
-        if
-            not live
-            or live.address ~= state.address
-            or live.id ~= state.id
-            or live.size ~= 10
-            or live.items[index].id ~= state.items[index].id
-        then
-            return
-        end
-        local slot = live.container:Get(index)
-        local bound = ue.address(inventory.inventory_slot(button))
-        if not bound or bound ~= ue.address(slot) then
+        local slot = adapter.live_tool_slot(adapter.get_context(), state, button, index)
+        if not slot then
             return
         end
         if cancel then
@@ -2326,7 +2333,7 @@ function adapter.recall(ctx, base, dismount, spawned, recall_combat)
 end
 
 function adapter.summon(ctx, index, base)
-    local started = logging.verbose and os.clock()
+    local started = logging.clock()
     local holder, pc = ctx.holder, ctx.pc
     local restore = selected_slot(holder) or 0
     if restore < 0 or restore >= base then
@@ -2343,9 +2350,9 @@ function adapter.summon(ctx, index, base)
         if holder:GetSelectedOtomoID() ~= index then
             error("Selection refused")
         end
-        activating = logging.verbose and os.clock()
+        activating = logging.clock()
         pc:ActivateCurrentOtomoNearThePlayer()
-        activated = logging.verbose and os.clock()
+        activated = logging.clock()
     end)
     pcall(function()
         pc:SetOtomoSlot(restore)
@@ -2382,7 +2389,7 @@ function adapter.try_ride(ctx, index, id, auto_mount)
     if not is_valid(marker) then
         return "wait"
     end
-    local started = logging.verbose and os.clock()
+    local started = logging.clock()
     pcall(function()
         ctx.rider_comp:Ride(marker, false)
     end)
