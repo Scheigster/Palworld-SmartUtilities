@@ -1,12 +1,12 @@
 import json
 
 import pytest
-from test_pickaxe import ready
+from tool_host import loan_loadout
 
 
 def setup_grapple(lua, tmp_path, *, full=True, contextual=False, direct=False):
     if direct:
-        from test_direct_tools import direct_loadout
+        from tool_host import direct_loadout
 
         direct_loadout(lua, tmp_path)
     elif contextual:
@@ -14,7 +14,7 @@ def setup_grapple(lua, tmp_path, *, full=True, contextual=False, direct=False):
 
         setup_aim(lua, tmp_path)
     else:
-        ready(lua, tmp_path)
+        loan_loadout(lua, tmp_path)
     lua.globals().full = full
     lua.execute("""
         grapple=item("GrapplingGun4",441)

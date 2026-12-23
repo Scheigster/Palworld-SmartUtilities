@@ -17,11 +17,10 @@ local menu = require("SmartUtilities.darn_menu")
 local palbox = require("SmartUtilities.palbox_ui")
 local i18n = require("SmartUtilities.i18n")
 local t = i18n.t
-local tools = require("SmartUtilities.tools")
+local tools, suggestion, pad
 local hold = require("SmartUtilities.grapple_hold")
 local inventory = require("SmartUtilities.inventory_ui")
 local repair = require("SmartUtilities.repair_ui")
-local suggestion = require("SmartUtilities.tool_suggestion")
 local deployed_hud = require("SmartUtilities.deployed_hud")
 local smart_spheres = require("SmartUtilities.smart_spheres")
 local logging = require("SmartUtilities.log")
@@ -58,7 +57,6 @@ local epoch = 0
 local input_pc, master_press, master_unavailable
 local grapple
 local input = require("SLib.input")
-local pad = require("SmartUtilities.gamepad").open()
 local aim_ctx, sphere_ctx, mount_ctx
 local context_tools = cfg.utility_tools and cfg.gestures and cfg.context_tools
 local function noop() end
@@ -75,11 +73,6 @@ if cfg.utility_pals then
     end
     sync_mount_hud = attacks_ready and require("SmartUtilities.mount_hud").install(cfg, log)
 end
-if cfg.utility_tools and not require("SmartUtilities.combat").enable_palette(root) then
-    log("Native Pal cycling filter unavailable. Controller page switching disabled.")
-    pad.no_pages = true
-end
-
 local function recall(ctx, ...)
     adapter.recall(ctx, base, ...)
     sync_orders(ctx)
@@ -243,6 +236,14 @@ local function delayed(ms, fn, origin, refresh)
     set_operation(ticket)
 end
 
+tools = require("SmartUtilities.tools").new(root, adapter, notify, log, delayed)
+suggestion = require("SmartUtilities.tool_suggestion").new(tools)
+pad = require("SmartUtilities.gamepad").open(tools)
+if cfg.utility_tools and not require("SmartUtilities.combat").enable_palette(root) then
+    log("Native Pal cycling filter unavailable. Controller page switching disabled.")
+    pad.no_pages = true
+end
+
 local function save_assignments(ctx, saved)
     local path = state_path(session)
     if not path or not store.save(path, ctx.world, ctx.player, base, saved) then
@@ -384,16 +385,7 @@ local function handle(action, press, ctx)
         if consumed then
             mounts.cancel_tap()
             if role then
-                tools.run(
-                    "tool_" .. role,
-                    ctx,
-                    root,
-                    adapter,
-                    notify,
-                    log,
-                    delayed,
-                    { draw_only = true, capability = role }
-                )
+                tools.draw(ctx, role)
             end
             return
         end
@@ -406,7 +398,6 @@ local function handle(action, press, ctx)
     end
     mounts.cancel_tap()
     if action:match("^tool_") then
-        local report
         if action == "tool_report" then
             if cfg.utility_pals then
                 adapter.report_combat(ctx, base, log)
@@ -414,13 +405,14 @@ local function handle(action, press, ctx)
             if cfg.smart_spheres then
                 smart_spheres.report(ctx, cfg)
             end
-            report = { lang = lang, aim = { reason = "aim_disabled" }, caption = cfg.caption }
+            local report = { lang = lang, aim = { reason = "aim_disabled" }, caption = cfg.caption }
             if context_tools then
                 report.target, report.aim = suggestion.report(ctx)
             end
             refresh_bindings()
+            return tools.report(ctx, report)
         end
-        tools.run(action, ctx, root, adapter, notify, log, delayed, report)
+        tools.toggle(ctx, action:sub(6))
     elseif slots.by_key[action] and slots.by_key[action].mount then
         mounts.mount(ctx, action)
     end
@@ -436,20 +428,11 @@ grapple = hold.new(adapter, {
         return pad:preview_hold(ctx, snapshot)
     end,
     draw = function(ctx, request, ready)
-        tools.run(
-            "tool_grapple",
-            ctx,
-            root,
-            adapter,
-            notify,
-            log,
-            delayed,
-            { draw_only = true, grapple = request, ready = ready }
-        )
+        tools.draw_grapple(ctx, request, ready)
         return operation ~= nil
     end,
     restore = function(ctx, request)
-        tools.run("tool_return_grapple", ctx, root, adapter, notify, log, delayed, { grapple = request })
+        tools.return_grapple(ctx, request)
     end,
     equip = function(role)
         handle("tool_" .. role)
@@ -583,7 +566,7 @@ local function submit_palbox(...)
     mutate(adapter.get_context(), ...)
 end
 
-local function submit_tool(ui, action, choice)
+local function submit_tool(ui, choice)
     local ctx = adapter.get_context()
     if operation or blocked(ctx) or not inventory.current(ui) or not adapter.inventory_input(ctx) then
         return
@@ -596,9 +579,9 @@ local function submit_tool(ui, action, choice)
     end
     ui.busy = true
     mounts.cancel_tap()
-    local ok, err = pcall(tools.run, action, ctx, root, adapter, notify, log, function(ms, fn)
+    local ok, err = pcall(tools.edit, ctx, choice, function(ms, fn)
         delayed(ms, fn, ui, choice.quick and ui.refresh)
-    end, choice)
+    end)
     if not operation or operation.inventory ~= ui.session then
         ui.session:finish()
         ui.busy = operation ~= nil
@@ -639,7 +622,7 @@ local function retire_slots(ctx)
         end
     end
     if not cfg.utility_tools and session.tools_pending ~= false then
-        local pending_tools, issue = tools.disable(root, ctx, adapter)
+        local pending_tools, issue = tools.disable(ctx)
         session.tools_pending = pending_tools
         problem = issue or problem
     end
@@ -730,7 +713,7 @@ tick = function()
         return
     end
     if cfg.utility_tools and (session.inactive ~= false or session.retry_tools) then
-        session.retry_tools = operation ~= nil or adapter.menu_open(ctx) or not tools.resume(root, ctx, adapter, notify)
+        session.retry_tools = operation ~= nil or adapter.menu_open(ctx) or not tools.resume(ctx)
     end
     session.inactive = false
     if (not cfg.utility_pals and session.pals) or (not cfg.utility_tools and session.tools_pending ~= false) then
@@ -1215,11 +1198,11 @@ local function bind_master()
                 and not grapple.active()
                 and not operation
                 and not inventory.active()
-                and tools.selection_changed(input_pc, adapter)
+                and tools.selection_changed(input_pc)
             then
                 local ctx = adapter.get_context()
                 if not shortcut_block(ctx) and not session.conflict then
-                    tools.run("tool_auto_stow", ctx, root, adapter, notify, log, delayed)
+                    tools.auto_stow(ctx)
                 end
             end
             deployed_hud.sample(mount_ctx, cfg, pad.controller, lang)

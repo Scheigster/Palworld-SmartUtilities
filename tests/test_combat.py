@@ -28,7 +28,7 @@ def test_independent_protections_on_existing_and_new_profiles(lua):
 def start_host(lua, tmp_path, *, with_inventory=False):
     scripts = setup_host(lua, tmp_path)
     if with_inventory:
-        from test_pickaxe import inventory
+        from tool_host import inventory
 
         inventory(lua)
     lua.execute("""

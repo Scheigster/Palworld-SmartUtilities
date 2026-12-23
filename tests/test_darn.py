@@ -272,7 +272,7 @@ def test_menu_registration_import_live_changes_and_recovery(lua, tmp_path):
 
 @pytest.mark.parametrize("debug", [False, True])
 def test_gameplay_toasts_require_debug_and_use_prefix(lua, tmp_path, debug):
-    from test_pickaxe import inventory, start
+    from tool_host import inventory, start
 
     lua.globals().debug_enabled = debug
     lua.execute("""
@@ -303,7 +303,7 @@ def test_gameplay_toasts_require_debug_and_use_prefix(lua, tmp_path, debug):
 
 
 def test_master_key_gestures_direct_mount_without_maintenance_shortcut(lua, tmp_path):
-    from test_pickaxe import inventory
+    from tool_host import inventory
 
     scripts = setup_host(lua, tmp_path)
     inventory(lua)
@@ -413,7 +413,7 @@ def test_palbox_recovery_alert_requires_unrecognized_slots(lua, tmp_path, existi
 
 
 def test_unbound_and_remapped_tool_keys_do_not_reserve_the_orders_wheel(lua, tmp_path):
-    from test_pickaxe import ready
+    from tool_host import ready
 
     lua.execute('require("config").tool_keys.rod="P"')
     ready(lua, tmp_path)

@@ -66,6 +66,10 @@ Hold the palette key and alternate pages. Verify the selected Pal and HUD stay u
 
 Test quick equip from the bag, grenades and direct tool selection. Compare stack counts, durability and original weapon selection before and after use. Include cancellation, full bags, empty slots, changing targets, simultaneous tool candidates and a restart. Account for loot and wear. Verify Quick Stack, Sphere Pouch and the inventory skin independently when installed. Never discard an unreadable journal.
 
+Hold the grapple shortcut and release it during the draw, during a pull, and after a missed shot. Repeat with the controller and with another utility tool already selected. Check that the original item returns exactly once and that aim ends only when the mod started or took over aiming.
+
+Use the tool diagnostic before drawing, while holding the tool and after returning it. Direct selection keeps every item in its original slot. A loan moves the tool into a native slot and must restore both original item IDs on return. If a journal already records a loan, verify recovery before testing another selection.
+
 ## Tool suggestion
 
 Stand between two trees, then between a tree and an ore node, all within reach. Pan the camera without moving. The prompt follows the resource in view after a short delay, never alternates near the midpoint and stays on a lone resource. Turn the player away and verify Alt calls the mount. Draw the matching tool by hand and verify the prompt leaves at once. Repeat over water with a fish shadow and a salvage barrel, on foot and mounted. F6 must name the same resource as the prompt. For scan or ranking changes, compare frame times with the previous revision along the same route through dense foliage.

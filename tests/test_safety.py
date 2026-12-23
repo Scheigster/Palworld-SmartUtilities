@@ -1,5 +1,5 @@
 import pytest
-from test_pickaxe import inventory, ready, start
+from tool_host import inventory, loan_loadout, start
 
 
 @pytest.fixture
@@ -206,7 +206,7 @@ def test_unidentified_player_cannot_start_a_session(host, change):
 
 
 def test_input_error_and_stale_callback_keep_pending_transfer_locked(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         loadout:Get(4).item=item("Other",666)

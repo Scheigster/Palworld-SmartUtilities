@@ -2,7 +2,7 @@ import pytest
 
 
 def start_stick(lua, tmp_path, hold):
-    from test_pickaxe import start
+    from tool_host import start
 
     start(lua, tmp_path)
     lua.globals().dash_hold = hold
@@ -293,7 +293,7 @@ def test_playable_y_only_reserves_a_ready_tool(lua, tmp_path):
 
 def setup_direct_prompt(lua, tmp_path):
     from test_context_tools import setup_prompt
-    from test_direct_tools import enable_direct_selection
+    from tool_host import enable_direct_selection
 
     setup_prompt(lua, tmp_path)
     enable_direct_selection(lua)
@@ -534,7 +534,7 @@ def test_y_toggles_grapple_repeatedly_during_one_aim(lua, tmp_path):
 
 
 def test_native_cycle_filter_starts_with_tools(lua, tmp_path):
-    from test_direct_tools import direct_loadout
+    from tool_host import direct_loadout
 
     lua.execute("""
         starts=0

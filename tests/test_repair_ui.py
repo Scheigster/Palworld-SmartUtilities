@@ -1,5 +1,5 @@
 import pytest
-from test_pickaxe import ready
+from tool_host import ready
 
 
 def open_bench(lua, tmp_path):

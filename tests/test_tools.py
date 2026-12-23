@@ -1,12 +1,12 @@
 import json
 
 import pytest
-from test_direct_tools import enable_direct_selection
-from test_pickaxe import inventory, ready, start
+from tool_host import enable_direct_selection
+from tool_host import inventory, loan_loadout, start
 
 
 def missing_journal(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     enable_direct_selection(lua)
     path = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
     path.unlink()
@@ -181,7 +181,7 @@ def test_auto_creation_preserves_nonempty_or_foreign_journal(lua, tmp_path, reco
 
 
 def test_normal_tool_use_keeps_debug_details_out_of_the_log(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         local logs={}
@@ -198,7 +198,7 @@ def test_normal_tool_use_keeps_debug_details_out_of_the_log(lua, tmp_path):
 def test_tool_shortcut_toasts_require_debug(lua, tmp_path, debug):
     lua.globals().debug_enabled = debug
     lua.execute('require("config").debug = debug_enabled')
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         require("SLib.hud_toast").show=function(message) toast=message end
@@ -226,7 +226,7 @@ def test_equipped_grenades_survive_tool_slot_creation_and_removal(lua, tmp_path)
 
 
 def test_withdrawal_never_uses_a_grenade_slot(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         local grenade=grenades(4,1).item
@@ -240,7 +240,7 @@ def test_withdrawal_never_uses_a_grenade_slot(lua, tmp_path):
 
 
 def test_legacy_borrow_skips_grenade_stacks_and_returns_to_selected_stack(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         local first,last=grenades(1,1).item,grenades(4,3).item
@@ -254,7 +254,7 @@ def test_legacy_borrow_skips_grenade_stacks_and_returns_to_selected_stack(lua, t
 
 
 def test_switch_through_all_roles_and_restore_full_grid(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         local locked=loadout:Get(5)
         for i,name in ipairs({"GrapplingGun4","Pickaxe_Steal","Axe_Steal","FishingRod_02_1"}) do
@@ -278,7 +278,7 @@ def test_switch_through_all_roles_and_restore_full_grid(lua, tmp_path):
 
 
 def test_bag_replacement_and_manual_removal_reserve_space(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         backpack()
         local a,b=item("Axe_Steal",701),item("Axe_Steal",702)
@@ -303,7 +303,7 @@ def test_bag_replacement_and_manual_removal_reserve_space(lua, tmp_path):
 
 def test_custom_chord_short_press_and_no_smart_mount(lua, tmp_path):
     lua.execute('require("config").tool_keys.pickaxe="P"')
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         press("Two","LeftAlt") settle()
@@ -325,7 +325,7 @@ def test_custom_chord_short_press_and_no_smart_mount(lua, tmp_path):
 
 @pytest.mark.parametrize("full", [False, True])
 def test_switching_weapon_stows_tool_and_restores_the_original_slot(lua, tmp_path, full):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.globals().full = full
     lua.execute("""
         choose(7,4)
@@ -346,7 +346,7 @@ def test_switching_weapon_stows_tool_and_restores_the_original_slot(lua, tmp_pat
 
 @pytest.mark.parametrize("scroll_before_poll", [False, True])
 def test_scrolling_while_mounted_stows_axe_and_restores_displaced_weapon(lua, tmp_path, scroll_before_poll):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.globals().scroll_before_poll = scroll_before_poll
     lua.execute("""
         local axe, displaced = item("Axe_Steal",701), item("Other",666)
@@ -374,7 +374,7 @@ def test_scrolling_while_mounted_stows_axe_and_restores_displaced_weapon(lua, tm
 
 
 def test_mount_restart_waits_for_selector_and_confirmed_rider_hand(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         press("Two","LeftAlt") settle()
@@ -400,7 +400,7 @@ def test_mount_restart_waits_for_selector_and_confirmed_rider_hand(lua, tmp_path
 
 
 def test_auto_stow_resumes_a_confirmed_loan_after_client_restart(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         press("Two","LeftAlt") settle()
@@ -416,7 +416,7 @@ def test_auto_stow_resumes_a_confirmed_loan_after_client_restart(lua, tmp_path):
 
 
 def test_auto_stow_waits_for_a_safe_hand_and_allows_scrolling_during_readback(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         press("Two","LeftAlt") settle()
@@ -445,7 +445,7 @@ def test_auto_stow_waits_for_a_safe_hand_and_allows_scrolling_during_readback(lu
 
 
 def test_auto_stow_does_not_repeat_an_unconfirmed_swap(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         loadout:Get(4).item=item("Other",666)
@@ -461,7 +461,7 @@ def test_auto_stow_does_not_repeat_an_unconfirmed_swap(lua, tmp_path):
 
 
 def test_auto_stow_catches_an_immediate_switch_after_selection(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         press("Two","LeftAlt")
@@ -475,7 +475,7 @@ def test_auto_stow_catches_an_immediate_switch_after_selection(lua, tmp_path):
 
 
 def test_quick_stow_after_reload_preserves_manual_choice(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         press("Two","LeftAlt") settle()
@@ -488,7 +488,7 @@ def test_quick_stow_after_reload_preserves_manual_choice(lua, tmp_path):
 
 
 def test_late_move_or_missing_actor_never_repeats_request(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         local move=net.RequestMove_ToServer
@@ -515,7 +515,7 @@ def test_late_move_or_missing_actor_never_repeats_request(lua, tmp_path):
 
 
 def test_full_grid_only_inactive_slot_and_reload(lua, tmp_path):
-    ready(lua, tmp_path, 6)
+    loan_loadout(lua, tmp_path, 6)
     lua.execute("""
         choose(7,4)
         loadout:Get(4).item=item("Other",21)
@@ -542,7 +542,7 @@ def test_full_grid_only_inactive_slot_and_reload(lua, tmp_path):
     ],
 )
 def test_changed_pair_blocks_selection_return_and_removal(lua, tmp_path, change):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         loadout:Get(4).item=item("Other",666)
@@ -581,7 +581,7 @@ def test_changed_pair_blocks_selection_return_and_removal(lua, tmp_path, change)
     ],
 )
 def test_unsafe_start_never_moves(lua, tmp_path, change):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("choose(7,4)")
     lua.execute(change)
     lua.execute('press("Two","LeftAlt") settle() assert(swaps==1 and selections==0)')
@@ -589,7 +589,7 @@ def test_unsafe_start_never_moves(lua, tmp_path, change):
 
 @pytest.mark.parametrize("change", ["index=0", "riding=true", "reload()", "pc.Pawn=obj({})", "unlocked=6"])
 def test_interrupted_borrow_never_overrides_selection(lua, tmp_path, change):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute('choose(7,4) press("Two","LeftAlt")')
     lua.execute(change)
     lua.execute("settle() assert(swaps==2 and selections==0 and loadout:Get(4).item==pick)")
@@ -635,7 +635,7 @@ def test_legacy_marker_cannot_be_removed_automatically(lua, tmp_path):
 
 
 def test_repeat_digit_taps_while_holding_alt_never_mount(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         keys.LeftAlt=true sample()
@@ -648,7 +648,7 @@ def test_repeat_digit_taps_while_holding_alt_never_mount(lua, tmp_path):
 
 
 def test_corrupt_mirror_is_preserved(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     path = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
     path.write_text("invalid")
     lua.execute("disable_tools() timers[900]() assert(loadout:Num()==10 and swaps==0)")
@@ -666,7 +666,7 @@ def test_corrupt_mirror_is_preserved(lua, tmp_path):
     ],
 )
 def test_inconsistent_tool_record_blocks_removal_and_is_preserved(lua, tmp_path, damage):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     path = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
     data = json.dumps({**json.loads(path.read_text()), **damage})
     path.write_text(data)
@@ -700,14 +700,14 @@ def test_inconsistent_tool_record_blocks_removal_and_is_preserved(lua, tmp_path,
     ],
 )
 def test_native_signature_and_endpoint_checks_precede_swap(lua, tmp_path, change):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute('choose(7,4) loadout:Get(4).item=item("Other",666)')
     lua.execute(change)
     lua.execute('press("Two","LeftAlt") settle() assert(exchanges==0 and selections==0)')
 
 
 def test_item_manager_read_failure_cancels_the_move(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         local lookup=StaticFindObject
         function StaticFindObject(path)
@@ -724,7 +724,7 @@ def test_item_manager_read_failure_cancels_the_move(lua, tmp_path):
 
 
 def test_failed_return_keeps_journal_for_manual_retry(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         local old=item("Other",666)
@@ -742,7 +742,7 @@ def test_failed_return_keeps_journal_for_manual_retry(lua, tmp_path):
 
 
 def test_older_native_save_mid_swap_recovers_exact_displaced_item(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         local old=item("Other",666)
@@ -763,7 +763,7 @@ def test_older_native_save_mid_swap_recovers_exact_displaced_item(lua, tmp_path)
 def test_diagnostic_toast_requires_debug_and_preserves_native_bindings(lua, tmp_path, debug):
     lua.globals().debug_enabled = debug
     lua.execute('require("config").debug = debug_enabled')
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         local find=FindFirstOf
         local mapping={MainKey={KeyName="LeftAlt"},SecondaryKey={KeyName="Three"}}
@@ -795,13 +795,13 @@ def test_diagnostic_toast_requires_debug_and_preserves_native_bindings(lua, tmp_
     ],
 )
 def test_role_rejects_wrong_family_or_nonplayable_item(lua, tmp_path, home, name):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.globals().bad_name, lua.globals().home = name, home
     lua.execute("loadout:Get(4).item=item(bad_name,228) choose(home,4) assert(swaps==0)")
 
 
 def test_physical_alt_digit_stops_smart_mount_when_unreal_misses_digit(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         keys.LeftAlt=true sample()
@@ -814,7 +814,7 @@ def test_physical_alt_digit_stops_smart_mount_when_unreal_misses_digit(lua, tmp_
 
 
 def test_alt_bind_is_shared_with_poll_and_ignores_altgr_and_menus(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         local alt_two=assert(bindings["50:1"])
@@ -835,7 +835,7 @@ def test_alt_bind_is_shared_with_poll_and_ignores_altgr_and_menus(lua, tmp_path)
 
 
 def test_deferred_physical_callback_cancels_pending_smart_release(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         keys.LeftAlt=true sample()
@@ -853,7 +853,7 @@ def test_deferred_physical_callback_cancels_pending_smart_release(lua, tmp_path)
 
 @pytest.mark.parametrize("key", [49, 50, 51, 52])
 def test_unreal_missing_digit_empty_tool_never_summons(lua, tmp_path, key):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.globals().physical = key
     lua.execute("""
         press("LeftAlt")
@@ -866,7 +866,7 @@ def test_unreal_missing_digit_empty_tool_never_summons(lua, tmp_path, key):
 
 
 def interrupted_rod_return(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         backpack()
         index=0
@@ -974,7 +974,7 @@ def test_reused_slot_shortcut_requires_verified_inventory(lua, tmp_path, change)
 
 
 def test_reused_slot_cannot_hide_missing_displaced_item(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         backpack()
         choose(7,4)
@@ -994,7 +994,7 @@ def test_reused_slot_cannot_hide_missing_displaced_item(lua, tmp_path):
 
 
 def borrow_into_empty_third_slot(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         backpack()
         index=0
@@ -1036,7 +1036,7 @@ def test_manual_bag_return_unblocks_next_edit(lua, tmp_path, operation):
 
 
 def test_redrop_same_borrowed_tool_from_bag(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         backpack()
         choose(7,4)
@@ -1095,7 +1095,7 @@ def test_unverified_manual_return_keeps_entire_journal(lua, tmp_path, change):
 
 
 def test_manual_return_cannot_abandon_displaced_item(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         backpack()
         choose(7,4)
@@ -1114,7 +1114,7 @@ def test_manual_return_cannot_abandon_displaced_item(lua, tmp_path):
 
 
 def test_full_grid_other_assignment_preserves_both_endpoints_and_previous_tool(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         backpack()
         local old,previous=item("Other",1001),item("FishingRod_2",1002)
@@ -1189,7 +1189,7 @@ def test_f6_only_guides_manual_recovery_when_original_is_missing(lua, tmp_path):
 
 
 def test_alt_four_protects_rod_before_native_orders_and_releases_plain_four(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         local rod=item("FishingRod_02_1",400)
         loadout:Get(4).item=rod
@@ -1215,7 +1215,7 @@ def test_alt_four_protects_rod_before_native_orders_and_releases_plain_four(lua,
 
 def test_live_key_table_refresh_and_reserved_modifiers_do_not_block_plain_orders(lua, tmp_path):
     lua.execute('require("config").debug = true')
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         local find=FindFirstOf
         local order={MainKey={KeyName="P"},SecondaryKey={KeyName="None"}}
@@ -1257,7 +1257,7 @@ def test_live_key_table_refresh_and_reserved_modifiers_do_not_block_plain_orders
 
 
 def test_alt_four_cannot_open_orders_during_confirmation_or_leave_flag_after_input_loss(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         loadout:Get(4).item=item("FishingRod_02_1",402)
         choose(9,4)
@@ -1276,7 +1276,7 @@ def test_alt_four_cannot_open_orders_during_confirmation_or_leave_flag_after_inp
 
 
 def test_azerty_order_wheel_does_not_consume_physical_alt_four(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         local rod=item("FishingRod_02_1",404)
         loadout:Get(4).item=rod
@@ -1319,7 +1319,7 @@ def test_azerty_order_wheel_does_not_consume_physical_alt_four(lua, tmp_path):
 
 
 def test_tool_slots_remain_rooted_until_manual_removal(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         local extra={loadout:Get(6),loadout:Get(7),loadout:Get(8),loadout:Get(9)}
         collect_slots(extra)
@@ -1336,7 +1336,7 @@ def test_tool_slots_remain_rooted_until_manual_removal(lua, tmp_path):
 
 
 def test_unarmed_player_can_remove_stored_tools_to_bag(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         backpack()
         choose(7,4)
@@ -1370,7 +1370,7 @@ def test_multicutter_is_a_single_tool_with_two_compatible_homes(lua):
 
 @pytest.mark.parametrize("home,key,other", [(7, "Two", "Three"), (8, "Three", "Two")])
 def test_multicutter_shortcuts_preserve_physical_home_across_reloads(lua, tmp_path, home, key, other):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute(
         """
         local home,key,other=...
@@ -1404,7 +1404,7 @@ def test_multicutter_shortcuts_preserve_physical_home_across_reloads(lua, tmp_pa
 
 
 def test_two_multicutters_survive_replacement_reload_and_manual_removal(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         backpack()
         local a,b,axe=item("LaserMiningTool",710),item("LaserMiningTool",711),item("Axe_Steal",712)

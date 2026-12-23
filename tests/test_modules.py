@@ -1,6 +1,6 @@
 import pytest
 
-from test_pickaxe import inventory, ready
+from tool_host import inventory, ready
 from fake_engine import setup_host
 from test_session import setup_palbox
 
@@ -54,18 +54,18 @@ def test_disabled_tools_wait_for_manual_removal_and_resize_unlock(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         local a=require("SmartUtilities.ue4ss_adapter")
-        local tools=require("SmartUtilities.tools")
+        local tools=fixture_tools()
         local ctx=a.get_context()
-        assert(tools.disable(root,ctx,a))
+        assert(tools.disable(ctx))
         assert(loadout:Num()==10 and loadout:Get(7).item==pick)
         choose(7)
         local inventory=require("SLib.inventory")
         local locked=inventory.resize_blocked
         inventory.resize_blocked=function() return true end
-        local pending,issue=tools.disable(root,ctx,a)
+        local pending,issue=tools.disable(ctx)
         assert(pending and issue=="inventory_locked" and loadout:Num()==10)
         inventory.resize_blocked=locked
-        assert(not tools.disable(root,ctx,a))
+        assert(not tools.disable(ctx))
         assert(loadout:Num()==6 and loadout:Get(4).item==pick and party:Num()==9)
     """)
     assert not list((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))

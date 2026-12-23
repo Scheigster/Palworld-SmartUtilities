@@ -1,9 +1,9 @@
 import pytest
-from test_pickaxe import ready
+from tool_host import loan_loadout
 
 
 def screen(lua, tmp_path, *, missing=False):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.globals().missing = missing
     lua.execute("""
         pc.bShowMouseCursor=true
@@ -849,7 +849,7 @@ def test_fallback_durability_uses_the_instance_even_at_zero(lua, tmp_path):
 
 
 def test_inventory_withdraws_tool_after_silent_journal_rebuild(lua, tmp_path):
-    from test_direct_tools import enable_direct_selection
+    from tool_host import enable_direct_selection
 
     screen(lua, tmp_path)
     enable_direct_selection(lua)
@@ -1875,7 +1875,7 @@ def test_other_mod_operation_blocks_drag_and_quick_equip_until_released(lua, tmp
 
 
 def test_unreadable_bag_item_is_not_a_tool(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         backpack()
         local adapter = require("SmartUtilities.ue4ss_adapter")

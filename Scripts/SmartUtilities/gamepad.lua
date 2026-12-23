@@ -5,7 +5,6 @@ local hold = require("SmartUtilities.grapple_hold")
 local ui = require("SmartUtilities.gamepad_ui")
 local hud = require("SLib.hud")
 local sessions = require("SLib.session")
-local direct = require("SmartUtilities.direct_tools")
 local log = require("SmartUtilities.log").write
 local input = require("SLib.input")
 local gestures = require("SLib.gestures")
@@ -13,8 +12,9 @@ local pad = {}
 pad.__index = pad
 local limits = { tap = 180, click = 300, gap = 300, hold = 350 }
 
-function pad.open()
+function pad.open(tools)
     return setmetatable({
+        tools = tools,
         tag = FName("SmartUtilitiesGamepad"),
         scroll_tag = FName("SmartUtilitiesScroll"),
         ls = { KeyName = FName("Gamepad_LeftThumbstick") },
@@ -336,7 +336,7 @@ function pad:sample(pc, cfg, context, stick_allowed, target, lang)
     self.wheel = false
     self:sample_preview(
         pc,
-        cfg.utility_tools and not y and not press and not self.controller and direct.current() or nil
+        cfg.utility_tools and not y and not press and not self.controller and self.tools.current_selection() or nil
     )
     if y == nil then
         return self:reset()

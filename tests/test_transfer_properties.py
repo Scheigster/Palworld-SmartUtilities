@@ -6,18 +6,20 @@ from tempfile import TemporaryDirectory
 from conftest import new_runtime
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
-from test_pickaxe import ready
+from tool_host import ready
+import pytest
 
 actions = st.lists(st.sampled_from(["reload", "withdraw", 0, 1, 2, 3]), min_size=1, max_size=12)
 
 
+@pytest.mark.parametrize("direct", [True, False])
 @settings(max_examples=50, deadline=None, print_blob=True)
 @given(actions)
 @example([0, 1, "reload", "withdraw", 3, 0, "withdraw"])
-def test_tool_edits_preserve_inventory(sequence):
+def test_tool_edits_preserve_inventory(direct, sequence):
     lua = new_runtime()
     with TemporaryDirectory() as folder:
-        ready(lua, Path(folder))
+        ready(lua, Path(folder), direct=direct)
         lua.execute("""
             backpack()
             for i=0,3 do bag:Get(i).item=item("Pickaxe_Steal",700+i) end
@@ -120,12 +122,13 @@ def test_stack_transfer_readback(case, reply):
     assert 0 <= left <= capacity and 0 <= right <= capacity
 
 
+@pytest.mark.parametrize("direct", [True, False])
 @settings(max_examples=24, deadline=None, print_blob=True)
 @given(st.integers(0, 3), st.sampled_from(["stale", "lost", "accepted"]), st.booleans())
-def test_tool_request_is_never_replayed(slot, reply, replace):
+def test_tool_request_is_never_replayed(direct, slot, reply, replace):
     lua = new_runtime()
     with TemporaryDirectory() as folder:
-        ready(lua, Path(folder))
+        ready(lua, Path(folder), direct=direct)
         calls, equipped, stored = lua.execute(
             """
             local slot, reply, replace = ...

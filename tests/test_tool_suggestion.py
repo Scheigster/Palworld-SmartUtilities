@@ -43,14 +43,14 @@ def world(lua):
             hide=function() shown=nil end,
             reset=function() shown=nil count("prompt_reset") end,
         }
-        package.loaded["SmartUtilities.tools"]={can_draw=function(state,role)
+        local tools={can_draw=function(state,role)
             if not state then return false,"aim_failed" end
             if held=="wait" then return false,"aim_wait" end
             if held==role then return false,"aim_held" end
             return true,nil,{kind=role}
         end}
         package.loaded["SmartUtilities.log"]={write=function() end}
-        suggestion=require("SmartUtilities.tool_suggestion")
+        suggestion=require("SmartUtilities.tool_suggestion").new(tools)
         function item(id,role,x,y,z) return {id=id,role=role,kind=role,point={X=x,Y=y or 0,Z=z or 0}} end
         function sample() tick_calls={} return suggestion.sample(ctx,{caption="Alt"},"en",function() return blocked end) end
         function frames(count) for i=1,count or 20 do sample() end end

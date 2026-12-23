@@ -1,9 +1,9 @@
 import pytest
-from test_pickaxe import ready
+from tool_host import loan_loadout
 
 
 def setup_aim(lua, tmp_path):
-    ready(lua, tmp_path)
+    loan_loadout(lua, tmp_path)
     lua.execute("""
         choose(7,4)
         axe=item("Axe_Steal",345)

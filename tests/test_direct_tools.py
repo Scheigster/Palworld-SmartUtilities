@@ -1,47 +1,5 @@
 import pytest
-
-from test_pickaxe import ready
-
-
-def direct_loadout(lua, tmp_path):
-    ready(lua, tmp_path)
-    lua.execute("""
-        choose(7,4)
-        loadout:Get(4).item=item("Other",444)
-    """)
-    enable_direct_selection(lua)
-
-
-def enable_direct_selection(lua):
-    lua.execute("""
-        local empty=obj({})
-        function empty:IsValid() return false end
-        function CreateInvalidObject() return empty end
-        selector.spawnedWeaponsArray={empty,empty,empty,empty,empty,empty}
-        function selector:OnUpdateWeaponLoadoutSlot(slot)
-            local id=slot.item
-            self.spawnedWeaponsArray[slot.SlotIndex+1]=obj({
-                GetItemId=function() return id end,
-                GetLoadoutSelectorIndex=function() return slot.SlotIndex end,
-            })
-        end
-        function selector:SetWeaponLoadoutIndex(i)
-            assert(i>=0 and (i<unlocked or i>=6 and i<10))
-            index=i
-            selections=selections+1
-        end
-        local native=pc.Pawn.ShooterComponent.GetHasWeapon
-        function pc.Pawn.ShooterComponent:GetHasWeapon()
-            if index>=6 then return selector.spawnedWeaponsArray[index+1] end
-            if index>=0 and loadout:Get(index).item then return native() end
-        end
-        function toggle(key) press(key,"LeftAlt") settle() end
-        function available()
-            local a=require("SmartUtilities.ue4ss_adapter")
-            local s=a.tool_snapshot(a.get_context())
-            return require("SmartUtilities.tools").can_draw(s,"pickaxe")
-        end
-    """)
+from tool_host import direct_loadout
 
 
 @pytest.mark.parametrize("initial", ["full", "unarmed", "empty", "no_index"])
@@ -196,27 +154,22 @@ def test_contextual_draw_from_empty_loadout_and_held_grapple_return(lua, tmp_pat
         choose(6,3)
         for i=0,4 do loadout:Get(i).item=nil end
         local a=require("SmartUtilities.ue4ss_adapter")
-        local tools=require("SmartUtilities.tools")
-        local function run(action, choice)
-            tools.run(action,a.get_context(),root,a,print,print,
-                function(ms,fn) timers[ms]=function() fn(a.get_context()) end end,choice)
-            settle()
-        end
+        local tools=fixture_tools()
         local function grapple()
             local state=a.tool_snapshot(a.get_context())
             local grip=assert(require("SmartUtilities.grapple_hold").plan(state,{}))
             local ready=false
-            run("tool_grapple",{grapple=grip,draw_only=true,ready=function() ready=true end})
+            tools.draw_grapple(a.get_context(),grip,function() ready=true end) settle()
             assert(index==6 and ready and not grip.ready)
-            run("tool_return_grapple",{grapple=grip})
+            tools.return_grapple(a.get_context(),grip) settle()
         end
         grapple()
         assert(index==1)
-        run("tool_pickaxe",{draw_only=true,capability="pickaxe"})
+        tools.draw(a.get_context(),"pickaxe") settle()
         assert(index==7)
         grapple()
         assert(index==7)
-        toggle("Two")
+        tools.toggle(a.get_context(),"pickaxe") settle()
         assert(index==1)
     """)
 
@@ -323,4 +276,26 @@ def test_direct_pickaxe_in_front_of_ore_leaves_alt_available_for_mounts(lua, tmp
         assert(timers[50])
         timers[50]()
         assert(riding and active==7 and index==7)
+    """)
+
+
+def test_direct_selection_belongs_to_one_loadout(lua, tmp_path):
+    direct_loadout(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local function new()
+            return require("SmartUtilities.tools").new(root,a,print,print,function(ms,fn)
+                ExecuteInGameThreadWithDelay(ms,function() fn(a.get_context()) end)
+            end)
+        end
+        local first,other=new(),new()
+        local before=swaps
+        first.draw(a.get_context(),"pickaxe")
+        clock.advance(250)
+        assert(index==7 and first.current_selection() and not other.current_selection())
+        other.stop_watching()
+        assert(first.current_selection())
+        first.toggle(a.get_context(),"pickaxe")
+        clock.advance(250)
+        assert(index==1 and not first.current_selection() and swaps==before)
     """)

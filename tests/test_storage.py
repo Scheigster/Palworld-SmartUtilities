@@ -3,7 +3,7 @@ import json
 import pytest
 
 from conftest import require_mod
-from test_pickaxe import inventory, start
+from tool_host import inventory, start
 from fake_engine import setup_host
 
 

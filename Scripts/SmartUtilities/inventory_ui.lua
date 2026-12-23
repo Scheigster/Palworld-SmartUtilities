@@ -123,7 +123,7 @@ local function choice(ui, role, other, options)
     end
     return function()
         ui.drag = nil
-        ui.submit(ui, "tool_edit", payload)
+        ui.submit(ui, payload)
     end
 end
 
@@ -176,7 +176,7 @@ local function drop(ui, role, drag)
             or entry.id ~= drag.id
             or (source ~= nil and source ~= drag.source)
         then
-            ui.submit(ui, "tool_edit", { invalid_drop = true })
+            ui.submit(ui, { invalid_drop = true })
         else
             choice(ui, role, drag.source, { lifted = "drag", snapshot = drag.snapshot })()
         end
@@ -187,7 +187,7 @@ local function drop(ui, role, drag)
     end
     trace("Inventory drop: role=%s source=%s", role.key, tostring(source))
     if not source or not slots.accepts(role.key, state.items[source].name) or state.size ~= 10 then
-        ui.submit(ui, "tool_edit", { invalid_drop = true })
+        ui.submit(ui, { invalid_drop = true })
     else
         choice(ui, role, source, { lifted = true })()
     end

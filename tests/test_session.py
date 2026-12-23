@@ -6,7 +6,7 @@ from fake_engine import setup_host
 @pytest.mark.parametrize("debug_unlock_all", [True, False])
 def test_host_rides_then_restores_from_active_mirror(lua, tmp_path, debug_unlock_all):
     from test_mount_recall import enable_mount_actions
-    from test_pickaxe import inventory
+    from tool_host import inventory
 
     scripts = setup_host(lua, tmp_path)
     inventory(lua)

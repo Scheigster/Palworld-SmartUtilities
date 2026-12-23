@@ -194,9 +194,18 @@ def setup_host(lua, tmp_path):
         cfg.hotkeys.ground_mount={"H"}
         keys={}
         function pc:IsInputKeyDown(key) return keys[key.KeyName] or false end
+        local fixture
+        function fixture_tools()
+            if not fixture then
+                local a=require("SmartUtilities.ue4ss_adapter")
+                fixture=require("SmartUtilities.tools").new(test_root,a,print,print,function(ms,fn)
+                    ExecuteInGameThreadWithDelay(ms,function() fn(a.get_context()) end)
+                end)
+            end
+            return fixture
+        end
         function disable_tools()
-            local a=require("SmartUtilities.ue4ss_adapter")
-            return require("SmartUtilities.tools").disable(test_root,a.get_context(),a)
+            return fixture_tools().disable(require("SmartUtilities.ue4ss_adapter").get_context())
         end
     """)
     return scripts
