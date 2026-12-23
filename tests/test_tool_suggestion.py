@@ -57,27 +57,118 @@ def world(lua):
     return lua
 
 
-def test_player_position_outweighs_camera_for_thirty_seconds(world):
+def test_camera_picks_between_neighbours_after_a_short_delay(world):
     world.execute("""
-        items={item("front","pickaxe",400),item("side","axe",20,95)}
-        for i=0,200 do
-            view.rotation={Yaw=math.sin(i)*25,Pitch=math.cos(i)*20}
+        view.camera={X=-300,Y=0,Z=0}
+        items={item("left","axe",250,-90),item("right","axe",300,90)}
+        view.rotation.Yaw=-9
+        assert(at(0).id=="left")
+        view.rotation.Yaw=9
+        assert(at(0.1).id=="left")
+        assert(at(0.25).id=="left")
+        assert(at(0.35).id=="right", "a nearer tree must not hold the one being looked at")
+        view.rotation.Yaw=-9
+        assert(at(0.4).id=="right")
+        view.rotation.Yaw=9
+        assert(at(0.5).id=="right")
+        view.rotation.Yaw=-9
+        assert(at(0.65).id=="right", "a passing glance must restart the delay")
+    """)
+
+
+def test_looking_at_a_far_tree_beats_a_rock_at_the_players_side(world):
+    world.execute("""
+        items={item("side","pickaxe",20,95),item("front","axe",400)}
+        view.rotation.Yaw=-5
+        assert(at(0).id=="front")
+    """)
+
+
+@pytest.mark.parametrize("pitch", [-40, 0, 50])
+def test_neighbours_stay_distinct_when_looking_up_or_down_a_trunk(world, pitch):
+    world.globals().pitch = pitch
+    world.execute("""
+        view.camera={X=-300,Y=0,Z=0}
+        items={item("left","axe",300,-60),item("right","axe",300,60)}
+        view.rotation={Yaw=-6,Pitch=pitch}
+        assert(at(0).id=="left")
+        view.rotation.Yaw=6
+        at(0.1)
+        assert(at(0.35).id=="right")
+    """)
+
+
+def test_looking_up_a_trunk_does_not_pick_a_rock_on_the_ledge_beside_it(world):
+    world.execute("""
+        view.camera={X=-300,Y=0,Z=0}
+        items={item("trunk","axe",300),item("ledge","pickaxe",300,130,250)}
+        view.rotation.Pitch=50
+        assert(at(0).id=="trunk")
+    """)
+
+
+def test_camera_ranking_works_across_the_yaw_wrap(world):
+    world.execute("""
+        view.yaw,view.camera=180,{X=300,Y=0,Z=0}
+        items={item("a","axe",-300,20),item("b","axe",-300,-150)}
+        view.rotation.Yaw=-179
+        assert(at(0).id=="a")
+    """)
+
+
+def test_small_camera_moves_between_neighbours_do_not_flicker(world):
+    world.execute("""
+        view.camera={X=-300,Y=0,Z=0}
+        items={item("left","axe",300,-90),item("right","axe",300,90)}
+        view.rotation.Yaw=-3
+        assert(at(0).id=="left")
+        for i=1,200 do
+            view.rotation={Yaw=math.sin(i)*1.5,Pitch=math.cos(i)*20}
             local chosen=at(i*0.15)
-            assert(chosen.id=="side" and chosen.since==0 and chosen.actionable, i)
+            assert(chosen.id=="left" and chosen.since==0, i)
         end
     """)
 
 
-def test_switch_requires_a_sustained_advantage(world):
+def test_lone_resource_stays_suggested_when_the_camera_looks_elsewhere(world):
     world.execute("""
-        local a,b=item("a","axe",410),item("b","pickaxe",80)
-        local function step(time,found) items=found return at(time).id end
-        assert(step(0,{a})=="a")
-        assert(step(0.1,{a,b})=="a")
-        assert(step(0.2,{a})=="a")
-        assert(step(0.3,{b,a})=="a")
-        assert(step(0.45,{a,b})=="a")
-        assert(step(0.55,{a,b})=="b")
+        items={item("a","axe",200)}
+        for i,yaw in ipairs({0,40,-70}) do
+            view.rotation.Yaw=yaw
+            assert(at(i*0.15).actionable)
+        end
+    """)
+
+
+def test_nearest_of_two_aligned_resources_wins(world):
+    world.execute("""
+        view.camera={X=-300,Y=0,Z=0}
+        items={item("far","axe",450),item("near","pickaxe",150)}
+        assert(at(0).id=="near")
+    """)
+
+
+def test_near_resource_takes_over_an_aligned_distant_one(world):
+    world.execute("""
+        view.camera={X=-300,Y=0,Z=0}
+        local far,near=item("far","axe",450),item("near","pickaxe",150)
+        items={far}
+        assert(at(0).id=="far")
+        items={far,near}
+        assert(at(0.1).id=="far")
+        assert(at(0.35).id=="near")
+    """)
+
+
+def test_unreachable_target_yields_to_a_reachable_one(world):
+    world.execute("""
+        view.camera={X=-300,Y=0,Z=0}
+        items={item("a","axe",490)}
+        assert(at(0).id=="a")
+        view.player.X=-30
+        items={items[1],item("b","pickaxe",350,250)}
+        assert(at(0.1).id=="a")
+        assert(at(0.35).id=="b", "out of reach, even under the camera")
     """)
 
 
