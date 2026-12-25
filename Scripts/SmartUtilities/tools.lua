@@ -117,6 +117,30 @@ local function bag_return(rec, s)
     return nil, "tool_missing"
 end
 
+-- Take All can split the original tools between the bag and native weapons.
+-- The snapshot checks ID uniqueness across both. Stage only verified departures
+-- in this read's record. matches() still rejects any unexplained difference.
+local function stage_withdrawals(rec, s, choice)
+    if not s.direct or not s.bag_size or rec.legacy or rec.edit or rec.swap or rec.last_swap then
+        return
+    end
+    for _, role in ipairs(slots.list) do
+        local id = rec.slots[tostring(role.home)]
+        if id and s.items[role.home].name == "-" then
+            if choice and choice.home == role.home and choice.id ~= id then
+                return
+            end
+            for i = -s.bag_size, s.unlocked - 1 do
+                local item = s.items[i]
+                if item.id == id and slots.accepts(role.key, item.name) then
+                    assign(rec, role.home, nil)
+                    break
+                end
+            end
+        end
+    end
+end
+
 -- An edit may have reached the server immediately before a quit. Accept only
 -- one of its two complete endpoint pairs, including the original bag identity.
 local function reconcile(rec, s, path, choice)
@@ -133,19 +157,8 @@ local function reconcile(rec, s, path, choice)
             return false
         end
         rec.edit = nil
-    elseif choice and choice.id and s.direct and not rec.legacy and not rec.swap and not rec.last_swap then
-        -- Native removal can leave the journal pointing at an empty slot.
-        -- Stage the exact tool's return until the edit validates both endpoints.
-        local home, source = s.items[choice.home], s.items[choice.source]
-        if
-            home
-            and not home.id
-            and source
-            and source.id == choice.id
-            and rec.slots[tostring(choice.home)] == choice.id
-        then
-            assign(rec, choice.home, nil)
-        end
+    elseif choice then
+        stage_withdrawals(rec, s, choice)
     end
     if rec.swap then
         local where = slots.pair(s, rec.swap)
@@ -306,7 +319,7 @@ local function new(root, adapter, notify, log, delayed)
         if err or (rec and rec.legacy) then
             return true, "remove_failed"
         end
-        local s = adapter.tool_snapshot(ctx, rec and rec.edit ~= nil)
+        local s = adapter.tool_snapshot(ctx, rec and (rec.edit ~= nil or next(rec.slots) ~= nil))
         if not s then
             return true, "remove_failed"
         end
@@ -320,6 +333,7 @@ local function new(root, adapter, notify, log, delayed)
             return true, "remove_failed"
         end
         if s.size == 10 then
+            stage_withdrawals(rec, s)
             if not reconcile(rec, s, path) then
                 return true, "remove_failed"
             end

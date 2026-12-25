@@ -60,6 +60,87 @@ def test_disable_missing_journal_only_shrinks_after_withdrawal(lua, tmp_path, oc
     assert not path.exists()
 
 
+def looted_tools(lua, tmp_path):
+    loan_loadout(lua, tmp_path)
+    enable_direct_selection(lua)
+    lua.execute("""
+        backpack()
+        axe=item("Axe_Steal",701)
+        bag:Get(0).item=axe
+        choose(7,4) choose(8,-1)
+        assert(loadout:Get(7).item==pick and loadout:Get(8).item==axe)
+        loadout:Get(4).item,loadout:Get(7).item=pick,nil
+        bag:Get(0).item,loadout:Get(8).item=axe,nil
+        reload()
+    """)
+    return next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
+
+
+def test_disable_after_looting_keeps_originals_in_bag_and_native_slot(lua, tmp_path):
+    journal = looted_tools(lua, tmp_path)
+    original = journal.read_bytes()
+    lua.execute("""
+        local inventory=require("SLib.inventory")
+        local blocked=inventory.resize_blocked
+        inventory.resize_blocked=function() return true end
+        local pending,issue=disable_tools()
+        inventory.resize_blocked=blocked
+        assert(pending and issue=="inventory_locked" and loadout:Num()==10)
+    """)
+    assert journal.read_bytes() == original
+    lua.execute("""
+        assert(not disable_tools() and loadout:Num()==6)
+        assert(loadout:Get(4).item==pick and bag:Get(0).item==axe)
+        assert(swaps==2 and exchanges==0 and selections==0)
+    """)
+    assert not journal.exists()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "bag:Get(0).item=nil",
+        "bag:Get(0).item=item('Axe_Steal',702)",
+        "bag:Get(0).item=item('Pickaxe_Steal',701)",
+        "bag:Get(1).item=axe",
+        "bag:Get(1).item=pick",
+        "bag:Get(0).IsEmpty=function() error('unreadable') end",
+        "loadout:Get(8).item=item('Axe_Steal',702)",
+        "selector.spawnedWeaponsArray=nil",
+    ],
+)
+def test_unverified_loot_blocks_return_and_disable_without_rewriting_journal(lua, tmp_path, change):
+    journal = looted_tools(lua, tmp_path)
+    original = journal.read_bytes()
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local s=assert(a.tool_snapshot(a.get_context(),true))
+        choice={home=7,source=4,id=s.items[4].id,container=s.id,address=s.address,
+            bag=s.bag_id,bag_address=s.bag_address}
+    """)
+    lua.execute(change)
+    lua.execute("""
+        fixture_tools().edit(require("SmartUtilities.ue4ss_adapter").get_context(),choice)
+        settle()
+        local pending,issue=disable_tools()
+        assert(pending and issue=="remove_failed" and loadout:Num()==10)
+        assert(loadout:Get(4).item==pick and loadout:Get(7):IsEmpty())
+        assert(swaps==2 and exchanges==0 and selections==0)
+    """)
+    assert journal.read_bytes() == original
+
+
+def test_looting_does_not_authorize_a_substitute_while_original_is_in_bag(lua, tmp_path):
+    journal = looted_tools(lua, tmp_path)
+    original = journal.read_bytes()
+    lua.execute("""
+        bag:Get(1).item=item("Axe_Steal",702)
+        choose(8,-2)
+        assert(swaps==2 and bag:Get(0).item==axe and loadout:Get(8):IsEmpty())
+    """)
+    assert journal.read_bytes() == original
+
+
 @pytest.mark.parametrize(
     "change",
     [

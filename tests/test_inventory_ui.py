@@ -439,6 +439,36 @@ def test_quick_equip_returns_the_recorded_tool_after_native_removal(lua, tmp_pat
     )
 
 
+@pytest.mark.parametrize("first", ["bag", "weapon"])
+def test_return_tools_after_looting_a_death_chest(lua, tmp_path, first):
+    native_buttons(lua, tmp_path)
+    lua.execute("""
+        selector.spawnedWeaponsArray={}
+        axe=bag:Get(0).item
+        drop_on(loadout:Get(4),native[7])
+        timers[150]()
+        drop_on(bag:Get(0),native[8])
+        timers[150]()
+        assert(loadout:Get(7).item==pick and loadout:Get(8).item==axe)
+        -- Take All can put some tools in native weapon slots and the rest in the bag.
+        loadout:Get(4).item,loadout:Get(7).item=pick,nil
+        bag:Get(0).item,loadout:Get(8).item=axe,nil
+        for i=1,6 do timers[150]() end
+        function return_axe()
+            focus_bag(bag:Get(0),false)()
+            assert(loadout:Get(8).item==axe and bag:Get(0):IsEmpty())
+            timers[40]() timers[150]()
+        end
+        function return_pick()
+            drop_on(loadout:Get(4),native[7])
+            assert(loadout:Get(7).item==pick and loadout:Get(4):IsEmpty())
+            timers[150]()
+        end
+    """)
+    lua.execute("return_axe() return_pick()" if first == "bag" else "return_pick() return_axe()")
+    lua.execute("assert(swaps==4 and exchanges==0 and selections==0)")
+
+
 def test_drag_recovers_the_recorded_pickaxe_from_an_inactive_weapon_slot(lua, tmp_path):
     native_buttons(lua, tmp_path)
     lua.execute("""

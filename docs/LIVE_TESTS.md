@@ -72,13 +72,13 @@ Use the tool diagnostic before drawing, while holding the tool and after returni
 
 ### Tool slots after death
 
-Use a backed-up Testings world with an equipment drop penalty. Record the penalty, loadout container ID and the dynamic IDs of a pickaxe and an axe in their utility slots. Select a native weapon and verify there is no pending edit or loan. Keep the matching tool journal with the backup.
+Use a backed-up Testings world with the `ItemAndEquipment` death penalty. Record the loadout container ID and the dynamic IDs of every equipped tool. Include a pickaxe and an axe. Select a native weapon and verify there is no pending edit or loan. Keep the matching tool journal with the backup.
 
-1. Compare the slots and journal after respawning and again after retrieving the dropped items. Locate each original ID before attempting an edit. If the tools stayed equipped, record that outcome separately. If an ID is missing, duplicated or unreadable, stop and follow [Safe removal](#safe-removal).
-2. With both originals in the bag and their utility slots empty, try returning the pickaxe by right-click. Test drag and drop independently from the same backed-up state. Compare with a run where only the pickaxe left its slot. Check for a silent refusal and `Items changed` in the log.
-3. Recovery passes if each original can be returned exactly once, in either order, without changing unrelated items. A different instance of the same model must not satisfy a recorded ID. After recovery, verify normal withdrawal and [safe removal](#safe-removal). Preserve the journal and log on any refusal.
+1. After death, check the original IDs in the death chest. Respawn and use Take All. Palworld can split tools between the bag and native weapon slots. Account for each ID there before editing. If an ID is missing, duplicated or unreadable, stop and follow [Safe removal](#safe-removal).
+2. With the original journal intact, right-click a recovered tool in the bag. Drag another from an inactive native weapon slot. Repeat in reverse order, including a restart after looting. Each original must return exactly once, with unrelated items unchanged. Verify the IDs in the journal and inventory after reloading. A different instance of the same model must not satisfy a recorded ID.
+3. In a separate run, disable Utility Tools after Take All while all extra slots are empty. Expect six native slots and no item moves. An active inventory resize lock must instead leave all ten slots and the journal intact. Never bypass the lock.
 
-To isolate the inventory logic offline, use [the inventory fixture](../tests/test_inventory_ui.py) in direct selection mode. Equip both tools through the UI, then move one or both instances directly to the fake bag without calling the mod. This models an external inventory change. Only the in-game check can establish what death actually moved.
+The [inventory tests](../tests/test_inventory_ui.py) cover both return orders. The [tool tests](../tests/test_tools.py) cover removal, locks and unverified items. Preserve the journal and log on any unexpected refusal. Deleting shared files can lose recovery data for other features and worlds.
 
 ## Tool suggestion
 
