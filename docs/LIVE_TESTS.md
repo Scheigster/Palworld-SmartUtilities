@@ -70,6 +70,16 @@ Hold the grapple shortcut and release it during the draw, during a pull, and aft
 
 Use the tool diagnostic before drawing, while holding the tool and after returning it. Direct selection keeps every item in its original slot. A loan moves the tool into a native slot and must restore both original item IDs on return. If a journal already records a loan, verify recovery before testing another selection.
 
+### Tool slots after death
+
+Use a backed-up Testings world with an equipment drop penalty. Record the penalty, loadout container ID and the dynamic IDs of a pickaxe and an axe in their utility slots. Select a native weapon and verify there is no pending edit or loan. Keep the matching tool journal with the backup.
+
+1. Compare the slots and journal after respawning and again after retrieving the dropped items. Locate each original ID before attempting an edit. If the tools stayed equipped, record that outcome separately. If an ID is missing, duplicated or unreadable, stop and follow [Safe removal](#safe-removal).
+2. With both originals in the bag and their utility slots empty, try returning the pickaxe by right-click. Test drag and drop independently from the same backed-up state. Compare with a run where only the pickaxe left its slot. Check for a silent refusal and `Items changed` in the log.
+3. Recovery passes if each original can be returned exactly once, in either order, without changing unrelated items. A different instance of the same model must not satisfy a recorded ID. After recovery, verify normal withdrawal and [safe removal](#safe-removal). Preserve the journal and log on any refusal.
+
+To isolate the inventory logic offline, use [the inventory fixture](../tests/test_inventory_ui.py) in direct selection mode. Equip both tools through the UI, then move one or both instances directly to the fake bag without calling the mod. This models an external inventory change. Only the in-game check can establish what death actually moved.
+
 ## Tool suggestion
 
 Stand between two trees, then between a tree and an ore node, all within reach. Pan the camera without moving. The prompt follows the resource in view after a short delay, never alternates near the midpoint and stays on a lone resource. Turn the player away and verify Alt calls the mount. Draw the matching tool by hand and verify the prompt leaves at once. Repeat over water with a fish shadow and a salvage barrel, on foot and mounted. F6 must name the same resource as the prompt. For scan or ranking changes, compare frame times with the previous revision along the same route through dense foliage.
