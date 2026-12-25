@@ -486,25 +486,20 @@ def test_drag_recovers_the_recorded_pickaxe_from_an_inactive_weapon_slot(lua, tm
 
 
 @pytest.mark.parametrize("gamepad", [False, True])
-def test_quick_equip_refuses_a_substitute_even_on_retry(lua, tmp_path, gamepad):
+def test_quick_equip_replaces_a_lost_tool_in_a_verified_empty_slot(lua, tmp_path, gamepad):
     stored_axe(lua, tmp_path)
-    journal = next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
-    before = journal.read_bytes()
     lua.execute(
         """
         selector.spawnedWeaponsArray={}
         local other=item("Axe_Steal",702)
         bag:Get(2).item,loadout:Get(8).item=other,nil
         for i=1,6 do timers[150]() end
-        local equip=focus_bag(bag:Get(2),...)
-        equip()
-        sample()
-        equip()
-        assert(loadout:Get(8):IsEmpty() and bag:Get(2).item==other and swaps==1 and exchanges==0)
+        focus_bag(bag:Get(2),...)()
+        assert(loadout:Get(8).item==other and bag:Get(2):IsEmpty() and swaps==2 and exchanges==0)
+        timers[40]()
     """,
         gamepad,
     )
-    assert journal.read_bytes() == before
 
 
 @pytest.mark.parametrize("gamepad", [False, True])

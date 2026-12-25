@@ -74,9 +74,13 @@ Use the tool diagnostic before drawing, while holding the tool and after returni
 
 Use a backed-up Testings world with the `ItemAndEquipment` death penalty. Record the loadout container ID and the dynamic IDs of every equipped tool. Include a pickaxe and an axe. Select a native weapon and verify there is no pending edit or loan. Keep the matching tool journal with the backup.
 
-1. After death, check the original IDs in the death chest. Respawn and use Take All. Palworld can split tools between the bag and native weapon slots. Account for each ID there before editing. If an ID is missing, duplicated or unreadable, stop and follow [Safe removal](#safe-removal).
-2. With the original journal intact, right-click a recovered tool in the bag. Drag another from an inactive native weapon slot. Repeat in reverse order, including a restart after looting. Each original must return exactly once, with unrelated items unchanged. Verify the IDs in the journal and inventory after reloading. A different instance of the same model must not satisfy a recorded ID.
-3. In a separate run, disable Utility Tools after Take All while all extra slots are empty. Expect six native slots and no item moves. An active inventory resize lock must instead leave all ten slots and the journal intact. Never bypass the lock.
+After death, verify the original IDs in the chest and the empty utility slots after respawn. Keep the original journal intact. Run each case independently.
+
+1. Use Take All. Palworld can split tools between the bag and native weapon slots. Right-click a recovered tool in the bag and drag another from an inactive native weapon slot. Repeat in reverse order, including a restart after looting. Each original must return exactly once, with unrelated items unchanged.
+2. Leave the chest untouched. Acquire a new pickaxe and axe with different dynamic IDs. Equip them by right-click and drag and drop. After reloading, verify the new IDs in the inventory and journal, no assignments for empty slots and the original IDs still in the chest.
+3. Disable Utility Tools with all extra slots empty, both before and after looting. Expect six native slots and no item moves. An active inventory resize lock must instead leave all ten slots and the journal intact. Never bypass the lock.
+
+An empty direct-selection slot can accept a compatible replacement even if the original is gone. An unreadable slot, conflicting ID or unresolved transfer still requires [recovery](#safe-removal).
 
 The [inventory tests](../tests/test_inventory_ui.py) cover both return orders. The [tool tests](../tests/test_tools.py) cover removal, locks and unverified items. Preserve the journal and log on any unexpected refusal. Deleting shared files can lose recovery data for other features and worlds.
 

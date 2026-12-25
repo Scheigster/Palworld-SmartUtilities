@@ -117,26 +117,27 @@ local function bag_return(rec, s)
     return nil, "tool_missing"
 end
 
--- Take All can split the original tools between the bag and native weapons.
--- The snapshot checks ID uniqueness across both. Stage only verified departures
--- in this read's record. matches() still rejects any unexplained difference.
-local function stage_withdrawals(rec, s, choice)
+-- Death can leave an original in a chest indefinitely. A verified empty home
+-- releases its assignment unless the snapshot contradicts the recorded identity.
+-- Only a validated edit or successful removal commits the staged changes.
+local function stage_withdrawals(rec, s)
     if not s.direct or not s.bag_size or rec.legacy or rec.edit or rec.swap or rec.last_swap then
         return
     end
     for _, role in ipairs(slots.list) do
         local id = rec.slots[tostring(role.home)]
-        if id and s.items[role.home].name == "-" then
-            if choice and choice.home == role.home and choice.id ~= id then
+        local home = s.items[role.home]
+        if id and not home.id and home.name == "-" then
+            if s.held == id and s.selected ~= id then
                 return
             end
-            for i = -s.bag_size, s.unlocked - 1 do
+            for i = -s.bag_size, s.size - 1 do
                 local item = s.items[i]
-                if item.id == id and slots.accepts(role.key, item.name) then
-                    assign(rec, role.home, nil)
-                    break
+                if item.id == id and (i >= s.unlocked or not slots.accepts(role.key, item.name)) then
+                    return
                 end
             end
+            assign(rec, role.home, nil)
         end
     end
 end
@@ -158,7 +159,7 @@ local function reconcile(rec, s, path, choice)
         end
         rec.edit = nil
     elseif choice then
-        stage_withdrawals(rec, s, choice)
+        stage_withdrawals(rec, s)
     end
     if rec.swap then
         local where = slots.pair(s, rec.swap)

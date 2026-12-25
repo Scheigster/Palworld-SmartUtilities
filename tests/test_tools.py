@@ -76,10 +76,14 @@ def looted_tools(lua, tmp_path):
     return next((tmp_path / "shared").glob("SmartUtilities_tools-*.json"))
 
 
-def test_disable_after_looting_keeps_originals_in_bag_and_native_slot(lua, tmp_path):
+@pytest.mark.parametrize("recovered", [True, False])
+def test_disable_after_death_preserves_inventory_and_respects_resize_locks(lua, tmp_path, recovered):
     journal = looted_tools(lua, tmp_path)
+    if not recovered:
+        lua.execute("loadout:Get(4).item,bag:Get(0).item=nil,nil")
     original = journal.read_bytes()
     lua.execute("""
+        old_pick,old_axe=loadout:Get(4).item,bag:Get(0).item
         local inventory=require("SLib.inventory")
         local blocked=inventory.resize_blocked
         inventory.resize_blocked=function() return true end
@@ -90,17 +94,44 @@ def test_disable_after_looting_keeps_originals_in_bag_and_native_slot(lua, tmp_p
     assert journal.read_bytes() == original
     lua.execute("""
         assert(not disable_tools() and loadout:Num()==6)
-        assert(loadout:Get(4).item==pick and bag:Get(0).item==axe)
+        assert(loadout:Get(4).item==old_pick and bag:Get(0).item==old_axe)
         assert(swaps==2 and exchanges==0 and selections==0)
     """)
     assert not journal.exists()
 
 
+@pytest.mark.parametrize("operation", ["edit", "swap", "last_swap"])
+def test_missing_tools_never_erase_unresolved_transfer_evidence(lua, tmp_path, operation):
+    journal = looted_tools(lua, tmp_path)
+    record = json.loads(journal.read_text())
+    old = record["slots"]["8"]
+    if operation == "edit":
+        record[operation] = {"home": 8, "other": 3, "before": old}
+    else:
+        record[operation] = {"home": 8, "index": 3, "tool": old, "previous": "weapon"}
+    journal.write_text(json.dumps(record))
+    original = journal.read_bytes()
+    lua.execute("""
+        loadout:Get(4).item=nil
+        bag:Get(0).item=item("Axe_Steal",702)
+        choose(8,-1)
+        local pending,issue=disable_tools()
+        assert(pending and issue=="remove_failed" and loadout:Num()==10)
+        assert(swaps==2 and exchanges==0 and loadout:Get(8):IsEmpty())
+    """)
+    assert journal.read_bytes() == original
+
+
 @pytest.mark.parametrize(
     "change",
     [
-        "bag:Get(0).item=nil",
-        "bag:Get(0).item=item('Axe_Steal',702)",
+        "bag:Get(0).item=nil loadout:Get(5).item=axe",
+        "bag:Get(0).item=nil loadout:Get(8).IsEmpty=function() return nil end",
+        "bag:Get(0).item=nil loadout:Get(8).GetStackCount=function() return 1 end",
+        """bag:Get(0).item=nil
+        function pc.Pawn.ShooterComponent:GetHasWeapon()
+            return obj({GetItemId=function() return axe end})
+        end""",
         "bag:Get(0).item=item('Pickaxe_Steal',701)",
         "bag:Get(1).item=axe",
         "bag:Get(1).item=pick",
@@ -130,15 +161,21 @@ def test_unverified_loot_blocks_return_and_disable_without_rewriting_journal(lua
     assert journal.read_bytes() == original
 
 
-def test_looting_does_not_authorize_a_substitute_while_original_is_in_bag(lua, tmp_path):
+@pytest.mark.parametrize("recovered", [True, False])
+def test_replacement_records_only_the_new_tool_after_death(lua, tmp_path, recovered):
     journal = looted_tools(lua, tmp_path)
-    original = journal.read_bytes()
+    if not recovered:
+        lua.execute("loadout:Get(4).item,bag:Get(0).item=nil,nil")
     lua.execute("""
-        bag:Get(1).item=item("Axe_Steal",702)
+        local replacement=item("Axe_Steal",702)
+        local old_pick,old_axe=loadout:Get(4).item,bag:Get(0).item
+        bag:Get(1).item=replacement
         choose(8,-2)
-        assert(swaps==2 and bag:Get(0).item==axe and loadout:Get(8):IsEmpty())
+        reload()
+        assert(swaps==3 and loadout:Get(8).item==replacement and bag:Get(1):IsEmpty())
+        assert(loadout:Get(4).item==old_pick and bag:Get(0).item==old_axe)
     """)
-    assert journal.read_bytes() == original
+    assert json.loads(journal.read_text())["slots"] == {"8": "10-1-2-3/702-1-2-3"}
 
 
 @pytest.mark.parametrize(
