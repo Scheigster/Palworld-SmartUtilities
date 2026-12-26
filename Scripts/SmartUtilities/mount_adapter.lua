@@ -307,9 +307,12 @@ return function(engine)
             end
             activated = logging.clock()
         end)
-        pcall(function()
-            pc:SetOtomoSlot(restore)
-        end)
+        -- The native party HUD follows the selected slot when a chest worker is deployed.
+        if not ok or not chest or index >= base then
+            pcall(function()
+                pc:SetOtomoSlot(restore)
+            end)
+        end
         if activated then
             logging.mount_time("summon", started)
             logging.mount_time("activate", activating, activated)

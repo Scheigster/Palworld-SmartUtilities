@@ -107,7 +107,41 @@ def test_changed_chest_or_pal_cancels_without_falling_back(lua, tmp_path):
         assert(not thrown and active==-1 and exchanges==0)
         frames()
         press("LeftAlt")
-        assert(active==1 and selected==2 and thrown==owner and not assigned)
+        assert(active==1 and selected==1 and thrown==owner and not assigned)
+    """)
+
+
+def test_party_chest_summon_keeps_the_worker_selected_until_manual_cycling(lua, tmp_path):
+    setup_chest(lua, tmp_path)
+    lua.execute("""
+        selected,active=0,0
+        party:Get(0).pal=pal(7,"Anubis")
+        worker(1,38,"Pyrin Noct")
+        local gauge=obj({status=0,center=0})
+        function gauge:GetOwningPlayer() return pc end
+        function gauge:GetParent() return interaction_box end
+        function gauge:IsVisible() return true end
+        gauge["On Update Otomo Index"]=function() gauge.status=selected end
+        gauge["Update Otomo List"]=function() gauge.center=selected end
+        objects.set("WBP_Ingame_PalHPGauge_C",gauge)
+        frames()
+        press("LeftAlt")
+        assert(thrown==owner and active==1 and selected==1)
+        assert(gauge.status==1 and gauge.center==1)
+        pc:SetOtomoSlot(2)
+        settle()
+        assert(active==1 and selected==2)
+    """)
+
+
+def test_refused_party_chest_summon_restores_previous_selection(lua, tmp_path):
+    setup_chest(lua, tmp_path)
+    lua.execute("""
+        worker(1,38,"Pyrin Noct")
+        function holder:ActivateCurrentOtomoFromBallNative() attempted=selected end
+        frames()
+        press("LeftAlt")
+        assert(attempted==1 and active==-1 and selected==2)
     """)
 
 
@@ -164,5 +198,5 @@ def test_only_the_visible_locked_row_offers_a_summon_without_context_tools(lua, 
         function vanilla:IsVisible() return true end
         frames()
         press("LeftAlt")
-        assert(active==0 and selected==2 and thrown==owner)
+        assert(active==0 and selected==0 and thrown==owner)
     """)

@@ -171,6 +171,17 @@ function api.release(ctx, base, pressed, sync_orders)
     sync_orders(ctx, ok and pal.index >= base)
     if not ok then
         log("Chest summon refused")
+    elseif pal.index < base then
+        -- SetOtomoSlot skips the cycling animation that updates status and portraits separately.
+        local gauge = hud.party(ctx.pc)
+        if gauge then
+            pcall(function()
+                gauge["On Update Otomo Index"]()
+            end)
+            pcall(function()
+                gauge["Update Otomo List"]()
+            end)
+        end
     end
 end
 
