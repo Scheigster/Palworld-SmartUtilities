@@ -914,6 +914,11 @@ function adapter.mount_state(ctx, key, cfg)
     return state, pal
 end
 
+function adapter.recovery_state(ctx, cfg)
+    local enrich = describer(ctx)
+    return read_party(ctx, adapter.progression(ctx, cfg.progression), enrich)
+end
+
 function adapter.snapshot(ctx, with_box, picker_key)
     local enrich = describer(ctx)
     local state = read_party(ctx, adapter.progression(ctx), enrich)

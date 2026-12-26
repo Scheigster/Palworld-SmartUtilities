@@ -339,7 +339,7 @@ local function mutate(ctx, action, key, chosen, previous, origin)
         if not adapter.apply(fresh, { step }, base) then
             return notify("failed")
         end
-        local after = adapter.snapshot(fresh, false)
+        local after = adapter.recovery_state(fresh, cfg)
         if not after then
             return notify("failed")
         end
@@ -739,7 +739,7 @@ tick = function()
     end
     sync_orders(ctx)
     if cfg.utility_pals and session.check_recovery then
-        local state = adapter.snapshot(ctx, false)
+        local state = adapter.recovery_state(ctx, cfg)
         if state then
             session.recovery = manager.recovery_needed(cfg, state, session.saved, log)
             session.check_recovery = nil

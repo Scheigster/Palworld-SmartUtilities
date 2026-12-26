@@ -146,18 +146,15 @@ return function(adapter, same_slot, write_slots)
     end
     adapter.equipment_owner = equipment_owner
 
-    local function loadout_selector(pc, owner)
+    local function loadout_selector(pc, owner, fallback_pawn)
         local selector = safe(function()
             return pc:GetLoadoutSelectorComponent()
         end)
         if not is_valid(selector) then
             owner = owner
-                or equipment_owner(
-                    pc,
-                    safe(function()
-                        return pc.Pawn
-                    end)
-                )
+                or equipment_owner(pc, fallback_pawn or safe(function()
+                    return pc.Pawn
+                end))
             if is_valid(owner) then
                 selector = safe(function()
                     return owner.LoadoutSelectorComponent

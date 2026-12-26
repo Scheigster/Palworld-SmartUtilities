@@ -131,8 +131,7 @@ function adapter.current_sphere(ctx)
     if not ctx or not is_valid(ctx.pc) then
         return nil
     end
-    local owner = engine.equipment_owner(ctx.pc, ctx.pawn)
-    local selector = engine.loadout_selector(ctx.pc, owner)
+    local selector = engine.loadout_selector(ctx.pc, nil, ctx.pawn)
     if not is_valid(selector) then
         return nil
     end

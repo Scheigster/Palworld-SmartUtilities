@@ -95,6 +95,31 @@ def test_sphere_tracker_respects_manual_override_until_a_different_target(lua):
     """)
 
 
+def test_current_sphere_only_resolves_the_rider_on_controller_fallback(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local adapter = require("SmartUtilities.ue4ss_adapter")
+        local ctx = assert(adapter.get_context())
+        local controller = obj({NowEquipBallItemID="PalSphere"})
+        local rider = obj({LoadoutSelectorComponent=obj({NowEquipBallItemID="PalSphere_Mega"})})
+        ctx.pawn.LoadoutSelectorComponent = obj({NowEquipBallItemID="PalSphere_Giga"})
+        pc.Pawn = obj({LoadoutSelectorComponent=controller})
+        local reads = 0
+        function pc:GetDefaultPlayerCharacter() reads = reads + 1 return rider end
+        function pc:GetLoadoutSelectorComponent() return controller end
+        local function check(expected, count)
+            local id, selector, address = adapter.current_sphere(ctx)
+            assert(id == expected.NowEquipBallItemID and selector == expected)
+            assert(address == expected:GetAddress() and reads == count)
+        end
+        check(controller, 0)
+        function pc:GetLoadoutSelectorComponent() return {IsValid=function() return false end} end
+        check(rider.LoadoutSelectorComponent, 1)
+        rider = nil
+        check(ctx.pawn.LoadoutSelectorComponent, 2)
+    """)
+
+
 def test_adapter_reads_inventory_and_steps_spheres(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""

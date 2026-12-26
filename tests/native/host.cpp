@@ -87,7 +87,18 @@ int wmain(int argc, wchar_t** argv) {
         assert(!game.find(signatures::cycle));
         assert(!game.find(signatures::event));
         assert(!game.find(signatures::holder));
-        assert(!game.nameSlot(L"SetOtomoFollowAction"));
-        assert(!game.nameSlot(L"SmartUtilitiesMissingName"));
+        native::NameQuery follow{L"SetOtomoFollowAction"}, missing{L"SmartUtilitiesMissingName"};
+        game.collectNames({&follow, &missing});
+        assert(!game.nameSlot(missing));
+        assert(!game.nameSlot(follow));
+        auto target = game.relative(game.find(signatures::tick), 0x8fb);
+        auto required = game.relative(target, 0x13);
+        assert(required && game.nameSlot(follow, required) == required);
+        // Ignore unrelated slots before checking bounds, but never deduplicate registrations.
+        follow.slots = {MAXDWORD, required};
+        assert(game.nameSlot(follow, required) == required);
+        assert(!game.nameSlot(follow, MAXDWORD));
+        follow.slots.push_back(required);
+        assert(!game.nameSlot(follow, required));
     }
 }

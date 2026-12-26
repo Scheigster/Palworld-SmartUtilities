@@ -1767,6 +1767,65 @@ def test_locked_portraits_follow_tower_progress_and_leave_input_to_the_slot(lua,
     """)
 
 
+@pytest.mark.parametrize("reason", ["locked", "identity mismatch"])
+def test_party_readbacks_skip_inventory_and_keep_independent_arena_checks(lua, tmp_path, reason):
+    settings = tmp_path / "shared/SmartUtilities_user.lua"
+    settings.parent.mkdir()
+    settings.write_text('return {language="en", progression="milestones", require_saddle=false}')
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        pc.PlayerState.RecordData = obj({TowerBossDefeatFlag={Items={ForEach=function(_, fn)
+            fn(1, {Key="A", Value=true})
+        end}}})
+        close_box()
+        open_box()
+        local find = FindFirstOf
+        scans, arenas = 0, 0
+        function FindFirstOf(name)
+            if name == "BP_PalArenaWorldSubsystem_C" then arenas = arenas + 1 end
+            return find(name)
+        end
+        local items = {ForEach=function() scans = scans + 1 end}
+        local inv = obj({GetContainerFromInventoryType=function() return obj({ItemSlotArray=items}) end})
+        function pc.PlayerState:GetInventoryData() return inv end
+        local net = pc.Transmitter:GetCharacterContainer()
+        local swap = net.RequestSwap_ToServer_Rep
+        local before_scans, before_arenas
+        function net:RequestSwap_ToServer_Rep(a, b)
+            before_scans, before_arenas = scans, arenas
+            scans, arenas = 0, 0
+            swap(self, a, b)
+        end
+        press_role(5)
+        scans, arenas = 0, 0
+        click(buttons.Garm)
+        assert(party:Get(5).pal == wolf and box:Get(0):IsEmpty())
+        assert(before_scans > 0 and before_arenas >= 2)
+        assert(scans == 0 and arenas == 0, scans .. "/" .. arenas)
+        close_box()
+        pc.bShowMouseCursor = false
+    """)
+    journal = tmp_path / "shared/SmartUtilities_state_store.json"
+    saved = journal.read_bytes()
+    assert json.loads(saved)["a" * 32]["0-0-0-1"]["slots"] == {"ground_mount": "8-1-2-3"}
+    settings.write_text('return {language="en", progression="milestones", require_saddle=true}')
+    lua.globals().reason = reason
+    lua.execute("""
+        if reason == "locked" then
+            pc.PlayerState.RecordData = nil
+        else
+            party:Get(5).pal, box:Get(1).pal = alpaca, wolf
+        end
+        local messages = {}
+        print = function(s) messages[#messages+1] = s end
+        scans, arenas = 0, 0
+        timers[300]()
+        assert(table.concat(messages):find("reason=" .. reason))
+        assert(scans == 0 and arenas == 1, scans .. "/" .. arenas)
+    """)
+    assert journal.read_bytes() == saved
+
+
 def test_palbox_locked_slots_only_allow_return(lua, tmp_path):
     setup_palbox(lua, tmp_path, unlocked=False)
     lua.execute("""

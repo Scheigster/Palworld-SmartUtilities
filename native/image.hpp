@@ -4,8 +4,10 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <span>
 #include <string_view>
+#include <vector>
 
 struct Signature {
     DWORD size, prefix;
@@ -28,6 +30,11 @@ struct Section {
     bool contains(DWORD rva, size_t length) const {
         return rva >= start && length <= size && rva - start <= size - length;
     }
+};
+
+struct NameQuery {
+    std::wstring_view name;
+    std::vector<DWORD> slots;
 };
 
 // SEC_IMAGE_NO_EXECUTE gives the audit and DLL identical RVA semantics without
@@ -142,13 +149,19 @@ public:
     }
 
     // Static FName constructors load a literal into rdx and the destination into rcx.
-    DWORD nameSlot(std::wstring_view name, DWORD required = 0) const {
-        DWORD result{};
+    void collectNames(std::initializer_list<NameQuery*> queries) const {
         for (DWORD i = text.start; text.contains(i, 25); i += 16) {
             if (std::memcmp(data + i, "\x41\xb8\x01\0\0\0\x48\x8d\x15", 9)
-                || std::memcmp(data + i + 13, "\x48\x8d\x0d", 3) || data[i+20] != 0xe9
-                || !named(relative(i, 9), name)) continue;
-            auto slot = relative(i, 16);
+                || std::memcmp(data + i + 13, "\x48\x8d\x0d", 3) || data[i+20] != 0xe9) continue;
+            auto literal = relative(i, 9);
+            for (auto query : queries)
+                if (named(literal, query->name)) query->slots.push_back(relative(i, 16));
+        }
+    }
+
+    DWORD nameSlot(const NameQuery& query, DWORD required = 0) const {
+        DWORD result{};
+        for (auto slot : query.slots) {
             if (required && slot != required) continue;
             if (result || !globals.contains(slot, 8)) return 0;
             result = slot;
