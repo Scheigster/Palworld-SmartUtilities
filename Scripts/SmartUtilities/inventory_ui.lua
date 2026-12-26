@@ -286,6 +286,8 @@ local function fallback_button(ui, c, title, item, index)
     return drop_button(ui, c.outer, title, hint, c.click)
 end
 
+local headings = { grapple = "grapple_heading", rod = "rod_heading" }
+
 local function cell(ui, row)
     local role = slots.list[row]
     local home, state = role.home, ui.state
@@ -296,7 +298,7 @@ local function cell(ui, row)
     if item and not item.id then
         item = nil
     end
-    local title = t(ui.lang, role.key == "rod" and "rod_heading" or role.key)
+    local title = t(ui.lang, headings[role.key] or role.key)
     local c = { role = role, row = row }
     c.click = function()
         if state.size == 10 and not active then

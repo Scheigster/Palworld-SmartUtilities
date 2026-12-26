@@ -14,6 +14,7 @@ return {
     draw_pickaxe = "つるはしを装備",
     draw_rod = "釣り竿を装備",
     rod = "釣り竿",
+    grapple_heading = "グラップル",
     rod_heading = "釣り竿",
 
     sphere_pal = "パルスフィア",

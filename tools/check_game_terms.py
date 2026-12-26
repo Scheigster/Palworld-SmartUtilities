@@ -64,7 +64,11 @@ def main():
                 expected += " %d"
             if actual != expected:
                 # Compact HUD labels, status phrases and inflected options vary by language.
-                variant = lang in ("en", "fr") or key in ("level", "menu_other", "box_name", "ko")
+                variant = (
+                    lang in ("en", "fr")
+                    or key in ("level", "menu_other", "box_name", "ko")
+                    or (native.compact[lang] and native.compact[lang][key])
+                )
                 if variant and not key.startswith("actions.") and native.usable(actual):
                     variants += 1
                     if args.show_variants:

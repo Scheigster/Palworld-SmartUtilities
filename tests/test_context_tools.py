@@ -719,6 +719,12 @@ def test_prompt_follows_only_the_interaction_for_its_actor(lua, tmp_path):
         prompt.show(pc,hit,"fr",print,"Ctrl")
         assert(box.row.removed and projected==50 and canvas.first.auto and roots==0)
         assert(canvas.first.position.Y+48<=346, "too-far hint overlaps pickup action")
+        indicator.CanvasPanel_1.RenderTransform.Translation.Y=355
+        prompt.show(pc,hit,"fr",print,"Ctrl")
+        assert(canvas.first.position.Y+48<=331, "hint covers the building owner below the action")
+        indicator.CanvasPanel_1.RenderTransform.Translation.Y=25
+        prompt.show(pc,hit,"fr",print,"Ctrl")
+        assert(canvas.first.position.Y==336, "distant action moved the hint")
         indicator.CanvasPanel_1.RenderTransform.Translation.X=200
         hit.distance=380
         prompt.show(pc,hit,"fr",print,"Ctrl")

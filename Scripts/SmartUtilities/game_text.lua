@@ -1,5 +1,14 @@
 local game_text = {}
 
+-- Only these picker cells need a shorter form than the game's DataTable row.
+game_text.compact = {
+    de = { box_speed = true },
+    es = { box_sort = true },
+    ["es-MX"] = { box_sort = true },
+    pl = { box_stamina = true, level = true },
+    ru = { box_stats = true, box_stamina = true },
+}
+
 game_text.terms = {
     grapple = "ITEM_NAME_GrapplingGun_1",
     palette_tools = "COMMON_WORKSPACE_RecipeCategory_4",

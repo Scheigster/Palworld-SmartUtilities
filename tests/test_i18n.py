@@ -64,6 +64,34 @@ def test_complete_player_text_and_formats(lua, language):
     assert translated.back in lua.eval("string.format")(translated.dependency.back, translated.back)
 
 
+@pytest.mark.parametrize(
+    ("lang", "key", "expected"),
+    [
+        ("de", "box_speed", "Tempo"),
+        ("es", "box_sort", "Por"),
+        ("es-MX", "box_sort", "Por"),
+        ("pl", "box_stamina", "Wytrz."),
+        ("pl", "level", "Poz. 60"),
+        ("ru", "box_stats", "Статы"),
+        ("ru", "box_stamina", "Выносл."),
+        ("ru", "box_glide", "Скорость"),
+    ],
+)
+def test_picker_uses_compact_text_after_native_refresh(lua, lang, key, expected):
+    lua.execute("""
+        function StaticFindObject()
+            return {IsValid=function() return true end, FindRow=function()
+                return {TextData={ToString=function() return "Long native label" end}}
+            end}
+        end
+    """)
+    i18n = require_mod(lua, "SmartUtilities.i18n")
+    require_mod(lua, "SmartUtilities.game_text").refresh(lang, lua.table())
+    assert i18n.picker(lang, key, 60) == expected
+    assert i18n.picker(lang, "box_name") == "Long native label"
+    assert i18n.t(lang, "level", 60) == "Long native label 60"
+
+
 def test_game_terms_and_locale_switching(lua):
     t = require_mod(lua, "SmartUtilities.i18n").t
     assert t("zh-CN", "sphere_ancient_1") == "烈阳帕鲁球"

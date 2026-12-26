@@ -298,7 +298,7 @@ def test_left_click_without_a_hud_model_leaves_native_slots_alone(lua, tmp_path)
     """)
 
 
-def test_french_rod_heading_fits_without_shortening_the_tooltip(lua, tmp_path):
+def test_french_tool_headings_keep_full_native_tooltips(lua, tmp_path):
     screen(lua, tmp_path)
     lua.execute("""
         local inventory=require("SmartUtilities.inventory_ui")
@@ -311,7 +311,18 @@ def test_french_rod_heading_fits_without_shortening_the_tooltip(lua, tmp_path):
             return w
         end
         labels,buttons={},{}
+        local game=require("SmartUtilities.game_text")
+        function StaticFindObject(path)
+            return {IsValid=function() return true end, FindRow=function(_, id)
+                if id=="ITEM_NAME_GrapplingGun_1" then
+                    return {TextData={ToString=function() return "Pistolet-grappin" end}}
+                end
+            end}
+        end
+        game.refresh("fr", {})
         inventory.poll(ui.ctx,root,"fr",ui.keys,ui.submit,false)
+        assert(labels.Grappin and not labels["Pistolet-grappin"])
+        assert(buttons["Pistolet-grappin"].tooltip:find("Pistolet-grappin",1,true))
         assert(labels.Canne and not labels["Canne à pêche"])
         local rod=assert(buttons["Canne à pêche"])
         assert(rod.tooltip:find("Canne à pêche",1,true))

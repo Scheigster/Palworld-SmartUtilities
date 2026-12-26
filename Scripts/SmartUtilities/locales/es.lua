@@ -14,7 +14,8 @@ return {
     draw_pickaxe = "Equipar pico",
     draw_rod = "Equipar caña de pescar",
     rod = "Caña de pescar",
-    rod_heading = "Caña de pescar",
+    grapple_heading = "Gancho",
+    rod_heading = "Caña",
 
     sphere_pal = "Esfera Pal",
     sphere_mega = "Megaesfera",
@@ -121,7 +122,7 @@ return {
     box_hide_unsaddled = "Ocultar sin sillín",
     box_passives = "Pasivas",
     box_no_passives = "Sin técnicas pasivas",
-    box_sort = "Ordenar",
+    box_sort = "Por",
     box_name = "Nombre",
     box_speed = "Velocidad",
     box_swim = "Natación",

@@ -14,7 +14,8 @@ return {
     draw_pickaxe = "Equipar picareta",
     draw_rod = "Equipar vara de pesca",
     rod = "Vara de pesca",
-    rod_heading = "Vara de pesca",
+    grapple_heading = "Arpéu",
+    rod_heading = "Vara",
 
     sphere_pal = "Esfera de Pal",
     sphere_mega = "Esfera Mega",

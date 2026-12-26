@@ -14,6 +14,7 @@ return {
     draw_pickaxe = "Wyjmij kilof",
     draw_rod = "Wyjmij wędkę",
     rod = "Wędka",
+    grapple_heading = "Hak",
     rod_heading = "Wędka",
 
     sphere_pal = "Pal Sfera",
@@ -126,7 +127,7 @@ return {
     box_speed = "Szybkość",
     box_swim = "Pływanie",
     box_glide = "Szybowanie",
-    box_stamina = "Wytrzymałość",
+    box_stamina = "Wytrz.",
     box_rank = "Ranga",
     box_wait = "Trwa zamiana…",
     none = "Nie znaleziono pasujących Pali.",

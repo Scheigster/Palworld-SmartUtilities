@@ -14,6 +14,7 @@ return {
     draw_pickaxe = "Trang bị cuốc",
     draw_rod = "Trang bị cần câu",
     rod = "Cần câu",
+    grapple_heading = "Súng Móc",
     rod_heading = "Cần câu",
 
     sphere_pal = "Quả Cầu Pal",

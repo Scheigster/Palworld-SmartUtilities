@@ -14,6 +14,7 @@ return {
     draw_pickaxe = "裝備十字鎬",
     draw_rod = "裝備釣竿",
     rod = "釣竿",
+    grapple_heading = "爪鉤槍",
     rod_heading = "釣竿",
 
     sphere_pal = "帕魯球",

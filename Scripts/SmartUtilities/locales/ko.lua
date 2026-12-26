@@ -14,6 +14,7 @@ return {
     draw_pickaxe = "곡괭이 장착",
     draw_rod = "낚싯대 장착",
     rod = "낚싯대",
+    grapple_heading = "갈고리 총",
     rod_heading = "낚싯대",
 
     sphere_pal = "팰 스피어",

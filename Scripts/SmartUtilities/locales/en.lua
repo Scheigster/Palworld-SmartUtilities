@@ -14,6 +14,7 @@ return {
     draw_pickaxe = "Equip pickaxe",
     draw_rod = "Equip fishing rod",
     rod = "Fishing rod",
+    grapple_heading = "Grapple",
     rod_heading = "Fishing rod",
 
     sphere_pal = "Pal",

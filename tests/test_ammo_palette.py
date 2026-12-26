@@ -16,7 +16,24 @@ def test_ammo_palette_wraps_across_weapons_and_tools(lua):
         function ammo:GetParent() return box end
         function ammo:IsVisible() return true end
         function pc:IsSelectingBullet() return true end
-        function FindAllOf(name) if name=="WBP_BulletChange_C" then return {ammo} end end
+        local gauge,guide,anchor,throw=widget(61),widget(62),widget(63),widget(64)
+        function gauge:GetOwningPlayer() return pc end
+        gauge.VerticalBox_CommonKeyGuide=guide
+        gauge.WBP_Ingame_PlayerGauge_KeyGuide_ThrowSphere=throw
+        function guide:GetParent() return anchor end
+        function throw:IsVisible() return true end
+        function throw:GetDesiredSize() return {X=245,Y=32} end
+        function guide:IsVisible() return true end
+        function gauge:IsVisible() return true end
+        local function slot(y,h) return {GetOffsets=function() return {Top=y,Bottom=h} end} end
+        panel.Slot,anchor.Slot,guide.Slot=slot(-164,30),slot(17,289),slot(90,30)
+        panel.RenderTransform={Translation={X=3,Y=2}}
+        function panel:SetRenderTranslation(pos) self.RenderTransform.Translation=pos end
+        function panel:GetDesiredSize() return {X=400,Y=132.5} end
+        function FindAllOf(name)
+            if name=="WBP_BulletChange_C" then return {ammo} end
+            if name=="WBP_Ingame_PlayerGauge_Separated_C" then return {gauge} end
+        end
         local function row(id)
             local r=widget(id)
             function r:GetParent() return box end
@@ -88,6 +105,7 @@ def test_ammo_palette_wraps_across_weapons_and_tools(lua):
         step()
         assert(not page.rows)
         assert(strip and strip.height==32.5 and texts[2].value==utf8.char(187))
+        assert(panel.RenderTransform.Translation.Y<=-50 and panel.RenderTransform.Translation.X==3)
         assert(lines.Image and lines.Image_Bar_3.color==native[1].ColorAndOpacity)
         assert(texts[1].justification==1 and texts[1].value=="Outils" and texts[2].angle==90)
         step("NextWeapon")
@@ -116,4 +134,5 @@ def test_ammo_palette_wraps_across_weapons_and_tools(lua):
         local pad=setmetatable({press={page=page}},require("SmartUtilities.gamepad"))
         pad:commit(ctx)
         assert(equipped==0 and not pad.press and strip.removed)
+        assert(panel.RenderTransform.Translation.Y==2)
     """)

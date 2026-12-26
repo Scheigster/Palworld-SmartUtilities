@@ -14,6 +14,7 @@ return {
     draw_pickaxe = "Spitzhacke ausrüsten",
     draw_rod = "Angelrute ausrüsten",
     rod = "Angelrute",
+    grapple_heading = "Enterhaken",
     rod_heading = "Angelrute",
 
     sphere_pal = "Pal-Sphäre",
@@ -123,7 +124,7 @@ return {
     box_no_passives = "Keine Passivfähigkeiten",
     box_sort = "Sortieren",
     box_name = "Name",
-    box_speed = "Geschwindigkeit",
+    box_speed = "Tempo",
     box_swim = "Schwimmen",
     box_glide = "Gleiten",
     box_stamina = "Ausdauer",

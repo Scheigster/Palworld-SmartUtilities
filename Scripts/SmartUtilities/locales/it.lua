@@ -14,7 +14,8 @@ return {
     draw_pickaxe = "Equipaggia il piccone",
     draw_rod = "Equipaggia la canna da pesca",
     rod = "Canna da pesca",
-    rod_heading = "Canna da pesca",
+    grapple_heading = "Rampino",
+    rod_heading = "Canna",
 
     sphere_pal = "Sfera Pal",
     sphere_mega = "Sfera mega",

@@ -14,6 +14,7 @@ return {
     draw_pickaxe = "Sortir la pioche",
     draw_rod = "Sortir la canne",
     rod = "Canne à pêche",
+    grapple_heading = "Grappin",
     rod_heading = "Canne",
 
     sphere_pal = "Pal",

@@ -14,6 +14,7 @@ return {
     draw_pickaxe = "ถืออีเต้อ",
     draw_rod = "ถือคันเบ็ดตกปลา",
     rod = "คันเบ็ดตกปลา",
+    grapple_heading = "ปืนยิงตะขอ",
     rod_heading = "คันเบ็ดตกปลา",
 
     sphere_pal = "พาลสเฟียร์",

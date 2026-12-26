@@ -14,6 +14,7 @@ return {
     draw_pickaxe = "Kazmayı kuşan",
     draw_rod = "Oltayı kuşan",
     rod = "Olta",
+    grapple_heading = "Kanca",
     rod_heading = "Olta",
 
     sphere_pal = "Pal Küresi",

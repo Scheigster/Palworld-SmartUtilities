@@ -27,6 +27,14 @@ function i18n.t(culture, key, ...)
     return translators[lang]("local", key, ...)
 end
 
+function i18n.picker(culture, key, ...)
+    local lang = locale.resolve(culture)
+    if game_text.compact[lang] and game_text.compact[lang][key] then
+        return string.format(locale.load(lang)[key], ...)
+    end
+    return i18n.t(lang, key, ...)
+end
+
 function i18n.message(lang, hints, key, ...)
     local missing = false
     local text = i18n.t(lang, key, ...):gsub("{(tool_%w+)}", function(action)

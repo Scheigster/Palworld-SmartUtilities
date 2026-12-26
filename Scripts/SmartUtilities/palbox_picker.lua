@@ -1,7 +1,7 @@
 local adapter = require("SmartUtilities.ue4ss_adapter")
 local view = require("SmartUtilities.view_model")
 local style = require("SmartUtilities.palbox_style")
-local t = require("SmartUtilities.i18n").t
+local t = require("SmartUtilities.i18n").picker
 local journal = require("SLib.journal")
 local log = require("SmartUtilities.log").write
 

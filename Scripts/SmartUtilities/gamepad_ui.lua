@@ -175,6 +175,37 @@ local function set_destination(self, tools_open)
     self.chevrons:SetRenderTransformAngle(tools_open and -90 or 90)
 end
 
+-- The weapon list and the separated gauge share the bottom-right viewport anchor.
+local function clear_sphere_guide(self)
+    if self.shifted then
+        return
+    end
+    local gauge = hud.find(self.panel:GetOwningPlayer(), "WBP_Ingame_PlayerGauge_Separated_C")
+    if not ue.valid(gauge) or not gauge:IsVisible() then
+        return
+    end
+    local guide = gauge.VerticalBox_CommonKeyGuide
+    local throw = gauge.WBP_Ingame_PlayerGauge_KeyGuide_ThrowSphere
+    if not ue.valid(guide) or not guide:IsVisible() or not ue.valid(throw) or not throw:IsVisible() then
+        return
+    end
+    local anchor = guide:GetParent()
+    local panel = self.panel
+    if not ue.valid(anchor) then
+        return
+    end
+    local bounds = anchor.Slot:GetOffsets()
+    local guide_bottom = bounds.Top - bounds.Bottom + guide.Slot:GetOffsets().Top
+    local top = guide_bottom - throw:GetDesiredSize().Y
+    local position = panel.RenderTransform.Translation
+    local bottom = panel.Slot:GetOffsets().Top + position.Y
+    if bottom > top and bottom < guide_bottom + panel:GetDesiredSize().Y then
+        local original = { X = position.X, Y = position.Y }
+        panel:SetRenderTranslation({ X = position.X, Y = position.Y + top - bottom - 4 })
+        self.shifted = original
+    end
+end
+
 local function add_transition(self, row)
     local tree = self.panel.WidgetTree
     row:ForceLayoutPrepass()
@@ -225,6 +256,7 @@ local function add_transition(self, row)
     self.strip, self.label, self.chevrons = strip, label, chevrons
     set_destination(self, false)
     self.panel.VerticalBox_List:AddChild(strip)
+    pcall(clear_sphere_guide, self)
 end
 
 function page:weapons()
@@ -257,6 +289,13 @@ function page:close()
     self:weapons()
     detach(self.arrow)
     self.arrow = nil
+    local shifted = self.shifted
+    self.shifted = nil
+    if shifted and ue.valid(self.panel) then
+        pcall(function()
+            self.panel:SetRenderTranslation(shifted)
+        end)
+    end
 end
 
 local function wheel_icon(row)
@@ -295,6 +334,7 @@ function page:tools(pc, state, keyboard)
         end
     end
     self.rows[self.index]:AnmEvent_Focus()
+    pcall(clear_sphere_guide, self)
     if not keyboard and not self.cursor then
         self:listen()
     end

@@ -6,7 +6,12 @@ Follow the [shared procedure](https://github.com/Scheigster/Palworld-Mods/blob/m
 
 ## Vanilla UI checks
 
-Run every UI check with Artificial UI disabled. With the game closed, disable both its UE4SS entry and the [Plus Jakarta Sans Pak](https://github.com/Scheigster/Palworld-ArtificialUI/blob/main/docs/FONT.md). Unreal can mount the font independently. Confirm the Pak is inactive and the fresh UE4SS log shows no Artificial UI startup before taking reference or candidate captures. Restore the original settings after the game exits.
+Run every UI check with Artificial UI disabled and the game's font active. Unreal can mount a replacement font Pak independently of UE4SS. Confirm no replacement is mounted and the fresh UE4SS log shows no Artificial UI startup before taking reference or candidate captures.
+
+- Use the game's language with the mod on `auto`. Check the first and fourth inventory headings against the adjacent dividers. In the picker, check both tabs for all four roles. The sort arrow, full slot number and native rank icon must remain separate from the text. Include Xenogard's long passive in Mexican Spanish.
+- In Indonesian, check the grapple hold option and the separate mount key including its prefix. Both must fit on one line.
+- With a repair bench in view, preview each tool suggestion next to the native action. Keep the owner and durability visible. In Brazilian Portuguese, show the weapons and tools pages with the throw sphere guide visible. Close the palette and verify its original position is restored.
+- Preview the four removal messages, inventory lock and multiline diagnostic in Thai without changing slots. Check glyphs, line spacing and margins against the XP and base panels. Include the combined removal message in Russian.
 
 ## Maintenance Bench
 
