@@ -466,8 +466,11 @@ def test_grapple_returns_to_the_borrowed_multicutter_from_the_axe_slot(lua, tmp_
     """)
 
 
-def test_delayed_draw_after_release_returns_once_using_fresh_context(lua):
-    lua.execute("""
+@pytest.mark.parametrize("released", [True, False])
+def test_delayed_draw_returns_once_on_release_or_unknown_rider(lua, released):
+    lua.execute(
+        """
+        local released=...
         local press,ready,returns={allowed=true},nil,0
         local snapshot={size=10,unlocked=5,index=0,selected="gun",held="gun",riding=false,grappling=false,
             items={[0]={name="Gun",id="gun"},[6]={name="GrapplingGun",id="hook"}}}
@@ -475,7 +478,8 @@ def test_delayed_draw_after_release_returns_once_using_fresh_context(lua):
         local engine={
             get_context=function() return fresh end,
             tool_snapshot=function() return snapshot end,
-            movement=function() return {riding=false} end,
+            swimming=function() return false end,
+            is_player_riding=function(ctx) assert(ctx==fresh) return nil end,
             held=function() return false end,
             end_grapple_aim=function(aim) assert(not aim) end,
         }
@@ -492,9 +496,11 @@ def test_delayed_draw_after_release_returns_once_using_fresh_context(lua):
             end,
         })
         assert(hold.begin({},press,"LeftAlt"))
-        press.allowed=false
+        press.allowed=not released
         ready()
-        hold.sample(nil,nil)
-        hold.sample(nil,nil)
+        hold.sample(nil,press)
+        hold.sample(nil,press)
         assert(returns==1 and not hold.active())
-    """)
+    """,
+        released,
+    )

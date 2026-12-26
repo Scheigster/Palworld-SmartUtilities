@@ -319,7 +319,7 @@ function pad:guide(pc, cfg, context, previous, lang)
     end
     self.hint_at = now + 0.15
     local ctx = context()
-    local plan = ctx and hold.plan(adapter.tool_snapshot(ctx), adapter.movement(ctx), true)
+    local plan = ctx and hold.plan(adapter.tool_snapshot(ctx), adapter.swimming(ctx), true)
     if plan and plan.borrowed then
         return ui.hint(pc, lang, false)
     end
@@ -402,7 +402,7 @@ function pad:sample(pc, cfg, context, stick_allowed, target, lang)
             local on_foot = ue.address(owner) == ctx.pawn_id
             local state = on_foot and adapter.tool_snapshot(ctx)
             local hit = not lt and not wheel and target(ctx, state)
-            local grapple = cfg.grapple_hold_ms and on_foot and hold.plan(state, adapter.movement(ctx), true) ~= nil
+            local grapple = cfg.grapple_hold_ms and on_foot and hold.plan(state, adapter.swimming(ctx), true) ~= nil
             if lt and not grapple then
                 return
             end

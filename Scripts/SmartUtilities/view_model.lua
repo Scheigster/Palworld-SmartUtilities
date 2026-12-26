@@ -53,9 +53,13 @@ function view.rows(cfg, state, lang)
     return rows
 end
 
-local function matches(pal, term)
-    local text = table.concat({ pal.display_name, pal.species_id, pal.species_name or "" }, " "):lower()
-    return text:find(term, 1, true)
+-- Each picker snapshot replaces the rows along with their localized names.
+local function matches(row, term)
+    if not row.search_text then
+        local pal = row.pal
+        row.search_text = table.concat({ pal.display_name, pal.species_id, pal.species_name or "" }, " "):lower()
+    end
+    return row.search_text:find(term, 1, true)
 end
 
 function view.search(choices, query, hide_unsaddled)
@@ -64,7 +68,7 @@ function view.search(choices, query, hide_unsaddled)
     end
     local found, term = {}, query:lower()
     for _, row in ipairs(choices) do
-        if not (hide_unsaddled and row.missing_saddle) and (term == "" or matches(row.pal, term)) then
+        if not (hide_unsaddled and row.missing_saddle) and (term == "" or matches(row, term)) then
             found[#found + 1] = row
         end
     end
@@ -74,7 +78,10 @@ end
 function view.sort_choices(rows, column, ascending)
     local function value(row)
         if column == "name" then
-            return row.pal.display_name:lower()
+            if not row.sort_name then
+                row.sort_name = row.pal.display_name:lower()
+            end
+            return row.sort_name
         end
         return row[column]
     end

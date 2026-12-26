@@ -223,7 +223,7 @@ return function(adapter, same_slot, write_slots)
             if is_valid(selected) and state.index >= 0 and state.items[state.index] then
                 state.selected = inspect_item(selected, state.index, id, true).id
             end
-            state.riding = adapter.movement(ctx).riding
+            state.riding = adapter.is_player_riding(ctx)
             fishing_state(ctx, owner, state)
             state.grappling = safe(function()
                 local movement = owner.CharacterMovement

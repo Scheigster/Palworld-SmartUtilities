@@ -986,6 +986,7 @@ local function spawned_slot(holder)
     return nil
 end
 
+adapter.is_player_riding = is_player_riding
 adapter.spawned_slot = spawned_slot
 
 function adapter.mount_candidate(ctx, key, base)
@@ -1255,7 +1256,7 @@ function adapter.swimming(ctx)
     end) or false
 end
 
-function adapter.movement(ctx)
+local function player_movement(ctx)
     local movement = safe(function()
         return ctx.pawn.CharacterMovement
     end)
@@ -1265,8 +1266,13 @@ function adapter.movement(ctx)
         falling = is_valid(movement) and safe(function()
             return movement:IsFalling() or movement:IsFlying()
         end),
-        spawned = spawned_slot(ctx.holder),
     }
+end
+
+function adapter.movement(ctx)
+    local motion = player_movement(ctx)
+    motion.spawned = spawned_slot(ctx.holder)
+    return motion
 end
 
 function adapter.same_pawn(pc, ctx)
@@ -1927,7 +1933,7 @@ local sphere_adapter = require("SmartUtilities.sphere_adapter")({
 local resource_adapter = require("SmartUtilities.resource_adapter")({
     equipment_owner = adapter.equipment_owner,
     fishing_component = loadout.fishing_component,
-    movement = adapter.movement,
+    movement = player_movement,
     to_text = to_text,
     class_name_of = class_name_of,
     hit_actor = hit_actor,

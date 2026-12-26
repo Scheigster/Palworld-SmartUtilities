@@ -85,6 +85,34 @@ def test_deployed_mount_must_match_native_actor_and_slot(lua, tmp_path):
     """)
 
 
+def test_empty_hud_skips_motion_reads_until_the_next_mount_check(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local hud=require("SmartUtilities.deployed_hud")
+        local ctx=require("SmartUtilities.ue4ss_adapter").get_context()
+        local cfg={base_party_size=5,gestures=true,caption="Alt"}
+        local slots,swims,gauges=0,0,0
+        function ctx.holder:GetSpawnedOtomoID() slots=slots+1 return active end
+        function ctx.pawn:IsSwimming() swims=swims+1 return false end
+        local find=FindAllOf
+        function FindAllOf(name)
+            if name=="WBP_Ingame_PalHPGauge_C" then gauges=gauges+1 end
+            return find(name)
+        end
+        hud.sample(ctx,cfg)
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        for i=2,10 do hud.sample(ctx,cfg) end
+        assert(gauges==0 and slots==2 and swims==2)
+        hud.sample(ctx,cfg)
+        assert(gauges==1)
+        pc.bShowMouseCursor=true
+        hud.sample(ctx,cfg)
+        pc.bShowMouseCursor=false
+        hud.sample(ctx,cfg)
+        assert(gauges==2, "opening a menu must reset the skip counter")
+    """)
+
+
 def test_hud_follows_visible_gauge_across_worlds_and_widget_replacement(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""

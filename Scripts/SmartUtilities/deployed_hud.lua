@@ -181,6 +181,10 @@ function hud.sample(ctx, cfg, controller, lang)
     if not ctx or not valid(ctx.pawn) or not valid(ctx.holder) or adapter.cursor_menu_open(ctx) then
         return hud.reset()
     end
+    if not current and skip > 0 then
+        skip = skip - 1
+        return
+    end
     local index = adapter.spawned_slot(ctx.holder)
     local swimming = adapter.swimming(ctx)
     if
@@ -196,11 +200,11 @@ function hud.sample(ctx, cfg, controller, lang)
         hud.reset()
     end
     if
-        skip > 0
-        and (
-            not current
-            or (current.controller == controller and current.index == index and current.swimming == swimming)
-        )
+        current
+        and skip > 0
+        and current.controller == controller
+        and current.index == index
+        and current.swimming == swimming
     then
         skip = skip - 1
         return

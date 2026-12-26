@@ -273,6 +273,42 @@ def test_picker_sorts_each_column_with_missing_stats_last_and_stable_ties(lua):
     """)
 
 
+def test_picker_normalizes_names_and_search_text_independently_on_demand(lua):
+    lua.execute("""
+        local view=require("SmartUtilities.view_model")
+        local rows={
+            {pal={slot_index=0,display_name="Ray%",species_id="BOSS_Fox",species_name="Renard"},speed=2},
+            {pal={slot_index=1,display_name="Ash",species_id="Garm"},speed=1,missing_saddle=true},
+        }
+        local ray,ash=rows[1],rows[2]
+        local lower,calls=string.lower,{}
+        function string.lower(text)
+            calls[text]=(calls[text] or 0)+1
+            return lower(text)
+        end
+        view.sort_choices(rows,"speed",false)
+        assert(view.search(rows,"",false)==rows and #view.search(rows,"",true)==1)
+        assert(not calls["Ray%"] and not calls["Ray% BOSS_Fox Renard"])
+        view.sort_choices(rows,"name",true)
+        assert(rows[1]==ash)
+        view.sort_choices(rows,"name",false)
+        assert(rows[1]==ray and calls["Ray%"]==1 and calls.Ash==1)
+        assert(not calls["Ray% BOSS_Fox Renard"])
+        for _,q in ipairs({"re","RENARD","%","ray","% boss_","fox ren"}) do
+            local found=view.search(rows,q,true)
+            assert(#found==1 and found[1]==ray)
+        end
+        assert(calls["Ray% BOSS_Fox Renard"]==1 and not calls["Ash Garm "])
+        assert(view.search(rows,"garm",false)[1]==ash)
+        local refreshed={pal={slot_index=0,display_name="Ace",species_id="BOSS_Fox",species_name="Fuchs"}}
+        rows={ash,refreshed}
+        assert(#view.search(rows,"renard",false)==0)
+        assert(view.search(rows,"fuchs",false)[1]==refreshed and not calls.Ace)
+        view.sort_choices(rows,"name",true)
+        assert(rows[1]==refreshed)
+    """)
+
+
 def test_expedition_blocks_assignment_drop_and_restore_before_recall(lua):
     lua.execute("""
         local manager = require("SmartUtilities.slot_manager")

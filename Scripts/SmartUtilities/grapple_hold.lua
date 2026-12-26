@@ -1,14 +1,8 @@
 local slots = require("SmartUtilities.tool_slots")
 local hold = {}
 
-function hold.plan(state, movement, gamepad)
-    if
-        not state
-        or movement.swimming
-        or state.riding ~= false
-        or state.grappling ~= false
-        or state.held ~= state.selected
-    then
+function hold.plan(state, swimming, gamepad)
+    if not state or swimming or state.riding ~= false or state.grappling ~= false or state.held ~= state.selected then
         return
     end
     local rod_aim = gamepad
@@ -92,7 +86,7 @@ function hold.new(adapter, port)
             return
         end
         local snapshot = adapter.tool_snapshot(ctx)
-        local state, issue = hold.plan(snapshot, adapter.movement(ctx), press.gamepad)
+        local state, issue = hold.plan(snapshot, adapter.swimming(ctx), press.gamepad)
         if not press.gamepad and (issue == "missing" or (state and state.ready)) then
             local preview = port.preview(ctx, snapshot)
             if not state then
@@ -199,7 +193,7 @@ function hold.new(adapter, port)
             state.aim, state.cancelled, state.skip, state.override = nil, true, 0, nil
             return
         end
-        if not released and not state.cancelled and state.ready and adapter.movement(ctx).riding == false then
+        if not released and not state.cancelled and state.ready and adapter.is_player_riding(ctx) == false then
             if state.aim then
                 return
             end

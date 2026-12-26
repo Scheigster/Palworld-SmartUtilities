@@ -48,6 +48,52 @@ def setup_aim(lua, tmp_path):
     """)
 
 
+def test_tool_snapshot_reads_only_rider_state_and_preserves_unknown(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        local adapter=require("SmartUtilities.ue4ss_adapter")
+        local ctx=adapter.get_context()
+        local extra=0
+        local function unused() extra=extra+1 return false end
+        ctx.holder.GetSpawnedOtomoID=unused
+        ctx.pawn.IsSwimming=unused
+        ctx.pawn.CharacterMovement.IsFalling=unused
+        function pc:IsRiding() return true end
+        assert(adapter.tool_snapshot(ctx).riding==true)
+        function pc:IsRiding() return false end
+        riding=true
+        assert(adapter.tool_snapshot(ctx).riding==true)
+        ctx.rider_comp=nil
+        assert(adapter.tool_snapshot(ctx).riding==false)
+        function pc:IsRiding() error("unavailable") end
+        assert(adapter.tool_snapshot(ctx).riding==nil)
+        assert(extra==0)
+    """)
+
+
+def test_resource_view_tracks_terrain_without_querying_the_party(lua, tmp_path):
+    setup_aim(lua, tmp_path)
+    lua.execute("""
+        local adapter=require("SmartUtilities.ue4ss_adapter")
+        local ctx=adapter.get_context()
+        local slots,swimming,falling=0,false,false
+        function ctx.holder:GetSpawnedOtomoID() slots=slots+1 return active end
+        function ctx.pawn:IsSwimming() return swimming end
+        function ctx.pawn.CharacterMovement:IsFalling() return falling end
+        function ctx.pawn.CharacterMovement:IsFlying() return false end
+        assert(adapter.resource_view(ctx).on_foot)
+        swimming=true
+        assert(not adapter.resource_view(ctx).on_foot)
+        swimming,falling=false,true
+        assert(not adapter.resource_view(ctx).on_foot)
+        riding,active=true,6
+        local view=adapter.resource_view(ctx)
+        assert(view.riding and not view.on_foot and view.camera)
+        assert(slots==0)
+        assert(adapter.movement(ctx).spawned==6 and slots==1)
+    """)
+
+
 def test_alt_draws_once_and_switches_from_tree_to_ore_without_mounting(lua, tmp_path):
     setup_aim(lua, tmp_path)
     lua.execute("""
