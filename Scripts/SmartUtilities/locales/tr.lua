@@ -118,6 +118,7 @@ return {
     box_title = "Yardımcı Pal'lar",
     box_pick = "Bir Pal seç",
     box_stats = "İstatistikler",
+    box_hide_unsaddled = "Eyersizleri gizle",
     box_passives = "Pasifler",
     box_no_passives = "Pasif yetenek yok",
     box_sort = "Sırala",

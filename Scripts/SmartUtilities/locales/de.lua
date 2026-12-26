@@ -118,6 +118,7 @@ return {
     box_title = "Helfer-Pals",
     box_pick = "Wähle einen Pal",
     box_stats = "Werte",
+    box_hide_unsaddled = "Ohne Sattel ausblenden",
     box_passives = "Passiv",
     box_no_passives = "Keine Passivfähigkeiten",
     box_sort = "Sortieren",

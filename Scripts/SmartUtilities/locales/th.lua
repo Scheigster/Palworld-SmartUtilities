@@ -118,6 +118,7 @@ return {
     box_title = "พาลอเนกประสงค์",
     box_pick = "เลือกพาล",
     box_stats = "สเตตัส",
+    box_hide_unsaddled = "ซ่อนตัวที่ไม่มีอาน",
     box_passives = "สกิลติดตัว",
     box_no_passives = "ไม่มีสกิลติดตัว",
     box_sort = "จัดเรียง",

@@ -118,6 +118,7 @@ return {
     box_title = "Pals utilitaires",
     box_pick = "Choisir un Pal",
     box_stats = "Stats",
+    box_hide_unsaddled = "Masquer sans selle",
     box_passives = "Passifs",
     box_no_passives = "Aucun passif",
     box_sort = "Trier par",

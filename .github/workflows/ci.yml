@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Scheigster/Palworld-SLib
-          ref: 31186f71746ea7580a4f94fc81e93309e48544a4
+          ref: e10d9b42f84d2b5149cc2197527e842df73f41ca
           path: .deps/Palworld-SLib
           ssh-key: ${{ secrets.SLIB_READ_KEY }}
           persist-credentials: false

@@ -137,7 +137,8 @@ local function detached(ui)
     return ok and address(parent) ~= address(ui.canvas)
 end
 
-function palbox.install(wake)
+function palbox.install(wake, preferences)
+    picker.load_preferences(preferences)
     local opened, closed
     local function register()
         if not closed then
@@ -521,6 +522,7 @@ local function open_picker(ui, row)
             pal = row.pal,
             unlocked = row.unlocked,
             choices = view.choices(ui.cfg, state, key),
+            filter = row.role.mount and picker.mount_filter(ui.lang) or nil,
             page = 1,
             column = "speed",
             ascending = false,

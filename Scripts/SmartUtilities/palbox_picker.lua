@@ -2,8 +2,11 @@ local adapter = require("SmartUtilities.ue4ss_adapter")
 local view = require("SmartUtilities.view_model")
 local style = require("SmartUtilities.palbox_style")
 local t = require("SmartUtilities.i18n").t
+local journal = require("SLib.journal")
+local log = require("SmartUtilities.log").write
 
-return require("SLib.pal_picker").new({
+---@class SmartUtilities.PalboxPicker : SLib.Picker
+local picker = require("SLib.pal_picker").new({
     text = t,
     search = view.search,
     sort = view.sort_choices,
@@ -40,3 +43,33 @@ return require("SLib.pal_picker").new({
         }
     end,
 })
+
+local preferences = { hide_unsaddled = false }
+local path
+
+local function valid(data)
+    return type(data.hide_unsaddled) == "boolean"
+end
+
+function picker.load_preferences(file)
+    path = file
+    local ok, saved = pcall(journal.load, path, valid)
+    if ok and saved then
+        preferences = saved
+    elseif not ok then
+        log("Cannot read picker preferences: %s", tostring(saved))
+    end
+end
+
+local function save_filter(checked)
+    preferences.hide_unsaddled = checked
+    if not journal.save(path, preferences, valid) then
+        log("Cannot save picker preferences. Using the selection for this session.")
+    end
+end
+
+function picker.mount_filter(lang)
+    return { title = t(lang, "box_hide_unsaddled"), checked = preferences.hide_unsaddled, changed = save_filter }
+end
+
+return picker

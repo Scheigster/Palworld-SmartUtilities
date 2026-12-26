@@ -1312,7 +1312,7 @@ if cfg.utility_tools then
         return t(lang, "palette_tools")
     end)
 end
-palbox.install(wake_palbox)
+palbox.install(wake_palbox, storage.path(root, "picker.json"))
 for action, spec in pairs(cfg.hotkeys) do
     bind(action, spec)
 end

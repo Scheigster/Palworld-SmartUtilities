@@ -118,6 +118,7 @@ return {
     box_title = "实用帕鲁",
     box_pick = "选择帕鲁",
     box_stats = "能力值",
+    box_hide_unsaddled = "隐藏无鞍具的坐骑",
     box_passives = "被动技能",
     box_no_passives = "没有被动技能",
     box_sort = "排序",

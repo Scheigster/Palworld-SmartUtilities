@@ -118,6 +118,7 @@ return {
     box_title = "Utility Pals",
     box_pick = "Choose a Pal",
     box_stats = "Stats",
+    box_hide_unsaddled = "Hide unsaddled mounts",
     box_passives = "Passives",
     box_no_passives = "No passives",
     box_sort = "Sort by",

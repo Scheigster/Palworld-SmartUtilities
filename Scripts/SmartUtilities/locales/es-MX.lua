@@ -118,6 +118,7 @@ return {
     box_title = "Pals de utilidad",
     box_pick = "Elige un Pal",
     box_stats = "Atributo",
+    box_hide_unsaddled = "Ocultar sin silla",
     box_passives = "Pasivas",
     box_no_passives = "Sin habilidades pasivas",
     box_sort = "Ordenar",

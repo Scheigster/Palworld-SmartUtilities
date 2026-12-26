@@ -53,15 +53,18 @@ function view.rows(cfg, state, lang)
     return rows
 end
 
-function view.search(choices, query)
-    if query == "" then
+local function matches(pal, term)
+    local text = table.concat({ pal.display_name, pal.species_id, pal.species_name or "" }, " "):lower()
+    return text:find(term, 1, true)
+end
+
+function view.search(choices, query, hide_unsaddled)
+    if query == "" and not hide_unsaddled then
         return choices
     end
     local found, term = {}, query:lower()
     for _, row in ipairs(choices) do
-        local pal = row.pal
-        local text = table.concat({ pal.display_name, pal.species_id, pal.species_name or "" }, " "):lower()
-        if text:find(term, 1, true) then
+        if not (hide_unsaddled and row.missing_saddle) and (term == "" or matches(row.pal, term)) then
             found[#found + 1] = row
         end
     end

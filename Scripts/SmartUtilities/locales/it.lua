@@ -118,6 +118,7 @@ return {
     box_title = "Pal di utilità",
     box_pick = "Scegli un Pal",
     box_stats = "Statistiche",
+    box_hide_unsaddled = "Nascondi senza sella",
     box_passives = "Passive",
     box_no_passives = "Nessuna abilità passiva",
     box_sort = "Ordina",

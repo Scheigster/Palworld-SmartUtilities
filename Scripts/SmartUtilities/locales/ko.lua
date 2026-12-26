@@ -118,6 +118,7 @@ return {
     box_title = "보조 팰",
     box_pick = "팰 선택",
     box_stats = "스테이터스",
+    box_hide_unsaddled = "안장 없는 탈것 숨기기",
     box_passives = "패시브",
     box_no_passives = "패시브 스킬 없음",
     box_sort = "분류",

@@ -434,6 +434,14 @@ def test_picker_routes_focus_across_pages_and_back_to_the_invoking_slot(lua, tmp
         click(focused)
         timers[16]()
         assert(focused~=first and focused[0]==buttons["<"])
+        local filter=assert(buttons["Hide unsaddled mounts"])
+        assert(buttons["<"][1]==filter)
+        click(filter)
+        timers[16]()
+        assert(focused==buttons["Hide unsaddled mounts"] and focused[2]==buttons.Stamina)
+        click(focused)
+        timers[16]()
+        assert(focused[2]==buttons.Name and focused[1]==buttons[">"])
         dialog:OnCancelAction()
         timers[16]()
         timers[50]()
@@ -1447,6 +1455,85 @@ def test_palbox_search_retires_stale_clicks_and_preserves_input(lua, tmp_path):
         assert(party:Get(5).pal==wolf)
         close_box()
     """)
+
+
+@pytest.mark.parametrize("require_saddle", [True, False])
+def test_picker_filters_missing_gear_across_mounts_and_keeps_search(lua, tmp_path, require_saddle):
+    setup_palbox(lua, tmp_path, require_saddle=require_saddle)
+    lua.execute("""
+        native_gear.Alpaca=false
+        local key="Hide unsaddled mounts"
+        choose_ground()
+        assert(buttons.Garm and buttons[key])
+        local search
+        for w in pairs(window:GetParent().children) do if w.hint then search=w end end
+        search:SetText("garm")
+        timers[300]()
+        local function toggle()
+            local filter=assert(buttons[key])
+            buttons={}
+            click(filter)
+            assert(buttons[key] and search.text=="garm")
+        end
+        toggle()
+        assert(not buttons.Alpaca and not buttons.Garm)
+        toggle()
+        assert(buttons.Garm and not buttons.Alpaca)
+        toggle()
+        search:SetText("")
+        timers[300]()
+        assert(buttons.Alpaca and not buttons.Garm)
+        close_box()
+        box:Get(0).pal=pal(120,"Serpent")
+        box:Get(1).pal=pal(121,"JetDragon")
+        open_box()
+        press_role(6)
+        assert(buttons[key] and not buttons.Serpent)
+        press_role(7)
+        assert(buttons[key] and not buttons.JetDragon)
+        box:Get(1).pal=pal(122,"Eagle")
+        buttons={}
+        press_role(8)
+        assert(not buttons[key] and buttons.Eagle)
+    """)
+    prefs = tmp_path / "shared/SmartUtilities_picker.json"
+    assert json.loads(prefs.read_text())["hide_unsaddled"] is True
+
+
+def test_picker_loads_saved_saddle_filter_on_both_tabs(lua, tmp_path):
+    prefs = tmp_path / "shared/SmartUtilities_picker.json"
+    prefs.parent.mkdir(exist_ok=True)
+    prefs.write_text('{"hide_unsaddled":true}')
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        press_role(5)
+        assert(not buttons.Garm and not buttons.Alpaca)
+        click(buttons.Passives)
+        assert(not buttons.Garm and not buttons.Alpaca)
+        click(buttons["Hide unsaddled mounts"])
+        assert(buttons.Garm and buttons.Alpaca)
+    """)
+    assert json.loads(prefs.read_text())["hide_unsaddled"] is False
+
+
+def test_picker_preserves_unreadable_preferences_and_filters_for_the_session(lua, tmp_path):
+    prefs = tmp_path / "shared/SmartUtilities_picker.json"
+    prefs.parent.mkdir(exist_ok=True)
+    prefs.write_text("invalid")
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        choose_ground()
+        local old=buttons["Hide unsaddled mounts"]
+        buttons={}
+        click(old)
+        assert(not buttons.Alpaca and not buttons.Garm)
+        click(old)
+        close_box()
+        open_box()
+        press_role(5)
+        assert(buttons["Hide unsaddled mounts"] and not buttons.Alpaca and not buttons.Garm)
+    """)
+    assert prefs.read_text() == "invalid"
 
 
 def test_picker_header_clicks_sort_all_pages_and_keep_the_filter(lua, tmp_path):

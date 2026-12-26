@@ -118,6 +118,7 @@ return {
     box_title = "Użytkowe Pale",
     box_pick = "Wybierz Pala",
     box_stats = "Statystyki",
+    box_hide_unsaddled = "Ukryj bez siodła",
     box_passives = "Pasywne",
     box_no_passives = "Brak umiejętności pasywnych",
     box_sort = "Sortuj",

@@ -193,17 +193,21 @@ local function connect_picker(ui)
     local name, speed, reserve =
         target(headers.name.button), target(headers.speed.button), target(headers.reserve.button)
     local close = target(ui.close_button)
+    local filter = headers.filter and target(headers.filter.button)
     horizontal({ stats, passives, close }, nil, speed)
-    horizontal({ name, speed, reserve }, stats, rows[1])
+    horizontal({ name, speed, reserve }, stats, rows[1] or filter)
     route(reserve, UP, passives)
     for i, button in ipairs(rows) do
         route(button, UP, rows[i - 1] or name)
-        route(button, DOWN, rows[i + 1] or next_page or prev)
+        route(button, DOWN, rows[i + 1] or next_page or prev or filter)
         route(button, LEFT, prev)
-        route(button, RIGHT, next_page)
+        route(button, RIGHT, next_page or filter)
     end
-    horizontal(arrows, rows[#rows], nil)
-    return rows[1] or close
+    if filter then
+        arrows[#arrows + 1] = filter
+    end
+    horizontal(arrows, rows[#rows] or reserve, nil)
+    return rows[1] or filter or close
 end
 
 function navigation.sample(ui)
