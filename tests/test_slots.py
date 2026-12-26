@@ -19,20 +19,20 @@ def test_tower_progression_ignores_old_items_and_keeps_free_mode(lua):
         assert policy.unlocked(role, cfg.progression, state)
 
 
-def test_hybrid_and_variant_gear_respect_exact_character_id(lua):
+def test_hybrid_and_variant_gear_use_native_profile(lua):
     classify = require_mod(lua, "SmartUtilities.pal_classifier")
     cfg = require_mod(lua, "config")
-    pal = lua.table(species_id="BOSS_IceHorse_Dark")
+    profile = classify.mount("FlyAndLanding", 1800, 540, "SkillUnlock_IceHorse_Dark")
+    pal = lua.table(species_id="BOSS_IceHorse_Dark", profile=profile)
     assert classify.accepts(pal, "ground_mount", cfg)
     assert not classify.saddled(pal, lua.table(SkillUnlock_IceHorse=True), cfg)
     assert classify.saddled(pal, lua.table(SkillUnlock_IceHorse_Dark=True), cfg)
     cfg.allow_hybrid_mounts = False
     assert not classify.accepts(pal, "ground_mount", cfg)
     assert classify.accepts(pal, "flying_mount", cfg)
-    for prefix in ("GYM_", "RAID_", "PREDATOR_"):
-        assert classify.accepts(lua.table(species_id=prefix + "Eagle"), "glider", cfg)
+    assert not classify.accepts(lua.table(species_id="GYM_Eagle"), "glider", cfg)
     assert not classify.accepts(lua.table(species_id="PinkCat"), "ground_mount", cfg)
-    assert classify.accepts(lua.table(species_id="Unknown", ride_marker=True, fly=True), "flying_mount", cfg)
+    assert not classify.accepts(lua.table(species_id="Unknown", ride_marker=True, fly=True), "flying_mount", cfg)
 
 
 def test_assignment_and_summon_revalidate_against_current_party(lua):
@@ -40,6 +40,7 @@ def test_assignment_and_summon_revalidate_against_current_party(lua):
     cfg = require_mod(lua, "config")
     cfg.progression = "free"
     state = lua.table(owned=lua.table())
+    cfg.species.Garm = lua.table(primary="ground_mount", saddle="SkillUnlock_Garm")
     pal = lua.table(species_id="Garm", stable_id="id", slot_index=12, dead=True)
 
     def check():
@@ -62,6 +63,7 @@ def test_restore_never_overwrites_or_uses_old_box_indices(lua):
     m = require_mod(lua, "SmartUtilities.slot_manager")
     cfg = require_mod(lua, "config")
     cfg.progression = "free"
+    cfg.species.Eagle = lua.table(primary="glider")
     gale = lua.table(slot_index=119, stable_id="ga", species_id="Eagle")
     wolf = lua.table(slot_index=5, stable_id="wo", species_id="Garm")
     state = lua.table(owned=lua.table(), party=lua.table_from([wolf]), box=lua.table_from([gale]))
@@ -170,6 +172,7 @@ def test_palbox_assignment_uses_unique_instance_not_filtered_position(lua):
     manager = require_mod(lua, "SmartUtilities.slot_manager")
     cfg = require_mod(lua, "config")
     cfg.progression = "free"
+    cfg.species.Garm = lua.table(primary="ground_mount", saddle="SkillUnlock_Garm")
     shown = lua.table(stable_id="chosen", slot_index=0)
     other = lua.table(stable_id="other", slot_index=0, species_id="Garm")
     actual = lua.table(stable_id="chosen", slot_index=127, species_id="Garm")
@@ -192,6 +195,7 @@ def test_drop_preserves_both_positions_even_when_the_box_is_sorted(lua):
     lua.execute("""
         local manager = require("SmartUtilities.slot_manager")
         local cfg = {base_party_size=5, progression="free", require_saddle=false}
+        cfg.species = {Garm={primary="ground_mount"}}
         local pal = {slot_index=23, stable_id="wolf", species_id="Garm"}
         local state = {capacity=30, occupied={[23]=true}, box={pal},
             party={{slot_index=5, stable_id="old"}}}
@@ -217,6 +221,8 @@ def test_picker_ranks_eligible_mounts_by_role_speed_then_stamina(lua):
     lua.execute("""
         local view = require("SmartUtilities.view_model")
         local cfg = {base_party_size=5, progression="free", require_saddle=true, allow_hybrid_mounts=true}
+        cfg.species = {WeaselDragon={primary="ground_mount", swim=true},
+            IceHorse={primary="flying_mount",walk=true}, Eagle={primary="glider"}}
         local state = {party={}, owned={SkillUnlock_WeaselDragon=true}, box={}}
         local function add(id, species, sprint, swim, stamina)
             table.insert(state.box, {slot_index=#state.box, stable_id=id, species_id=species,
@@ -268,6 +274,7 @@ def test_expedition_blocks_assignment_drop_and_restore_before_recall(lua):
     lua.execute("""
         local manager = require("SmartUtilities.slot_manager")
         local cfg = {base_party_size=5, progression="free"}
+        cfg.species = {Alpaca={primary="ground_mount"}}
         local pal = {species_id="Alpaca",stable_id="a",slot_index=0,expedition=true}
         local state = {party={},box={pal},capacity=1}
         local step,reason = manager.assignment(cfg,state,"ground_mount",pal)
@@ -281,6 +288,8 @@ def test_picker_gauges_use_game_records_even_for_one_result(lua):
     lua.execute("""
         local view = require("SmartUtilities.view_model")
         local cfg = {base_party_size=5, progression="free", allow_hybrid_mounts=true}
+        cfg.species = {JetDragon={primary="flying_mount"}, PoseidonOrca={primary="water_mount"},
+            Eagle={primary="glider"}, Garm={primary="ground_mount"}}
         local function gauge(key, pal)
             pal.stable_id="only"
             return view.choices(cfg,{party={}, box={pal}},key)[1]
@@ -298,11 +307,12 @@ def test_picker_gauges_use_game_records_even_for_one_result(lua):
     """)
 
 
-def test_solmora_lux_inherits_water_mount_but_needs_its_own_saddle(lua):
+def test_solmora_lux_is_water_mount_but_needs_its_own_saddle(lua):
     classify = require_mod(lua, "SmartUtilities.pal_classifier")
     travel = require_mod(lua, "SmartUtilities.travel_stats")
     cfg = require_mod(lua, "config")
     pal = lua.table(species_id="KingSunfish_Thunder", swim_dash=1300, stamina=220)
+    pal.profile = classify.mount("Swim", 900, 1300, "SkillUnlock_KingSunfish_Thunder")
     assert classify.accepts(pal, "water_mount", cfg)
     assert not classify.accepts(pal, "flying_mount", cfg)
     assert not classify.saddled(pal, lua.table(SkillUnlock_KingSunfish=True), cfg)

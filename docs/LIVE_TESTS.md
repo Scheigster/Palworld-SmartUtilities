@@ -16,6 +16,14 @@ On Testings, equip a damaged pickaxe in its tool slot and keep a damaged weapon 
 - Select the pickaxe. Verify its name, durability and required materials in the native details panel. Use Repair and check that only the pickaxe returns to full durability. Both IDs must remain at their original indices. Check that the pickaxe dims and the weapon remains repairable.
 - With both items damaged, check the native Repair All preview for both items exactly once. Cancel, close and reopen the bench. Check for duplicate buttons and stale selection. With Utility Tools disabled after safe withdrawal and restart, expect only the native groups.
 
+## Mount and glider eligibility
+
+Check the Palbox picker and drag targets with the relevant slots unlocked. Use stored Pals without summoning them. Open the picker during the first few seconds after loading, then again after the cache is warm. Both lists should agree. Closing the menu during loading must cancel the pending picker.
+
+- With hybrid mounts off, expect Ghangler, Ghangler Ignis and their Alpha forms under Water, Direhowl under Ground, and Elphidran Aqua under Air. Check the exact variant saddle with the saddle requirement enabled. A Pal with no native restriction must remain eligible without gear.
+- With hybrids on, expect GroundOnly water specialists under Ground too, and Elphidran Aqua under Air, Ground and Water. Flight has priority over swimming. The [classifier](../Scripts/SmartUtilities/pal_classifier.lua) uses unmodified swim dash speed strictly above ride sprint speed to recognize fast swimmers, since the game reports some water mounts as GroundOnly. Passive bonuses must only affect the picker statistics.
+- Confirm a glider and its Alpha form appear only under Glider. Check that a non-rideable Pal never becomes eligible through speed alone. Recheck existing assignments after changing hybrid settings. An incompatible occupant must remain available for withdrawal.
+
 ## Smart Mount flight switch
 
 Follow the [vanilla UI procedure](https://github.com/Scheigster/Palworld-Mods/blob/main/docs/VANILLA_UI.md) for the party gauge. Capture the same camera view before and after, with a ground or water mount deployed, on foot and in the saddle. Check the active circle and single recall gesture on the deployed portrait, then the repeated master key or stick icon on the flying portrait below it. Change the master key and input device. Check both sprint settings, gauge visibility and menu transitions.

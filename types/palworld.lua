@@ -73,3 +73,18 @@
 ---@class SU.OccupiedCell : SLib.Pal
 ---@field slot_address integer
 ---@field worker_container_id? integer
+
+---@class SU.ItemUseHandler : UObject
+---@field GetStaticCharacterParameterComponentForIndividual fun(self: SU.ItemUseHandler, world: UObject, parameter: UObject): SU.StaticCharacterParameter
+
+---@class SU.StaticCharacterParameter : UObject
+---@field MovementType integer
+
+---@class SU.MovementEnum : UObject, UEnum
+
+---@class SU.PartnerSkillTable : UDataTable
+---@field FindRow fun(self: SU.PartnerSkillTable, id: string): SU.PartnerSkillRow?
+
+---@class SU.PartnerSkillRow
+---@field bIsRideable_ForUI boolean
+---@field RestrictionItems {Key: FName}[]

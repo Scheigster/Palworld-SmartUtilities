@@ -90,6 +90,9 @@ local function assignment_by_id(cfg, state, key, id, previous_id)
     if not candidate then
         return nil, "failed"
     end
+    if state.read_profile then
+        state.read_profile(candidate)
+    end
     local reason = manager.validate(key, candidate, cfg, state, false)
     if reason then
         return nil, reason

@@ -33,7 +33,7 @@ local function technical_settings(cfg, config)
             and (profile.primary == nil or roles[profile.primary])
             and (profile.saddle == nil or profile.saddle == false or type(profile.saddle) == "string")
         then
-            cfg.species[id] = profile
+            cfg.species[id:lower()] = profile
         else
             issue = "species"
         end

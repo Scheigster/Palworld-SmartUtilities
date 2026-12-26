@@ -1,5 +1,6 @@
 local logic = require("SmartUtilities.slot_manager")
 local classifier = require("SmartUtilities.pal_classifier")
+local profiles = require("SmartUtilities.mount_profile_adapter")
 local slots = require("SmartUtilities.slot_definitions")
 local logging = require("SmartUtilities.log")
 local report_error = logging.write
@@ -570,65 +571,27 @@ function adapter.progression(ctx, progression_mode)
     return state
 end
 
-local function describe(pal, database, names, parameters)
-    local id = pal.species_id
-    if names[id] == nil and is_valid(database) then
-        local out = {}
-        pcall(function()
-            database:GetLocalizedCharacterName(FName(id), out)
-        end)
-        names[id] = to_text(out.OutText)
-        local row = is_valid(parameters) and safe(function()
-            return parameters:FindRow(id)
-        end)
-        local blueprint = row and safe(function()
-            return row.BPClass
-        end)
-        names[id .. ":class"] = to_text(blueprint or safe(function()
-            return database:GetBPClassName(FName(id))
-        end))
-    end
-    pal.family = names[id .. ":class"]
-    pal.species_name = names[id] and names[id] ~= "" and names[id] or id
-    if pal.display_name == id then
-        pal.display_name = pal.species_name
-    end
-    local actor = safe(function()
-        return pal.handle:TryGetIndividualActor()
-    end)
-    if is_valid(actor) then
-        local marker = component(actor, "PalRideMarkerComponent")
-        pal.ride_marker = is_valid(marker)
-            and safe(function()
-                return marker.RidePositionType
-            end) ~= nil
-        local movement = safe(function()
-            return actor.CharacterMovement
-        end)
-        if is_valid(movement) then
-            pal.fly = safe(function()
-                return movement.NavAgentProps.bCanFly
-            end)
-            pal.swim = safe(function()
-                return movement.NavAgentProps.bCanSwim
-            end)
-            pal.walk = safe(function()
-                return movement.NavAgentProps.bCanWalk
-            end)
-        end
-    end
-end
+adapter.warm_profiles = profiles.warm
 
-local function describer()
+local function describer(ctx)
     local db = safe(function()
         return FindFirstOf("PalDatabaseCharacterParameter")
     end)
-    local parameters = safe(function()
-        return StaticFindObject("/Game/Pal/DataTable/Character/DT_PalMonsterParameter.DT_PalMonsterParameter")
-    end)
     local names = {}
     return function(pal)
-        describe(pal, db, names, parameters)
+        local id = pal.species_id
+        if names[id] == nil and db and is_valid(db) then
+            local out = {}
+            pcall(function()
+                db:GetLocalizedCharacterName(FName(id), out)
+            end)
+            names[id] = to_text(out.OutText)
+        end
+        pal.species_name = names[id] and names[id] ~= "" and names[id] or id
+        if pal.display_name == id then
+            pal.display_name = pal.species_name
+        end
+        profiles.read(ctx, pal)
     end
 end
 
@@ -682,7 +645,7 @@ function adapter.palbox_cell(ctx, button, combat, base)
         local empty = { slot_index = index, slot_address = target_id, worker_container_id = worker_container_id }
         return empty
     end
-    local enrich = describer()
+    local enrich = describer(ctx)
     enrich(pal)
     ---@cast pal SU.OccupiedCell
     pal.slot_address, pal.worker_container_id = target_id, worker_container_id
@@ -824,7 +787,7 @@ local function glider_speed(id, rank)
     end
 end
 
--- Only the open picker needs movement data. Cache plain numbers per species for this snapshot.
+-- Keep picker statistics separate from base speeds used to classify mounts.
 local function travel_reader(key)
     local cache, tables = {}, {}
     if key ~= "glider" then
@@ -842,9 +805,6 @@ local function travel_reader(key)
         pal.passives = pals.details(pal, pals.passives)
         local id = classifier.species(pal)
         if key == "glider" then
-            if not classifier.accepts(pal, key, {}) then
-                return
-            end
             local tag = id .. "/" .. tostring(pal.rank)
             if cache[tag] == nil then
                 cache[tag] = glider_speed(id, pal.rank) or false
@@ -937,8 +897,7 @@ local function read_party(ctx, state, enrich)
     return state
 end
 
--- Keep the full party for duplicate IDs and mount switches. Only the requested
--- Pal needs a saddle check or a fallback to its Blueprint and live movement.
+-- Keep the full party for duplicate IDs, but resolve only the requested mount.
 function adapter.mount_state(ctx, key, cfg)
     local state = read_party(ctx, adapter.progression(ctx, cfg.progression))
     if not state then
@@ -946,9 +905,7 @@ function adapter.mount_state(ctx, key, cfg)
     end
     local pal = logic.find(state.party, slots.index(key, cfg.base_party_size))
     if pal then
-        if not classifier.accepts(pal, key, cfg) then
-            describer()(pal)
-        end
+        profiles.read(ctx, pal)
         local gear = cfg.require_saddle and classifier.saddle(pal, cfg)
         if gear then
             state.owned = adapter.essential_items(ctx, gear)
@@ -958,7 +915,7 @@ function adapter.mount_state(ctx, key, cfg)
 end
 
 function adapter.snapshot(ctx, with_box, picker_key)
-    local enrich = describer()
+    local enrich = describer(ctx)
     local state = read_party(ctx, adapter.progression(ctx), enrich)
     if not state then
         return nil
@@ -969,6 +926,9 @@ function adapter.snapshot(ctx, with_box, picker_key)
         state.box_complete = true
         local travel = picker_key and travel_reader(picker_key)
         state.read_travel = travel
+        state.read_profile = function(pal)
+            profiles.read(ctx, pal)
+        end
         for i = 0, state.capacity - 1 do
             local slot, pal = inspect(ctx.palbox_container, i)
             -- Unreadable Palbox entries are never valid destinations.
@@ -979,7 +939,9 @@ function adapter.snapshot(ctx, with_box, picker_key)
                 state.occupied[i] = true
             end
             if pal then
-                enrich(pal)
+                if picker_key then
+                    enrich(pal)
+                end
                 state.box[#state.box + 1] = pal
             end
         end

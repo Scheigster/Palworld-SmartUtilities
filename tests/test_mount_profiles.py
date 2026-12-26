@@ -1,0 +1,146 @@
+from conftest import require_mod
+from fake_engine import setup_host
+from test_session import setup_palbox
+
+
+def test_sprint_advantage_selects_water_without_displacing_flight(lua):
+    classify = require_mod(lua, "SmartUtilities.pal_classifier")
+    cfg = lua.table(allow_hybrid_mounts=False)
+
+    def roles(movement, sprint, swim):
+        profile = classify.mount(movement, sprint, swim, False)
+        pal = lua.table(species_id="NewVariant", profile=profile)
+        return {key for key in ("ground_mount", "water_mount", "flying_mount") if classify.accepts(pal, key, cfg)}
+
+    assert roles("GroundOnly", 800, 1350) == {"water_mount"}
+    assert roles("GroundOnly", 800, 800) == {"ground_mount"}
+    assert roles("Swim", 800, 700) == {"water_mount"}
+    assert roles("FlyAndLanding", 800, 1440) == {"flying_mount"}
+    cfg.allow_hybrid_mounts = True
+    assert roles("GroundOnly", 800, 1350) == {"water_mount", "ground_mount"}
+    assert roles("FlyAndLanding", 800, 1440) == {"flying_mount", "ground_mount", "water_mount"}
+    assert roles("Fly", 800, 1440) == {"flying_mount", "water_mount"}
+    assert roles("SwimGroundDamage", 800, 1440) == {"water_mount"}
+    assert roles("GroundOnly", 0, 1000) == {"ground_mount"}
+    assert roles("Unknown", 800, 1440) == set()
+
+
+def test_box_and_summon_use_exact_native_row_without_actor(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local a = require("SmartUtilities.ue4ss_adapter")
+        local view = require("SmartUtilities.view_model")
+        local m = require("SmartUtilities.slot_manager")
+        local cfg={base_party_size=5,progression="free",require_saddle=true}
+        local ctx=a.get_context()
+        local id="BOSS_GhostAnglerFish_Fire"
+        native_modes[id], native_gear[id] = 0, "VariantGear"
+        native_stats[id]={RideSprintSpeed=800, SwimDashSpeed=1350}
+        local fish=pal(9,id)
+        function fish:TryGetIndividualActor() return nil end
+        box:Get(0).pal=fish
+        box:Get(1).pal=pal(10,id)
+        local state=a.snapshot(ctx,true,"water_mount")
+        state.owned={SkillUnlock_GhostAnglerfish_Fire=true}
+        assert(#view.choices(cfg,state,"water_mount")==0)
+        state.owned={variantgear=true}
+        assert(#view.choices(cfg,state,"water_mount")==2)
+        assert(movement_reads==1)
+        party:Get(6).pal=fish
+        local current,target=a.mount_state(ctx,"water_mount",cfg)
+        current.owned=state.owned
+        assert(not m.validate("water_mount",target,cfg,current,true))
+        assert(movement_reads==1)
+    """)
+
+
+def test_warming_is_bounded_and_does_not_keep_stale_box_handles(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local ctx=a.get_context()
+        box=container(200)
+        box:Get(0).pal=pal(1,"Garm")
+        box:Get(198).pal=pal(2,"Alpaca")
+        ctx=a.get_context()
+        assert(not a.warm_profiles(ctx))
+        assert(movement_reads==1)
+        box:Get(198).pal=pal(3,"BOSS_Eagle")
+        for i=1,10 do if a.warm_profiles(a.get_context()) then break end end
+        assert(a.warm_profiles(ctx) and movement_reads==1)
+        local state=a.snapshot(ctx,true,"glider")
+        assert(state.box[2].profile.primary=="glider")
+        assert(movement_reads==1)
+        local fresh=a.get_context()
+        fresh.world="different"
+        native_modes.Garm=1
+        assert(a.snapshot(fresh,true,"flying_mount").box[1].profile.primary=="flying_mount")
+        assert(movement_reads==2)
+    """)
+
+
+def test_native_restrictions_and_failures_are_distinct(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local c=require("SmartUtilities.pal_classifier")
+        local ctx=a.get_context()
+        local cfg={require_saddle=true}
+        local id="BOSS_NewPal_otomo"
+        box:Get(0).pal=pal(10,id)
+        native_modes[id]=1
+        native_gear[id]=false
+        local function read() return a.snapshot(ctx,true,"flying_mount").box[1] end
+        local find=StaticFindObject
+        function StaticFindObject(path)
+            if path:find("PalUIItemUseHandler") then return nil end
+            return find(path)
+        end
+        assert(not c.accepts(read(),"flying_mount",cfg))
+        StaticFindObject=find
+        local p=read()
+        assert(c.accepts(p,"flying_mount",cfg) and c.saddle(p,cfg)==nil)
+        cfg.species={NewPal={primary="ground_mount"},NewPal_otomo={primary="water_mount",saddle="Special"}}
+        assert(c.accepts(p,"water_mount",cfg) and c.saddle(p,cfg)=="Special")
+        cfg.species.NewPal_otomo.saddle=false
+        assert(c.saddle(p,cfg)==nil)
+        box:Get(1).pal=pal(11,"NotRideable")
+        native_stats.NotRideable={SwimDashSpeed=5000,RideSprintSpeed=10}
+        assert(not c.accepts(a.snapshot(ctx,true,"water_mount").box[2],"water_mount",cfg))
+    """)
+
+
+def test_picker_waits_for_cold_profiles_and_cancels_on_close(lua, tmp_path):
+    setup_palbox(lua, tmp_path)
+    lua.execute("""
+        local a = require("SmartUtilities.ue4ss_adapter")
+        local ready = false
+        function a.warm_profiles() return ready end
+        press_role(5)
+        assert(not window)
+        timers[16]()
+        assert(not window)
+        close_box()
+        ready = true
+        open_box()
+        assert(not window)
+        ready = false
+        press_role(5)
+        assert(not window)
+        ready = true
+        timers[16]()
+        assert(window and buttons.Alpaca)
+    """)
+
+
+def test_override_matches_fname_case_and_keeps_native_gear(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local c=require("SmartUtilities.pal_classifier")
+        local config=require("config")
+        config.species={GhostAnglerfish={primary="ground_mount"},GhostAnglerfish_Fire={primary="water_mount"}}
+        local cfg=require("SmartUtilities.darn_menu").open(test_root,config,print)
+        local pal={species_id="BOSS_GhostAnglerFish_Fire",profile=c.mount("GroundOnly",100,80,"Special")}
+        assert(c.accepts(pal,"water_mount",cfg))
+        assert(c.saddle(pal,cfg)=="Special")
+    """)

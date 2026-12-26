@@ -103,7 +103,35 @@ def setup_host(lua, tmp_path):
         EObjectFlags={RF_Transient=0x40,RF_MarkAsRootSet=0x80}
         local referencer_class=obj({})
         local rooted_referencers={}
+        local modes = {"GroundOnly","Fly","FlyAndLanding","Swim","SwimGroundDamage"}
+        native_modes = {Garm=0,Alpaca=0,WeaselDragon=0,IceHorse=2,BOSS_IceHorse_Dark=2,
+            BlackGriffon=2,JetDragon=1,HawkBird=1,Serpent=3}
+        native_gear, native_stats, movement_reads = {}, {}, 0
+        local movement_enum=obj({ForEachName=function(_,fn)
+            for i,v in ipairs(modes) do fn("EPalMonsterMovementType::"..v,i-1) end
+        end})
+        local handler=obj({GetStaticCharacterParameterComponentForIndividual=function(_,controller,param)
+            assert(controller==pc)
+            movement_reads=movement_reads+1
+            return obj({MovementType=native_modes[param.SaveParameter.CharacterID]})
+        end})
+        local partners=obj({FindRow=function(_,id)
+            local gear=native_gear[id]
+            if gear==nil then gear="SkillUnlock_"..id:gsub("^BOSS_","") end
+            return {bIsRideable_ForUI=native_modes[id]~=nil,RestrictionItems=gear and {{Key=gear}} or {}}
+        end})
+        local stats=obj({FindRow=function(_,id)
+            if native_stats[id] then return native_stats[id] end
+            if native_modes[id] then
+                return {RideSprintSpeed=800, SwimDashSpeed=400}
+            end
+        end})
+        function rider:GetAllGliderPalNames() return {"Eagle","BOSS_Eagle"} end
         function StaticFindObject(path)
+            if path=="/Script/Pal.EPalMonsterMovementType" then return movement_enum end
+            if path=="/Script/Pal.Default__PalUIItemUseHandler" then return handler end
+            if path:find("DT_PartnerSkillParameter") then return partners end
+            if path:find("DT_PalMonsterParameter_Common") then return stats end
             if path:find("WidgetBlueprintLibrary") then return lib end
             if path=="/Script/Engine.ObjectReferencer" then return referencer_class end
             return obj({})

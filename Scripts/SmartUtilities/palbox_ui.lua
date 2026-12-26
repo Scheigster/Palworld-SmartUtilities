@@ -495,17 +495,23 @@ local function open_picker(ui, row)
     if ui.cfg.utility_pals == false then
         return
     end
-    if not palbox.current(ui) or ui.busy or ui.build or not row.unlocked then
+    if not palbox.current(ui) or ui.busy or ui.pending_role or ui.build or not row.unlocked then
         return
     end
-    if not same_context(ui, adapter.get_context()) then
+    local ctx = adapter.get_context()
+    if not same_context(ui, ctx) then
         return
     end
     local key = row.role.key
     if ui.pick and ui.pick.role.key == key then
         ui.pick = nil
     else
-        local state = adapter.snapshot(ui.ctx, true, key)
+        if not adapter.warm_profiles(ctx) then
+            ui.pending_role = key
+            refresh(ui)
+            return
+        end
+        local state = adapter.snapshot(ctx, true, key)
         if not state then
             return
         end
@@ -614,6 +620,24 @@ function palbox.sample(refresh_menu)
         end
         navigation.slots(ui)
         favorites(ui)
+    end
+    if ui.pending_role then
+        local ctx = adapter.get_context()
+        if not same_context(ui, ctx) then
+            return suspend(ui)
+        end
+        if not adapter.warm_profiles(ctx) then
+            return
+        end
+        local key = ui.pending_role
+        ui.pending_role = nil
+        for _, row in ipairs(view.rows(ui.cfg, ui.state, ui.lang)) do
+            if row.role.key == key then
+                open_picker(ui, row)
+                break
+            end
+        end
+        return
     end
     local origin = ui.team_return
     ui.team_return = nil
@@ -823,7 +847,7 @@ refresh = function(ui, completed)
         end
         ui.pick.choices = view.choices(ui.cfg, state, key, ui.pick.column, ui.pick.ascending)
     end
-    local hint = ui.busy and "box_wait" or "box_title"
+    local hint = (ui.busy or ui.pending_role) and "box_wait" or "box_title"
     if ui.pick then
         parts[#parts + 1] = ui.pick.role.key
     end

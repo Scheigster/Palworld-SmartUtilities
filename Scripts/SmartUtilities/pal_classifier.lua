@@ -1,74 +1,62 @@
 local classifier = {}
-local profiles = {}
-
-local function register(primary, ids, walk, swim, fly)
-    for id in ids:gmatch("%S+") do
-        profiles[id] = { primary = primary, walk = walk, swim = swim, fly = fly }
-    end
-end
-
--- Palbox entries generally have no live actor. Keep exact variant exceptions ahead of family defaults.
-register("glider", "Eagle FlyingManta NegativeOctopus WindChimes")
-register(
-    "ground_mount",
-    [[
-    Boar Alpaca Garm Deer Kirin FlameBuffalo NaughtyCat MopKing PurpleSpider KingAlpaca FlowerDinosaur
-    Serpent_Ground FengyunDeeper GrassMammoth FeatherOstrich FireKirin ThunderDog IceDeer GrassPanda
-    SakuraSaurus Manticore TropicalOstrich Plesiosaur GhostBeast MushroomDragon WeaselDragon_Fire
-    ElecPanda GuardianDog WhiteAlienDragon VolcanicMonster LazyDragon_Electric Yeti KingBahamut
-    GrassGolem SumoDog GoldenHorse WhiteDeer IceSeal_Ground AmaterasuWolf NightBlueHorse BlueThunderHorse
-    Umihebi_Fire WhiteShieldDragon SaintCentaur BlackCentaur VolcanoDragon_Ice LegendDeer
-    SnowTigerBeastman CubeTurtle_Neutral DomeArmorDragon
-]],
-    true
-)
-register("ground_mount", "WeaselDragon IceSeal SakuraSaurus_Water LazyDragon LotusDragon", true, true)
-register("water_mount", "Serpent BlueDragon GhostAnglerfish Umihebi PoseidonOrca KingSunfish", false, true)
-register("water_mount", "IceNarwhal", true, true)
-register(
-    "flying_mount",
-    [[
-    HawkBird FairyDragon BirdDragon HadesBird ThunderBird RedArmorBird SkyDragon BlackMetalDragon
-    Suzaku MoonQueen Horus ThunderFluffyBird DarkMechaDragon GhostDragon JetDragon ThiefBird
-]],
-    false,
-    false,
-    true
-)
-register("flying_mount", "BlackGriffon IceHorse", true, false, true)
-register("flying_mount", "KingWhale FairyDragon_Water Suzaku_Water BlueSkyDragon", false, true, true)
-
 classifier.species = require("SLib.pals").species
 
-local function identity(pal, cfg)
-    local id = classifier.species(pal)
-    local family = id:match("^[^_]+") or id
-    local custom = cfg.species or {}
-    return id, custom[id] or profiles[id] or custom[family] or profiles[family] or profiles[pal.family] or {}
+-- MovementType describes locomotion. Some GroundOnly Pals are faster in water.
+function classifier.mount(movement, sprint, swim_dash, saddle)
+    local fly = movement == "Fly" or movement == "FlyAndLanding"
+    local walk = movement == "GroundOnly" or movement == "FlyAndLanding"
+    local swim = movement == "Swim" or movement == "SwimGroundDamage"
+    if not (fly or walk or swim) then
+        return nil
+    end
+    swim = swim or (type(sprint) == "number" and sprint > 0 and type(swim_dash) == "number" and swim_dash > sprint)
+    return {
+        primary = fly and "flying_mount" or swim and "water_mount" or "ground_mount",
+        walk = walk,
+        fly = fly,
+        swim = swim,
+        saddle = saddle,
+    }
 end
 
+local function override(pal, cfg)
+    local custom = cfg.species
+    if not custom or not next(custom) then
+        return
+    end
+    local id = classifier.species(pal)
+    local function find(key)
+        return custom[key] or custom[key:lower()]
+    end
+    return find(pal.species_id) or find(id) or find(id:match("^[^_]+") or id)
+end
+
+local flags = { ground_mount = "walk", water_mount = "swim", flying_mount = "fly" }
+
 function classifier.accepts(pal, key, cfg)
-    local _, profile = identity(pal, cfg)
-    local primary = profile.primary
-    if not primary and pal.ride_marker then
-        primary = pal.fly and "flying_mount" or pal.swim and "water_mount" or "ground_mount"
-    end
-    if primary == key then
-        return true
-    end
-    if not primary or primary == "glider" or not cfg.allow_hybrid_mounts then
+    local custom = override(pal, cfg)
+    local profile = custom and custom.primary and custom or pal.profile
+    if not profile then
         return false
     end
-    local flag = ({ ground_mount = "walk", water_mount = "swim", flying_mount = "fly" })[key]
-    return flag ~= nil and (profile[flag] == true or pal[flag] == true)
+    if profile.primary == key then
+        return true
+    end
+    local flag = flags[key]
+    return cfg.allow_hybrid_mounts == true and profile.primary ~= "glider" and flag ~= nil and profile[flag] == true
 end
 
 function classifier.saddle(pal, cfg)
-    local id, profile = identity(pal, cfg)
-    if profile.primary == "glider" or profile.saddle == false then
-        return nil
+    local custom = override(pal, cfg)
+    if custom and (custom.primary == "glider" or custom.saddle ~= nil) then
+        return custom.primary ~= "glider" and custom.saddle or nil
     end
-    return profile.saddle or pal.saddle or ("SkillUnlock_" .. id)
+    if pal.profile then
+        return pal.profile.saddle or nil
+    end
+    if custom and custom.primary then
+        return "SkillUnlock_" .. classifier.species(pal)
+    end
 end
 
 function classifier.missing_saddle(pal, owned, cfg)

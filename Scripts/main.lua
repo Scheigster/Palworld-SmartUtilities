@@ -454,6 +454,18 @@ local function unlocks(state)
     end
 end
 
+local function warm_profiles(owner)
+    if session ~= owner or not cfg.utility_pals or session.conflict or session.inactive then
+        return
+    end
+    local ctx = adapter.get_context()
+    if current(ctx) and not adapter.in_transition(ctx) and not adapter.warm_profiles(ctx) then
+        later(32, function()
+            warm_profiles(owner)
+        end)
+    end
+end
+
 local function initialize(ctx)
     refresh_bindings()
     local size, combat = adapter.party_size(ctx), adapter.combat_size(ctx)
@@ -714,6 +726,12 @@ tick = function()
     end
     if cfg.utility_tools and (session.inactive ~= false or session.retry_tools) then
         session.retry_tools = operation ~= nil or adapter.menu_open(ctx) or not tools.resume(ctx)
+    end
+    if cfg.utility_pals and session.inactive ~= false then
+        local owner = session
+        later(32, function()
+            warm_profiles(owner)
+        end)
     end
     session.inactive = false
     if (not cfg.utility_pals and session.pals) or (not cfg.utility_tools and session.tools_pending ~= false) then
