@@ -4,6 +4,7 @@ local component = require("SLib.context").component
 local inspect = require("SLib.pals").inspect
 local sessions = require("SLib.session")
 local logging = require("SmartUtilities.log")
+local combat = require("SmartUtilities.combat")
 
 return function(engine)
     local adapter = {}
@@ -256,11 +257,14 @@ return function(engine)
         end
     end
 
-    function adapter.summon(ctx, index, base)
+    function adapter.summon(ctx, index, base, chest)
         local started = logging.clock()
         local holder, pc = ctx.holder, ctx.pc
-        local restore = selected_slot(holder) or 0
-        if restore < 0 or restore >= base then
+        local restore = selected_slot(holder)
+        if not restore or restore < 0 or restore >= base then
+            if chest then
+                return false
+            end
             restore = 0
         end
         if not is_valid(otomo_actor(ctx, index)) then
@@ -270,12 +274,37 @@ return function(engine)
         end
         local activating, activated
         local ok = pcall(function()
+            if chest then
+                local active = spawned_slot(holder)
+                if not active or not is_valid(chest) then
+                    error("Lost chest or active slot")
+                end
+                if active == index then
+                    holder:InactivateCurrentOtomo()
+                    if spawned_slot(holder) ~= -1 then
+                        error("Recall refused")
+                    end
+                end
+            end
             pc:SetOtomoSlot(index)
             if holder:GetSelectedOtomoID() ~= index then
                 error("Selection refused")
             end
             activating = logging.clock()
-            pc:ActivateCurrentOtomoNearThePlayer()
+            if chest then
+                -- Aim above the lid so the Pal does not start inside the chest.
+                local transform = chest:GetTransform()
+                transform.Translation.Z = transform.Translation.Z + 100
+                holder:ActivateCurrentOtomoFromBallNative(transform, chest)
+                if spawned_slot(holder) ~= index then
+                    error("Chest summon refused")
+                end
+                if index >= base then
+                    combat.assign_chest(holder, chest)
+                end
+            else
+                pc:ActivateCurrentOtomoNearThePlayer()
+            end
             activated = logging.clock()
         end)
         pcall(function()

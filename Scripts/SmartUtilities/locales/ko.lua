@@ -10,6 +10,8 @@ return {
     axe = "도끼",
     multicutter = "멀티 플라즈마 커터",
     draw_multicutter = "멀티 플라즈마 커터 장착",
+    chest_summon = "%s 소환",
+    chest_unavailable = "적합한 팰이 없습니다",
     draw_axe = "도끼 장착",
     draw_pickaxe = "곡괭이 장착",
     draw_rod = "낚싯대 장착",

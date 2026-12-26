@@ -10,6 +10,8 @@ return {
     axe = "Ascia",
     multicutter = "Lama al plasma multiuso",
     draw_multicutter = "Equipaggia la lama al plasma multiuso",
+    chest_summon = "Evoca %s",
+    chest_unavailable = "Nessun Pal adatto disponibile",
     draw_axe = "Equipaggia l'ascia",
     draw_pickaxe = "Equipaggia il piccone",
     draw_rod = "Equipaggia la canna da pesca",

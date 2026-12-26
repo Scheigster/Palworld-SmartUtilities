@@ -10,6 +10,8 @@ return {
     axe = "Axt",
     multicutter = "Multiplasmaschneider",
     draw_multicutter = "Multiplasmaschneider ausrüsten",
+    chest_summon = "%s beschwören",
+    chest_unavailable = "Kein passender Pal verfügbar",
     draw_axe = "Axt ausrüsten",
     draw_pickaxe = "Spitzhacke ausrüsten",
     draw_rod = "Angelrute ausrüsten",

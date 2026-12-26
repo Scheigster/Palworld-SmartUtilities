@@ -10,6 +10,8 @@ return {
     axe = "Machado",
     multicutter = "Cortador a Plasma Múltiplo",
     draw_multicutter = "Equipar Cortador a Plasma Múltiplo",
+    chest_summon = "Invocar %s",
+    chest_unavailable = "Nenhum Pal compatível disponível",
     draw_axe = "Equipar machado",
     draw_pickaxe = "Equipar picareta",
     draw_rod = "Equipar vara de pesca",

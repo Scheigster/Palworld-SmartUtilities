@@ -10,6 +10,8 @@ return {
     axe = "Topór",
     multicutter = "Wieloplazmowy przecinak",
     draw_multicutter = "Wyjmij wieloplazmowy przecinak",
+    chest_summon = "Przywołaj %s",
+    chest_unavailable = "Brak odpowiedniego Pala",
     draw_axe = "Wyjmij topór",
     draw_pickaxe = "Wyjmij kilof",
     draw_rod = "Wyjmij wędkę",

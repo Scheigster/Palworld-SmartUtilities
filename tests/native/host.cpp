@@ -77,6 +77,10 @@ int wmain(int argc, wchar_t** argv) {
     assert(!su_attacks(nullptr) && !su_orders(nullptr) && !su_work(nullptr) && !su_bonuses(nullptr));
     assert(!su_palette(nullptr) && !su_presets(nullptr));
     assert(!blockCycle(nullptr));
+    assert(su_begin_chest(nullptr) && assigningChest);
+    assert(!su_begin_chest(nullptr));
+    su_end_chest(nullptr);
+    assert(!assigningChest);
     assert(!current.load().attacks && !current.load().bonuses);
     conflict();
     if (argc == 2) {

@@ -10,6 +10,8 @@ return {
     axe = "Axe",
     multicutter = "Multicutter",
     draw_multicutter = "Equip multicutter",
+    chest_summon = "Summon %s",
+    chest_unavailable = "No suitable Pal available",
     draw_axe = "Equip axe",
     draw_pickaxe = "Equip pickaxe",
     draw_rod = "Equip fishing rod",

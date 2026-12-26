@@ -10,6 +10,8 @@ return {
     axe = "ขวาน",
     multicutter = "เครื่องตัดพลาสมาหลายรูปแบบ",
     draw_multicutter = "ถือเครื่องตัดพลาสมาหลายรูปแบบ",
+    chest_summon = "เรียก %s",
+    chest_unavailable = "ไม่มีพาลที่เหมาะสม",
     draw_axe = "ถือขวาน",
     draw_pickaxe = "ถืออีเต้อ",
     draw_rod = "ถือคันเบ็ดตกปลา",

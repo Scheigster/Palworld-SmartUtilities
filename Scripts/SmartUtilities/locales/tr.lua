@@ -10,6 +10,8 @@ return {
     axe = "Balta",
     multicutter = "Çoklu Plazma Kesici",
     draw_multicutter = "Çoklu Plazma Kesiciyi kuşan",
+    chest_summon = "%s adlı Pal’ı çağır",
+    chest_unavailable = "Uygun Pal yok",
     draw_axe = "Baltayı kuşan",
     draw_pickaxe = "Kazmayı kuşan",
     draw_rod = "Oltayı kuşan",

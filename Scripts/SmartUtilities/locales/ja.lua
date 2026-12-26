@@ -10,6 +10,8 @@ return {
     axe = "斧",
     multicutter = "マルチプラズマカッター",
     draw_multicutter = "マルチプラズマカッターを装備",
+    chest_summon = "%sを召喚",
+    chest_unavailable = "条件を満たすパルがいません",
     draw_axe = "斧を装備",
     draw_pickaxe = "つるはしを装備",
     draw_rod = "釣り竿を装備",

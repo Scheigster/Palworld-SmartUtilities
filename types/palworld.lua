@@ -6,6 +6,21 @@
 ---@field IsVisible fun(self: SU.Widget): boolean
 ---@field GetOwningPlayer fun(self: SU.Widget): UObject
 
+---@class SU.ChestLock : UObject
+---@field UnlockWorkAssignDefineId FName
+
+---@class SU.Chest : UObject
+---@field TreasureBoxLock SU.ChestLock
+---@field IsUnlockedElement boolean
+---@field IsExistsAssignedAnyWorker fun(self: SU.Chest): boolean
+---@field IsExistsWorkingAnyWorker fun(self: SU.Chest): boolean
+
+---@class SU.InteractionRow : SU.Widget
+---@field CachedActionInfo { bValid: boolean }
+
+---@class SU.CharacterDatabase : UObject
+---@field GetLocalizedCharacterName fun(self: SU.CharacterDatabase, id: FName, out: table)
+
 ---@class SU.TitleMenu : SU.Widget
 ---@field WBP_Title_MenuButton_StartLocalGame SU.Widget
 

@@ -10,6 +10,8 @@ return {
     axe = "斧头",
     multicutter = "多功能等离子切割器",
     draw_multicutter = "装备多功能等离子切割器",
+    chest_summon = "召唤%s",
+    chest_unavailable = "没有可用的合适帕鲁",
     draw_axe = "装备斧头",
     draw_pickaxe = "装备十字镐",
     draw_rod = "装备钓竿",

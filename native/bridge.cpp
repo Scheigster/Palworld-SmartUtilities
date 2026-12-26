@@ -30,6 +30,8 @@ Reserve reserve;
 FixedAssign fixedAssign;
 Tick tick;
 std::atomic_bool refreshPending{};
+// Only during the GameThread call to TryFixAssignNearestWorkSelectedOtomo.
+thread_local bool assigningChest{};
 std::atomic<Protection> current{};
 unsigned char* image{};
 
@@ -240,7 +242,7 @@ bool preventWork(Object action) {
     const auto guard = current.load();
     if (!guard.work) return false;
     auto worker = actionPawn(action);
-    return guard.blockWork(Party(trainer(worker), false), worker);
+    return guard.blockWork(Party(trainer(worker), assigningChest), worker, assigningChest);
 }
 
 void follow(Object action) {
@@ -274,7 +276,9 @@ uint8_t reserveWork(Object manager, Object handle, const void* slot, const void*
     if (guard.work && valid(handle)) {
         auto worker = reinterpret_cast<Object(*)(Object)>(image + targets().handle)(handle);
         constexpr uint8_t noAssignableSlot = 5;
-        if (guard.blockWork(Party(trainer(worker), false), worker)) return noAssignableSlot;
+        if (guard.blockWork(Party(trainer(worker), assigningChest), worker, assigningChest)) {
+            return noAssignableSlot;
+        }
     }
     return reserve(manager, handle, slot, options);
 }
@@ -396,6 +400,15 @@ LUA_ENTRY(su_work) {
         {targets().reserve, reserveWork, reserve}, {targets().assign, assignWork, fixedAssign},
         {targets().tick, tickOtomo, tick}});
     return ready ? 1 : 0;
+}
+LUA_ENTRY(su_begin_chest) {
+    if (assigningChest) return 0;
+    assigningChest = true;
+    return 1;
+}
+LUA_ENTRY(su_end_chest) {
+    assigningChest = false;
+    return 0;
 }
 LUA_ENTRY(su_combat_slot) {
     auto guard = current.load();

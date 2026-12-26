@@ -10,6 +10,8 @@ return {
     axe = "Kapak",
     multicutter = "Pemotong Multi-Plasma",
     draw_multicutter = "Gunakan Pemotong Multi-Plasma",
+    chest_summon = "Panggil %s",
+    chest_unavailable = "Tidak ada Pal yang sesuai",
     draw_axe = "Gunakan kapak",
     draw_pickaxe = "Gunakan beliung",
     draw_rod = "Gunakan pancing",

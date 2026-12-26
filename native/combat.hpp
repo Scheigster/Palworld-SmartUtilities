@@ -27,8 +27,8 @@ struct Protection {
         return peaceful && utility(party, party.active, 4);
     }
 
-    bool blockWork(const auto& party, const void* worker) const {
-        return work && utility(party, worker, 4);
+    bool blockWork(const auto& party, const void* worker, bool assigningChest = false) const {
+        return work && !(assigningChest && worker == party.active) && utility(party, worker, 4);
     }
 
     static constexpr int fieldWork = 1, campWork = 2;
