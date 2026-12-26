@@ -25,6 +25,32 @@ def test_sprint_advantage_selects_water_without_displacing_flight(lua):
     assert roles("Unknown", 800, 1440) == set()
 
 
+def test_water_element_adds_a_secondary_role_only_to_rideable_pals(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local c=require("SmartUtilities.pal_classifier")
+        local cfg={allow_hybrid_mounts=true}
+        box=container(4)
+        local function add(i,mode,e1,e2,dash)
+            local id="Variant"..i
+            native_modes[id]=mode
+            native_stats[id]={RideSprintSpeed=1000,SwimDashSpeed=dash,ElementType1=e1,ElementType2=e2}
+            box:Get(i).pal=pal(100+i,id)
+        end
+        add(0,0,4,3,1000)
+        add(1,1,3,0,850)
+        add(2,0,6,9,1000)
+        add(3,nil,3,0,1400)
+        local rows=a.snapshot(a.get_context(),true,"water_mount").box
+        assert(c.accepts(rows[1],"water_mount",cfg) and c.accepts(rows[2],"water_mount",cfg))
+        assert(not c.accepts(rows[3],"water_mount",cfg) and not c.accepts(rows[4],"water_mount",cfg))
+        cfg.allow_hybrid_mounts=false
+        assert(c.accepts(rows[1],"ground_mount",cfg) and c.accepts(rows[2],"flying_mount",cfg))
+        assert(not c.accepts(rows[1],"water_mount",cfg) and not c.accepts(rows[2],"water_mount",cfg))
+    """)
+
+
 def test_box_and_summon_use_exact_native_row_without_actor(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""
@@ -42,9 +68,19 @@ def test_box_and_summon_use_exact_native_row_without_actor(lua, tmp_path):
         box:Get(1).pal=pal(10,id)
         local state=a.snapshot(ctx,true,"water_mount")
         state.owned={SkillUnlock_GhostAnglerfish_Fire=true}
-        assert(#view.choices(cfg,state,"water_mount")==0)
+        local choices=view.choices(cfg,state,"water_mount")
+        assert(#choices==2 and choices[1].missing_saddle=="VariantGear")
+        assert(m.validate("water_mount",choices[1].pal,cfg,state,false)=="saddle")
+        cfg.require_saddle=false
+        local optional=view.choices(cfg,state,"water_mount")[1]
+        assert(optional.missing_saddle=="VariantGear" and not optional.blocked)
+        cfg.require_saddle=true
+        state.party={choices[1].pal}
+        assert(#view.choices(cfg,state,"water_mount")==1)
+        state.party={}
         state.owned={variantgear=true}
-        assert(#view.choices(cfg,state,"water_mount")==2)
+        choices=view.choices(cfg,state,"water_mount")
+        assert(#choices==2 and not choices[1].missing_saddle)
         assert(movement_reads==1)
         party:Get(6).pal=fish
         local current,target=a.mount_state(ctx,"water_mount",cfg)

@@ -90,20 +90,20 @@ def test_deploy_rejects_duplicate_legacy_installation(tmp_path):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows deployment")
-def test_deploy_refuses_slib_older_than_1_12(tmp_path):
+def test_deploy_refuses_slib_older_than_1_13(tmp_path):
     mods = tmp_path / "Mods/NativeMods/UE4SS/Mods"
     lib = mods / "SLib/Scripts/SLib"
     lib.mkdir(parents=True)
     (lib / "pal_ui.lua").write_text("return {}")
     for module in ("inventory_view", "input", "gestures"):
         (lib / f"{module}.lua").write_text("return {}")
-    (lib / "version.lua").write_text("return { major = 1, minor = 11 }")
+    (lib / "version.lua").write_text("return { major = 1, minor = 12 }")
     result = subprocess.run(
         ["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "Deploy-Mod.ps1"), "-PalworldDir", str(tmp_path)],
         check=False,
         capture_output=True,
     )
-    assert result.returncode and b"SLib 1.12" in result.stderr
+    assert result.returncode and b"SLib 1.13" in result.stderr
     assert not (mods / "SmartUtilities").exists()
 
 

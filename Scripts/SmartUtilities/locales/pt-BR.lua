@@ -118,7 +118,7 @@ return {
     box_title = "Pals utilitários",
     box_pick = "Escolha um Pal",
     box_stats = "Atributos",
-    box_passives = "Habilidade passiva",
+    box_passives = "Passivas",
     box_no_passives = "Sem habilidades passivas",
     box_sort = "Ordenar",
     box_name = "Nome",

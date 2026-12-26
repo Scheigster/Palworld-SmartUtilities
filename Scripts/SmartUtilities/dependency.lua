@@ -1,5 +1,5 @@
 local dependency = {}
-local minimum = 12
+local minimum = 13
 
 local function check()
     local ok, version = pcall(require, "SLib.version")

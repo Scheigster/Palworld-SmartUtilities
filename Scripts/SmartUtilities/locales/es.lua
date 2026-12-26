@@ -118,7 +118,7 @@ return {
     box_title = "Pals de utilidad",
     box_pick = "Elige un Pal",
     box_stats = "Parámetros",
-    box_passives = "Técnicas pasivas",
+    box_passives = "Pasivas",
     box_no_passives = "Sin técnicas pasivas",
     box_sort = "Ordenar",
     box_name = "Nombre",

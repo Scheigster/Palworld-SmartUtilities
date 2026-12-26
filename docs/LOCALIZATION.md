@@ -5,6 +5,7 @@ Each [catalog](../Scripts/SmartUtilities/locales) uses the Palworld culture code
 ## Source of each label
 
 - Pal names, nicknames, passive skill widgets and native item details come from the game at runtime. A language override only changes Smart Utilities text.
+- Keep the picker tab `box_passives` in the compact local catalogs. The native `COMMON_CHARACTERISTIC` label can exceed the tab width even in English.
 - [Game text](../Scripts/SmartUtilities/game_text.lua) maps shared labels to rows in `DT_UI_Common_Text_Common` and `DT_ItemNameText_Common`. Shortcut conflicts use `SETTING_KEY_<action>`. When the mod and game languages match, Smart Utilities uses the current game text for those labels. The title-screen warning reads Close and Back directly, even without SLib.
 - Keep the `%s` in `menu_custom_master`, `menu_peaceful`, `menu_peaceful_help` and `dependency.back`. They quote the Other option, the command wheel's Peaceful order and the Back button. The order label excludes the first line of the wheel entry, which names the category.
 - The binding refresh reads the loaded DataTables on the GameThread and keeps only plain strings. The catalogs supply the fallback before refresh, when a table or row is unavailable, when the row contains a placeholder, or when the player selects another language. Keep every catalog complete.

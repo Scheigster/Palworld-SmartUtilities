@@ -16,11 +16,19 @@ return require("SLib.pal_picker").new({
     icon = function(panel, pick, ...)
         return style.role_icon(panel, pick.role.key, ...)
     end,
-    action = function(ui, pick, row)
-        if row.pal.expedition then
-            return t(ui.lang, "expedition")
+    badge = function(panel, row, x, y, size)
+        if row.missing_saddle then
+            local badge = math.floor(size / 2)
+            -- The expedition marker already occupies the lower right corner.
+            style.crossed_saddle(panel, x + size - badge, row.pal.expedition and y or y + size - badge, badge)
         end
-        return nil, function()
+    end,
+    action = function(ui, pick, row)
+        if row.blocked then
+            return t(ui.lang, row.blocked)
+        end
+        local hint = row.missing_saddle and t(ui.lang, "saddle") or nil
+        return hint, function()
             ui.submit("assign", pick, row.pal)
         end
     end,

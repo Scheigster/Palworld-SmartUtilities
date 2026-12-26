@@ -79,7 +79,7 @@ def test_game_thread_refresh_uses_native_labels_only_in_the_game_language(lua, t
             local name = path:match("^/Game/Pal/DataTable/Text/(%w[%w_]+)%.%1$")
             local rows = ({
                 DT_UI_Common_Text_Common = { COMMON_SEARCH = "Search 100%", COMMON_LV = "Level",
-                    COMMON_CONDITION_NAME_Dying = "Incapacitated" },
+                    COMMON_CONDITION_NAME_Dying = "Incapacitated", COMMON_CHARACTERISTIC = "Passive Skills" },
                 DT_ItemNameText_Common = { ITEM_NAME_PalSphere = "New Pal Sphere" },
             })[name]
             if not rows then return end
@@ -94,6 +94,7 @@ def test_game_thread_refresh_uses_native_labels_only_in_the_game_language(lua, t
     assert t("en", "search") == "Search"
     refresh()
     assert t("en", "search") == "Search 100%"
+    assert t("en", "box_passives") == "Passives"
     assert t("en", "level", 20) == "Level 20"
     assert t("en", "ko") == "Incapacitated"
     assert t("en", "sphere_pal") == "New Pal Sphere"

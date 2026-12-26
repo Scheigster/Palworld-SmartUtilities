@@ -80,7 +80,7 @@
 ---@class SU.StaticCharacterParameter : UObject
 ---@field MovementType integer
 
----@class SU.MovementEnum : UObject, UEnum
+---@class SU.ProfileEnum : UObject, UEnum
 
 ---@class SU.PartnerSkillTable : UDataTable
 ---@field FindRow fun(self: SU.PartnerSkillTable, id: string): SU.PartnerSkillRow?

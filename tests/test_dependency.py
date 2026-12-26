@@ -7,7 +7,7 @@ from conftest import SCRIPTS_DIR, require_mod
     [
         ("true", "invalid"),
         ("{major=1,minor='12'}", "invalid"),
-        ("{major=1,minor=11}", "outdated"),
+        ("{major=1,minor=12}", "outdated"),
         ("{major=2,minor=0}", "incompatible"),
     ],
 )
@@ -19,7 +19,7 @@ def test_bad_version_stops_before_gameplay_and_schedules_warning(lua, version, r
         function ExecuteInGameThreadWithDelay(_, fn) pending = fn end
         dofile("{SCRIPTS_DIR.as_posix()}/main.lua")
         assert(not package.loaded["SmartUtilities.slot_manager"])
-        assert(log:find("{reason}") and log:find("SLib 1.12", 1, true))
+        assert(log:find("{reason}") and log:find("SLib 1.13", 1, true))
         assert(pending)
     """)
 

@@ -97,6 +97,7 @@ function view.sort_choices(rows, column, ascending)
 end
 
 function view.choices(cfg, state, key, column, ascending)
+    local role = slots.by_key[key]
     local rows = {}
     local counts = {}
     for _, pal in ipairs(state.box) do
@@ -107,7 +108,7 @@ function view.choices(cfg, state, key, column, ascending)
     end
     for _, pal in ipairs(state.box) do
         local reason = manager.validate(key, pal, cfg, state, false)
-        if counts[pal.stable_id] == 1 and (not reason or reason == "expedition") then
+        if counts[pal.stable_id] == 1 and (not reason or reason == "expedition" or reason == "saddle") then
             if state.read_travel then
                 state.read_travel(pal)
             end
@@ -115,6 +116,8 @@ function view.choices(cfg, state, key, column, ascending)
             local speed_fraction, reserve_fraction = travel.fractions(key, speed, reserve)
             rows[#rows + 1] = {
                 pal = pal,
+                blocked = reason,
+                missing_saddle = role.mount and state.owned and classifier.missing_saddle(pal, state.owned, cfg) or nil,
                 speed = speed,
                 reserve = reserve,
                 speed_fraction = speed_fraction,

@@ -13,7 +13,6 @@ game_text.terms = {
     peaceful_order = "PAL_INSTRUCTION_ESCAPE",
     search = "COMMON_SEARCH",
     box_stats = "COMMON_STATUS",
-    box_passives = "COMMON_CHARACTERISTIC",
     box_sort = "COMMON_SORT",
     box_speed = "COMMON_GLIDER_SPEED",
     box_stamina = "COMMON_STATUS_SP",

@@ -40,9 +40,9 @@ $slibOk = (Test-Path -LiteralPath (Join-Path $slibDir "pal_ui.lua") -PathType Le
     (Test-Path -LiteralPath (Join-Path $slibDir "input.lua") -PathType Leaf) -and
     (Test-Path -LiteralPath (Join-Path $slibDir "gestures.lua") -PathType Leaf) -and
     ($versionText -match 'major\s*=\s*(\d+)') -and ([int]$Matches[1] -eq 1) -and
-    ($versionText -match 'minor\s*=\s*(\d+)') -and ([int]$Matches[1] -ge 12)
+    ($versionText -match 'minor\s*=\s*(\d+)') -and ([int]$Matches[1] -ge 13)
 if (-not $slibOk) {
-    throw 'Install SLib 1.12 or later (1.x) before deploying this mod.'
+    throw 'Install SLib 1.13 or later (1.x) before deploying this mod.'
 }
 . (Join-Path $lib 'tools\Install-ModDirectory.ps1')
 $options = @{ PalworldDir = $PalworldDir; ModName = $ModName; Link = $Link; PreserveConfig = $PreserveConfig }

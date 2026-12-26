@@ -118,7 +118,7 @@ return {
     box_title = "Pal Utilitas",
     box_pick = "Pilih Pal",
     box_stats = "Status",
-    box_passives = "Skill Pasif",
+    box_passives = "Pasif",
     box_no_passives = "Tidak ada Skill Pasif",
     box_sort = "Urutkan",
     box_name = "Nama",

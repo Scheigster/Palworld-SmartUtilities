@@ -118,7 +118,7 @@ return {
     box_title = "보조 팰",
     box_pick = "팰 선택",
     box_stats = "스테이터스",
-    box_passives = "패시브 스킬",
+    box_passives = "패시브",
     box_no_passives = "패시브 스킬 없음",
     box_sort = "분류",
     box_name = "이름",

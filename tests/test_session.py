@@ -1689,7 +1689,30 @@ def test_palbox_debug_unlock_keeps_saddle_check(lua, tmp_path):
     setup_palbox(lua, tmp_path, require_saddle=True)
     lua.execute("""
         press_role(5)
-        assert(window and buttons.Close and not buttons.Garm and not buttons.Alpaca)
+        assert(window and buttons.Close and buttons.Garm and buttons.Alpaca)
+        local function check_badges()
+            local badges,slashes=0,0
+            for w in pairs(buttons.Garm:GetParent().children) do
+                if w.texture==saddle_texture and w.visibility==3 then badges=badges+1 end
+                if w.angle==-45 and w.color.R>w.color.G then slashes=slashes+1 end
+            end
+            assert(badges==2 and slashes==2)
+        end
+        check_badges()
+        hovered=buttons.Garm
+        timers[16]()
+        local hint
+        for w in pairs(hovered:GetParent().children) do
+            if w.text=="Missing saddle" and w.visibility==3 then hint=w end
+        end
+        assert(hint)
+        click(buttons.Garm)
+        assert(detail.handle==wolf and party:Get(5):IsEmpty() and box:Get(0).pal==wolf)
+        hovered=nil
+        timers[16]()
+        assert(hint.text=="" or hint.visibility==1)
+        click(buttons.Passives)
+        check_badges()
         assert(not next(grid.children))
         click(buttons.Close)
         drag_box()
@@ -1842,6 +1865,7 @@ def test_palbox_missing_geometry_uses_nonzero_canvas_offsets_and_recovers(lua, t
 def test_palbox_roles_and_choices_share_native_preview_without_tooltips(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
+        native_gear.Alpaca=false
         party:Get(5).pal=pal(14,"Garm")
         timers[300]()
         local panel=next(root.children)

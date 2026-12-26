@@ -118,7 +118,7 @@ return {
     box_title = "Вспомогательные Палы",
     box_pick = "Выберите Пала",
     box_stats = "Характеристики",
-    box_passives = "Пассивный навык",
+    box_passives = "Пассивы",
     box_no_passives = "Нет пассивных навыков",
     box_sort = "Сорт-ка",
     box_name = "Имя",

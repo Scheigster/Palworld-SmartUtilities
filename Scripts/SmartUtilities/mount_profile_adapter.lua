@@ -7,11 +7,11 @@ local sessions = require("SLib.session")
 local profiles = {}
 local cache
 
-local function movement_names()
-    local enum = StaticFindObject("/Script/Pal.EPalMonsterMovementType")
+local function enum_names(path)
+    local enum = StaticFindObject(path)
     if valid(enum) then
         local names = {}
-        ---@cast enum SU.MovementEnum
+        ---@cast enum SU.ProfileEnum
         enum:ForEachName(function(key, value)
             names[value] = text(key):match("::(%w+)$")
         end)
@@ -51,7 +51,8 @@ local function read_mount(ctx, pal, row)
     elseif #items ~= 0 then
         return
     end
-    cache.modes = cache.modes or movement_names()
+    cache.modes = cache.modes or enum_names("/Script/Pal.EPalMonsterMovementType")
+    cache.elements = cache.elements or enum_names("/Script/Pal.EPalElementType") or {}
     local handler = StaticFindObject("/Script/Pal.Default__PalUIItemUseHandler")
     if not cache.modes or not valid(handler) or not valid(pal.handle) or not valid(ctx.pc) then
         return
@@ -72,7 +73,8 @@ local function read_mount(ctx, pal, row)
             return dt:FindRow(pal.species_id)
         end)
         if stats then
-            return classifier.mount(mode, stats.RideSprintSpeed, stats.SwimDashSpeed, saddle)
+            local water = cache.elements[stats.ElementType1] == "Water" or cache.elements[stats.ElementType2] == "Water"
+            return classifier.mount(mode, stats.RideSprintSpeed, stats.SwimDashSpeed, saddle, water)
         end
     end
 end

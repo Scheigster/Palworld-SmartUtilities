@@ -129,6 +129,9 @@ def setup_host(lua, tmp_path):
         function rider:GetAllGliderPalNames() return {"Eagle","BOSS_Eagle"} end
         function StaticFindObject(path)
             if path=="/Script/Pal.EPalMonsterMovementType" then return movement_enum end
+            if path=="/Script/Pal.EPalElementType" then
+                return obj({ForEachName=function(_,fn) fn("EPalElementType::Water",3) end})
+            end
             if path=="/Script/Pal.Default__PalUIItemUseHandler" then return handler end
             if path:find("DT_PartnerSkillParameter") then return partners end
             if path:find("DT_PalMonsterParameter_Common") then return stats end

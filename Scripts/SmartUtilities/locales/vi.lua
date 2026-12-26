@@ -118,7 +118,7 @@ return {
     box_title = "Pal hỗ trợ",
     box_pick = "Chọn một Pal",
     box_stats = "Chỉ số",
-    box_passives = "Kỹ năng bị động",
+    box_passives = "Bị động",
     box_no_passives = "Không có kỹ năng bị động",
     box_sort = "Sắp xếp",
     box_name = "Tên",

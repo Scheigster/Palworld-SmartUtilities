@@ -23,9 +23,6 @@ function manager.validate(key, pal, cfg, state, summon, moving_from)
     if (summon and not role.mount) or not classifier.accepts(pal, key, cfg) then
         return "incompatible"
     end
-    if role.mount and cfg.require_saddle and not classifier.saddled(pal, state.owned, cfg) then
-        return "saddle"
-    end
     local origin = summon and slots.index(key, cfg.base_party_size) or moving_from
     for _, other in ipairs(state.party or {}) do
         if other.stable_id == pal.stable_id and (origin == nil or other.slot_index ~= origin) then
@@ -34,6 +31,9 @@ function manager.validate(key, pal, cfg, state, summon, moving_from)
     end
     if pal.expedition then
         return "expedition"
+    end
+    if role.mount and cfg.require_saddle and not classifier.saddled(pal, state.owned, cfg) then
+        return "saddle"
     end
     return nil
 end

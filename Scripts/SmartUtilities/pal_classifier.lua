@@ -2,7 +2,7 @@ local classifier = {}
 classifier.species = require("SLib.pals").species
 
 -- MovementType describes locomotion. Some GroundOnly Pals are faster in water.
-function classifier.mount(movement, sprint, swim_dash, saddle)
+function classifier.mount(movement, sprint, swim_dash, saddle, water_element)
     local fly = movement == "Fly" or movement == "FlyAndLanding"
     local walk = movement == "GroundOnly" or movement == "FlyAndLanding"
     local swim = movement == "Swim" or movement == "SwimGroundDamage"
@@ -14,7 +14,7 @@ function classifier.mount(movement, sprint, swim_dash, saddle)
         primary = fly and "flying_mount" or swim and "water_mount" or "ground_mount",
         walk = walk,
         fly = fly,
-        swim = swim,
+        swim = swim or water_element == true,
         saddle = saddle,
     }
 end

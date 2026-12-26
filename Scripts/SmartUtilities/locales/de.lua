@@ -118,7 +118,7 @@ return {
     box_title = "Helfer-Pals",
     box_pick = "Wähle einen Pal",
     box_stats = "Werte",
-    box_passives = "Passivfähigkeiten",
+    box_passives = "Passiv",
     box_no_passives = "Keine Passivfähigkeiten",
     box_sort = "Sortieren",
     box_name = "Name",

@@ -118,7 +118,7 @@ return {
     box_title = "Użytkowe Pale",
     box_pick = "Wybierz Pala",
     box_stats = "Statystyki",
-    box_passives = "Umiejętności pasywne",
+    box_passives = "Pasywne",
     box_no_passives = "Brak umiejętności pasywnych",
     box_sort = "Sortuj",
     box_name = "Nazwa",

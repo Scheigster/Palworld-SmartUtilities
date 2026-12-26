@@ -118,7 +118,7 @@ return {
     box_title = "補助パル",
     box_pick = "パルを選択",
     box_stats = "ステータス",
-    box_passives = "パッシブスキル",
+    box_passives = "パッシブ",
     box_no_passives = "パッシブスキルなし",
     box_sort = "ソート",
     box_name = "名前",
