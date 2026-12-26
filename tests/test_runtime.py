@@ -4,6 +4,22 @@ from fake_engine import setup_host
 from test_session import setup_worker_camp
 
 
+def test_picker_localizes_a_species_once_per_snapshot(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local adapter=require("SmartUtilities.ue4ss_adapter")
+        local db,reads=obj({}),0
+        function db:GetLocalizedCharacterName(id,out)
+            if id=="Fox" then reads=reads+1 out.OutText="Foxparks" end
+        end
+        objects.set("PalDatabaseCharacterParameter",db)
+        box:Get(0).pal,box:Get(1).pal=pal(9,"Fox"),pal(10,"Fox")
+        local state=adapter.snapshot(adapter.get_context(),true,"flying_mount")
+        assert(state.box[1].species_name=="Foxparks" and state.box[2].display_name=="Foxparks")
+        assert(reads==1)
+    """)
+
+
 def test_picker_reads_swim_dash_and_rank_specific_glider_speed(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""

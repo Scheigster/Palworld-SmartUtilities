@@ -88,6 +88,40 @@ def test_chest_adds_passive_row_and_consumes_unavailable_alt(lua, tmp_path):
     """)
 
 
+def test_chest_reuses_the_validated_interaction_row(lua, tmp_path):
+    setup_chest(lua, tmp_path)
+    lua.execute("""
+        frames()
+        local owners=0
+        indicator["Interactive Object"].GetOwner=function() owners=owners+1 return owner end
+        sample()
+        assert(owners==1 and interaction_box.row.visibility==3)
+    """)
+
+
+def test_chest_caches_the_localized_species_and_prefers_a_nickname(lua, tmp_path):
+    setup_chest(lua, tmp_path)
+    lua.execute("""
+        local names=0
+        local db=obj({})
+        function db:GetLocalizedCharacterName(id,out)
+            names=names+1
+            if id=="Fox" then out.OutText="Foxparks" end
+        end
+        objects.set("PalDatabaseCharacterParameter",db)
+        worker(1,38,"")
+        frames()
+        assert(interaction_box.row.caption=="Summon Foxparks" and names==1)
+        worker(1,39,"Ember")
+        frames()
+        assert(interaction_box.row.caption=="Summon Ember" and names==1)
+        objects.set("PalDatabaseCharacterParameter")
+        worker(1,40,"")
+        frames()
+        assert(interaction_box.row.caption=="Summon Fox")
+    """)
+
+
 def test_changed_chest_or_pal_cancels_without_falling_back(lua, tmp_path):
     setup_chest(lua, tmp_path)
     lua.execute("""

@@ -56,7 +56,7 @@ local function focused(pc)
     local key = valid(lock) and context.to_text(lock.UnlockWorkAssignDefineId)
     local id = ue.address(actor)
     if id and chest.supports(key) then
-        return { id = id, lock = key, actor = actor }
+        return { id = id, lock = key, actor = actor, box = box }
     end
 end
 
@@ -92,24 +92,13 @@ local function candidate(ctx, base, lock)
 end
 
 local function display_name(pal)
-    if pal.name == pal.species then
-        if current and current.pal == pal.id and current.name then
-            return current.name
-        end
-        local name = safe(function()
-            local db = FindFirstOf("PalDatabaseCharacterParameter")
-            if valid(db) then
-                ---@cast db SU.CharacterDatabase
-                local out = {}
-                db:GetLocalizedCharacterName(FName(pal.species), out)
-                return context.to_text(out.OutText)
-            end
-        end)
-        if name and name ~= "" then
-            return name
-        end
+    if pal.name ~= pal.species then
+        return pal.name
     end
-    return pal.name
+    if current and current.pal == pal.id and current.name then
+        return current.name
+    end
+    return adapter.species_name(pal.species)
 end
 
 function api.reset()
@@ -144,7 +133,7 @@ function api.sample(ctx, base, lang, caption, blocked)
         refresh = 12
     end
     refresh = refresh - 1
-    current.visible = prompt.show(ctx.pc, current, lang, log, caption)
+    current.visible = prompt.show(ctx.pc, current, lang, log, caption, nil, target.box)
     return true
 end
 

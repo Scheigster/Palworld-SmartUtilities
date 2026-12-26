@@ -177,7 +177,7 @@ function prompt.reset()
     interaction = hud.interactions()
 end
 
-function prompt.show(pc, target, lang, log, caption, controller)
+function prompt.show(pc, target, lang, log, caption, controller, box)
     if retry and retry > 0 then
         retry = retry - 1
         return
@@ -186,9 +186,14 @@ function prompt.show(pc, target, lang, log, caption, controller)
         if not valid(pc) then
             return
         end
-        local parent, attached, other = interaction:anchor(pc, target)
-        if target.lock and not attached then
-            return
+        local parent, attached, other
+        if target.lock then
+            if not valid(box) then
+                return
+            end
+            parent, attached = box, true
+        else
+            parent, attached, other = interaction:anchor(pc, target)
         end
         local id = ue.address(parent)
         if ui and (ui.parent ~= id or ui.player ~= ue.address(pc) or not valid(ui.slot) or not valid(ui.root)) then

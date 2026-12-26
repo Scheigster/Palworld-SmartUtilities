@@ -983,12 +983,10 @@ local function sample_master(physical)
         end
         if master_press.allowed and not chord then
             master_press.chest = chests.press()
-        end
-        if master_press.chest then
-            mounts.cancel_tap()
-        elseif context_tools and master_press.allowed and not chord then
-            master_press.target = suggestion.target(ctx, state)
-            if master_press.target then
+            if not master_press.chest and context_tools then
+                master_press.target = suggestion.target(ctx, state)
+            end
+            if master_press.chest or master_press.target then
                 mounts.cancel_tap()
             end
         end
