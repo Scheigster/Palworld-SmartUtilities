@@ -10,6 +10,8 @@ return {
     axe = "Hache",
     multicutter = "Découpeur multi-plasma",
     draw_multicutter = "Sortir le découpeur",
+    chest_summon = "Invoquer %s",
+    chest_unavailable = "Aucun Pal compatible disponible",
     draw_axe = "Sortir la hache",
     draw_pickaxe = "Sortir la pioche",
     draw_rod = "Sortir la canne",

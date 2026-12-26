@@ -10,6 +10,8 @@ return {
     axe = "Rìu",
     multicutter = "Máy Cắt Plasma Đa Năng",
     draw_multicutter = "Trang bị Máy Cắt Plasma Đa Năng",
+    chest_summon = "Triệu hồi %s",
+    chest_unavailable = "Không có Pal phù hợp",
     draw_axe = "Trang bị rìu",
     draw_pickaxe = "Trang bị cuốc",
     draw_rod = "Trang bị cần câu",

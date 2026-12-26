@@ -35,6 +35,9 @@ int main() {
     party.actors[8] = &glider;
     Protection guard{5, true, true, true, true};
     assert(guard.blockWork(party, &mount));
+    assert(!guard.blockWork(party, &mount, true));
+    assert(guard.blockWork(party, &glider, true));
+    assert(guard.blockWork(party, &mount));
     assert(guard.refreshWork(party, &mount, 1));
     assert(guard.refreshWork(party, &mount, 2));
     assert(!guard.refreshWork(party, &mount, 0));

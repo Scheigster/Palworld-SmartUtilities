@@ -26,6 +26,8 @@ The controller check covers role +0x150, player flag +0x320 and local-controller
 
 The [preset hooks](bridge.cpp) restrict only the temporary pointer arrays returned to the three reviewed callers. Keep the return addresses in sync with the call edges in [the resolver](resolve.hpp). Never shorten the live container. The solo server call must run synchronously inside the UI request. Verify the saved element stride, original slot index and handle ID offsets against reflection on each update. The original slot index distinguishes utility entries in old presets even when empty combat slots were omitted. The server receives a filtered view only after the ordered instance IDs match the UI request.
 
+The chest shortcut wraps only the synchronous call to `TryFixAssignNearestWorkSelectedOtomo` for the targeted chest. The work decision, reservation and fixed assignment must agree for the active utility Pal throughout that call. Keep the exception on the calling thread and clear it even on a Lua error. Other workers and subsequent work decisions retain the configured protection.
+
 ## Reference and limits
 
 Steam 27405241 resolves 27 targets and six groups offline. Compared to the addresses in the old bridge, the pawn accessor moved from 0x56f1950 to 0x56f1970 and the key query from 0x5960340 to 0x5960360. The other 18 addresses match. The original 27199634 executable was unavailable for a comparison of normalized bodies.

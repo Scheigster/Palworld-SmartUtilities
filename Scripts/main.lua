@@ -18,6 +18,7 @@ local palbox = require("SmartUtilities.palbox_ui")
 local i18n = require("SmartUtilities.i18n")
 local t = i18n.t
 local tools, suggestion, pad
+local chests = require("SmartUtilities.chest_adapter")
 local hold = require("SmartUtilities.grapple_hold")
 local inventory = require("SmartUtilities.inventory_ui")
 local repair = require("SmartUtilities.repair_ui")
@@ -135,6 +136,7 @@ local function cancel(possession_change, ctx)
     end
     aim_ctx, sphere_ctx, mount_ctx = nil, nil, nil
     suggestion.reset()
+    chests.reset()
     if not possession_change then
         deployed_hud.reset()
     end
@@ -379,6 +381,10 @@ local function handle(action, press, ctx)
     end
     if session.conflict then
         return notify("conflict")
+    end
+    if action == "smart" and press and press.chest then
+        mounts.cancel_tap()
+        return chests.release(ctx, base, press.chest, sync_orders)
     end
     if (action == "smart" or action == "context_tool") and press and context_tools then
         local role, consumed = suggestion.release(ctx, press.target)
@@ -870,6 +876,7 @@ local function start_polling(immediate)
                     mounts.cancel_tap()
                     aim_ctx, sphere_ctx = nil, nil
                     suggestion.reset()
+                    chests.reset()
                     smart_spheres.reset()
                     smart_spheres.refresh_bindings(cfg)
                 end
@@ -894,7 +901,11 @@ local function sample_suggestion()
         and not pad.wheel
         and not inventory.active()
         and not palbox.active()
-    return suggestion.sample(available and aim_ctx, cfg, lang, shortcut_block, pad.controller)
+    local ctx = available and cfg.utility_pals and cfg.gestures and not pad.controller and mount_ctx
+    if chests.sample(ctx, base, lang, cfg.caption, shortcut_block) then
+        return true
+    end
+    return context_tools and suggestion.sample(available and aim_ctx, cfg, lang, shortcut_block, pad.controller)
 end
 
 local function begin_grapple(press, ctx)
@@ -970,7 +981,12 @@ local function sample_master(physical)
             state = adapter.tool_snapshot(ctx)
             pad:start_scroll(ctx, state, cfg.master)
         end
-        if context_tools and master_press.allowed and not chord then
+        if master_press.allowed and not chord then
+            master_press.chest = chests.press()
+        end
+        if master_press.chest then
+            mounts.cancel_tap()
+        elseif context_tools and master_press.allowed and not chord then
             master_press.target = suggestion.target(ctx, state)
             if master_press.target then
                 mounts.cancel_tap()
@@ -1209,7 +1225,7 @@ local function bind_master()
             if input_pc then
                 pad:guide(input_pc, cfg, pad_context, grapple.can_restore(pad.press), lang)
             end
-            local scanning = context_tools and sample_suggestion()
+            local scanning = sample_suggestion()
             sample_spheres(false, scanning)
             if
                 cfg.utility_tools

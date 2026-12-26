@@ -112,6 +112,15 @@ The [inventory tests](../tests/test_inventory_ui.py) cover both return orders. T
 
 Stand between two trees, then between a tree and an ore node, all within reach. Pan the camera without moving. The prompt follows the resource in view after a short delay, never alternates near the midpoint and stays on a lone resource. Turn the player away and verify Alt calls the mount. Draw the matching tool by hand and verify the prompt leaves at once. Repeat over water with a fish shadow and a salvage barrel, on foot and mounted. F6 must name the same resource as the prompt. For scan or ranking changes, compare frame times with the previous revision along the same route through dense foliage.
 
+## Elemental chests
+
+On Testings, locate a locked Fire, Water or Electric chest. Record the vanilla interaction and the selected combat slot. With utility Pals and master-key gestures enabled, check the following on foot.
+
+- Keep the original locked action visible. The second row uses the tool suggestion style and the configured master key (Alt by default). Turn away or open a menu. No extra row should remain.
+- Try Kindling, Watering and Generating Electricity. The first living compatible party Pal wins, then the first compatible utility Pal in physical slot order. Check a nickname, an already deployed Pal and a fainted Pal. Repeat with tool suggestions off.
+- With no match, the key is red. Tapping it must neither draw a tool nor summon a mount. Change target or replace the candidate between press and release and check the same outcome.
+- With utility work blocked, summon from a utility slot. Check the original combat selection, unchanged slot IDs, no auto-mount and no unrelated work. Once the Pal unlocks the chest, only the native Open action remains. Ordinary and key-locked chests never gain a row.
+
 ## Smart Spheres capture rates
 
 Keep the same target, sphere and bonuses. Compare the visible check and displayed rate with the native capture reticle, distinguishing estimates from rounded game values. Repeat on an alpha, cycle twice manually, change real stock and turn away. Verify fallback and prompt dismissal. Compare bag and equipped pouch totals after transfers. A simulated stock reduction alone cannot confirm consumption.

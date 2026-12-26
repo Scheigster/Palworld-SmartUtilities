@@ -1,4 +1,5 @@
 local combat = {}
+local begin_chest, end_chest
 
 local function export(root, name)
     return assert(package.loadlib(root .. "/Scripts/SmartUtilities/Combat.dll", "su_" .. name))
@@ -72,7 +73,24 @@ local function connect(root, cfg)
     return update, #missing > 0 and table.concat(missing, ", ") or nil, attacks
 end
 
+function combat.assign_chest(holder, target)
+    local armed = begin_chest and begin_chest(true)
+    local ok, err = pcall(function()
+        holder:TryFixAssignNearestWorkSelectedOtomo(target)
+    end)
+    if armed then
+        end_chest()
+    end
+    if not ok then
+        error(err, 0)
+    end
+end
+
 function combat.open(root, cfg)
+    local supported, begin, finish = pcall(function()
+        return export(root, "begin_chest"), export(root, "end_chest")
+    end)
+    begin_chest, end_chest = supported and begin, finish
     local ok, update, missing, attacks = pcall(connect, root, cfg)
     if ok then
         return update, missing, attacks

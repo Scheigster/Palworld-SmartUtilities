@@ -78,13 +78,16 @@ local function native_row(pc, layout, parent, attached)
     }
 end
 
-local function build(pc, caption, parent, attached)
+local function build(pc, caption, parent, attached, native_only)
     local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
     if valid(parent) then
         local row = native_row(pc, layout, parent, attached)
         if row then
             return row
         end
+    end
+    if native_only then
+        return
     end
     local lib = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
     local class = StaticFindObject("/Script/UMG.UserWidget")
@@ -184,6 +187,9 @@ function prompt.show(pc, target, lang, log, caption, controller)
             return
         end
         local parent, attached, other = interaction:anchor(pc, target)
+        if target.lock and not attached then
+            return
+        end
         local id = ue.address(parent)
         if ui and (ui.parent ~= id or ui.player ~= ue.address(pc) or not valid(ui.slot) or not valid(ui.root)) then
             prompt.hide()
@@ -193,7 +199,7 @@ function prompt.show(pc, target, lang, log, caption, controller)
             ui = nil
         end
         if not ui or not valid(ui.root) then
-            ui = assert(build(pc, caption, parent, attached), "UMG widget unavailable")
+            ui = assert(build(pc, caption, parent, attached, target.lock), "UMG widget unavailable")
             ui.parent, ui.player = id, ue.address(pc)
             if not ui.native and not warned then
                 log("Native interaction row unavailable, using the tool overlay")
@@ -210,7 +216,18 @@ function prompt.show(pc, target, lang, log, caption, controller)
             end
         end
         local far = target.distance and target.role ~= "rod" and target.distance > resource.reach_cm
-        local label = t(lang, far and "aim_closer" or "draw_" .. (target.draw_kind or target.role))
+        local label
+        if target.lock then
+            label = target.pal and t(lang, "chest_summon", target.name) or t(lang, "chest_unavailable")
+        else
+            label = t(lang, far and "aim_closer" or "draw_" .. (target.draw_kind or target.role))
+        end
+        local disabled = target.lock ~= nil and not target.pal
+        if ui.native and (disabled or ui.disabled) and ui.disabled ~= disabled then
+            ui.root:SetIsValidInteract(not disabled)
+            ui.plate:SetBrushColor(disabled and srgb(202, 71, 71) or srgb(217, 247, 255))
+            ui.disabled = disabled
+        end
         local gamepad = controller and not far
         local key = far and "…" or gamepad and "Y" or caption
         if ui.caption ~= label or ui.binding ~= key or ui.gamepad ~= gamepad then
@@ -300,6 +317,7 @@ function prompt.show(pc, target, lang, log, caption, controller)
     elseif not shown then
         prompt.hide()
     end
+    return ok and shown
 end
 
 return prompt

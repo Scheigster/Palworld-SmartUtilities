@@ -10,6 +10,8 @@ return {
     axe = "Hacha",
     multicutter = "Multicorte de plasma",
     draw_multicutter = "Equipar multicorte de plasma",
+    chest_summon = "Invocar a %s",
+    chest_unavailable = "No hay ningún Pal adecuado disponible",
     draw_axe = "Equipar hacha",
     draw_pickaxe = "Equipar pico",
     draw_rod = "Equipar caña de pescar",

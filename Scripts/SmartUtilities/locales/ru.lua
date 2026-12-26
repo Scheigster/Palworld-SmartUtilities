@@ -10,6 +10,8 @@ return {
     axe = "Топор",
     multicutter = "Плазменный мультирезак",
     draw_multicutter = "Взять мультирезак",
+    chest_summon = "Призвать %s",
+    chest_unavailable = "Нет подходящего Пала",
     draw_axe = "Взять топор",
     draw_pickaxe = "Взять кирку",
     draw_rod = "Взять удочку",

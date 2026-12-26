@@ -181,6 +181,7 @@ def setup_prompt(lua, tmp_path):
         end
         function StaticConstructObject(...)
             local w=construct(...)
+            function w:SetBrushColor(value) self.brush=value end
             function w:SetText(value) labels[value]=self self.value=value end
             function w:AddChildToCanvas(child)
                 local slot=obj({})
@@ -715,16 +716,15 @@ def test_native_multicutter_displaced_by_a_loan_is_not_a_stored_tool(lua, tmp_pa
     """)
 
 
-def test_prompt_follows_only_the_interaction_for_its_actor(lua, tmp_path):
+def setup_interaction(lua, tmp_path):
     setup_prompt(lua, tmp_path)
     lua.execute("""
-        local prompt=require("SmartUtilities.resource_prompt")
         local build=StaticConstructObject
-        local canvas=build()
-        local box=obj({IsVisible=function() return true end})
-        function box:AddChildToVerticalBox(row) self.row=row return obj({}) end
-        local owner=widget("Ore")
-        local indicator=obj({IndicatorVerticalBox=box,IsVisible=function() return true end,
+        canvas=build()
+        interaction_box=obj({IsVisible=function() return true end})
+        function interaction_box:AddChildToVerticalBox(row) self.row=row return obj({}) end
+        owner=widget("Ore")
+        indicator=obj({IndicatorVerticalBox=interaction_box,IsVisible=function() return true end,
             ["Interactive Object"]=obj({GetOwner=function() return owner end})})
         local listener=obj({GetOwningPlayer=function() return pc end,WidgetTree=obj({RootWidget=canvas}),
             WBP_PalInteractiveObjectIndicatorCanvas=indicator})
@@ -748,13 +748,22 @@ def test_prompt_follows_only_the_interaction_for_its_actor(lua, tmp_path):
             row.CanvasPanel_btn=build()
             row.KeyGuide=build()
             row.BP_PalTextBlock_C_101=build()
+            function row:SetIsValidInteract(value) self.available=value end
             function row:SetInteractText(s) self.caption=s end
             function row:RemoveFromParent() self.removed=true end
             return row
         end
+    """)
+
+
+def test_prompt_follows_only_the_interaction_for_its_actor(lua, tmp_path):
+    setup_interaction(lua, tmp_path)
+    lua.execute("""
+        local prompt=require("SmartUtilities.resource_prompt")
+        local build=StaticConstructObject
         local hit={role="pickaxe",id=owner:GetAddress(),point={X=50}}
         prompt.show(pc,hit,"fr",print,"Alt")
-        assert(box.row and box.row.visibility==3 and not projected and roots==0)
+        assert(interaction_box.row and interaction_box.row.visibility==3 and not projected and roots==0)
         owner=widget("Pickup")
         hit.distance=520
         indicator.CanvasPanel_1=obj({
@@ -763,7 +772,7 @@ def test_prompt_follows_only_the_interaction_for_its_actor(lua, tmp_path):
             Slot=obj({GetAlignment=function() return {X=0,Y=0.5} end}),
             GetDesiredSize=function() return {X=147,Y=48} end})
         prompt.show(pc,hit,"fr",print,"Ctrl")
-        assert(box.row.removed and projected==50 and canvas.first.auto and roots==0)
+        assert(interaction_box.row.removed and projected==50 and canvas.first.auto and roots==0)
         assert(canvas.first.position.Y+48<=346, "too-far hint overlaps pickup action")
         indicator.CanvasPanel_1.RenderTransform.Translation.Y=355
         prompt.show(pc,hit,"fr",print,"Ctrl")
