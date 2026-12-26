@@ -573,21 +573,35 @@ end
 
 adapter.warm_profiles = profiles.warm
 
-local function describer(ctx)
-    local db = safe(function()
+local function character_database()
+    return safe(function()
         return FindFirstOf("PalDatabaseCharacterParameter")
     end)
+end
+
+function adapter.species_name(id, db)
+    db = db or character_database()
+    if not is_valid(db) then
+        return id
+    end
+    ---@cast db SU.CharacterDatabase
+    local name = safe(function()
+        local out = {}
+        db:GetLocalizedCharacterName(FName(id), out)
+        return to_text(out.OutText)
+    end)
+    return name and name ~= "" and name or id
+end
+
+local function describer(ctx)
+    local db = character_database()
     local names = {}
     return function(pal)
         local id = pal.species_id
-        if names[id] == nil and db and is_valid(db) then
-            local out = {}
-            pcall(function()
-                db:GetLocalizedCharacterName(FName(id), out)
-            end)
-            names[id] = to_text(out.OutText)
+        if db and names[id] == nil then
+            names[id] = adapter.species_name(id, db)
         end
-        pal.species_name = names[id] and names[id] ~= "" and names[id] or id
+        pal.species_name = names[id] or id
         if pal.display_name == id then
             pal.display_name = pal.species_name
         end
