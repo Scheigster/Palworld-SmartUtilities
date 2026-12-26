@@ -168,7 +168,7 @@ return {
     menu_secondary = "Dodatkowe role wierzchowców",
     menu_secondary_help = "Latający Pal, który potrafi chodzić, może też zająć miejsce lądowe.",
     menu_saddle = "Wymagaj siodła",
-    menu_saddle_help = "Wymagaj siodła dla konkretnego wariantu Pala.",
+    menu_saddle_help = "Przywołanie wierzchowca wymaga siodła dla danego wariantu Pala. Możesz go przypisać bez siodła.",
     menu_arena = "Blokada na arenie",
     menu_arena_help = "Na arenie odwołuje użytkowe Pale i wyłącza skróty.",
     menu_attacks = "Blokada ataków z wierzchowca",

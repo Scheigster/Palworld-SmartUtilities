@@ -19,8 +19,7 @@ return require("SLib.pal_picker").new({
     badge = function(panel, row, x, y, size)
         if row.missing_saddle then
             local badge = math.floor(size / 2)
-            -- The expedition marker already occupies the lower right corner.
-            style.crossed_saddle(panel, x + size - badge, row.pal.expedition and y or y + size - badge, badge)
+            style.crossed_saddle(panel, x, y + size - badge, badge)
         end
     end,
     action = function(ui, pick, row)

@@ -168,7 +168,7 @@ return {
     menu_secondary = "Peran tambahan tunggangan",
     menu_secondary_help = "Pal terbang yang bisa berjalan juga dapat memakai slot Darat.",
     menu_saddle = "Wajibkan pelana",
-    menu_saddle_help = "Wajibkan pelana yang sesuai dengan varian Pal.",
+    menu_saddle_help = "Pelana yang sesuai dengan varian Pal diperlukan untuk memanggil tunggangan. Kamu bisa menempatkannya tanpa pelana.",
     menu_arena = "Nonaktifkan di Arena Pertempuran",
     menu_arena_help = "Tarik kembali Pal Utilitas dan nonaktifkan tombol pintas di Arena Pertempuran.",
     menu_attacks = "Blokir serangan saat menunggang",

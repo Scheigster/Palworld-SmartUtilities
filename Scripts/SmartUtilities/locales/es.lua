@@ -168,7 +168,7 @@ return {
     menu_secondary = "Funciones secundarias de montura",
     menu_secondary_help = "Un Pal volador que pueda caminar también puede ocupar la ranura de tierra.",
     menu_saddle = "Exigir sillín",
-    menu_saddle_help = "Exige el sillín de la variante exacta del Pal.",
+    menu_saddle_help = "Exige el sillín de la variante exacta para llamar a la montura. Puedes asignarla sin sillín.",
     menu_arena = "Bloquear en la Arena",
     menu_arena_help = "Retira los Pals de utilidad y desactiva los atajos en la Arena.",
     menu_attacks = "Bloquear ataques de montura",

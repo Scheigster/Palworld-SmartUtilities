@@ -168,7 +168,7 @@ return {
     menu_secondary = "Zusätzliche Reittierrollen",
     menu_secondary_help = "Ein fliegender Pal, der auch laufen kann, passt auch auf den Bodenplatz.",
     menu_saddle = "Sattel erforderlich",
-    menu_saddle_help = "Erfordert den Sattel für genau diese Pal-Variante.",
+    menu_saddle_help = "Zum Rufen eines Reittiers ist der Sattel der jeweiligen Variante erforderlich. Zuweisen kannst du es auch ohne Sattel.",
     menu_arena = "In der Arena sperren",
     menu_arena_help = "Ruft Helfer-Pals in der Arena zurück und deaktiviert dort ihre Tastenkürzel.",
     menu_attacks = "Angriffe beim Reiten sperren",

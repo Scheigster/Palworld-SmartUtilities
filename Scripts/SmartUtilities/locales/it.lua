@@ -168,7 +168,7 @@ return {
     menu_secondary = "Ruoli secondari delle cavalcature",
     menu_secondary_help = "Un Pal volante che sa camminare può occupare anche lo slot Terra.",
     menu_saddle = "Richiedi la sella",
-    menu_saddle_help = "Richiede la sella specifica per la variante del Pal.",
+    menu_saddle_help = "Richiede la sella della variante esatta per chiamare la cavalcatura. Puoi assegnarla anche senza sella.",
     menu_arena = "Blocca nell'arena",
     menu_arena_help = "Richiama i Pal di utilità e disattiva le scorciatoie nell'arena.",
     menu_attacks = "Blocca gli attacchi in sella",

@@ -168,7 +168,7 @@ return {
     menu_secondary = "Rôles secondaires",
     menu_secondary_help = "Un Pal volant qui sait marcher peut aussi occuper la case Terre.",
     menu_saddle = "Selle obligatoire",
-    menu_saddle_help = "Exige la selle de la variante exacte du Pal.",
+    menu_saddle_help = "Exige la selle de la variante exacte pour appeler la monture. Tu peux l’affecter sans selle.",
     menu_arena = "Bloquer en Arène",
     menu_arena_help = "Rappelle les Pals utilitaires et bloque les raccourcis en Arène.",
     menu_attacks = "Bloquer les attaques en selle",

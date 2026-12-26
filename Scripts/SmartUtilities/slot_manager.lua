@@ -32,7 +32,7 @@ function manager.validate(key, pal, cfg, state, summon, moving_from)
     if pal.expedition then
         return "expedition"
     end
-    if role.mount and cfg.require_saddle and not classifier.saddled(pal, state.owned, cfg) then
+    if summon and cfg.require_saddle and not classifier.saddled(pal, state.owned, cfg) then
         return "saddle"
     end
     return nil
@@ -190,7 +190,6 @@ function manager.recovery_needed(cfg, state, saved, log)
     for _, pal in ipairs(state.party) do
         if pal.slot_index >= cfg.base_party_size then
             local role = slots.list[pal.slot_index - cfg.base_party_size + 1]
-            -- Gear gates assignment and summoning, not recognition of an existing occupant.
             local reason
             if not role then
                 reason = "unknown slot"

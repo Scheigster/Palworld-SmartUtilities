@@ -168,7 +168,7 @@ return {
     menu_secondary = "允许兼任坐骑",
     menu_secondary_help = "能在地面行走的飞行帕鲁也可使用陆地栏位。",
     menu_saddle = "需要鞍具",
-    menu_saddle_help = "必须拥有与该帕鲁形态对应的鞍具。",
+    menu_saddle_help = "召唤坐骑时需要该帕鲁形态对应的鞍具。没有鞍具也可将其分配到栏位。",
     menu_arena = "竞技场内禁用",
     menu_arena_help = "在竞技场内收回实用帕鲁并禁用快捷键。",
     menu_attacks = "禁止骑乘攻击",

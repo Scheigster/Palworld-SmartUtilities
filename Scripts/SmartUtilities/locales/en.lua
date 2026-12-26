@@ -168,7 +168,7 @@ return {
     menu_secondary = "Secondary mount roles",
     menu_secondary_help = "A flying Pal that can walk can also use the Ground slot.",
     menu_saddle = "Require saddle",
-    menu_saddle_help = "Require the saddle for the exact Pal variant.",
+    menu_saddle_help = "Require the exact variant’s saddle to summon a mount. You can assign it without a saddle.",
     menu_arena = "Block in Arena",
     menu_arena_help = "Recall utility Pals and disable shortcuts in the Arena.",
     menu_attacks = "Block mounted attacks",

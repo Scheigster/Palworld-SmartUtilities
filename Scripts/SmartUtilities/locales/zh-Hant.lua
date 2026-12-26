@@ -168,7 +168,7 @@ return {
     menu_secondary = "允許坐騎兼任",
     menu_secondary_help = "會行走的飛行帕魯也可放入陸地欄位。",
     menu_saddle = "必須有鞍具",
-    menu_saddle_help = "必須擁有該帕魯型態專用的鞍具。",
+    menu_saddle_help = "召喚坐騎時需要該帕魯型態對應的鞍具。沒有鞍具也能將其指派至欄位。",
     menu_arena = "在競技場停用",
     menu_arena_help = "在競技場收回輔助帕魯並停用快捷鍵。",
     menu_attacks = "禁止騎乘攻擊",

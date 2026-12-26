@@ -771,7 +771,7 @@ local function role(ui, row, x, y)
             end
         end
         if row.missing_saddle then
-            cell.badge = style.saddle(ui, x + BADGE_X, y + SADDLE_Y, BADGE_SIZE)
+            cell.badge = style.crossed_saddle(ui, x + BADGE_X, y + SADDLE_Y, BADGE_SIZE)
         end
     end
 end

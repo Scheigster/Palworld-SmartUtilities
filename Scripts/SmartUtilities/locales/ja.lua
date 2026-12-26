@@ -168,7 +168,7 @@ return {
     menu_secondary = "別のライド枠にも割り当てる",
     menu_secondary_help = "地上を歩ける飛行パルを地上枠にも割り当てられます。",
     menu_saddle = "サドルを必須にする",
-    menu_saddle_help = "対象のパルの亜種に対応するサドルが必要です。",
+    menu_saddle_help = "マウントを呼び出すには、その種類に合ったサドルが必要です。サドルがなくてもスロットに登録できます。",
     menu_arena = "闘技場で無効にする",
     menu_arena_help = "闘技場では補助パルを戻し、ショートカットを無効にします。",
     menu_attacks = "ライド中の攻撃を無効にする",

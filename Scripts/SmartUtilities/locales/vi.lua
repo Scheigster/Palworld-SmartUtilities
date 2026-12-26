@@ -168,7 +168,7 @@ return {
     menu_secondary = "Vai trò phụ của thú cưỡi",
     menu_secondary_help = "Pal bay biết đi bộ cũng có thể dùng ô Mặt đất.",
     menu_saddle = "Yêu cầu yên cưỡi",
-    menu_saddle_help = "Yêu cầu đúng yên cưỡi cho biến thể Pal đó.",
+    menu_saddle_help = "Cần đúng yên cưỡi cho biến thể Pal đó để gọi thú cưỡi. Bạn vẫn có thể gán thú cưỡi vào ô khi chưa có yên.",
     menu_arena = "Chặn trong Đấu Trường",
     menu_arena_help = "Thu hồi Pal hỗ trợ và tắt phím tắt trong Đấu Trường.",
     menu_attacks = "Chặn tấn công khi cưỡi",

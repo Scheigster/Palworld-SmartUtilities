@@ -168,7 +168,7 @@ return {
     menu_secondary = "İkincil binek rolleri",
     menu_secondary_help = "Yürüyebilen uçan Pal'lar Kara yuvasını da kullanabilir.",
     menu_saddle = "Eyer gerektir",
-    menu_saddle_help = "Pal'ın kendi varyantına uygun eyeri gerektirir.",
+    menu_saddle_help = "Bineği çağırmak için o Pal varyantına uygun eyer gerekir. Eyer olmadan da bineği yuvaya atayabilirsin.",
     menu_arena = "Arenada engelle",
     menu_arena_help = "Arenada yardımcı Pal'ları geri çağırır ve kısayolları devre dışı bırakır.",
     menu_attacks = "Binekte saldırıları engelle",

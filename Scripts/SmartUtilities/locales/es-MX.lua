@@ -168,7 +168,7 @@ return {
     menu_secondary = "Funciones secundarias de las monturas",
     menu_secondary_help = "Un Pal volador que también camina puede ocupar el espacio de tierra.",
     menu_saddle = "Exigir silla de montar",
-    menu_saddle_help = "Exige la silla de montar específica de esa variante del Pal.",
+    menu_saddle_help = "Exige la silla de montar de la variante exacta para llamar a la montura. Puedes asignarla sin silla.",
     menu_arena = "Bloquear en la Arena",
     menu_arena_help = "Retira a los Pals de utilidad y desactiva los atajos en la Arena.",
     menu_attacks = "Bloquear ataques al montar",

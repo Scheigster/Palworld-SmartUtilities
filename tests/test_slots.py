@@ -46,10 +46,12 @@ def test_assignment_and_summon_revalidate_against_current_party(lua):
     def check():
         return m.validate("ground_mount", pal, cfg, state, False)
 
-    assert check() == "saddle"
-    cfg.require_saddle = False
     assert check() is None
     assert m.validate("ground_mount", pal, cfg, state, True) == "ko"
+    pal.dead = False
+    assert m.validate("ground_mount", pal, cfg, state, True) == "saddle"
+    cfg.require_saddle = False
+    assert m.validate("ground_mount", pal, cfg, state, True) is None
     state.party = lua.table_from([pal])
     assert check() == "duplicate"
     state.arena = True
@@ -188,7 +190,7 @@ def test_palbox_assignment_uses_unique_instance_not_filtered_position(lua):
     assert manager.assignment(cfg, state, "ground_mount", shown, None) == (None, "failed")
     assert manager.assignment(cfg, state, "ground_mount", shown, "new").outgoing == "new"
     state.owned = lua.table()
-    assert manager.assignment(cfg, state, "ground_mount", shown, "new") == (None, "saddle")
+    assert manager.assignment(cfg, state, "ground_mount", shown, "new").incoming == "chosen"
 
 
 def test_drop_preserves_both_positions_even_when_the_box_is_sorted(lua):

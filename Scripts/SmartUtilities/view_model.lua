@@ -108,7 +108,7 @@ function view.choices(cfg, state, key, column, ascending)
     end
     for _, pal in ipairs(state.box) do
         local reason = manager.validate(key, pal, cfg, state, false)
-        if counts[pal.stable_id] == 1 and (not reason or reason == "expedition" or reason == "saddle") then
+        if counts[pal.stable_id] == 1 and (not reason or reason == "expedition") then
             if state.read_travel then
                 state.read_travel(pal)
             end

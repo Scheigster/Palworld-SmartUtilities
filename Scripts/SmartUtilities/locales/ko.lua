@@ -168,7 +168,7 @@ return {
     menu_secondary = "탈것의 보조 역할",
     menu_secondary_help = "걸을 수 있는 비행 팰은 지상 슬롯에도 넣을 수 있습니다.",
     menu_saddle = "안장 필요",
-    menu_saddle_help = "해당 팰의 변종에 맞는 안장이 필요합니다.",
+    menu_saddle_help = "탈것을 소환하려면 해당 팰의 변종에 맞는 안장이 필요합니다. 안장이 없어도 슬롯에 배정할 수 있습니다.",
     menu_arena = "아레나에서 사용 제한",
     menu_arena_help = "아레나에서 보조 팰을 회수하고 단축키를 비활성화합니다.",
     menu_attacks = "탑승 중 공격 차단",

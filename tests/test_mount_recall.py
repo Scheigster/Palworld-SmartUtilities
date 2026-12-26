@@ -744,6 +744,19 @@ def start_summon(lua, tmp_path, *, auto_mount=True):
     """)
 
 
+@pytest.mark.parametrize("required", [True, False])
+def test_saddle_setting_gates_summoning_without_removing_the_assignment(lua, tmp_path, required):
+    scripts = setup_host(lua, tmp_path)
+    lua.eval('require("config")').require_saddle = required
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua'); timers[900]()")
+    lua.execute("""
+        party:Get(5).pal,box:Get(0).pal=wolf,nil
+        bindings[72]()
+        assert(party:Get(5).pal==wolf and box:Get(0):IsEmpty())
+    """)
+    assert lua.globals().active == (-1 if required else 5)
+
+
 @pytest.mark.parametrize("native_count", [True, False])
 def test_summon_and_flight_hint_check_only_the_required_saddle_when_possible(lua, tmp_path, native_count):
     scripts = setup_host(lua, tmp_path)

@@ -70,7 +70,10 @@ def test_box_and_summon_use_exact_native_row_without_actor(lua, tmp_path):
         state.owned={SkillUnlock_GhostAnglerfish_Fire=true}
         local choices=view.choices(cfg,state,"water_mount")
         assert(#choices==2 and choices[1].missing_saddle=="VariantGear")
-        assert(m.validate("water_mount",choices[1].pal,cfg,state,false)=="saddle")
+        assert(not choices[1].blocked and not m.validate("water_mount",choices[1].pal,cfg,state,false))
+        assert(m.validate("water_mount",choices[1].pal,cfg,state,true)=="saddle")
+        local restored=m.restore(cfg,state,{water_mount=choices[1].pal.stable_id})
+        assert(#restored==1 and restored[1].party==6 and restored[1].incoming==choices[1].pal.stable_id)
         cfg.require_saddle=false
         local optional=view.choices(cfg,state,"water_mount")[1]
         assert(optional.missing_saddle=="VariantGear" and not optional.blocked)

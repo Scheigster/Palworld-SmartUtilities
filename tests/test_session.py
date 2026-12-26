@@ -149,6 +149,16 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False, retiring
         local teamClass, windowClass = obj({}), obj({})
         local saddle="T_itemicon_Essential_SkillUnlock_Saddle"
         saddle_texture=obj({})
+        function check_crossed_saddle(icon)
+            assert(icon.texture==saddle_texture and icon.visibility==3 and not icon.tint)
+            for w in pairs(icon:GetParent().children) do
+                if w.angle==-45 and w.color.R>w.color.G and w.position.X==icon.position.X
+                    and w.position.Y==icon.position.Y+(icon.size.Y-w.size.Y)/2 and w.size.X==icon.size.X then
+                    return
+                end
+            end
+            error("missing red diagonal on saddle")
+        end
         skill_icons={}
         for _,id in ipairs({"017","019","018","008"}) do
             local asset="T_icon_skill_pal_"..id
@@ -306,7 +316,7 @@ def setup_palbox(lua, tmp_path, *, unlocked=True, require_saddle=False, retiring
             timers[16]()
             local count, color=0,nil
             for w in pairs(next(root.children).children) do
-                if w.visibility==3 and w.color and w.size and math.min(w.size.X,w.size.Y)==3
+                if w.visibility==3 and not w.angle and w.color and w.size and math.min(w.size.X,w.size.Y)==3
                     and math.max(w.color.R,w.color.G,w.color.B)>0.6 and w.color.A==1 then
                     count,color=count+1,w.color
                 end
@@ -1645,7 +1655,7 @@ def test_locked_portraits_follow_tower_progress_and_leave_input_to_the_slot(lua,
                     assert((w.tint.R<0.6)==(expected[left] or false))
                     icons=icons+1
                 end
-                if w.angle==-45 then
+                if w.angle==-45 and w.color.R==w.color.G then
                     assert(w.visibility==3 and w.size.X==72 and w.size.Y==1.5)
                     assert(w.position.Y+w.size.Y/2==75)
                     assert(expected[w.position.X])
@@ -1685,18 +1695,21 @@ def test_palbox_locked_slots_only_allow_return(lua, tmp_path):
     """)
 
 
-def test_palbox_debug_unlock_keeps_saddle_check(lua, tmp_path):
+def test_missing_saddle_allows_picker_and_drag_assignment(lua, tmp_path):
     setup_palbox(lua, tmp_path, require_saddle=True)
     lua.execute("""
         press_role(5)
         assert(window and buttons.Close and buttons.Garm and buttons.Alpaca)
         local function check_badges()
-            local badges,slashes=0,0
+            local badges=0
             for w in pairs(buttons.Garm:GetParent().children) do
-                if w.texture==saddle_texture and w.visibility==3 then badges=badges+1 end
-                if w.angle==-45 and w.color.R>w.color.G then slashes=slashes+1 end
+                if w.texture==saddle_texture then
+                    check_crossed_saddle(w)
+                    assert(w.position.X==18 and (w.position.Y==96 or w.position.Y==166))
+                    badges=badges+1
+                end
             end
-            assert(badges==2 and slashes==2)
+            assert(badges==2)
         end
         check_badges()
         hovered=buttons.Garm
@@ -1706,7 +1719,6 @@ def test_palbox_debug_unlock_keeps_saddle_check(lua, tmp_path):
             if w.text=="Missing saddle" and w.visibility==3 then hint=w end
         end
         assert(hint)
-        click(buttons.Garm)
         assert(detail.handle==wolf and party:Get(5):IsEmpty() and box:Get(0).pal==wolf)
         hovered=nil
         timers[16]()
@@ -1714,12 +1726,15 @@ def test_palbox_debug_unlock_keeps_saddle_check(lua, tmp_path):
         click(buttons.Passives)
         check_badges()
         assert(not next(grid.children))
-        click(buttons.Close)
+        click(buttons.Garm)
+        assert(party:Get(5).pal==wolf and box:Get(0):IsEmpty())
+        timers[300]()
         drag_box()
-        local red=corners(5)
-        assert(red.R>red.G and red.R>red.B)
+        local green=corners(5)
+        assert(green.G>green.R and green.G>green.B)
         drop_role(5)
-        assert(party:Get(5):IsEmpty() and box:Get(1).pal==alpaca)
+        timers[400]()
+        assert(party:Get(5).pal==alpaca and box:Get(1).pal==wolf)
         close_box()
     """)
 
@@ -2019,7 +2034,7 @@ def test_palbox_centers_fallback_role_title_and_empty_cross_on_portrait(lua, tmp
     """)
 
 
-def test_palbox_missing_saddle_uses_red_generic_icon_until_exact_variant_is_owned(lua, tmp_path):
+def test_palbox_missing_saddle_uses_crossed_icon_until_exact_variant_is_owned(lua, tmp_path):
     setup_palbox(lua, tmp_path)
     lua.execute("""
         local gear="SkillUnlock_IceHorse"
@@ -2041,7 +2056,7 @@ def test_palbox_missing_saddle_uses_red_generic_icon_until_exact_variant_is_owne
             return found
         end
         local icon=assert(badge(),"missing saddle badge")
-        assert(icon.visibility==3 and icon.tint.R>=1 and icon.tint.G<0.1 and icon.tint.B<0.1)
+        check_crossed_saddle(icon)
         assert(icon.position.X==189 and icon.position.Y==87 and icon.size.X==24)
         local function hint_visible()
             for w in pairs(next(root.children).children) do
@@ -2439,7 +2454,7 @@ def test_team_utility_slots_open_read_only_details_in_the_party_tab(lua, tmp_pat
         local panel=assert(next(root.children),"missing team panel")
         local badge
         for w in pairs(panel.children) do if w.texture==saddle_texture then badge=w end end
-        assert(badge and badge.visibility==3)
+        check_crossed_saddle(badge)
         assert(root.position.X==148 and root.position.Y==(full_team and 800 or 320))
         assert(root.size.X==460 and panel.scale.X==1)
         assert(buttons.Ground.position.X==21 and buttons.Ground.position.Y==44)

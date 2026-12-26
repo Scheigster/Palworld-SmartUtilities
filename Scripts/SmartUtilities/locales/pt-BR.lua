@@ -168,7 +168,7 @@ return {
     menu_secondary = "Funções secundárias das montarias",
     menu_secondary_help = "Um Pal voador que consegue andar também pode ocupar o espaço de montaria terrestre.",
     menu_saddle = "Exigir sela",
-    menu_saddle_help = "Exige a sela específica da variante do Pal.",
+    menu_saddle_help = "Exige a sela da variante exata para chamar a montaria. Você pode atribuí-la sem sela.",
     menu_arena = "Bloquear na arena",
     menu_arena_help = "Recolhe os Pals utilitários e desativa os atalhos na arena.",
     menu_attacks = "Bloquear ataques de montaria",
