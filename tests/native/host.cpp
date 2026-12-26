@@ -51,7 +51,7 @@ void liveConflicts(const wchar_t* path) {
     UnmapViewOfFile(source);
     native::Image disk(path, copy.data());
     native::Targets t(disk);
-    assert(t.palette && t.attacks && t.orders && t.bonuses && t.work);
+    assert(t.presets && t.palette && t.attacks && t.orders && t.bonuses && t.work);
     auto conflictAt = [&](DWORD rva) {
         copy[rva] ^= 1;
         native::Targets result(disk);
@@ -64,6 +64,8 @@ void liveConflicts(const wchar_t* path) {
     assert(attack.palette && !attack.attacks && attack.orders && attack.bonuses && attack.work);
     auto cycle = conflictAt(t.previous);
     assert(!cycle.palette && cycle.attacks && cycle.orders && cycle.bonuses && cycle.work);
+    auto preset = conflictAt(t.presetServer + 0x1ee);
+    assert(!preset.presets && preset.work && preset.attacks);
     auto work = conflictAt(t.tick + 0xaf4);
     assert(work.palette && work.attacks && work.orders && work.bonuses && !work.work);
 }
@@ -73,7 +75,7 @@ int wmain(int argc, wchar_t** argv) {
     assert(!native::Image(L""));
     assert(!su_start(nullptr));
     assert(!su_attacks(nullptr) && !su_orders(nullptr) && !su_work(nullptr) && !su_bonuses(nullptr));
-    assert(!su_palette(nullptr));
+    assert(!su_palette(nullptr) && !su_presets(nullptr));
     assert(!blockCycle(nullptr));
     assert(!current.load().attacks && !current.load().bonuses);
     conflict();

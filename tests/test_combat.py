@@ -95,7 +95,7 @@ def test_native_filters_load_before_world_and_only_live_flags_change(lua):
                    block_utility_work=true,exclude_utility_bonuses=true}
         local update=assert(require("SmartUtilities.combat").open("mod",cfg))
         assert(table.concat(calls,",")=="su_start,"..string.rep("su_combat_slot,",6)..
-            "su_bonuses,su_exclude_bonuses,su_attacks,su_orders,su_work,"..
+            "su_presets,su_bonuses,su_exclude_bonuses,su_attacks,su_orders,su_work,"..
             "su_block_attacks,su_force_peace,su_block_work")
         calls={}
         cfg.exclude_utility_bonuses=false
@@ -334,7 +334,7 @@ def test_missing_attack_and_work_hooks_keep_other_filters_live(lua):
         package.loadlib=function(_,name)
             if name=="su_attacks" then return nil end
             return function(arg)
-                if name=="su_work" then return end
+                if name=="su_work" or name=="su_presets" then return end
                 calls[name]=(calls[name] or 0)+1
                 return arg
             end
@@ -342,6 +342,7 @@ def test_missing_attack_and_work_hooks_keep_other_filters_live(lua):
         local cfg={base_party_size=5,block_utility_mount_attacks=true,force_utility_peaceful_order=true,
                    block_utility_work=true,exclude_utility_bonuses=true}
         local update,missing,attacks=require("SmartUtilities.combat").open("mod",cfg)
+        assert(missing:find("presets"))
         assert(update and not attacks and missing:find("attacks") and missing:find("work"))
         assert(calls.su_force_peace and calls.su_exclude_bonuses)
         assert(not calls.su_block_attacks and not calls.su_block_work)

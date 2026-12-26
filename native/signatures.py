@@ -16,6 +16,14 @@ import pefile
 
 REFERENCE = "5b9238f4d504d15d8906fa4834fc33c6347d868013c66de0ac839111370b13d8"
 FUNCTIONS = {
+    "presetAdd": 0x3373B10,
+    "presetChange": 0x3376710,
+    "presetApply": 0x339C5D0,
+    "presetServer": 0x2CB1AB0,
+    "presetSlots": 0x2CD9C60,
+    "presetPlayer": 0x33D5CE0,
+    "presetHolder": 0x33D7EB0,
+    "presetId": 0x3003ED0,
     "controller": 0x33E9540,  # authority, player flag and IsLocalController
     "owner": 0x2C4C620,  # component owner and controller -> holder lookup
     "holderClass": 0x2A6EC60,

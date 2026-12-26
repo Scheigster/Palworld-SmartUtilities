@@ -5,6 +5,8 @@ namespace native {
 struct Targets {
     DWORD holder{}, active{}, pawn{}, size{}, actor{}, pressed{}, worker{}, trainer{}, follow{}, handle{};
     DWORD next{}, previous{}, play{}, order{}, grant{}, field{}, camp{}, reserve{}, assign{}, tick{};
+    DWORD presetAdd{}, presetChange{}, presetApply{}, presetServer{}, presetSlots{}, presetPlayer{}, presetHolder{};
+    bool presets{};
     bool palette{}, attacks{}, orders{}, bonuses{}, work{};
 
     explicit Targets(const Image& image) {
@@ -45,6 +47,17 @@ struct Targets {
         size = event(sig::number, L"GetMaxOtomoNum");
         auto party = local && size && edge(slots, 0x42, image.find(sig::contents))
             && edge(actor, 5, slots) && edge(actor, 0x2a, handle);
+        presetAdd = image.find(sig::presetAdd);
+        presetChange = image.find(sig::presetChange);
+        presetApply = image.find(sig::presetApply);
+        presetServer = image.find(sig::presetServer);
+        presetSlots = image.find(sig::presetSlots);
+        presetPlayer = image.find(sig::presetPlayer);
+        presetHolder = image.find(sig::presetHolder);
+        presets = party && edge(presetSlots, 0x28, image.find(sig::contents))
+            && edge(presetAdd, 0x89, presetSlots) && edge(presetChange, 0xd3, presetSlots)
+            && edge(presetServer, 0x1ee, presetSlots) && edge(presetServer, 0x241, image.find(sig::presetId))
+            && edge(presetApply, 0x2e, presetPlayer) && edge(presetAdd, 0x4f, presetHolder);
         active = image.find(sig::active);
         auto spawned = party && edge(active, 0xa, event(sig::number, L"GetSpawnedOtomoID"))
             && edge(active, 0x14, slots) && edge(active, 0x3f, handle);

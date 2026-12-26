@@ -56,6 +56,9 @@ local function connect(root, cfg)
         return true
     end
 
+    if not enable(root, "presets") then
+        missing[#missing + 1] = "presets"
+    end
     register("bonuses", "exclude_utility_bonuses", "exclude_bonuses")
     local attacks = register("attacks", "block_utility_mount_attacks", "block_attacks", "allow_attacks")
     register("orders", "force_utility_peaceful_order", "force_peace", "allow_combat")

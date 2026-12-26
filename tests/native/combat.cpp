@@ -1,5 +1,6 @@
 #include "combat.hpp"
 #include <cassert>
+#include "presets.hpp"
 
 struct Party {
     bool local = true;
@@ -12,6 +13,21 @@ struct Party {
 };
 
 int main() {
+    PresetFilter preset{5};
+    preset.utility[0].Data1 = 7;
+    preset.utility[3].Data1 = 9;
+    GUID id{1};
+    assert(preset.accept(0, id));
+    assert(preset.accept(4, id));
+    assert(!preset.accept(5, id));
+    assert(!preset.accept(8, id));
+    assert(!preset.accept(-1, id));
+    id.Data1 = 7;
+    assert(!preset.accept(1, id));
+    id.Data1 = 9;
+    assert(!preset.accept(3, id));
+    assert(!preset.accept(1, {}));
+
     int mount{}, combat{}, player{}, glider{};
     Party party;
     party.actors[2] = &combat;

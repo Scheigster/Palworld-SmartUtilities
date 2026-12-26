@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <initializer_list>
 #include "combat.hpp"
+#include "presets.hpp"
+#include <intrin.h>
 #include "input_name.hpp"
 #include "resolve.hpp"
 
@@ -56,6 +58,111 @@ Object localHolder(Object pc) {
     if (!isLocal(pc)) return nullptr;
     auto holder = reinterpret_cast<Object(*)(Object)>(image + targets().holder)(pc);
     return valid(holder) && field<Object>(holder, 0x90) == pc ? holder : nullptr;
+}
+
+// Only borrowed, synchronous views. The game retains ownership of every FString.
+template<class T> struct ArrayView {
+    T* data;
+    int count, capacity;
+};
+struct PalId {
+    GUID player, instance;
+    ArrayView<wchar_t> debugName;
+};
+static_assert(sizeof(PalId) == 0x30);
+
+using CopySlots = void (*)(Object, ArrayView<Object>*);
+using ApplyPreset = void (*)(Object, int);
+using ServerPreset = void (*)(Object, const GUID*, const ArrayView<const PalId>*, Object);
+CopySlots copySlots;
+ApplyPreset applyPreset;
+ServerPreset serverPreset;
+
+struct PresetRequest {
+    Object holder;
+    int count;
+    // The configuration caps the extended party at 255 physical slots.
+    GUID instances[255]{};
+    bool include[255]{};
+};
+thread_local const PresetRequest* pendingPreset{};
+
+bool extendedParty(Object holder, int base) {
+    if (base < 1 || !valid(holder) || localHolder(field<Object>(holder, 0x90)) != holder) return false;
+    auto container = field<Object>(holder, 0x240);
+    return valid(container) && field<int>(container, 0x88) == base + 4;
+}
+
+void copyPresetSlots(Object holder, ArrayView<Object>* slots) {
+    const auto caller = _ReturnAddress();
+    copySlots(holder, slots);
+    const auto& t = targets();
+    const int base = current.load().base;
+    if (slots->count != base + 4) return;
+    // The three callers iterate a temporary array of pointers, never SlotArray itself.
+    if (caller == image + t.presetAdd + 0x8d || caller == image + t.presetChange + 0xd7) {
+        if (extendedParty(holder, base)) slots->count = base;
+    } else if (caller == image + t.presetServer + 0x1f2 && pendingPreset && pendingPreset->holder == holder) {
+        slots->count = base;
+    }
+}
+
+void requestPreset(Object widget, int index) {
+    const auto& t = targets();
+    auto holder = reinterpret_cast<Object(*)(Object)>(image + t.presetHolder)(widget);
+    const int base = current.load().base;
+    if (!extendedParty(holder, base)) return applyPreset(widget, index);
+
+    auto player = reinterpret_cast<Object(*)(Object)>(image + t.presetPlayer)(widget);
+    if (!valid(player)) return;
+    auto save = field<Object>(player, 0x688);
+    if (!valid(save)) return;
+    const auto presets = field<ArrayView<unsigned char>>(save, 0x4f0);
+    if (index < 0 || index >= presets.count || !presets.data) return;
+    const auto pals = field<ArrayView<unsigned char>>(presets.data + 0x20 * size_t(index), 0x10);
+    if (!pals.data || pals.count <= 0 || pals.count > base + 4 || pals.count > 255) return;
+
+    PresetFilter filter{base};
+    auto slots = field<ArrayView<Object>>(field<Object>(holder, 0x240), 0x80);
+    if (!slots.data) return;
+    for (int i = 0; i < 4; ++i) {
+        auto slot = slots.data[base + i];
+        if (!valid(slot)) return;
+        auto handle = field<Object(*)(Object)>(field<Object>(slot, 0), 0x2b0)(slot);
+        if (!handle) continue;
+        if (!valid(handle)) return;
+        filter.utility[i] = field<GUID>(handle, 0x58);
+        if (filter.utility[i] == GUID{}) return;
+    }
+
+    PresetRequest request{holder, pals.count};
+    // Vanilla compacts gaps. Use SaveParameter.SlotId.SlotIndex, not the array position.
+    for (int i = 0; i < pals.count; ++i) {
+        auto element = pals.data + i * 0x3c0;
+        request.instances[i] = field<GUID>(element, 0x10);
+        request.include[i] = filter.accept(field<int>(element, 0x198), request.instances[i]);
+    }
+    // Solo dispatches the server RPC synchronously on the same thread.
+    auto previous = pendingPreset;
+    pendingPreset = &request;
+    applyPreset(widget, index);
+    pendingPreset = previous;
+}
+
+void applyCombatPreset(Object component, const GUID* player, const ArrayView<const PalId>* ids, Object name) {
+    const auto request = pendingPreset;
+    if (!request) return serverPreset(component, player, ids, name);
+    const int base = current.load().base;
+    if (!ids || !ids->data || ids->count != request->count || !extendedParty(request->holder, base)) return;
+    PalId combat[255];
+    int count = 0;
+    for (int i = 0; i < ids->count; ++i) {
+        if (ids->data[i].instance != request->instances[i]) return;
+        if (request->include[i]) combat[count++] = ids->data[i];
+    }
+    if (!count || count > base) return;
+    ArrayView<const PalId> filtered{combat, count, count};
+    serverPreset(component, player, &filtered, name);
 }
 
 struct Party {
@@ -231,7 +338,7 @@ bool install(std::initializer_list<Hook> hooks) {
 bool initialize() {
     image = reinterpret_cast<unsigned char*>(GetModuleHandleW(nullptr));
     const auto& t = targets();
-    if (!(t.attacks || t.orders || t.work || t.bonuses || t.palette)) return false;
+    if (!(t.presets || t.attacks || t.orders || t.work || t.bonuses || t.palette)) return false;
     // The UE4SS Lua state can be reloaded while native callbacks are still registered.
     HMODULE pinned;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
@@ -262,6 +369,13 @@ LUA_ENTRY(su_palette) {
                                       {targets().previous, previousPal, decrement}});
     }();
     paletteEnabled.store(ready);
+    return ready ? 1 : 0;
+}
+LUA_ENTRY(su_presets) {
+    const auto& t = targets();
+    static const bool ready = initialized() && t.presets && install({
+        {t.presetSlots, copyPresetSlots, copySlots}, {t.presetApply, requestPreset, applyPreset},
+        {t.presetServer, applyCombatPreset, serverPreset}});
     return ready ? 1 : 0;
 }
 LUA_ENTRY(su_attacks) {

@@ -16,6 +16,15 @@ On Testings, equip a damaged pickaxe in its tool slot and keep a damaged weapon 
 - Select the pickaxe. Verify its name, durability and required materials in the native details panel. Use Repair and check that only the pickaxe returns to full durability. Both IDs must remain at their original indices. Check that the pickaxe dims and the weapon remains repairable.
 - With both items damaged, check the native Repair All preview for both items exactly once. Cancel, close and reopen the bench. Check for duplicate buttons and stale selection. With Utility Tools disabled after safe withdrawal and restart, expect only the native groups.
 
+## Party Pal Presets
+
+On Testings, record the ordered InstanceIds of all combat and utility slots. Keep an old preset containing a different mount. Use the Palbox Party Pal Presets menu or its native widget methods.
+
+- Create a preset, swap two combat Pals and overwrite it. Read back the saved entries after both operations. Only occupied combat slots should appear, in order.
+- Apply the old preset and the new one. Check the combat order changes and all four utility slots retain their exact IDs and positions, including any empty slots. Repeat after reloading the world.
+- Save a mount in a combat slot, then equip that same Pal in its utility slot. Applying the preset must skip that Pal, preserve the utility slot and load the remaining combat Pals. Check displaced Pals in the Palbox. A preset with no eligible entries must leave the party unchanged.
+- Dismiss each result dialog, delete disposable presets and restore the original combat order. Verify the original preset and all utility IDs again.
+
 ## Mount and glider eligibility
 
 Check the Palbox picker and drag targets with the relevant slots unlocked. Use stored Pals without summoning them. Open the picker during the first few seconds after loading, then again after the cache is warm. Both lists should agree. Closing the menu during loading must cancel the pending picker.

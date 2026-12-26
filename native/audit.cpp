@@ -16,8 +16,10 @@ int wmain(int argc, wchar_t** argv) {
     REPORT(pressed); REPORT(worker); REPORT(trainer); REPORT(follow); REPORT(handle);
     REPORT(next); REPORT(previous); REPORT(play); REPORT(order); REPORT(grant);
     REPORT(field); REPORT(camp); REPORT(reserve); REPORT(assign); REPORT(tick);
+    REPORT(presetAdd); REPORT(presetChange); REPORT(presetApply); REPORT(presetServer);
+    REPORT(presetSlots); REPORT(presetPlayer); REPORT(presetHolder);
 #undef REPORT
-    std::printf("palette=%d attacks=%d orders=%d bonuses=%d work=%d\n",
-        t.palette, t.attacks, t.orders, t.bonuses, t.work);
-    return t.palette && t.attacks && t.orders && t.bonuses && t.work ? 0 : 1;
+    std::printf("palette=%d attacks=%d orders=%d bonuses=%d work=%d presets=%d\n",
+        t.palette, t.attacks, t.orders, t.bonuses, t.work, t.presets);
+    return t.palette && t.attacks && t.orders && t.bonuses && t.work && t.presets ? 0 : 1;
 }
