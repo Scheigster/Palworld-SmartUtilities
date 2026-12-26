@@ -93,6 +93,46 @@ def test_box_and_summon_use_exact_native_row_without_actor(lua, tmp_path):
     """)
 
 
+def test_warming_skips_vitals_but_picker_rereads_replacements_with_either_slib(lua, tmp_path):
+    setup_host(lua, tmp_path)
+    lua.execute("""
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local pals=require("SLib.pals")
+        local view=require("SmartUtilities.view_model")
+        local cfg={base_party_size=5,progression="free",require_saddle=true}
+        local species="BOSS_IceHorse_Dark"
+        native_gear[species]="DarkGear"
+        for _,legacy in ipairs({false,true}) do
+            if legacy then pals.inspect_species=nil end
+            local reads,hp,expeditions=0,0,0
+            box=container(200)
+            for i=0,199 do
+                local handle=pal(100+i,species)
+                box:Get(i).pal=handle
+                function handle:TryGetIndividualParameter()
+                    reads=reads+1
+                    return obj({SaveParameter={CharacterID=species},
+                        GetHP=function() hp=hp+1 return 1 end,
+                        IsAssignedToExpedition=function() expeditions=expeditions+1 return false end})
+                end
+            end
+            local ctx=a.get_context()
+            local start=movement_reads
+            os.clock=function() return reads>0 and 0.002 or 0 end
+            assert(not a.warm_profiles(ctx) and reads==2)
+            assert(not a.warm_profiles(ctx) and reads==66)
+            assert(not a.warm_profiles(ctx) and not a.warm_profiles(ctx) and a.warm_profiles(ctx))
+            assert(reads==201 and movement_reads==start+1)
+            assert(hp==(legacy and 200 or 0) and expeditions==hp)
+            box:Get(0).pal=pal(500,"Alpaca")
+            local state=a.snapshot(ctx,true,"flying_mount")
+            assert(state.box[1].species_id=="Alpaca" and hp==(legacy and 399 or 199))
+            local choices=view.choices(cfg,state,"flying_mount")
+            assert(#choices==199 and choices[1].missing_saddle=="DarkGear")
+        end
+    """)
+
+
 def test_warming_is_bounded_and_does_not_keep_stale_box_handles(lua, tmp_path):
     setup_host(lua, tmp_path)
     lua.execute("""

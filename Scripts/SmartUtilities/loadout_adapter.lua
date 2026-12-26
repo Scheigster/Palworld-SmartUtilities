@@ -657,7 +657,33 @@ return function(adapter, same_slot, write_slots)
         end)
     end
 
-    function adapter.tool_details(ctx, state, index)
+    local function static_details(ctx, item, info, decorate)
+        local manager = safe(function()
+            return FindFirstOf("PalItemIDManager")
+        end)
+        if is_valid(manager) then
+            local data = safe(function()
+                return manager:GetStaticItemData(item.StaticId)
+            end)
+            if is_valid(data) then
+                if decorate then
+                    info.weight = safe(function()
+                        return data:GetWorldScaledWeight(ctx.pc)
+                    end) or safe(function()
+                        return data.Weight
+                    end)
+                    info.rarity = safe(function()
+                        return data.Rarity
+                    end)
+                end
+                info.max = safe(function()
+                    return data.Durability
+                end)
+            end
+        end
+    end
+
+    local function details(ctx, state, index, decorate)
         local container = index < 0 and state.bag or state.container
         if not is_valid(container) or not is_valid(ctx.pc) then
             return {}
@@ -675,26 +701,8 @@ return function(adapter, same_slot, write_slots)
             return {}
         end
         local info = {}
-        local manager = safe(function()
-            return FindFirstOf("PalItemIDManager")
-        end)
-        if is_valid(manager) then
-            local data = safe(function()
-                return manager:GetStaticItemData(item.StaticId)
-            end)
-            if is_valid(data) then
-                info.weight = safe(function()
-                    return data:GetWorldScaledWeight(ctx.pc)
-                end) or safe(function()
-                    return data.Weight
-                end)
-                info.rarity = safe(function()
-                    return data.Rarity
-                end)
-                info.max = safe(function()
-                    return data.Durability
-                end)
-            end
+        if decorate then
+            static_details(ctx, item, info, true)
         end
         local dynamic = safe(function()
             local out = {}
@@ -724,7 +732,18 @@ return function(adapter, same_slot, write_slots)
                 info.max = max
             end
         end
+        if not decorate and not info.max then
+            static_details(ctx, item, info, false)
+        end
         return info
+    end
+
+    function adapter.tool_details(ctx, state, index)
+        return details(ctx, state, index, true)
+    end
+
+    function adapter.tool_durability(ctx, state, index)
+        return details(ctx, state, index, false)
     end
 
     function adapter.tool_texture(image, name)

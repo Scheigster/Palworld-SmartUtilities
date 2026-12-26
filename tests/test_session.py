@@ -2759,6 +2759,37 @@ def test_autosave_during_team_menu_keeps_all_four_pals_in_native_slots(lua, tmp_
     """)
 
 
+def test_team_menu_skips_idle_hooks_and_restores_only_on_owner_or_main_close(lua, tmp_path):
+    scripts = setup_host(lua, tmp_path)
+    lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")
+    lua.execute("""
+        timers[900]()
+        local open=hooks["/Script/CommonUI.CommonActivatableWidget:ActivateWidget"]
+        local close=hooks["/Script/CommonUI.CommonActivatableWidget:DeactivateWidget"]
+        local owner=widget("WBP_Menu_PalList_C")
+        local other=widget("Other")
+        local unwraps,classes=0,0
+        local get_class=other.GetClass
+        function other:GetClass() classes=classes+1 return get_class(self) end
+        local param={get=function() unwraps=unwraps+1 return other end}
+        local original={}
+        for i=5,8 do original[i]=party:Get(i) end
+        for _,last in ipairs({owner,widget("WBP_InGameMainMenu_C")}) do
+            unwraps,classes=0,0
+            close(param)
+            open(owner)
+            open(param)
+            assert(party:Num()==5 and unwraps==0 and classes==0)
+            close(param)
+            close({IsValid=function() return false end})
+            assert(party:Num()==5 and unwraps==1 and classes==1)
+            close(last)
+            assert(party:Num()==9)
+            for i=5,8 do assert(party:Get(i)==original[i]) end
+        end
+    """)
+
+
 def test_team_menu_never_truncates_if_the_last_slot_is_unreadable(lua, tmp_path):
     scripts = setup_host(lua, tmp_path)
     lua.execute(f"dofile('{scripts.as_posix()}/main.lua')")

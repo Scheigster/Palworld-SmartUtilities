@@ -138,10 +138,11 @@ function profiles.warm(ctx)
     if not size then
         return false
     end
+    local inspect = pals.inspect_species or pals.inspect
     local deadline = os.clock() + 0.002
     for i = cache.cursor, math.min(size, cache.cursor + 64) - 1 do
         cache.cursor = i + 1
-        local _, pal = pals.inspect(box, i)
+        local _, pal = inspect(box, i)
         if pal and cache.entries[pal.species_id:lower()] == nil then
             profiles.read(ctx, pal)
         end

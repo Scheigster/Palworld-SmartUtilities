@@ -171,7 +171,7 @@ local function refresh(id, token, session, defer, title)
     ui.state = state
     for index, button in pairs(ui.buttons) do
         assert(bound_slot(button, state, index))
-        local details = adapter.tool_details(ctx, state, index)
+        local details = adapter.tool_durability(ctx, state, index)
         page:OnUpdateItemDurability(details.max or 0, details.durability or 0, button)
     end
 end

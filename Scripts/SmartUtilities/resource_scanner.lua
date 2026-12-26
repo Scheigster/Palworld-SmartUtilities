@@ -67,11 +67,19 @@ function scanner.collect(lib, pawn, player, class_name, text, report)
             invalid[id] = "removed"
             return
         end
-        if resource.distance(player, point) <= radius then
+        local distance = resource.distance(player, point)
+        if distance <= radius then
             -- A removed foliage instance can hand its index to a different tree.
             local key = instanced and string.format("%s@%.0f/%.0f/%.0f", id, point.X, point.Y, point.Z) or id
-            items[#items + 1] =
-                { id = id, key = key, role = role, kind = kind, point = point, actor_class = actor_class }
+            items[#items + 1] = {
+                id = id,
+                key = key,
+                role = role,
+                kind = kind,
+                point = point,
+                actor_class = actor_class,
+                scan_distance = distance,
+            }
         else
             invalid[id] = "distant"
         end

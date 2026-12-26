@@ -142,6 +142,36 @@ def test_sight_accepts_only_the_same_trunk_instance(engine):
     """)
 
 
+def test_suggestion_reuses_only_current_overlap_geometry(engine):
+    engine.execute("""
+        package.loaded["SmartUtilities.ue4ss_adapter"]=adapter
+        local suggestion=require("SmartUtilities.tool_suggestion").new({can_draw=function() return true end})
+        local resource=require("SmartUtilities.resource_target")
+        local distance,cos,sin=resource.distance,math.cos,math.sin
+        local distances,cosines,sines,traces=0,0,0,0
+        function resource.distance(...) distances=distances+1 return distance(...) end
+        function math.cos(a) cosines=cosines+1 return cos(a) end
+        function math.sin(a) sines=sines+1 return sin(a) end
+        local positions={200,350,500,550,600,601}
+        local trees=object("PalFoliageISMComponent",{StaticMesh=mesh("SM_Tree"),
+            GetInstancesOverlappingSphere=function() return {1,2,3,4,5,6} end,
+            GetInstanceTransform=function(_,i,out)
+                out.Translation={X=positions[i],Y=0,Z=-40}
+                return true
+            end})
+        function lib:SphereOverlapComponents(_,_,_,_,_,_,out) out[1]=trees return true end
+        function adapter.resource_sight() traces=traces+1 return "clear" end
+        local first=assert(suggestion.target(ctx,{}))
+        assert(first.distance==200 and traces==3)
+        assert(distances==6 and cosines==1 and sines==1)
+        function lib:SphereOverlapComponents() return false end
+        function pawn:K2_GetActorLocation() return {X=-350,Y=0,Z=80} end
+        now=0.1
+        local retained=assert(suggestion.target(ctx,{}))
+        assert(retained.distance==550 and not retained.actionable and distances==7)
+    """)
+
+
 def test_unreadable_foliage_does_not_hide_a_rock(engine):
     engine.execute("""
         local rock=object("BP_MapObject_DamagableRock0012_C",{

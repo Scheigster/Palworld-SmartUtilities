@@ -574,8 +574,14 @@ def test_sphere_target_follows_visible_local_gauges_and_rejects_occluded_pals(lu
         })
 
         local ctx = assert(adapter.get_context())
+        local sorts, sort = 0, table.sort
+        function table.sort(...)
+            sorts = sorts + 1
+            return sort(...)
+        end
         local found = assert(adapter.sphere_target(ctx))
         assert(found.species_id == "Kitsunebi" and found.gauge == near.WBP_EnemyGauge)
+        assert(sorts == 0)
         local spheres = require("SmartUtilities.sphere_selector")
         local format = require("SmartUtilities.sphere_prompt").rate_text
         for _, sample in ipairs({ {695000, 1, 64}, {347500, 0.5, 88}, {69500, 0.1, 94} }) do
@@ -601,9 +607,25 @@ def test_sphere_target_follows_visible_local_gauges_and_rejects_occluded_pals(lu
         entries[far_pal] = gauge(true)
         assert(assert(adapter.sphere_target(ctx)).species_id == "JetDragon")
         entries[front_pal] = near
-        assert(adapter.sphere_target(ctx, nil, found).species_id == "JetDragon",
-            "The more centered visible Pal wins even while the old suggestion is cached")
+        sorts = 0
+        local centered = adapter.sphere_target(ctx, nil, found)
+        assert(centered.species_id == "JetDragon" and sorts == 1)
+        for i=1,100 do assert(adapter.sphere_target(ctx, nil, centered) == centered) end
+        assert(sorts == 1)
+        local project = layout.ProjectWorldLocationToWidgetPosition
+        function layout:ProjectWorldLocationToWidgetPosition(_, _, pos)
+            pos.ScreenPosition = { X = 975, Y = 545 }
+            return true
+        end
+        local tied = assert(adapter.sphere_target(ctx))
+        assert(adapter.sphere_target(ctx, nil, tied) == tied and sorts == 3)
+        layout.ProjectWorldLocationToWidgetPosition = project
+        entries[far_pal] = gauge(true)
+        local replaced = assert(adapter.sphere_target(ctx, nil, centered))
+        assert(replaced ~= centered and replaced.gauge == entries[far_pal].WBP_EnemyGauge and sorts == 4)
         cliff_x = 1800
+        assert(adapter.sphere_target(ctx, nil, found).species_id == "Kitsunebi" and sorts == 5)
+        table.sort = sort
         entries = { [behind_cliff_pal] = near }
         assert(not adapter.sphere_target(ctx), "A lingering gauge behind a cliff is not a target")
         entries = {}

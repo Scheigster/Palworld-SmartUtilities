@@ -2,6 +2,11 @@ local adapter = require("SmartUtilities.ue4ss_adapter")
 local log = require("SmartUtilities.log").write
 local prompt = require("SmartUtilities.resource_prompt")
 local resource = require("SmartUtilities.resource_target")
+local cone_cosine = {}
+for _, angle in ipairs({ 60, 75, 90, 105, 120, 135 }) do
+    cone_cosine[angle] = math.cos(math.rad(angle))
+end
+
 local function new(tools)
     local suggestion = {}
 
@@ -40,14 +45,17 @@ local function new(tools)
         prompt.reset()
     end
 
-    local function facing(player, yaw, point)
-        local x, y = point.X - player.X, point.Y - player.Y
+    local function facing(view, point)
+        local x, y = point.X - view.player.X, point.Y - view.player.Y
         local length = math.sqrt(x * x + y * y)
         if length < 1 then
             return 1
         end
-        yaw = math.rad(yaw)
-        return (x * math.cos(yaw) + y * math.sin(yaw)) / length
+        if not view.forward_x then
+            local yaw = math.rad(view.yaw)
+            view.forward_x, view.forward_y = math.cos(yaw), math.sin(yaw)
+        end
+        return (x * view.forward_x + y * view.forward_y) / length
     end
 
     local function off_camera(camera, rotation, point)
@@ -60,15 +68,15 @@ local function new(tools)
 
     -- The body decides which resources qualify, so turning away leaves the key to the mount.
     -- The camera only ranks the ones that do.
-    local function rate(item, view, same)
-        local distance = resource.distance(view.player, item.point)
+    local function rate(item, view, same, distance)
+        distance = distance or resource.distance(view.player, item.point)
         local half_angle = distance <= 200 and 120 or distance <= 350 and 90 or 60
         if same then
             half_angle = half_angle + 15
         end
         if
             distance > (same and resource.retain_cm or resource.reach_cm)
-            or facing(view.player, view.yaw, item.point) + 1e-6 < math.cos(math.rad(half_angle))
+            or facing(view, item.point) + 1e-6 < cone_cosine[half_angle]
         then
             return
         end
@@ -86,9 +94,10 @@ local function new(tools)
 
     local function nearby(ctx, view, report, aim)
         local items, invalid, incomplete = adapter.nearby_resources(view, report)
+        view.forward_x, view.forward_y = nil, nil
         local candidates, visible, blocked, count = {}, 0, 0, #items
         for _, item in ipairs(items) do
-            local rating = rate(item, view, resource.same(tracker.current, item))
+            local rating = rate(item, view, resource.same(tracker.current, item), item.scan_distance)
             if not rating and not report then
                 invalid[item.id] = "outside_cone"
                 goto continue

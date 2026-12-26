@@ -466,7 +466,7 @@ end
 
 local function changed(ui, c)
     if c.detail_index then
-        local info = adapter.tool_details(ui.ctx, ui.state, c.detail_index)
+        local info = adapter.tool_durability(ui.ctx, ui.state, c.detail_index)
         return info.durability ~= c.durability or info.max ~= c.max
     end
 end

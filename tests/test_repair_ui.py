@@ -78,6 +78,46 @@ def open_bench(lua, tmp_path):
     """)
 
 
+def test_bench_uses_dynamic_maxima_and_only_falls_back_to_static_durability(lua, tmp_path):
+    open_bench(lua, tmp_path)
+    lua.execute("""
+        local lookups,weights,updates=0,0,{}
+        local data=obj({Durability=300,Rarity=4,GetWorldScaledWeight=function()
+            weights=weights+1
+            return 7
+        end})
+        local manager=obj({GetStaticItemData=function() return data end})
+        local find=FindFirstOf
+        function FindFirstOf(name)
+            if name=="PalItemIDManager" then lookups=lookups+1 return manager end
+            return find(name)
+        end
+        for i,name in ipairs({"GrapplingGun","Pickaxe_Steal","Axe_Tier_03","FishingRod_2"}) do
+            local slot=loadout:Get(i+5)
+            slot.item=item(name,900+i)
+            slot.DynamicItemData=obj({Durability=i-1,MaxDurability=120})
+        end
+        function page:OnUpdateItemDurability(max,current,button)
+            updates[button.MyItemSlotWidget.targetSlot.SlotIndex]={max,current}
+        end
+        refresh()
+        for i=6,9 do assert(updates[i][1]==120 and updates[i][2]==i-6) end
+        assert(lookups==0 and weights==0)
+        loadout:Get(6).DynamicItemData.MaxDurability=0
+        loadout:Get(7).DynamicItemData.MaxDurability=nil
+        loadout:Get(8).item=nil
+        updates={}
+        refresh()
+        assert(updates[6][1]==300 and updates[6][2]==0)
+        assert(updates[7][1]==300 and updates[7][2]==1)
+        assert(updates[8][1]==0 and updates[8][2]==0)
+        assert(lookups==2 and weights==0)
+        local a=require("SmartUtilities.ue4ss_adapter")
+        local info=a.tool_details(a.get_context(),{container=loadout},9)
+        assert(info.max==120 and info.durability==3 and info.weight==7 and info.rarity==4)
+    """)
+
+
 def test_bench_selects_equipped_pick_without_transfer(lua, tmp_path):
     open_bench(lua, tmp_path)
     lua.execute("""

@@ -174,6 +174,21 @@ def test_unreachable_target_yields_to_a_reachable_one(world):
     """)
 
 
+def test_late_sight_failure_discards_an_earlier_winner_and_keeps_direct_fallback(world):
+    world.execute("""
+        view.camera.Y=0
+        items={item("a","axe",200),item("b","axe",270,60)}
+        assert(at(0).id=="a")
+        function adapter.resource_sight(_,candidate)
+            if candidate.id=="b" then error("expired") end
+            return "clear"
+        end
+        assert(not at(0.1))
+        direct=item("ray","pickaxe",230)
+        assert(at(0.2)==direct)
+    """)
+
+
 def test_small_player_turn_near_cone_boundary_does_not_flicker(world):
     world.execute("""
         items={item("a","axe",400)}

@@ -502,6 +502,10 @@ local function has_line_of_sight(lib, pawn, origin, pal, ignore)
     return hit_dist >= cam_dist - 120
 end
 
+local function closer(a, b)
+    return a.offset < b.offset
+end
+
 -- The HUD owns both the binding and the lifetime of a nameplate. Several can
 -- be visible in combat, but only the one closest to the reticle gets the key.
 local function visible_target(ctx, previous)
@@ -514,24 +518,36 @@ local function visible_target(ctx, previous)
         return
     end
     local candidates = {}
+    local closest, tied
     for _, candidate in ipairs(hud.gauges(canvas, layout, ctx.pc) or {}) do
         if not candidate.friendly then
             candidates[#candidates + 1] = candidate
+            if previous then
+                if not closest or candidate.offset < closest.offset then
+                    closest, tied = candidate, false
+                elseif candidate.offset == closest.offset then
+                    tied = true
+                end
+            end
         end
     end
     if #candidates == 0 then
         return
     end
-    table.sort(candidates, function(a, b)
-        return a.offset < b.offset
-    end)
-    local closest = candidates[1]
+    -- Equal offsets must keep Lua's original sort order, including for a cached target.
+    if tied then
+        table.sort(candidates, closer)
+        closest = candidates[1]
+    end
     if
         previous
         and previous.id == ue.address(closest.actor)
         and ue.address(previous.gauge) == ue.address(closest.gauge)
     then
         return previous
+    end
+    if not tied and #candidates > 1 then
+        table.sort(candidates, closer)
     end
     local lib = get_kismet()
     local camera = ctx.pc.PlayerCameraManager

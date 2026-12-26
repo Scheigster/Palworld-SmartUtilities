@@ -1654,6 +1654,9 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
     end
 
     local function on_widget_open(widget_param)
+        if menu_stash then
+            return
+        end
         local w = unwrap(widget_param)
         if not is_valid(w) then
             return
@@ -1665,6 +1668,9 @@ function adapter.install_party_menu_guard(cfg, log_fn, error_log, later, on_team
     end
 
     local function on_widget_close(widget_param)
+        if not menu_stash then
+            return
+        end
         local w = unwrap(widget_param)
         if not is_valid(w) then
             return
