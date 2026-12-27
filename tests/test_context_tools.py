@@ -5,11 +5,13 @@ from tool_host import loan_loadout
 def setup_aim(lua, tmp_path):
     loan_loadout(lua, tmp_path)
     lua.execute("""
-        choose(7,4)
-        axe=item("Axe_Steal",345)
-        loadout:Get(4).item=axe
-        choose(8,4)
-        loadout:Get(4).item=item("Other",666)
+        if require("config").utility_tools then
+            choose(7,4)
+            axe=item("Axe_Steal",345)
+            loadout:Get(4).item=axe
+            choose(8,4)
+            loadout:Get(4).item=item("Other",666)
+        end
         function pc.Pawn:K2_GetActorLocation() return {X=0,Y=0,Z=80} end
         function pc.Pawn:K2_GetActorRotation() return {Yaw=0} end
         pc.PlayerCameraManager=obj({

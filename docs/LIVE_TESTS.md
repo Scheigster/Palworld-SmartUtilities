@@ -116,10 +116,11 @@ Stand between two trees, then between a tree and an ore node, all within reach. 
 
 On Testings, locate a locked Fire, Water or Electric chest. Record the vanilla interaction and the selected combat slot. With utility Pals and master-key gestures enabled, check the following on foot.
 
-- Keep the original locked action visible. The second row uses the tool suggestion style and the configured master key (Alt by default). Turn away or open a menu. No extra row should remain.
+- Keep the original locked action visible. Switch between keyboard and controller. The same second row should show the configured master key (Alt by default) or the tool suggestion button (Y / Triangle). Turn away or open a menu. No extra row should remain.
+- Tap Y / Triangle to summon on release without cycling weapons. Repeat with Utility Tools disabled. Open the weapon palette by holding the button, or start aiming during the press. Neither should summon a Pal. Away from the chest, verify normal weapon switching and tool suggestions.
 - Try Kindling, Watering and Generating Electricity. The first living compatible party Pal wins, then the first compatible utility Pal in physical slot order. Check a nickname, an already deployed Pal and a fainted Pal. Repeat with tool suggestions off.
 - Select a different party Pal next to the worker before summoning. The worker must become selected. Check that the center portrait, name and level match the worker and that both neighboring portraits match their slots. Cycle manually and verify the selection sticks. A refused summon must preserve the previous selection.
-- With no match, the key is red. Tapping it must neither draw a tool nor summon a mount. Change target or replace the candidate between press and release and check the same outcome.
+- With no match, the key or controller icon is red. Tapping it must not cycle weapons, draw a tool or summon a mount. Change target or replace the candidate between press and release and check the same outcome.
 - With utility work blocked, summon from a utility slot. Check the original combat selection, unchanged slot IDs, no auto-mount and no unrelated work. Once the Pal unlocks the chest, only the native Open action remains. Ordinary and key-locked chests never gain a row.
 
 ## Smart Spheres capture rates

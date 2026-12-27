@@ -210,7 +210,7 @@ function pad:commit(ctx)
         return "tool_" .. choice, press
     end
     if press.target then
-        return "tool", press
+        return "context", press
     end
 end
 
@@ -326,7 +326,7 @@ function pad:guide(pc, cfg, context, previous, lang)
     ui.hide()
 end
 
-function pad:sample(pc, cfg, context, stick_allowed, target, lang)
+function pad:sample(pc, cfg, context, stick_allowed, chest, offered, lang)
     local press = self.press
     local y = shortcuts.held(pc, "Gamepad_FaceButton_Top")
     self.lt = shortcuts.held(pc, "Gamepad_LeftTrigger")
@@ -341,7 +341,7 @@ function pad:sample(pc, cfg, context, stick_allowed, target, lang)
     if y == nil then
         return self:reset()
     end
-    if cfg.utility_tools and (y or press) then
+    if press or (y and (cfg.utility_tools or chest)) then
         self:drop_stick(false)
         local lt = self.lt
         if not press and not self.y_ready then
@@ -399,10 +399,10 @@ function pad:sample(pc, cfg, context, stick_allowed, target, lang)
             if not ue.valid(owner) or not ue.valid(owner.ShooterComponent) then
                 return
             end
-            local on_foot = ue.address(owner) == ctx.pawn_id
-            local state = on_foot and adapter.tool_snapshot(ctx)
-            local hit = not lt and not wheel and target(ctx, state)
-            local grapple = cfg.grapple_hold_ms and on_foot and hold.plan(state, adapter.swimming(ctx), true) ~= nil
+            local tools_on_foot = cfg.utility_tools and ue.address(owner) == ctx.pawn_id
+            local state = tools_on_foot and adapter.tool_snapshot(ctx)
+            local hit = not lt and not wheel and (chest or (offered and offered(ctx, state)))
+            local grapple = cfg.grapple_hold_ms and state and hold.plan(state, adapter.swimming(ctx), true) ~= nil
             if lt and not grapple then
                 return
             end
@@ -414,18 +414,18 @@ function pad:sample(pc, cfg, context, stick_allowed, target, lang)
                 allowed = true,
                 gamepad = true,
                 grapple = grapple,
-                on_foot = on_foot,
+                no_page = not tools_on_foot,
                 down_at = now,
             }
             self.press = press
             if hit then
                 press.shooter:SetDisableChangeWeaponFlag(self.tag, true)
             end
-        elseif wheel and press.target then
+        elseif press.target and (wheel or (lt and press.target.lock)) then
             press.target = nil
             press.shooter:SetDisableChangeWeaponFlag(self.tag, false)
         end
-        if wheel and y and press.on_foot and not lt and not self.no_pages and not press.no_page then
+        if wheel and y and not lt and not self.no_pages and not press.no_page then
             if not press.page then
                 press.page = ui.page(adapter.tool_snapshot(ctx))
                 if press.page then

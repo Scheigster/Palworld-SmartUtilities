@@ -105,7 +105,7 @@ function api.reset()
     listener, current, retry, refresh = nil, nil, 0, 0
 end
 
-function api.sample(ctx, base, lang, caption, blocked)
+function api.sample(ctx, base, lang, caption, blocked, controller)
     local target = ctx and safe(function()
         return focused(ctx.pc)
     end)
@@ -133,7 +133,7 @@ function api.sample(ctx, base, lang, caption, blocked)
         refresh = 12
     end
     refresh = refresh - 1
-    current.visible = prompt.show(ctx.pc, current, lang, log, caption, nil, target.box)
+    current.visible = prompt.show(ctx.pc, current, lang, log, caption, controller, target.box)
     return true
 end
 
@@ -142,7 +142,7 @@ function api.press()
 end
 
 function api.release(ctx, base, pressed, sync_orders)
-    if not pressed.pal then
+    if not pressed.pal or not api.press() then
         return
     end
     local target = safe(function()

@@ -8,6 +8,7 @@ local prompt = {}
 local ui, retry, warned
 local width, height = 256, 40
 local collapsed, passive = 1, 3
+local unavailable = srgb(202, 71, 71)
 
 local INTERACT = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Interact/WBP_Ingame_Interact"
 local input = require("SLib.input")
@@ -230,7 +231,7 @@ function prompt.show(pc, target, lang, log, caption, controller, box)
         local disabled = target.lock ~= nil and not target.pal
         if ui.native and (disabled or ui.disabled) and ui.disabled ~= disabled then
             ui.root:SetIsValidInteract(not disabled)
-            ui.plate:SetBrushColor(disabled and srgb(202, 71, 71) or srgb(217, 247, 255))
+            ui.plate:SetBrushColor(disabled and unavailable or srgb(217, 247, 255))
             ui.disabled = disabled
         end
         local gamepad = controller and not far
@@ -247,6 +248,11 @@ function prompt.show(pc, target, lang, log, caption, controller, box)
                 5,
                 30
             )
+            if gamepad and target.lock and valid(ui.icon) then
+                pcall(function()
+                    ui.icon:SetColorAndOpacity(disabled and unavailable or srgb(255, 255, 255))
+                end)
+            end
             ui.gamepad = gamepad
             if ui.native then
                 ui.root:SetInteractText(FText(label))

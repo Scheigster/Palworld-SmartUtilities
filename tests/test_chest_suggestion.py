@@ -63,6 +63,134 @@ def setup_chest(lua, tmp_path):
     """)
 
 
+def setup_pad_chest(lua, tmp_path):
+    from test_gamepad import pad_controls
+
+    setup_chest(lua, tmp_path)
+    lua.execute("""
+        device=0
+        pc.Player=obj({})
+        objects.set("CommonInputSubsystem",obj({
+            GetOuter=function() return pc.Player end,
+            GetCurrentInputType=function() return device end,
+        }))
+    """)
+    pad_controls(lua)
+    lua.globals().device = 1
+
+
+def test_unavailable_chest_reserves_y_and_updates_the_native_guide(lua, tmp_path):
+    setup_pad_chest(lua, tmp_path)
+    lua.execute("""
+        local guide=StaticConstructObject()
+        guide.Image_32=obj({Brush={ResourceObject=obj({})}})
+        function guide:ChangeBindActionName(action) self.action=action end
+        function guide:Reflesh() end
+        function guide:SetColorAndOpacity(color) self.tint=color end
+        local lookup,icon=StaticFindObject,obj({})
+        function StaticFindObject(path)
+            if path:find("WBP_PlayerInputKeyGuideIcon_C") then return icon end
+            return lookup(path)
+        end
+        local lib=lookup("WidgetBlueprintLibrary")
+        local create=lib.Create
+        function lib:Create(player,class,...)
+            if class==icon then return guide end
+            return create(self,player,class,...)
+        end
+        target=tree
+        frames()
+        local row=interaction_box.row
+        assert(not row.available and row.caption=="No suitable Pal available")
+        assert(guide.action=="ChangeWeaponNext_GamePad" and guide.visibility==3 and labels.Y.visibility==1)
+        assert(guide.tint and guide.tint.R>guide.tint.G)
+        controls(true,false)
+        assert(swap_guard)
+        controls(false,false,80) settle()
+        assert(not swap_guard and not thrown and active==-1 and exchanges==0)
+        worker(1,38,"Ember")
+        frames()
+        assert(row.available and guide.tint.R==1 and guide.tint.G==1 and guide.tint.B==1)
+    """)
+
+
+def test_y_summons_the_displayed_party_pal_on_release(lua, tmp_path):
+    setup_pad_chest(lua, tmp_path)
+    lua.execute("""
+        worker(1,38,"Ember")
+        worker(7,42,"Second")
+        target=tree
+        frames()
+        local row=interaction_box.row
+        assert(row and row.visibility==3 and row.caption=="Summon Ember" and labels.Y)
+        device=0 sample()
+        assert(interaction_box.row==row and labels.Alt.value=="Alt")
+        device=1 sample()
+        assert(labels.Y.value=="Y")
+        controls(true,false)
+        assert(swap_guard and not thrown)
+        controls(false,false,80) settle()
+        assert(not swap_guard and thrown==owner and selected==1 and active==1 and exchanges==0)
+    """)
+
+
+def test_y_summons_a_utility_pal_with_utility_tools_disabled(lua, tmp_path):
+    lua.execute('require("config").utility_tools=false')
+    setup_pad_chest(lua, tmp_path)
+    lua.execute("""
+        worker(7,42,"Ember")
+        frames()
+        assert(interaction_box.row.caption=="Summon Ember")
+        controls(true,false)
+        assert(swap_guard)
+        controls(false,false,80)
+        assert(not swap_guard and thrown==owner and assigned==owner and active==7 and selected==2)
+        owner.IsUnlockedElement=true
+        frames()
+        controls(true,false)
+        assert(not swap_guard)
+    """)
+
+
+def test_disabling_gestures_cancels_a_pending_y_summon(lua, tmp_path):
+    profile = tmp_path / "shared/SmartUtilities_user.lua"
+    profile.parent.mkdir()
+    profile.write_text('return {language="en",gestures=true}')
+    setup_pad_chest(lua, tmp_path)
+    lua.execute('worker(1,38,"Ember") frames() controls(true,false) assert(swap_guard)')
+    profile.write_text('return {language="en",gestures=false}')
+    lua.execute("""
+        timers[900]()
+        controls(false,false,80)
+        assert(not swap_guard and not thrown and active==-1)
+    """)
+
+
+@pytest.mark.parametrize("change", ["chest", "pal", "palette", "aim", "shoulder"])
+def test_y_cancels_the_summon_without_drawing_a_nearby_tool(lua, tmp_path, change):
+    setup_pad_chest(lua, tmp_path)
+    lua.execute(
+        """
+        local change=...
+        worker(1,38,"Ember")
+        target=tree
+        frames()
+        controls(true,false)
+        assert(swap_guard)
+        if change=="chest" then owner=chest()
+        elseif change=="pal" then worker(1,39,"New")
+        elseif change=="palette" then wheel=true
+        elseif change=="shoulder" then keys.Gamepad_LeftShoulder=true end
+        controls(true,change=="aim",100)
+        if change=="palette" then assert(not swap_guard and interaction_box.row.visibility==1) end
+        wheel=false
+        controls(false,false,40) settle()
+        assert(not swap_guard and not thrown and active==-1 and exchanges==0)
+    """,
+        change,
+    )
+
+
 def test_chest_adds_passive_row_and_consumes_unavailable_alt(lua, tmp_path):
     setup_chest(lua, tmp_path)
     lua.execute("""

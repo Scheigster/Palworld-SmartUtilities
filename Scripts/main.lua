@@ -382,11 +382,11 @@ local function handle(action, press, ctx)
     if session.conflict then
         return notify("conflict")
     end
-    if action == "smart" and press and press.chest then
+    if press and press.target and press.target.lock then
         mounts.cancel_tap()
-        return chests.release(ctx, base, press.chest, sync_orders)
+        return chests.release(ctx, base, press.target, sync_orders)
     end
-    if (action == "smart" or action == "context_tool") and press and context_tools then
+    if (action == "smart" or action == "context") and press and context_tools then
         local role, consumed = suggestion.release(ctx, press.target)
         if consumed then
             mounts.cancel_tap()
@@ -901,8 +901,8 @@ local function sample_suggestion()
         and not pad.wheel
         and not inventory.active()
         and not palbox.active()
-    local ctx = available and cfg.utility_pals and cfg.gestures and not pad.controller and mount_ctx
-    if chests.sample(ctx, base, lang, cfg.caption, shortcut_block) then
+    local ctx = available and cfg.utility_pals and cfg.gestures and mount_ctx
+    if chests.sample(ctx, base, lang, cfg.caption, shortcut_block, pad.controller) then
         return true
     end
     return context_tools and suggestion.sample(available and aim_ctx, cfg, lang, shortcut_block, pad.controller)
@@ -982,11 +982,11 @@ local function sample_master(physical)
             pad:start_scroll(ctx, state, cfg.master)
         end
         if master_press.allowed and not chord then
-            master_press.chest = chests.press()
-            if not master_press.chest and context_tools then
+            master_press.target = chests.press()
+            if not master_press.target and context_tools then
                 master_press.target = suggestion.target(ctx, state)
             end
-            if master_press.chest or master_press.target then
+            if master_press.target then
                 mounts.cancel_tap()
             end
         end
@@ -1099,15 +1099,12 @@ local function stick_allowed(pc, pressed)
     return allowed
 end
 
-local function pad_target(ctx, state)
-    return context_tools and suggestion.offered(ctx, state)
-end
-
 local function sample_pad()
     if operation and pad.press and pad.press.stowing and shortcuts.held(input_pc, "Gamepad_FaceButton_Top") then
         return
     end
-    local action, press = pad:sample(input_pc, cfg, pad_context, stick_allowed, pad_target, lang)
+    local offered = context_tools and suggestion.offered
+    local action, press = pad:sample(input_pc, cfg, pad_context, stick_allowed, chests.press(), offered, lang)
     if not action then
         return
     end
@@ -1127,8 +1124,8 @@ local function sample_pad()
         return
     end
     mounts.cancel_tap()
-    if action == "tool" then
-        return handle("context_tool", press, ctx)
+    if action == "context" then
+        return handle(action, press, ctx)
     end
     if action:match("^tool_") then
         return handle(action, nil, ctx)
